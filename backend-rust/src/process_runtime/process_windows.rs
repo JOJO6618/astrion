@@ -67,6 +67,7 @@ pub(super) fn spawn(command: Command, timeout: Option<Duration>, shared: Arc<Sha
         let unfinished = std::mem::take(&mut state.marker_tail);
         state.output.push(&unfinished);
         state.marker = None;
+        state.flush_stderr();
         state.input.clear();
         state.status = status;
         state.message = message;
