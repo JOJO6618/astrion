@@ -60,6 +60,62 @@ pub(super) struct State {
     input: VecDeque<u8>,
     marker: Option<Vec<u8>>,
     marker_tail: Vec<u8>,
+    stderr_filter: StderrFilter,
+}
+
+/// Windows 的 wsl.exe 客户端每次启动都会把「localhost 代理未镜像」提示写到 stderr。
+/// 它描述的是宿主代理设置，不属于用户命令的输出，只对 wsl.exe 客户端进程做行级过滤。
+pub(super) struct StderrFilter {
+    enabled: bool,
+    pending: Vec<u8>,
+}
+
+const WSL_NOTICE_PREFIX: &[u8] = b"wsl:";
+const WSL_NOTICE_LIMIT: usize = 4096;
+
+impl StderrFilter {
+    fn new(enabled: bool) -> Self {
+        Self { enabled, pending: Vec::new() }
+    }
+
+    fn feed(&mut self, chunk: &[u8], output: &mut Output) {
+        if !self.enabled {
+            output.push(chunk);
+            return;
+        }
+        if chunk.is_empty() { return; }
+        self.pending.extend_from_slice(chunk);
+        while let Some(index) = self.pending.iter().position(|byte| *byte == b'\n') {
+            let line: Vec<u8> = self.pending.drain(..=index).collect();
+            if !is_wsl_notice(&line) { output.push(&line); }
+        }
+        // 只有「可能是 WSL 提示」的开头才暂存，其余内容立刻透传，不拖住流式输出。
+        if !self.pending.is_empty()
+            && (!could_be_wsl_notice(&self.pending) || self.pending.len() > WSL_NOTICE_LIMIT)
+        {
+            let pending = std::mem::take(&mut self.pending);
+            output.push(&pending);
+        }
+    }
+
+    fn finish(&mut self, output: &mut Output) {
+        if self.pending.is_empty() { return; }
+        let pending = std::mem::take(&mut self.pending);
+        if !is_wsl_notice(&pending) { output.push(&pending); }
+    }
+}
+
+/// 只识别 wsl.exe 客户端自身的代理提示：`wsl: ... localhost ... 代理/proxy`。
+fn is_wsl_notice(line: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(line);
+    let text = text.trim();
+    if !text.starts_with("wsl:") { return false; }
+    let lower = text.to_ascii_lowercase();
+    lower.contains("localhost") && (lower.contains("proxy") || text.contains("代理"))
+}
+
+fn could_be_wsl_notice(pending: &[u8]) -> bool {
+    pending.starts_with(WSL_NOTICE_PREFIX) || WSL_NOTICE_PREFIX.starts_with(pending)
 }
 
 pub(super) struct Output {
@@ -107,6 +163,7 @@ impl Process {
                 marker: timeout.is_none().then(|| if cmd_input { CMD_READY.as_bytes().to_vec() }
                     else { b"\x1eASTRION_TERMINAL_READY\x1f".to_vec() }),
                 marker_tail: Vec::new(),
+                stderr_filter: StderrFilter::new(is_wsl_client(&command)),
             }),
             wake: Condvar::new(), revision,
         });
@@ -232,10 +289,20 @@ impl State {
                 self.output.push(stdout);
             }
         }
-        self.output.push(stderr);
+        self.stderr_filter.feed(stderr, &mut self.output);
         self.updated_at = now();
         self.last_output_at = Some(self.updated_at);
     }
+
+    fn flush_stderr(&mut self) {
+        self.stderr_filter.finish(&mut self.output);
+    }
+}
+
+/// WSL 沙箱命令一律经 wsl.exe 客户端启动，只有它需要过滤宿主代理提示。
+fn is_wsl_client(command: &Command) -> bool {
+    let program = command.get_program().to_string_lossy().to_ascii_lowercase();
+    program.rsplit(['\\', '/']).next() == Some("wsl.exe")
 }
 
 pub(super) fn now() -> f64 {
@@ -322,6 +389,7 @@ mod platform {
             let unfinished = std::mem::take(&mut state.marker_tail);
             state.output.push(&unfinished);
             state.marker = None;
+            state.flush_stderr();
             state.input.clear();
             state.status = status;
             state.message = message;
@@ -439,3 +507,43 @@ mod platform {
 #[cfg(windows)]
 #[path = "process_windows.rs"]
 mod platform;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOTICE: &str = "wsl: 检测到 localhost 代理配置，但未镜像到 WSL。NAT 模式下的 WSL 不支持 localhost 代理。\r\n";
+    const ENGLISH: &str = "wsl: A localhost proxy configuration was detected but not mirrored into WSL.\r\n";
+
+    fn filter(chunks: &[&str], enabled: bool) -> String {
+        let mut filter = StderrFilter::new(enabled);
+        let mut output = Output { bytes: VecDeque::new(), end: 0, limit: 4096 };
+        for chunk in chunks { filter.feed(chunk.as_bytes(), &mut output); }
+        filter.finish(&mut output);
+        output.text(0)
+    }
+
+    #[test]
+    fn drops_wsl_proxy_notice_in_both_locales() {
+        assert_eq!(filter(&[NOTICE], true), "");
+        assert_eq!(filter(&[ENGLISH], true), "");
+    }
+
+    #[test]
+    fn keeps_real_command_output() {
+        assert_eq!(filter(&["hello\n"], true), "hello\n");
+        assert_eq!(filter(&[NOTICE, "hello\n"], true), "hello\n");
+        assert_eq!(filter(&["wsl: command failed\n"], true), "wsl: command failed\n");
+        assert_eq!(filter(&["localhost proxy\n"], true), "localhost proxy\n");
+    }
+
+    #[test]
+    fn passes_through_when_filter_is_disabled() {
+        assert_eq!(filter(&[NOTICE], false), NOTICE);
+    }
+
+    #[test]
+    fn handles_notice_split_across_chunks() {
+        assert_eq!(filter(&["wsl: 检测到 local", "host 代理配置，被镜像\r\n", "ok\n"], true), "ok\n");
+    }
+}
