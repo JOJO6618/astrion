@@ -28,6 +28,7 @@ import { desktopSupported, windowChromeOptions } from './platform.js';
 import { ViewManager } from './views/manager.js';
 import { createDetachedWindow, applyDetachedChromeTheme } from './views/detached-window.js';
 import { CHROME_STRIP_HEIGHT } from './views/layout.js';
+import { initialMainWindowBounds, watchMainWindowWorkArea } from './views/work-area.js';
 import { conversationKey } from './conversation-activity.js';
 import { broadcastConversationNotificationTheme, watchConversationNotificationFocus } from './conversation-notifications.js';
 import { registerNotificationSettingsIpc } from './notification-settings.js';
@@ -382,12 +383,10 @@ export function createMainWindow(port, route = '/') {
 
   nativeTheme.themeSource = currentThemeKey() === 'dark' ? 'dark' : 'light';
   surfaceColor = loadSurfaceColor();
+  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   mainWindow = new BaseWindow({
     backgroundColor: surfaceColor,
-    width: 1280,
-    height: 800,
-    minWidth: 600,
-    minHeight: 600,
+    ...initialMainWindowBounds(workArea),
     // macOS：隐藏标题栏、红绿灯悬浮于 chrome 条上（替代 Tauri Overlay + objc2 手动定位）
     ...windowChromeOptions()
   });
@@ -487,6 +486,7 @@ export function createMainWindow(port, route = '/') {
   });
   // 主窗口是 BaseWindow，不在 app 的 browser-window-focus 覆盖范围：单独登记通知焦点清除。
   watchConversationNotificationFocus(mainWindow);
+  watchMainWindowWorkArea(mainWindow, screen);
   mainWindow.on('resize', layoutViews);
   mainWindow.on('enter-full-screen', layoutViews);
   mainWindow.on('leave-full-screen', layoutViews);
