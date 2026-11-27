@@ -1,6 +1,7 @@
 <template>
   <div ref="rail" class="desktop-sidebar-rail">
     <ConversationSidebar
+      :collapsed="sidebarCollapsed"
       :chat-mode="chatMode"
       :icon-style="sidebarIcon"
       :format-time="formatTime"
@@ -17,7 +18,7 @@
       :workspace-create-submitting="creatingWorkspace"
       :workspace-error="workspaceError"
       :desktop-browser="browserAvailable ? browserState : undefined"
-      @toggle="ui.toggleSidebar()"
+      @toggle="toggleSidebar"
       @toggle-browser="toggleBrowser"
       @create="create()"
       @search="updateSearch"
@@ -67,6 +68,10 @@ try {
 } catch {
   /* Keep the default width when storage is unavailable. */
 }
+const narrowWindow = window.matchMedia('(max-width: 800px)');
+const isNarrow = ref(narrowWindow.matches);
+const expandedInNarrowWindow = ref(false);
+const sidebarCollapsed = computed(() => (isNarrow.value ? !expandedInNarrowWindow.value : ui.sidebarCollapsed));
 const bridge = desktopSidebarBridge();
 const data = useDesktopSidebarData();
 const {
@@ -119,6 +124,16 @@ let frame = 0;
 let overlayRaised = false;
 let stopBrowserState: (() => void) | undefined;
 
+function onWindowWidthChange(event: MediaQueryListEvent) {
+  isNarrow.value = event.matches;
+  expandedInNarrowWindow.value = false;
+}
+
+function toggleSidebar() {
+  if (isNarrow.value) expandedInNarrowWindow.value = !expandedInNarrowWindow.value;
+  else ui.toggleSidebar();
+}
+
 function toggleBrowser() {
   if (browserState.value.enabled) bridge?.toggleBrowserPanel?.(tabs.activeKey);
 }
@@ -157,6 +172,8 @@ function syncOverlay() {
 
 onMounted(() => {
   useDesktopUpdateStore().checkStartupUpdate();
+  narrowWindow.addEventListener('change', onWindowWidthChange);
+  isNarrow.value = narrowWindow.matches;
   if (rail.value) {
     resize = new ResizeObserver(([entry]) => bridge?.setSidebarWidth?.(entry.contentRect.width));
     resize.observe(rail.value);
@@ -180,6 +197,7 @@ onMounted(() => {
     .catch(() => {});
 });
 onBeforeUnmount(() => {
+  narrowWindow.removeEventListener('change', onWindowWidthChange);
   resize?.disconnect();
   mutations?.disconnect();
   cancelAnimationFrame(frame);
