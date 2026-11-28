@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Astrion 加载动画 demo：弹跳 + 旋转 + 挤压</title>
+<style>
+  :root {
+    --bg: #f3f2ee;
+    --stage: #fbfaf7;
+    --fg: #2b2a28;
+    --muted: #8a877f;
+    --line: #e2dfd8;
+    --shadow: 0, 0, 0;
+  }
+  body.dark {
+    --bg: #1c1c1b;
+    --stage: #262624;
+    --fg: #ebe8e1;
+    --muted: #8f8c85;
+    --line: #3a3936;
+    --shadow: 0, 0, 0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    transition: background 0.25s, color 0.25s;
+  }
+  .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 20px;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+  .stage {
+    background: var(--stage);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .stage svg.big { width: 100%; height: 440px; display: block; }
+  .previews {
+    display: flex;
+    align-items: flex-end;
+    gap: 28px;
+    padding: 12px 8px 4px;
+    border-top: 1px solid var(--line);
+  }
+  .previews figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .previews figcaption { color: var(--muted); font-size: 11px; }
+  .inline-demo {
+    display: flex; align-items: center; gap: 8px; color: var(--muted);
+  }
+  .panel {
+    background: var(--stage);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    align-self: start;
+  }
+  .panel h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .row { display: flex; flex-direction: column; gap: 4px; }
+  .row label { display: flex; justify-content: space-between; color: var(--muted); }
+  .row label b { color: var(--fg); font-weight: 500; font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: var(--fg); }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  button {
+    font: inherit;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--fg);
+    cursor: pointer;
+  }
+  button.on { background: var(--fg); color: var(--stage); border-color: var(--fg); }
+  .hint { color: var(--muted); font-size: 12px; margin: 0; }
+  .sep { height: 1px; background: var(--line); }
+
+  .ast-hex { fill: var(--stage); stroke: var(--fg); stroke-width: 12; stroke-linejoin: round; }
+  .ast-eye { fill: none; stroke: var(--fg); stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; }
+  .ast-ground { stroke: var(--line); stroke-width: 2; stroke-linecap: round; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage">
+    <svg class="big" id="big" viewBox="0 0 400 380"></svg>
+    <div class="previews" id="previews">
+      <figure><div data-size="96"></div><figcaption>96px</figcaption></figure>
+      <figure><div data-size="48"></div><figcaption>48px</figcaption></figure>
+      <figure><div data-size="28"></div><figcaption>28px</figcaption></figure>
+      <figure>
+        <div class="inline-demo"><span data-size="22"></span><span>正在加载…</span></div>
+        <figcaption>行内 22px</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="panel" id="panel">
+    <h2>预设</h2>
+    <div class="btns" id="presets"></div>
+    <div class="sep"></div>
+    <h2>弹跳与形变</h2>
+    <div id="sliders"></div>
+    <div class="sep"></div>
+    <h2>旋转</h2>
+    <div class="btns" id="rotBtns"></div>
+    <div class="btns" id="spinModeBtns"></div>
+    <div class="sep"></div>
+    <h2>细节</h2>
+    <div class="btns" id="toggles"></div>
+    <div class="sep"></div>
+    <h2>播放</h2>
+    <div class="btns">
+      <button id="pauseBtn">暂停</button>
+      <button id="themeBtn">深色</button>
+    </div>
+    <div class="row">
+      <label>速度 <b id="speedVal"></b></label>
+      <input type="range" id="speed" min="0.1" max="1.5" step="0.05" value="1" />
+    </div>
+    <div class="row">
+      <label>相位（暂停时拖动逐帧看形变） <b id="phaseVal"></b></label>
+      <input type="range" id="phase" min="0" max="1" step="0.002" value="0" />
+    </div>
+    <p class="hint">相位 0 是落地的瞬间。前一段是贴地挤压，之后是腾空（腾空时会沿运动方向拉伸）。</p>
+  </div>
+</div>
+
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+
+  // —— 形象：取自 StatusAvatar.vue（200×200 视图框，中心 100,100）——
+  const HEX_D =
+    'M 175.959,107.000 Q 180.000,100.000 175.959,93.000 L 144.041,37.718 Q 140.000,30.718 131.917,30.718 L 68.083,30.718 Q 60.000,30.718 55.959,37.718 L 24.041,93.000 Q 20.000,100.000 24.041,107.000 L 55.959,162.282 Q 60.000,169.282 68.083,169.282 L 131.917,169.282 Q 140.000,169.282 144.041,162.282 Z';
+  const HEX_SW = 12;
+  const EYES = [
+    { x: -16, y: -4 }, // 84,96
+    { x: 16, y: -4 }   // 116,96
+  ];
+  const EYE_HALF = 11;
+
+  const CX = 200;
+  const GROUND = 340;
+
+  // —— 采样六边形轮廓（相对中心）——
+  const probeSvg = document.createElementNS(NS, 'svg');
+  probeSvg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+  const probe = document.createElementNS(NS, 'path');
+  probe.setAttribute('d', HEX_D);
+  probeSvg.appendChild(probe);
+  document.body.appendChild(probeSvg);
+  const total = probe.getTotalLength();
+  const HEX_N = 240;
+  const hexPts = [];
+  for (let i = 0; i < HEX_N; i++) {
+    const p = probe.getPointAtLength((i / HEX_N) * total);
+    hexPts.push([p.x - 100, p.y - 100]);
+  }
+  probeSvg.remove();
+  // 平边朝下时中心到底部描边外沿的距离（作为固定形变锚线）
+  const EXT_FLAT = Math.max(...hexPts.map((p) => p[1])) + HEX_SW / 2;
+
+  const EYE_N = 7;
+  const eyePts = EYES.map((e) => {
+    const arr = [];
+    for (let j = 0; j < EYE_N; j++) {
+      arr.push([e.x, e.y - EYE_HALF + (2 * EYE_HALF * j) / (EYE_N - 1)]);
+    }
+    return arr;
+  });
+
+  // —— 参数 ——
+  const PRESETS = {
+    'Q弹': { period: 1.1, height: 110, squash: 0.25, stretch: 0.12, contact: 0.22, jelly: 0.45, groundSlow: 0, rot: 60, spin: 'roll', upright: true, blink: true },
+    '轻快': { period: 0.8, height: 80, squash: 0.22, stretch: 0.1, contact: 0.17, jelly: 0.4, groundSlow: 0, rot: 60, spin: 'roll', upright: true, blink: true },
+    '软糖': { period: 1.35, height: 120, squash: 0.46, stretch: 0.2, contact: 0.3, jelly: 0.95, groundSlow: 0, rot: 60, spin: 'roll', upright: true, blink: true },
+    '旧版对比': { period: 1.1, height: 110, squash: 0.25, stretch: 0.12, contact: 0.22, jelly: 0.45, groundSlow: 0, rot: 60, spin: 'air', upright: true, blink: true }
+  };
+  const params = { ...PRESETS['Q弹'], ground: false };
+
+  const SLIDERS = [
+    { key: 'period', label: '弹跳周期', min: 0.5, max: 2, step: 0.05, fmt: (v) => v.toFixed(2) + 's' },
+    { key: 'height', label: '弹跳高度', min: 0, max: 170, step: 1, fmt: (v) => v.toFixed(0) },
+    { key: 'squash', label: '落地挤压', min: 0, max: 0.6, step: 0.01, fmt: (v) => Math.round(v * 100) + '%' },
+    { key: 'stretch', label: '腾空拉伸', min: 0, max: 0.35, step: 0.01, fmt: (v) => Math.round(v * 100) + '%' },
+    { key: 'contact', label: '贴地时长', min: 0.08, max: 0.4, step: 0.01, fmt: (v) => Math.round(v * 100) + '%' },
+    { key: 'jelly', label: '果冻感（底部更宽）', min: 0, max: 1.2, step: 0.05, fmt: (v) => v.toFixed(2) },
+    { key: 'groundSlow', label: '贴地时转速降低（边滚边跳）', min: 0, max: 0.9, step: 0.05, fmt: (v) => Math.round(v * 100) + '%' }
+  ];
+
+  // —— 曲线 ——
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const easeInOut = (t) => 0.5 - 0.5 * Math.cos(Math.PI * t);
+  // 贴地挤压曲线：0 → 1 → 0，峰值在前 38% 处（压下快，弹起慢一些）
+  const SQUASH_PEAK = 0.38;
+  function squashCurve(p) {
+    const a = SQUASH_PEAK;
+    const w = p < a ? (0.5 * p) / a : 0.5 + (0.5 * (p - a)) / (1 - a);
+    return Math.sin(Math.PI * w);
+  }
+
+  // —— 计算单帧 ——
+  function computeFrame(T) {
+    const P = params.period;
+    const cyc = T / P;
+    const n = Math.floor(cyc);
+    const u = cyc - n;
+    const c = params.contact;
+    const ks = params.stretch;
+    const kq = params.squash;
+
+    let h, sy, amt = 0, airS = null;
+    if (u < c) {
+      // 贴地：底部固定在地面，竖向压扁、横向撑开
+      amt = squashCurve(u / c);
+      sy = lerp(1 + ks, 1 - kq, amt);
+      h = 0;
+    } else {
+      // 腾空：抛物线，越快拉伸越明显，到顶点时恢复原形
+      const s = (u - c) / (1 - c);
+      airS = s;
+      h = params.height * 4 * s * (1 - s);
+      const v = 1 - 2 * s;
+      sy = 1 + ks * v * v;
+    }
+
+    let theta;
+    if (params.spin === 'air') {
+      // 旧版：只在空中转，起跳/落地时转速为 0
+      theta = params.rot * (n + (airS === null ? 0 : easeInOut(airS)));
+    } else {
+      // 边滚边跳：整个周期持续转动，落地不停。
+      // 贴地段角速度可按 groundSlow 降低（0 = 全程匀速），每周期总转角固定为 rot。
+      // 相位对齐到挤压最深处平边着地：先尖角触地 → 滚到平边压扁 → 带着转速起跳。
+      const gw = c * (1 - params.groundSlow); // 贴地段的"加权时长"
+      const total = gw + (1 - c);
+      const angleAt = (uu) =>
+        uu < c ? (uu / c) * gw / total : (gw + (uu - c)) / total;
+      theta = params.rot * (n + angleAt(u) - angleAt(SQUASH_PEAK * c));
+    }
+    const th = (theta * Math.PI) / 180;
+    const cs = Math.cos(th), sn = Math.sin(th);
+
+    // 旋转后的轮廓，求最低点（接触点）
+    const rp = new Array(HEX_N);
+    let maxY = -Infinity;
+    for (let i = 0; i < HEX_N; i++) {
+      const [x, y] = hexPts[i];
+      const X = x * cs - y * sn;
+      const Y = x * sn + y * cs;
+      rp[i] = [X, Y];
+      if (Y > maxY) maxY = Y;
+    }
+    const ext = maxY + HEX_SW / 2; // 当前角度下中心到底部描边外沿
+    const span = 2 * EXT_FLAT;
+    const S = 1 / sy; // 面积守恒
+    const J = params.jelly;
+
+    // 形变锚点固定在"平边着地"时的底线（与角度无关），这样中心严格沿抛物线运动，
+    // 旋转时不会因最低点在平边/尖角之间切换而上下抖动。
+    // lift 只在尖角会穿地时把整体抬起（连续自转模式贴地时才会发生）。
+    const lift = Math.max(h, (ext - EXT_FLAT) * sy);
+    // 锚线取底边线条中心（描边宽度不参与缩放），保证压扁时描边外沿正好贴地
+    const anchor = EXT_FLAT - HEX_SW / 2;
+    function deform(x, y) {
+      const up = anchor - y; // 距锚线的高度
+      const yn = clamp(up / span, 0, 1);
+      const f = 1 + J * (1 - 2 * yn); // 底部权重大，顶部权重小
+      const sx = 1 + (S - 1) * f;
+      return [CX + x * sx, GROUND - HEX_SW / 2 - lift - up * sy];
+    }
+
+    let hexD = '';
+    for (let i = 0; i < HEX_N; i++) {
+      const [x, y] = deform(rp[i][0], rp[i][1]);
+      hexD += (i ? 'L' : 'M') + x.toFixed(2) + ',' + y.toFixed(2);
+    }
+    hexD += 'Z';
+
+    const eyeOpen = params.blink ? 1 - 0.85 * amt : 1;
+    const eyeDs = eyePts.map((pts, k) => {
+      const cy = EYES[k].y;
+      let d = '';
+      pts.forEach(([x, y], j) => {
+        const ly = cy + (y - cy) * eyeOpen;
+        let X = x, Y = ly;
+        if (!params.upright) {
+          X = x * cs - ly * sn;
+          Y = x * sn + ly * cs;
+        }
+        const [wx, wy] = deform(X, Y);
+        d += (j ? 'L' : 'M') + wx.toFixed(2) + ',' + wy.toFixed(2);
+      });
+      return d;
+    });
+
+    const hn = params.height > 0 ? h / params.height : 0;
+    const bottomSpread = 1 + (S - 1) * (1 + J);
+    const shadow = {
+      rx: 66 * (1 - 0.42 * hn) * bottomSpread,
+      ry: 7 * (1 - 0.35 * hn),
+      op: 0.13 * (1 - 0.6 * hn)
+    };
+    return { hexD, eyeDs, shadow, phase: u, theta };
+  }
+  // 仅供校验脚本读取
+  window.__astrionDemo = { computeFrame, params };
+
+  // —— 舞台实例 ——
+  const instances = [];
+  function mount(svg) {
+    svg.innerHTML = '';
+    const ground = document.createElementNS(NS, 'line');
+    ground.setAttribute('class', 'ast-ground');
+    ground.setAttribute('x1', 60);
+    ground.setAttribute('x2', 340);
+    ground.setAttribute('y1', GROUND + 1);
+    ground.setAttribute('y2', GROUND + 1);
+    const sh = document.createElementNS(NS, 'ellipse');
+    sh.setAttribute('cx', CX);
+    sh.setAttribute('cy', GROUND + 2);
+    const hex = document.createElementNS(NS, 'path');
+    hex.setAttribute('class', 'ast-hex');
+    const eyes = [0, 1].map(() => {
+      const e = document.createElementNS(NS, 'path');
+      e.setAttribute('class', 'ast-eye');
+      return e;
+    });
+    svg.append(ground, sh, hex, ...eyes);
+    instances.push({ ground, sh, hex, eyes });
+  }
+  mount(document.getElementById('big'));
+  document.querySelectorAll('[data-size]').forEach((holder) => {
+    const size = +holder.dataset.size;
+    const svg = document.createElementNS(NS, 'svg');
+    // 小尺寸只截取角色活动区域
+    svg.setAttribute('viewBox', '90 60 220 300');
+    svg.style.width = size * (220 / 300) + 'px';
+    svg.style.height = size + 'px';
+    svg.style.display = 'block';
+    holder.appendChild(svg);
+    mount(svg);
+  });
+
+  function render(f) {
+    for (const ins of instances) {
+      ins.hex.setAttribute('d', f.hexD);
+      ins.eyes[0].setAttribute('d', f.eyeDs[0]);
+      ins.eyes[1].setAttribute('d', f.eyeDs[1]);
+      ins.sh.setAttribute('rx', f.shadow.rx.toFixed(2));
+      ins.sh.setAttribute('ry', f.shadow.ry.toFixed(2));
+      ins.sh.style.fill = `rgba(0,0,0,${(document.body.classList.contains('dark') ? 2.2 : 1) * f.shadow.op})`;
+      ins.ground.style.display = params.ground ? '' : 'none';
+    }
+  }
+
+  // —— 控件 ——
+  const slidersEl = document.getElementById('sliders');
+  const sliderRefs = {};
+  SLIDERS.forEach((s) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<label>${s.label} <b></b></label><input type="range" min="${s.min}" max="${s.max}" step="${s.step}">`;
+    const input = row.querySelector('input');
+    const val = row.querySelector('b');
+    input.addEventListener('input', () => {
+      params[s.key] = +input.value;
+      val.textContent = s.fmt(params[s.key]);
+      if (paused) drawPaused();
+    });
+    sliderRefs[s.key] = { input, val, s };
+    slidersEl.appendChild(row);
+  });
+
+  function makeBtnGroup(el, items, isOn, onPick) {
+    const btns = items.map((it) => {
+      const b = document.createElement('button');
+      b.textContent = it.label;
+      b.addEventListener('click', () => { onPick(it); refreshAll(); });
+      el.appendChild(b);
+      return { b, it };
+    });
+    return () => btns.forEach(({ b, it }) => b.classList.toggle('on', isOn(it)));
+  }
+
+  const refreshers = [];
+  refreshers.push(makeBtnGroup(
+    document.getElementById('presets'),
+    Object.keys(PRESETS).map((k) => ({ label: k, key: k })),
+    (it) => Object.entries(PRESETS[it.key]).every(([k, v]) => params[k] === v),
+    (it) => Object.assign(params, PRESETS[it.key])
+  ));
+  refreshers.push(makeBtnGroup(
+    document.getElementById('rotBtns'),
+    [0, 60, 120, 180, 360].map((v) => ({ label: v === 0 ? '不转' : v + '°/跳', v })),
+    (it) => params.rot === it.v,
+    (it) => { params.rot = it.v; }
+  ));
+  refreshers.push(makeBtnGroup(
+    document.getElementById('spinModeBtns'),
+    [{ label: '边滚边跳（转速不断）', v: 'roll' }, { label: '只在空中转（旧版）', v: 'air' }],
+    (it) => params.spin === it.v,
+    (it) => { params.spin = it.v; }
+  ));
+  refreshers.push(makeBtnGroup(
+    document.getElementById('toggles'),
+    [
+      { label: '落地眯眼', key: 'blink' },
+      { label: '眼睛保持正向', key: 'upright' },
+      { label: '地面线', key: 'ground' }
+    ],
+    (it) => !!params[it.key],
+    (it) => { params[it.key] = !params[it.key]; }
+  ));
+
+  function refreshAll() {
+    SLIDERS.forEach((s) => {
+      const r = sliderRefs[s.key];
+      r.input.value = params[s.key];
+      r.val.textContent = s.fmt(params[s.key]);
+    });
+    refreshers.forEach((fn) => fn());
+    if (paused) drawPaused();
+  }
+
+  // —— 播放 ——
+  let t = 0;
+  let last = performance.now();
+  let paused = false;
+  let speed = 1;
+  const pauseBtn = document.getElementById('pauseBtn');
+  const phaseInput = document.getElementById('phase');
+  const phaseVal = document.getElementById('phaseVal');
+  const speedInput = document.getElementById('speed');
+  const speedVal = document.getElementById('speedVal');
+  speedVal.textContent = '1.00×';
+  speedInput.addEventListener('input', () => {
+    speed = +speedInput.value;
+    speedVal.textContent = speed.toFixed(2) + '×';
+  });
+  pauseBtn.addEventListener('click', () => {
+    paused = !paused;
+    pauseBtn.textContent = paused ? '继续' : '暂停';
+    pauseBtn.classList.toggle('on', paused);
+    last = performance.now();
+  });
+  phaseInput.addEventListener('input', () => {
+    if (!paused) pauseBtn.click();
+    const cyc = Math.floor(t / params.period);
+    t = (cyc + +phaseInput.value) * params.period;
+    drawPaused();
+  });
+  document.getElementById('themeBtn').addEventListener('click', (e) => {
+    const dark = document.body.classList.toggle('dark');
+    e.target.textContent = dark ? '浅色' : '深色';
+    if (paused) drawPaused();
+  });
+
+  function drawPaused() {
+    const f = computeFrame(t);
+    render(f);
+    phaseVal.textContent = f.phase.toFixed(3);
+  }
+
+  function tick(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (!paused) {
+      t += dt * speed;
+      const f = computeFrame(t);
+      render(f);
+      phaseInput.value = f.phase;
+      phaseVal.textContent = f.phase.toFixed(3);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  refreshAll();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
