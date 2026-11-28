@@ -168,7 +168,8 @@ impl ProcessResources {
                     return Err(denied("A full-access command requires its own execution grant"));
                 }
                 policy.validate_command(&command)?;
-                let plan = policy.command(&owner.workspace, &scope.execution_root, scope.access, scope.mode, Some(&command), fixed_write_root)?;
+                let plan = policy.command(&owner.workspace, &scope.execution_root, scope.access, scope.mode,
+                    Some(&command), fixed_write_root, owner.actor.is_none())?;
                 let process = Process::spawn(plan, Some(timeout), false)?;
                 let row = Background { id: format!("cmd_{}", Uuid::new_v4().simple()), command, timeout,
                     process: process.clone(), consumed: false, suppress_notice: false };
@@ -184,7 +185,8 @@ impl ProcessResources {
                 if records.terminals.contains_key(&name) { return Err(denied("Terminal session already exists")); }
                 if records.terminals.len() >= TERMINALS { return Err(denied("Maximum terminal session count reached")); }
                 let cwd = terminal_cwd(&owner.workspace, &scope.execution_root, &cwd)?;
-                let terminal = Terminal::start(policy, &owner.workspace, cwd, scope.access, scope.mode, fixed_write_root)?;
+                let terminal = Terminal::start(policy, &owner.workspace, cwd, scope.access, scope.mode,
+                    fixed_write_root, owner.actor.is_none())?;
                 let output = terminal_result("open", &name, &terminal);
                 records.terminals.insert(name.clone(), terminal);
                 records.active = Some(name);
@@ -204,7 +206,8 @@ impl ProcessResources {
                 previous.process.cancel();
                 previous.process.wait_blocking();
                 records.reselect();
-                let terminal = Terminal::start(policy, &owner.workspace, cwd, scope.access, scope.mode, fixed_write_root)?;
+                let terminal = Terminal::start(policy, &owner.workspace, cwd, scope.access, scope.mode,
+                    fixed_write_root, owner.actor.is_none())?;
                 let output = terminal_result("reset", &name, &terminal);
                 records.terminals.insert(name.clone(), terminal);
                 records.active = Some(name);
@@ -453,8 +456,8 @@ impl Resources {
 
 impl Terminal {
     fn start(policy: &HostPolicy, workspace: &Path, cwd: PathBuf, access: SandboxAccess, mode: ExecutionMode,
-        fixed_write_root: Option<&Path>) -> io::Result<Self> {
-        let command = policy.command(workspace, &cwd, access, mode, None, fixed_write_root)?;
+        fixed_write_root: Option<&Path>, include_memory: bool) -> io::Result<Self> {
+        let command = policy.command(workspace, &cwd, access, mode, None, fixed_write_root, include_memory)?;
         let cmd = cfg!(windows) && mode == ExecutionMode::Direct;
         Ok(Self { process: Process::spawn(command, None, cmd)?, cwd, access, mode })
     }
