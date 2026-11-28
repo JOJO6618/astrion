@@ -620,7 +620,7 @@ impl Runtime {
         let (_, _) = task_scope(&store, task_id).ok()?;
         if let Some(deploy) = store.process_resources.deployment() {
             let policy = host_policy::load_paths(deploy).ok()?;
-            if host_policy::forbidden_path(&canonical, &policy, &context.data, deploy).ok()? {
+            if host_policy::forbidden_path(&canonical, &policy).ok()? {
                 return None;
             }
         }

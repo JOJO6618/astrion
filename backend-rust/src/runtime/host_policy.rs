@@ -131,7 +131,7 @@ pub(super) fn native_path_root(store: &Store, task_id: &str, raw: &str, write: b
     }
     let policy = load_paths(deploy).map_err(|error| error.message)?;
     let inside = path.starts_with(execution_root);
-    if forbidden_path(&path, &policy, &store.data_dir, deploy).map_err(|error| error.message)? {
+    if forbidden_path(&path, &policy).map_err(|error| error.message)? {
         return Err("The path is protected by the Host sandbox".into());
     }
     if inside { return Ok(None); }
@@ -148,14 +148,14 @@ pub(super) fn native_path_root(store: &Store, task_id: &str, raw: &str, write: b
     for candidate in paths {
         let root = expand(&candidate).map_err(|error| error.to_string())?;
         let Ok(resolved) = root.canonicalize() else { continue; };
-        if forbidden_path(&resolved, &policy, &store.data_dir, deploy).map_err(|error| error.message)? {
+        if forbidden_path(&resolved, &policy).map_err(|error| error.message)? {
             continue;
         }
         // Use the caller's matching spelling, preserving the no-follow
         // relative components enforced by the opened capability.
         let alias = if path.starts_with(&root) { &root } else if path.starts_with(&resolved) { &resolved } else { continue; };
         let suffix = path.strip_prefix(alias).expect("matching authorized root");
-        if forbidden_path(&resolved.join(suffix), &policy, &store.data_dir, deploy).map_err(|error| error.message)? {
+        if forbidden_path(&resolved.join(suffix), &policy).map_err(|error| error.message)? {
             continue;
         }
         if resolved.is_dir() { return Ok(Some(alias.clone())); }
@@ -194,7 +194,7 @@ pub(super) fn scheduled_worktree_authorized(
     let inside = directory.starts_with(workspace);
     let Some(deploy) = store.process_resources.deployment() else { return Ok(inside); };
     let policy = load_paths(deploy)?;
-    if forbidden_path(directory, &policy, &store.data_dir, deploy)? {
+    if forbidden_path(directory, &policy)? {
         return Ok(false);
     }
     if inside || (direct && store.process_resources.available_mode(ExecutionMode::Direct)) {
@@ -206,7 +206,7 @@ pub(super) fn scheduled_worktree_authorized(
     for candidate in authorized_host_paths(&policy, workspace, true).map_err(RuntimeError::storage)? {
         let candidate = expand(&candidate).map_err(RuntimeError::storage)?;
         let Ok(root) = candidate.canonicalize() else { continue; };
-        if directory.starts_with(&root) && !forbidden_path(&root, &policy, &store.data_dir, deploy)? {
+        if directory.starts_with(&root) && !forbidden_path(&root, &policy)? {
             return Ok(true);
         }
     }
@@ -253,8 +253,8 @@ async fn set_paths(
         verify_workspace_binding(&store, &workspace.id, Some(&workspace.path))?;
         let mut policy = load_paths(&config.deploy)?;
         let previous = policy.clone();
-        let writable = validate_paths(&body["writable_paths"], &policy, &store.data_dir, &config.deploy)?;
-        let readable = validate_paths(&body["readable_extra_paths"], &policy, &store.data_dir, &config.deploy)?;
+        let writable = validate_paths(&body["writable_paths"], &policy)?;
+        let readable = validate_paths(&body["readable_extra_paths"], &policy)?;
         if scope == "global" {
             policy["macos_writable_paths"] = json!(writable);
             policy["macos_readable_extra_paths"] = json!(readable);
@@ -311,7 +311,7 @@ fn path_response(policy: &Value, workspace: &Path) -> Value {
         "workspace_readable_extra_paths":entry["readable_extra"].as_array().cloned().unwrap_or_default()})
 }
 
-fn validate_paths(value: &Value, policy: &Value, data: &Path, deploy: &Path) -> Result<Vec<String>, RuntimeError> {
+fn validate_paths(value: &Value, policy: &Value) -> Result<Vec<String>, RuntimeError> {
     let list = value.as_array().filter(|list| list.len() <= 500).ok_or_else(|| RuntimeError::bad_request("Paths must be an array"))?;
     let mut unique = BTreeSet::new();
     let mut result = Vec::new();
@@ -329,7 +329,7 @@ fn validate_paths(value: &Value, policy: &Value, data: &Path, deploy: &Path) -> 
             Err(error) => return Err(RuntimeError::storage(error)),
         };
         for path in std::iter::once(&path).chain(resolved.as_ref()) {
-            if forbidden_path(path, policy, data, deploy)? {
+            if forbidden_path(path, policy)? {
                 return Err(RuntimeError::bad_request("A sensitive path cannot be authorized"));
             }
         }
@@ -338,10 +338,7 @@ fn validate_paths(value: &Value, policy: &Value, data: &Path, deploy: &Path) -> 
     Ok(result)
 }
 
-pub(super) fn forbidden_path(path: &Path, policy: &Value, data: &Path, deploy: &Path) -> Result<bool, RuntimeError> {
-    if path.starts_with(data) || path.starts_with(deploy) {
-        return Ok(true);
-    }
+pub(super) fn forbidden_path(path: &Path, policy: &Value) -> Result<bool, RuntimeError> {
     denied_by_policy(path, policy)
 }
 
