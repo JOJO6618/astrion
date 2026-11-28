@@ -40,7 +40,7 @@ impl Database {
     fn connect(dir:&Path)->Inner<Self>{
         let mut conn=private_connection(dir,FILENAME)?;
         let version:i64=conn.query_row("PRAGMA user_version",[],|r|r.get(0))?;
-        if version != 3 {
+        if version != 4 {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let current: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
             match current {
@@ -53,8 +53,9 @@ impl Database {
                     tx.execute_batch(include_str!("conversation_db/media_indexes.sql"))?;
                     tx.execute_batch(include_str!("conversation_db/checkpoint_versions.sql"))?;
                 }
-                2 => tx.execute_batch(include_str!("conversation_db/checkpoint_versions.sql"))?,
-                3 => (),
+                // 3 → 4：重跑 checkpoint SQL 以替换旧触发器。旧定义用 INSERT OR IGNORE 去重，
+                // 但 SQLite 在 UPSERT 外层语句下不会把该冲突降级为忽略。
+                2 | 3 => tx.execute_batch(include_str!("conversation_db/checkpoint_versions.sql"))?,
                 _ => return Err(format!("Unsupported conversation database version {current}").into()),
             }
             tx.commit()?;
