@@ -70,6 +70,13 @@ async fn run_inner(
     let mut batch_sequence = 0;
     loop {
         rounds += 1;
+        if workflow {
+            runtime.queue_auto_compression(task_id)?;
+            if let Some(compacted) = runtime.compress_turn(task_id, &model).await? {
+                messages = compacted;
+                budget = RoundBudget::new(None);
+            }
+        }
         if workflow && runtime.task_has_approval_scope(task_id)? && let Some(notice) = runtime.apply_browser_settings(task_id)? {
             messages.push(notice);
         }
@@ -79,11 +86,7 @@ async fn run_inner(
                 messages.push(json!({"role": "user", "content": notice["content"].clone()}));
             }
         }
-        if workflow && let Some(compacted) = runtime.compress_turn(task_id, &model).await? {
-            messages=compacted;
-            budget=RoundBudget::new(None);
-        }
-        let tool_menu::ToolMenu {complete_schemas, round_schemas, browser_names, interaction_names, process_names, disabled, mcp, mcp_snapshot, mut deferred} =
+        let tool_menu::ToolMenu {complete_schemas, round_schemas, browser_names, interaction_names, process_names, disabled, intent_enabled, mcp, mcp_snapshot, mut deferred} =
             tool_menu::for_round(runtime, task_id, tools, &model).await?;
         let workflow_prompt = if workflow {
             messages.extend(runtime.drain_sub_agent_notices(task_id, None)?);
@@ -119,7 +122,7 @@ async fn run_inner(
                 model_key: model.key(), model_id: &model.model, identity: &model.price_identity, responses,
             }).await;
             runtime.emit(task_id, "api_request_start", retry.start_event())?;
-            let (result, bill, stream) = stream_completion(runtime, task_id, &model, &request, &round_schemas, &mut budget, bill, workflow, thinking).await?;
+            let (result, bill, stream) = stream_completion(runtime, task_id, &model, &request, &round_schemas, &mut budget, bill, workflow, intent_enabled, thinking).await?;
             match result {
                 Ok(completion) => break (completion, bill, stream),
                 Err(error) if retry.should_retry(&error) => {
@@ -150,13 +153,14 @@ async fn run_inner(
             let runtime = runtime.clone();
             let id = task_id.to_owned();
             let goal = goal.clone();
+            let model_key = model.key().to_owned();
             tokio::task::spawn_blocking(move || {
                 if let Some(goal) = goal
                     && let Some(tokens) = crate::usage::normalize_usage(&usage)
                 {
                     runtime.goals.record_usage(&goal, &request_id, tokens.total_tokens).map_err(|error| error.message)?;
                 }
-                runtime.record_usage(&id, &usage)
+                runtime.record_usage(&id, &usage, Some(&model_key))
             })
                 .await
                 .map_err(|_| "Usage writer exited unexpectedly".to_owned())??;
@@ -327,7 +331,7 @@ async fn run_inner(
                     Ok(review) => match review.save {
                         Some(arguments) => if let Some(writer) = &writer {
                             let request = workspace_write_request(&call.id, WRITE_NAME, arguments)?;
-                            let written = runtime.execute_workspace_write(writer.clone(), task_id, request, &messages, &batch).await?;
+                            let written = runtime.execute_generated_workspace_write(writer.clone(), task_id, request, &messages, &batch).await?;
                             if written["success"] == true { review.result } else { written }
                         } else {
                             json!({"success":false,"error":"当前对话没有回顾文件写入权限。"})
@@ -383,7 +387,7 @@ async fn run_inner(
                     (Some(writer), Some(data)) if runtime.can_edit_settings(task_id).unwrap_or(false) => match crate::tools::web::prepare_save(&data, &call.arguments).await {
                         Ok(save) => {
                             let request = workspace_write_request(&call.id, WRITE_NAME, save.arguments.clone())?;
-                            let written = runtime.execute_workspace_write(writer.clone(), task_id, request, &messages, &batch).await?;
+                            let written = runtime.execute_generated_workspace_write(writer.clone(), task_id, request, &messages, &batch).await?;
                             save.result(written)
                         }
                         Err(result) => result,
@@ -420,8 +424,7 @@ async fn run_inner(
                 }
                 result
             } else if workflow && runtime.validate_workflow_tool(&call.name, &call.arguments).is_some() {
-                let history = messages.iter().chain(&batch).cloned().collect::<Vec<_>>();
-                runtime.execute_workflow_tool(task_id, &call.name, &call.arguments, &history).await?
+                runtime.execute_workflow_tool(task_id, &call.name, &call.arguments, &batch).await?
             } else {
                 let arguments = super::transfer::read_arguments(&call.name, call.arguments, &transfer_paths);
                 if workflow && call.name == crate::tools::read_file::NAME
@@ -430,7 +433,9 @@ async fn run_inner(
                     result
                 } else {
                     let active: &dyn AgentTools = rebound.as_ref().map(|tools| tools as &dyn AgentTools).unwrap_or(tools);
-                    active.execute(&call.name, arguments).await?
+                    let result = active.execute(&call.name, arguments).await?;
+                    if workflow { runtime.record_strict_guide_read(task_id, &call.name, &result)?; }
+                    result
                 }
             };
             if call.name == "browser_take_screenshot" && model.supports_images()
@@ -500,7 +505,7 @@ struct StreamProgress {
 
 async fn stream_completion(
     runtime: &Runtime, task_id: &str, model: &ModelConfig, request: &[Value], schemas: &[Value],
-    budget: &mut RoundBudget, mut bill: RequestBilling, track_preview: bool, work: Option<&super::thinking_auxiliary::ThinkingWork>,
+    budget: &mut RoundBudget, mut bill: RequestBilling, track_preview: bool, intent_enabled: bool, work: Option<&super::thinking_auxiliary::ThinkingWork>,
 ) -> Result<(Result<Completion, String>, RequestBilling, StreamProgress), String> {
     use crate::model::StreamDelta;
 
@@ -509,7 +514,7 @@ async fn stream_completion(
     let mut thinking = super::thinking::ThinkingStream::new(runtime, task_id, &response_id, work);
     let mut preview = track_preview.then(super::preview_tracking::ModelText::default);
     let mut proposed_targets = Vec::new();
-    let mut tool_stream = super::tool_call_stream::ToolCallStream::default();
+    let mut tool_stream = super::tool_call_stream::ToolCallStream::with_intent(intent_enabled);
     let mut tool_started = false;
     let (abort, failed) = oneshot::channel();
     let mut abort = Some(abort);

@@ -2,6 +2,7 @@
 
 mod metadata;
 mod skill_archive;
+mod skill_mirror;
 mod schema;
 mod store;
 
@@ -32,6 +33,7 @@ use metadata::{Policy, skill_selection, skills_catalog};
 use schema::{Object, compression, compression_triggers, normalize, resolved_deep_trigger, schema};
 use serde_json::{Map, Value, json};
 use std::{
+    collections::HashMap,
     io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -72,13 +74,14 @@ type SkillSync =
 pub struct Personalization {
     preferences: Arc<HostPreferences>,
     skill_sync: Option<Arc<SkillSync>>,
+    workspace_skill_mirror: bool,
 }
 
 struct HostPreferences {
     catalog: CatalogSource,
     global_skills: PathBuf,
     private_skills: PathBuf,
-    updates: Mutex<()>,
+    updates: Mutex<HashMap<PathBuf, skill_mirror::Prepared>>,
 }
 
 impl Personalization {
@@ -88,9 +91,10 @@ impl Personalization {
                 catalog,
                 global_skills,
                 private_skills,
-                updates: Mutex::new(()),
+                updates: Mutex::new(HashMap::new()),
             }),
             skill_sync: None,
+            workspace_skill_mirror: false,
         }
     }
 
@@ -104,6 +108,32 @@ impl Personalization {
     ) -> Self {
         self.skill_sync = Some(Arc::new(sync));
         self
+    }
+
+    /// Enable built-in/private library mirroring for the production local Host.
+    pub fn with_workspace_skill_mirror(mut self) -> Self {
+        self.workspace_skill_mirror = true;
+        self
+    }
+
+    /// Called only after the workspace has been resolved by the Host.
+    pub(crate) fn prepare_workspace_skills(&self, workspace: &Path) -> io::Result<()> {
+        if !self.workspace_skill_mirror {
+            return Ok(());
+        }
+        let prefs = &self.preferences;
+        let mut prepared = prefs.updates.lock()
+            .map_err(|_| io::Error::other("personalization settings lock is poisoned"))?;
+        if !prepared.get(workspace).is_some_and(|record| record.is_current(workspace)) {
+            prepared.remove(workspace);
+            let config = Store::open(prefs.catalog.host_data_dir())?.read(&prefs.catalog.load())?;
+            let catalog = skills_catalog(&prefs.global_skills, &prefs.private_skills);
+            let (selected, _) = skill_selection(&config, &catalog);
+            let selected = selected.into_iter().map(str::to_owned).collect::<Vec<_>>();
+            let record = prefs.mirror(workspace, selected, &catalog, &config)?;
+            prepared.insert(workspace.to_owned(), record);
+        }
+        Ok(())
     }
 
     /// Snapshot the persisted Agent preferences used when creating a conversation.
@@ -216,6 +246,22 @@ pub(crate) fn require_read_before_edit(data:&Path)->io::Result<bool>{
     Ok(store::read_object(&data.join("personalization.json"))?.and_then(|cfg|cfg.get("require_read_before_edit").cloned())==Some(Value::Bool(true)))
 }
 
+pub(crate) fn agent_path_image_bounds(data: &Path) -> Option<(u32, u32)> {
+    let config = store::read_object(&data.join("personalization.json")).ok()??;
+    match config.get("image_compression")?.as_str()? {
+        "1080p" => Some((1920, 1080)),
+        "720p" => Some((1280, 720)),
+        "540p" => Some((960, 540)),
+        _ => None,
+    }
+}
+
+pub(crate) fn agent_tool_intent_enabled(data: &Path) -> io::Result<bool> {
+    Ok(store::read_object(&data.join("personalization.json"))?
+        .and_then(|config| config.get("tool_intent_enabled").and_then(Value::as_bool))
+        .unwrap_or(true))
+}
+
 pub(crate) fn shallow_options(data: &Path) -> io::Result<Option<crate::runtime::shallow::Settings>> {
     let prefs = store::read_object(&data.join("personalization.json"))?.unwrap_or_default();
     if prefs.get("auto_shallow_compress_enabled") != Some(&Value::Bool(true)) { return Ok(None); }
@@ -234,16 +280,46 @@ pub(crate) fn automatic_deep_limit(data: &Path, metadata: &Value) -> io::Result<
     if prefs.get("auto_deep_compress_enabled")==Some(&Value::Bool(false)){ return Ok(None); }
     let configured=metadata["compress_limit_tokens"].as_u64()
         .or_else(||prefs.get("deep_compress_trigger_tokens").and_then(Value::as_u64)).unwrap_or(250000);
-    Ok(Some(configured.saturating_add(metadata["context_baseline_tokens"].as_u64().unwrap_or(0))))
+    let baseline = if prefs.get("adaptive_compress_enabled") == Some(&Value::Bool(true))
+        && metadata["context_baseline_model_key"] == metadata["model_key"]
+    {
+        metadata["context_baseline_tokens"].as_u64().unwrap_or(0)
+    } else {
+        0
+    };
+    Ok(Some(configured.saturating_add(baseline)))
 }
-pub(crate) fn versioning_default(data: &Path) -> io::Result<bool> {
-    Ok(store::read_object(&data.join("personalization.json"))?
-        .and_then(|config| config.get("versioning_enabled_by_default").and_then(Value::as_bool))
-        .unwrap_or(true))
+pub(crate) struct VersioningDefaults {
+    pub enabled: bool,
+    pub full_backup: bool,
+}
+
+pub(crate) fn versioning_defaults(data: &Path) -> io::Result<VersioningDefaults> {
+    let config = store::read_object(&data.join("personalization.json"))?.unwrap_or_default();
+    Ok(VersioningDefaults {
+        enabled: config.get("versioning_enabled_by_default") != Some(&Value::Bool(false)),
+        full_backup: config.get("versioning_backup_mode")
+            .and_then(Value::as_str)
+            .is_some_and(|mode| mode.trim().eq_ignore_ascii_case("full")),
+    })
+}
+
+pub(crate) fn modify_history_enabled(data: &Path) -> bool {
+    store::read_object(&data.join("personalization.json")).ok().flatten()
+        .is_none_or(|settings| settings.get("modify_history_enabled") != Some(&Value::Bool(false)))
 }
 
 pub(crate) fn english(data: &Path) -> bool {
     store::english(data)
+}
+
+pub(crate) fn skill_mirror_warning(data: &Path) -> &'static str {
+    skill_mirror_warning_localized(english(data))
+}
+
+fn skill_mirror_warning_localized(english: bool) -> &'static str {
+    localized(english, "无法同步当前工作区的技能，请检查目录和权限。",
+        "Could not sync skills to this workspace. Check its directory and permissions.")
 }
 
 async fn load(State(preferences): State<Personalization>) -> Response {
@@ -284,7 +360,9 @@ async fn run(
     let result = tokio::task::spawn_blocking(move || {
         preferences.preferences.update(
             patch,
-            workspace.as_ref().zip(preferences.skill_sync.as_deref()),
+            workspace.as_ref(),
+            preferences.skill_sync.as_deref(),
+            preferences.workspace_skill_mirror,
         )
     })
     .await;
@@ -296,12 +374,27 @@ async fn run(
 }
 
 impl HostPreferences {
+    fn mirror(
+        &self,
+        workspace: &Path,
+        selected: Vec<String>,
+        catalog: &[Value],
+        config: &Object,
+    ) -> io::Result<skill_mirror::Prepared> {
+        let scan_project = config.get("agents_skills_scan_enabled").and_then(Value::as_bool).unwrap_or(true);
+        skill_mirror::sync(workspace, self.catalog.host_data_dir(), &self.global_skills,
+            &self.private_skills, &selected, catalog, scan_project)?;
+        Ok(skill_mirror::Prepared::capture(workspace, selected, scan_project))
+    }
+
     fn update(
         &self,
         patch: Option<Object>,
-        skill_sync: Option<(&RegisteredWorkspace, &SkillSync)>,
+        workspace: Option<&RegisteredWorkspace>,
+        skill_sync: Option<&SkillSync>,
+        workspace_skill_mirror: bool,
     ) -> io::Result<Response> {
-        let _lock = self
+        let mut prepared = self
             .updates
             .lock()
             .map_err(|_| io::Error::other("personalization settings lock is poisoned"))?;
@@ -322,6 +415,9 @@ impl HostPreferences {
         let catalog = self.catalog.load();
         let mut config = store.read(&catalog)?;
         let is_update = patch.is_some();
+        let old_selection = config["enabled_skills"].clone();
+        let old_snapshot = config["skills_catalog_snapshot"].clone();
+        let old_project_scan = config.get("agents_skills_scan_enabled").cloned();
         if let Some(patch) = patch {
             let english = config["ui_locale"] == "en-US";
             config = match normalize(&patch, &config, &catalog, true) {
@@ -348,6 +444,7 @@ impl HostPreferences {
         }
         let skills = skills_catalog(&self.global_skills, &self.private_skills);
         let (selected, snapshot) = skill_selection(&config, &skills);
+        let mut mirror_warning = false;
         if is_update {
             config["enabled_skills"] = if selected == snapshot {
                 Value::Null
@@ -356,11 +453,24 @@ impl HostPreferences {
             };
             config["skills_catalog_snapshot"] = json!(snapshot);
             store.write(&config)?;
-            if let Some((workspace, sync)) = skill_sync {
-                let enabled = selected
-                    .iter()
-                    .map(|id| (*id).to_owned())
-                    .collect::<Vec<_>>();
+            let enabled = selected.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+            if workspace_skill_mirror {
+                if old_selection != config["enabled_skills"] || old_snapshot != config["skills_catalog_snapshot"]
+                    || old_project_scan.as_ref() != config.get("agents_skills_scan_enabled")
+                {
+                    prepared.clear();
+                }
+                if let Some(workspace) = workspace.filter(|space| {
+                    !prepared.get(&space.path).is_some_and(|record| record.is_current(&space.path))
+                }) {
+                    prepared.remove(&workspace.path);
+                    match self.mirror(&workspace.path, enabled.clone(), &skills, &config) {
+                        Ok(record) => { prepared.insert(workspace.path.clone(), record); }
+                        Err(_) => mirror_warning = true,
+                    }
+                }
+            }
+            if let Some((workspace, sync)) = workspace.zip(skill_sync) {
                 if let Err(error) = sync(
                     workspace,
                     &self.global_skills,
@@ -380,6 +490,9 @@ impl HostPreferences {
             "recent_conversations_prompt_limit_range": {"min":1,"max":30},
             "project_memory_inject_limit_range": {"min":5,"max":null},
         });
+        if mirror_warning {
+            response["skill_sync_warning"] = json!(skill_mirror_warning_localized(config["ui_locale"] == "en-US"));
+        }
         if !is_update {
             response["tool_loading_registry"] = json!(schema().tool_loading_registry);
         }
