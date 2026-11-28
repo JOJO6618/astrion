@@ -1,7 +1,7 @@
 mod client_debug;
 
 use crate::{gateway::Gateway, host_paths::HostPaths};
-use astrion_headless::workspace_catalog::RegisteredWorkspace;
+use astrion_headless::workspace_catalog::{RegisteredWorkspace, default_workspace_path};
 use astrion_headless::{
     project_git::ProjectGit,
     storage_stats, usage,
@@ -27,13 +27,6 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-fn default_handoff_workspace() -> Option<PathBuf> {
-    let home = std::env::home_dir().filter(|path| path.is_absolute())?;
-    let desktop = ["Desktop", "OneDrive/Desktop", "OneDrive/桌面"].into_iter()
-        .map(|path| home.join(path)).find(|path| path.is_dir()).unwrap_or(home);
-    Some(desktop.join("Astrion/Default"))
-}
-
 fn status_config(gateway: &Gateway, data: &Path) -> WebStatusConfig {
     WebStatusConfig {
         runtime: gateway.runtime.clone(),
@@ -51,7 +44,8 @@ pub(crate) fn headless_workspace_routes(gateway: &Arc<Gateway>, data: &Path) -> 
     let scoped = web_status::headless_router(status_config(gateway, data))
         .merge(native.workspace_router())
         .merge(astrion_headless::project_git::workspace_router(gateway.runtime.clone()))
-        .merge(astrion_headless::knowledge::web::skills_router(data.to_owned()))
+        .merge(astrion_headless::knowledge::web::skills_router(data.to_owned())
+            .layer(axum::Extension(gateway.preferences.clone())))
         .merge(astrion_headless::worktree::router_with_scope(gateway.runtime.clone(), data.to_owned()))
         .route_layer(middleware::from_fn_with_state(gateway.clone(), crate::gateway::workspace_scope));
     scoped.merge(native.system_router())
@@ -113,7 +107,8 @@ pub fn routes(
         .merge(astrion_headless::runtime::versioning::mutation_router(gateway.runtime.clone()))
         .merge(astrion_headless::runtime::web_messages::router(gateway.runtime.clone()))
         .merge(astrion_headless::runtime::process_resources::browser_router(gateway.runtime.clone()))
-        .merge(astrion_headless::knowledge::web::scoped_router(data.to_owned()))
+        .merge(astrion_headless::knowledge::web::scoped_router(data.to_owned())
+            .layer(axum::Extension(gateway.preferences.clone())))
         .merge(astrion_headless::worktree::router_with_scope(gateway.runtime.clone(), data.to_owned()))
         .merge(gateway.children.browser_router())
         .merge(workflows::browser_scoped_router(
@@ -130,7 +125,7 @@ pub fn routes(
         gateway.runtime.clone(), data, &paths.resources, gateway.catalog.clone(),
     ).map_err(io::Error::other)?
         .with_personalization(gateway.preferences.clone());
-    let chat = match default_handoff_workspace() {
+    let chat = match default_workspace_path() {
         Some(path) => chat.with_handoff_workspace(registry.clone(), path),
         None => chat,
     };

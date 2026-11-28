@@ -57,13 +57,21 @@ async fn serve() -> io::Result<()> {
     })?;
     let desktop_browser = if config.web { DesktopBrowser::from_parent()? } else { None };
     let paths = host_paths::HostPaths::resolve(&config.data, config.static_root.as_deref())?;
+    let _writer = InstanceLock::acquire(&config.data)?;
+    let listener = TcpListener::bind(config.address()).await?;
+    if config.web {
+        let registry = astrion_headless::workspace_catalog::manage::WorkspaceRegistry::new(
+            paths.workspace_config.clone(), paths.resources.clone(),
+        );
+        // A non-writable home may prevent creating Default. Keep serving the
+        // normal empty-workspace screen; never replace an unreadable catalog.
+        let _ = registry.ensure_default_workspace();
+    }
     let workspace = host_paths::Workspace::resolve(
         &config.workspace,
         &paths.workspace_config,
         &paths.resources,
     )?;
-    let _writer = InstanceLock::acquire(&config.data)?;
-    let listener = TcpListener::bind(config.address()).await?;
     let runtime = Runtime::open(&config.data)
         .map_err(io::Error::other)?
         .with_pricing(paths.resources.join("config"));
@@ -104,7 +112,7 @@ async fn serve() -> io::Result<()> {
         catalog.clone(),
         global_skills,
         paths.host_libraries.join("agentskills"),
-    );
+    ).with_workspace_skill_mirror();
     let runtime = runtime.with_personalization(preferences.clone());
     let web = if config.web {
         let mut auth_cfg = WebAuthConfig::new(&config.data, listener.local_addr()?.port());
@@ -166,10 +174,10 @@ async fn serve() -> io::Result<()> {
         children,
         paths: paths.clone(),
         workspace,
-        catalog,
+        catalog: catalog.clone(),
         workflows,
         preferences,
-        fixed_model: config.model,
+        fixed_model: config.model.clone(),
         token,
         web,
     });
@@ -216,7 +224,7 @@ async fn serve() -> io::Result<()> {
         "Astrion Rust server listening on {}",
         listener.local_addr()?
     );
-    let result = lifecycle::serve(listener, router, runtime, schedules).await;
+    let result = lifecycle::serve(listener, router, runtime, schedules, catalog, config.model).await;
     crosspet.shutdown();
     result
 }

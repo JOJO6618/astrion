@@ -1,6 +1,9 @@
 mod agent;
+pub(crate) mod adaptive_context;
 mod admission_recovery;
+mod strict_guides;
 mod approval;
+mod approval_display;
 pub(crate) mod automatic_title;
 mod billing;
 mod chat;
@@ -19,6 +22,7 @@ mod goals;
 pub mod guidance;
 pub mod host_policy;
 mod host_modes;
+mod modify_history;
 mod mode_notice;
 mod host_policy_setup;
 mod navigation;
@@ -39,6 +43,7 @@ pub(crate) mod thinking;
 pub(crate) mod thinking_auxiliary;
 mod tool_loading;
 mod tool_intent;
+mod skill_hints;
 pub(crate) mod tool_call_stream;
 mod knowledge_tools;
 mod schedule_tools;
@@ -47,6 +52,7 @@ pub(crate) mod todos;
 mod tool_categories;
 mod sub_agent_execution;
 mod system_prompt;
+pub(crate) use system_prompt::personalization_prompt;
 #[path = "versioning/mod.rs"]
 pub mod versioning;
 mod web_conversations;
@@ -418,6 +424,20 @@ impl Runtime {
         &self, workspace_id: &str, project_path: impl AsRef<Path>, tools: ToolSet,
         verify_registration: impl FnOnce() -> Result<(), RuntimeError>,
     ) -> Result<(), RuntimeError> {
+        self.bind_catalog_workspace(workspace_id, project_path.as_ref(), None, tools, verify_registration)
+    }
+
+    pub fn bind_named_workspace(
+        &self, workspace: &RegisteredWorkspace, tools: ToolSet,
+        verify_registration: impl FnOnce() -> Result<(), RuntimeError>,
+    ) -> Result<(), RuntimeError> {
+        self.bind_catalog_workspace(&workspace.id, &workspace.path, Some(&workspace.label), tools, verify_registration)
+    }
+
+    fn bind_catalog_workspace(
+        &self, workspace_id: &str, project_path: &Path, label: Option<&str>, tools: ToolSet,
+        verify_registration: impl FnOnce() -> Result<(), RuntimeError>,
+    ) -> Result<(), RuntimeError> {
         validate_workspace(workspace_id)?;
         let path = fs::canonicalize(project_path).map_err(RuntimeError::storage)?;
         if !path.is_dir() {
@@ -438,7 +458,22 @@ impl Runtime {
             return Err(RuntimeError::new(409, "Workspace is already bound to a different project path"));
         }
         store.workspaces.insert(workspace_id.into(), path);
+        if let Some(label) = label {
+            store.workspace_labels.insert(workspace_id.into(), label.to_owned());
+        }
         store.workspace_tools.insert(workspace_id.into(), tools);
+        Ok(())
+    }
+
+    pub fn refresh_workspace_label(&self, workspace: &RegisteredWorkspace) -> Result<(), RuntimeError> {
+        let mut store = self.store()?;
+        if store.workspaces.get(&workspace.id) == Some(&workspace.path)
+            && store.workspace_labels.get(&workspace.id) == Some(&workspace.label)
+        {
+            return Ok(());
+        }
+        verify_workspace_binding(&store, &workspace.id, Some(&workspace.path))?;
+        store.workspace_labels.insert(workspace.id.clone(), workspace.label.clone());
         Ok(())
     }
 
@@ -460,6 +495,7 @@ impl Runtime {
         Self::close_process_scope(&mut store, workspace_id, None);
         store.workspaces.remove(workspace_id);
         store.workspace_tools.remove(workspace_id);
+        store.workspace_labels.remove(workspace_id);
         Ok(result)
     }
 
@@ -482,10 +518,23 @@ impl Runtime {
         let store = self.store()?;
         verify_workspace_binding(&store, workspace_id, expected_path)?;
         let document = new_document(&store, workspace_id, payload, now())?;
+        Self::persist_new_session(&store, workspace_id, document)
+    }
+
+    fn persist_new_session(
+        store: &Store,
+        workspace_id: &str,
+        document: LegacyDocument,
+    ) -> Result<Value, RuntimeError> {
         let id = document.source_id().to_owned();
         store.persist(workspace_id, document, true)?;
-        versioning::set_enabled_on_create(&store, workspace_id, &id)?;
-        Ok(json!({"success":true,"conversation_id":id}))
+        let mut response = json!({"success":true,"conversation_id":id});
+        // The conversation is already durable. Report a backup failure alongside
+        // its ID so clients do not retry creation and leave duplicate sessions.
+        if let Err(error) = versioning::set_enabled_on_create(store, workspace_id, &id) {
+            response["versioning_error"] = json!(error.message);
+        }
+        Ok(response)
     }
 
     /// Durably accepts the user message before starting the model on Tokio.
@@ -566,7 +615,7 @@ impl Runtime {
         approval: Option<TaskApprovalSettings>,
         origin: Origin<'_>,
     ) -> Result<AdmittedTask, RuntimeError> {
-        self.admit_goal_task_with_notice(store, workspace_id, payload, model, admission, approval, origin, None)
+        self.admit_goal_task_with_notice(store, workspace_id, payload, model, admission, approval, origin, None, &[])
     }
 
     fn admit_goal_task_with_notice(
@@ -579,6 +628,7 @@ impl Runtime {
         mut approval: Option<TaskApprovalSettings>,
         origin: Origin<'_>,
         hidden_user_notice: Option<&str>,
+        preceding_notices: &[Value],
     ) -> Result<AdmittedTask, RuntimeError> {
         validate_payload(workspace_id, payload)?;
         if store.shutting_down { return Err(RuntimeError::new(503, "Runtime is shutting down")); }
@@ -602,6 +652,13 @@ impl Runtime {
             let scope = if admission.exclusive_workspace { "workspace" } else { "conversation" };
             return Err(RuntimeError::new(409, format!("A task is already running in this {scope}")));
         }
+        if approval.as_ref().is_some_and(|settings| settings.principal.workspace_id() != workspace_id) {
+            return Err(RuntimeError::new(403, "Task approval workspace does not match"));
+        }
+        let skill_sync_failed = admission.tools.allows_workflow()
+            && self.personalization.as_ref().is_some_and(|settings| {
+                settings.prepare_workspace_skills(&store.workspaces[workspace_id]).is_err()
+            });
         let created_at = now();
         let create = requested_id.is_none();
         let document = match requested_id {
@@ -617,6 +674,8 @@ impl Runtime {
         let conversation_id = document.source_id().to_owned();
         let workspace = &store.workspaces[workspace_id];
         goals::verify_conversation_root(workspace, document.raw())?;
+        let skill_messages = crate::knowledge::composer_skill_messages(workspace, &store.data_dir, &payload["skill_refs"])
+            .map_err(RuntimeError::bad_request)?;
         if !matches!(origin, Origin::Passive) {
             goals::verify_goal_identity(store, workspace_id, &conversation_id)?;
         }
@@ -651,9 +710,6 @@ impl Runtime {
             admission.tools
         };
         let worktree_notice = tools.allows_workflow().then(|| worktree::notice(&mut document["metadata"])).flatten();
-        if approval.as_ref().is_some_and(|settings| settings.principal.workspace_id() != workspace_id) {
-            return Err(RuntimeError::new(403, "Task approval workspace does not match"));
-        }
         let user = json!({"role":"user","content":message});
         let mut durable_user = user.clone();
         let message_source = optional_string(payload, "message_source")?.map(str::to_owned);
@@ -675,6 +731,10 @@ impl Runtime {
         task.max_iterations=payload["max_iterations"].as_u64().filter(|n| *n>0);
         task.completion = Some(completion.clone());
         task.execution_root = execution_root;
+        if skill_sync_failed {
+            task.emit("skill_sync_warning", json!({"message":
+                crate::web_assets::personalization::skill_mirror_warning(&store.data_dir)}));
+        }
         let mut prepared = None;
         self.goals.admit(crate::goals::Admission {
             conversation_id: &conversation_id, task_id: &task_id, message, request: &request, origin,
@@ -686,7 +746,9 @@ impl Runtime {
                 settings.apply_conversation_modes(&document["metadata"]);
             }
             task.approval = approval;
-            system_prompt::freeze(store, workspace_id, &mut document, model, tools.writer().is_some())?;
+            system_prompt::freeze(self, store, workspace_id, &mut document, model, system_prompt::ToolContext {
+                writer: tools.writer().is_some(), workflow: tools.allows_workflow(), approval: task.approval.as_ref(),
+            })?;
             // 空闲期切换的模式在下一条消息前补发一次；新对话在这里静默对齐基线。
             let mode_notices = document["metadata"].as_object_mut()
                 .map(|metadata| {
@@ -719,6 +781,12 @@ impl Runtime {
                 emit_user_message(&mut task, text, notice["metadata"].clone());
                 durable.push(notice);
             }
+            for notice in preceding_notices {
+                let text = notice["content"].as_str().unwrap_or_default();
+                messages.push(json!({"role":"user","content":text}));
+                emit_user_message(&mut task, text, notice["metadata"].clone());
+                durable.push(notice.clone());
+            }
             let (submitted, model_input) = if guidance::has_attachments(payload) {
                 guidance::initial_media(
                     payload, durable_user, &store.data_dir, workspace,
@@ -731,6 +799,16 @@ impl Runtime {
             let input_index = prior_count + durable.len();
             durable.extend(submitted);
             let mut model_input = model_input;
+            for skill in skill_messages {
+                model_input.push(json!({"role":"user","content":skill["content"]}));
+                durable.push(skill);
+            }
+            if tools.allows_workflow() && matches!(origin, Origin::User)
+                && let Some(hint) = skill_hints::for_message(&store.data_dir, message)
+            {
+                model_input.push(json!({"role":"system","content":hint["content"]}));
+                durable.push(hint);
+            }
             if let Some(notice) = hidden_user_notice {
                 let model_notice = json!({"role":"user","content":notice});
                 let mut durable_notice = model_notice.clone();
@@ -1003,7 +1081,7 @@ impl Runtime {
         Ok((!restricted).then(|| store.data_dir.clone()))
     }
 
-    fn record_usage(&self, id: &str, usage: &Value) -> Result<(), String> {
+    fn record_usage(&self, id: &str, usage: &Value, request_model: Option<&str>) -> Result<(), String> {
         let mut store = self.store().map_err(|error| error.message)?;
         let task = writable_task(&mut store, id)?;
         let workspace_id = task.workspace_id.clone();
@@ -1011,16 +1089,17 @@ impl Runtime {
         let (header, _) = store.header(&workspace_id, &conversation_id).map_err(|error| error.message)?;
         let mut stats = TokenStats::from_document(&header["token_statistics"]);
         if stats.record(usage) {
-            store.append_messages(&workspace_id, &conversation_id, Vec::new(), now(), Some(&stats), None)
-                .map_err(|error| error.message)?;
-            let threshold = crate::web_assets::personalization::automatic_deep_limit(&store.data_dir,&header["metadata"]).map_err(|e| e.to_string())?;
-            let task = writable_task(&mut store,id)?;
-            if task.kind=="chat" && task.compression_stage.is_none() && !task.compression_pending
-                && stats.current_context_tokens.zip(threshold).is_some_and(|(count,limit)| count>=limit) {
-                task.compression_pending=true;
-                task.auto_compression=true;
-            }
-            task.emit("token_update", stats.event_data());
+            let stamp = now();
+            let mut baseline = 0;
+            store.append_with_metadata(&workspace_id, &conversation_id, Vec::new(), stamp, Some(&stats), None, |metadata| {
+                if let Some(model) = request_model {
+                    adaptive_context::record(metadata, usage, model, stamp);
+                }
+                baseline = metadata["context_baseline_tokens"].as_u64().unwrap_or_default();
+            }).map_err(|error| error.message)?;
+            let mut event = stats.event_data();
+            event["context_baseline_tokens"] = json!(baseline);
+            writable_task(&mut store, id)?.emit("token_update", event);
         }
         Ok(())
     }
@@ -1134,7 +1213,8 @@ fn new_document_with_id(
             "execution_mode":"sandbox","pending_permission_mode":null,
             "pending_execution_mode":null,"frozen_system_prompt":null,
             "workspace_memory_enabled":true,"has_images":false,"has_videos":false,"total_messages":0,"total_tools":0,
-            "status":"active","compression_count":0,"deep_compression_records":[]
+            "status":"active","compression_count":0,"deep_compression_records":[],
+            "context_baseline_pending":true
         },
         "token_statistics":{}
     });
@@ -1200,10 +1280,6 @@ fn required_message(payload: &Value) -> Result<&str, RuntimeError> {
     }
     if message.chars().count() > 200_000 {
         return Err(RuntimeError::bad_request("message is too long"));
-    }
-    let skills = &payload["skill_refs"];
-    if !skills.is_null() && !skills.as_array().is_some_and(Vec::is_empty) {
-        return Err(RuntimeError::bad_request("skill_refs are unsupported by this runtime"));
     }
     Ok(message)
 }
