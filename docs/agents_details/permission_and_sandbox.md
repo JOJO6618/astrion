@@ -101,6 +101,16 @@
 - **Linux 宿主机（2026-10）= 管理员安装的受限助手**：bwrap 最小文件系统 + seccomp + AppArmor + systemd/cgroup IP 过滤；不再挂载宿主 `/`。共享 host 网络保证双向 localhost；restricted 允许回环和授权路径 Unix socket、阻断抽象 Unix socket；none 保留匿名 stream/seqpacket socketpair。最后降到真实普通 UID 并清能力。首批 Ubuntu 24.04/kernel 6.8 隔离实验通过，系统全局安装和其它发行版仍待验收。原生 IO 与精确系统白名单同源，不给实际宿主 `/tmp` 隐式授权。具体约束见 §20。
 - **Windows = WSL2 最小根文件系统（白名单）**——命名空间内只有系统目录+工作区，天然符合。
 
-### 私有工作区记忆的内置路径能力（2026-11-07）
+### 私有工作区记忆的内置路径能力（2026-11-07，Rust 版 2026-11-29 同步）
 
-用户配置来源仍为环境变量与路径授权文件；此外，受信任的 FileManager 资源装配会注册当前工作区对应的外置记忆目录。`get_macos_readable_paths`／`get_macos_writable_paths` 动态并入该精确目录，复用三平台沙箱与原生 IO 的共同入口，不写回用户配置、不授权共享数据根。子实例只追加此隐式读根，固定窄写根和 readonly/plan 限制不变。“主写子读”是默认维护策略，不声称缩小 full_access 等既有能力。已全文注入的主对话文件免工具预读、auto_approval 下按内置工作区资源放行，人工审批仍沿用原规则。完整说明见 `docs/workspace_memory.md`。
+用户配置来源仍为环境变量与路径授权文件；此外，`HostPolicy::configured_paths` 在 `include_memory` 为真时把当前工作区对应的 `<DATA_DIR>/memory/<namespace>` 精确目录并入可写与可读集合（`backend-rust/src/process_runtime/policy.rs`），复用三平台沙箱与原生 IO 的共同入口，不写回用户配置、不授权共享数据根。`include_memory` 由调用方按 `Owner.actor.is_none()` 传入，即**主智能体有、子智能体没有**；前台命令、后台命令与持久终端（含 reset 重建）同源。原生文件工具仍走 `HostFileRoot::ProjectMemory` 专用入口。已全文注入的主对话文件免工具预读、auto_approval 下按内置工作区资源放行，人工审批仍沿用原规则。完整说明见 `docs/workspace_memory.md`。
+
+### 运行态数据目录与部署配置目录（2026-11-29 与 Python 版对齐）
+
+**数据根（`DATA_DIR`）与部署配置目录（`DEPLOY_CONFIG_DIR`）不再被沙箱特殊拒绝。** Rust 迁移期曾在 seatbelt profile 里对两者加 `deny file-read*` / `deny file-write*`（后置于所有 allow，覆盖路径授权），并在路径授权入口由 `forbidden_path` 直接拒绝、在工作区/执行根校验里排除；现全部移除，行为回到 Python 版：
+
+- 沙箱仍是 deny-default 白名单：数据目录不在默认白名单里，**默认照样读不到**；需要时由用户在「路径授权」中加入。
+- 路径授权可以授权数据目录 / 配置目录（`validate_paths` 只按 `macos_deny_read_paths`、`.env` 正则等策略拒绝）。
+- 工作区与执行根允许落在其中，Linux/Windows 也不再拒绝挂载这两个目录。
+- 不属于沙箱边界的例外仍保留：`versioning`（深/浅备份）拒绝把运行态数据目录纳入检查点，记忆授权仍拒绝落在 deploy 目录内。
+

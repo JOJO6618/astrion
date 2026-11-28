@@ -114,13 +114,14 @@ impl HostPolicy {
         mode: ExecutionMode,
         script: Option<&str>,
         fixed_write_root: Option<&Path>,
+        include_memory: bool,
     ) -> io::Result<Command> {
         if !(match mode { ExecutionMode::Sandbox => self.supports_processes(), ExecutionMode::Direct => self.supports_direct() }) {
             return Err(denied("The selected Host execution environment is unavailable"));
         }
-        if workspace.parent().is_none() || workspace.starts_with(&self.data) || workspace.starts_with(&self.deploy)
+        if workspace.parent().is_none()
             || !cwd.starts_with(workspace) || workspace.canonicalize()? != workspace || cwd.canonicalize()? != cwd
-            || !cwd.is_dir() || cwd.starts_with(&self.data) || cwd.starts_with(&self.deploy)
+            || !cwd.is_dir()
         {
             return Err(denied("The bound execution directory is outside the sandbox scope"));
         }
@@ -135,17 +136,9 @@ impl HostPolicy {
             if mode == ExecutionMode::Direct {
                 return super::windows::direct(cwd,script);
             }
-            if self.data.starts_with(workspace) || self.deploy.starts_with(workspace) {
-                return Err(denied("A work directory containing private application data cannot be mounted"));
-            }
-            let (_, writable, readable) = self.configured_paths(workspace)?;
+            let (_, writable, readable) = self.configured_paths(workspace, include_memory)?;
             let resolve = |paths: Vec<String>| paths.iter().map(|path| {
                 let path = expand(path)?.canonicalize()?;
-                if path.starts_with(&self.data) || path.starts_with(&self.deploy)
-                    || self.data.starts_with(&path) || self.deploy.starts_with(&path)
-                {
-                    return Err(denied("A private application directory cannot be mounted"));
-                }
                 path_text(&path).map(str::to_owned)
             }).collect::<io::Result<Vec<_>>>();
             let writable = if fixed_write_root.is_some() { Vec::new() } else { resolve(writable)? };
@@ -156,17 +149,9 @@ impl HostPolicy {
         let argv = ["/bin/bash","--noprofile","--norc","-c",shell_script(script)];
         #[cfg(target_os = "linux")]
         if mode == ExecutionMode::Sandbox {
-            if self.data.starts_with(workspace) || self.deploy.starts_with(workspace) {
-                return Err(denied("A work directory containing private application data cannot be mounted"));
-            }
-            let (_, writable, readable) = self.configured_paths(workspace)?;
+            let (_, writable, readable) = self.configured_paths(workspace, include_memory)?;
             let expand = |paths: Vec<String>| paths.iter().map(|path| {
                 let path = expand(path)?;
-                if path.starts_with(&self.data) || path.starts_with(&self.deploy)
-                    || self.data.starts_with(&path) || self.deploy.starts_with(&path)
-                {
-                    return Err(denied("A private application directory cannot be mounted"));
-                }
                 path_text(&path).map(str::to_owned)
             }).collect::<io::Result<Vec<_>>>();
             let writable = if fixed_write_root.is_some() { Vec::new() } else { expand(writable)? };
@@ -174,7 +159,7 @@ impl HostPolicy {
         }
         let command = match mode {
             ExecutionMode::Sandbox => {
-                let profile = self.profile(workspace, access, fixed_write_root)?;
+                let profile = self.profile(workspace, access, fixed_write_root, include_memory)?;
                 let mut command = Command::new("/usr/bin/sandbox-exec");
                 command.args(["-p",&profile]).args(argv);
                 command
@@ -191,7 +176,8 @@ impl HostPolicy {
         }
     }
 
-    fn configured_paths(&self, workspace: &Path) -> io::Result<(Value, Vec<String>, Vec<String>)> {
+    fn configured_paths(&self, workspace: &Path, include_memory: bool)
+        -> io::Result<(Value, Vec<String>, Vec<String>)> {
         let policy = read_object(&self.deploy.join("host_sandbox_policy.json"))?;
         let workspaces = match policy.get("workspaces") {
             None => None,
@@ -204,6 +190,16 @@ impl HostPolicy {
         }
         let mut writable = strings(policy.get("macos_writable_paths"))?;
         writable.extend(strings(local.and_then(|paths| paths.get("writable")))?);
+        // Project memory is a runtime capability of the main agent (never of a
+        // child agent), matching the previous Python host_memory_roots behavior.
+        if include_memory
+            && let Ok(namespace) = crate::knowledge::workspace_namespace(workspace)
+        {
+            let memory = self.data.join("memory").join(namespace);
+            if memory.is_dir() {
+                writable.push(path_text(&memory)?.to_owned());
+            }
+        }
         if let Some(paths) = std::env::var_os("HOST_SANDBOX_MACOS_WRITABLE_PATHS") {
             let paths = paths.into_string().map_err(|_| denied("Invalid configured sandbox write paths"))?;
             writable.extend(paths.split(',').map(str::trim).filter(|path| !path.is_empty()).map(str::to_owned));
@@ -214,8 +210,9 @@ impl HostPolicy {
         Ok((policy, writable, readable))
     }
 
-    fn profile(&self, workspace: &Path, access: SandboxAccess, fixed_write_root: Option<&Path>) -> io::Result<String> {
-        let (policy, mut writable, mut readable) = self.configured_paths(workspace)?;
+    fn profile(&self, workspace: &Path, access: SandboxAccess, fixed_write_root: Option<&Path>,
+        include_memory: bool) -> io::Result<String> {
+        let (policy, mut writable, mut readable) = self.configured_paths(workspace, include_memory)?;
         readable.extend([
             "/bin", "/sbin", "/usr", "/lib", "/System", "/Library/Apple",
             "/Library/Developer/CommandLineTools", "/Library/Preferences", "/Applications",
@@ -293,26 +290,6 @@ impl HostPolicy {
                 return Err(denied("Unsupported sandbox deny expression"));
             }
             profile.push_str(&format!("(deny file-read* (regex #\"{pattern}\"))\n"));
-        }
-        let preferences = self.data.join("personalization.json");
-        let shared_preferences = match fs::symlink_metadata(&preferences) {
-            Ok(info) if info.is_symlink() => Some(preferences.canonicalize()?),
-            Ok(_) => None,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-            Err(error) => return Err(error),
-        };
-        for private in [&self.data, &self.deploy] {
-            rule(&mut profile, "deny file-read*", "subpath", private)?;
-            rule(&mut profile, "deny file-write*", "subpath", private)?;
-        }
-        if let Some(preferences) = shared_preferences {
-            for protected in [preferences.clone(), preferences.with_file_name("command_blocking.json")] {
-                let canonical = canonical_if_present(&protected)?;
-                for form in std::iter::once(protected).chain(canonical) {
-                    rule(&mut profile, "deny file-read*", "literal", &form)?;
-                    rule(&mut profile, "deny file-write*", "literal", &form)?;
-                }
-            }
         }
         Ok(profile)
     }
