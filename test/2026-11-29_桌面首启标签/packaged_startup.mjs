@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
@@ -99,7 +100,10 @@ async function verifyStartupView(app) {
       const animated = await contents.executeJavaScript(sample);
       await setMotion('reduce');
       const reduced = await contents.executeJavaScript(sample);
-      return { animated, reduced };
+      const avatarWidth = await contents.executeJavaScript(
+        'document.querySelector(".startup-avatar-frame").getBoundingClientRect().width'
+      );
+      return { animated, reduced, avatarWidth };
     } finally {
       contents.debugger.detach();
     }
@@ -108,10 +112,92 @@ async function verifyStartupView(app) {
   assert.ok(new Set(frames.animated).size > 1, 'The startup avatar should animate');
   assert.ok(frames.reduced.every(Boolean));
   assert.equal(new Set(frames.reduced).size, 1, 'Reduced motion should keep the startup avatar static');
+  assert.ok(frames.avatarWidth >= 120, `The startup avatar outline is only ${frames.avatarWidth}px wide`);
+  console.log(`Startup avatar outline width: ${frames.avatarWidth.toFixed(1)} px`);
   return startup;
 }
 
-async function startup(expectedKey, checkAnimation = false) {
+async function verifyHistoryView(app) {
+  const context = app.context();
+  const findPage = (predicate) => waitFor(() => context.pages().find((page) => (
+    page.url() && predicate(new URL(page.url()))
+  )), Boolean);
+  const chrome = await findPage((url) => url.pathname === '/chrome');
+  const origin = new URL(chrome.url()).origin;
+  const csrf = await (await context.request.get(`${origin}/api/csrf-token`)).json();
+  const post = async (path, data) => {
+    const response = await context.request.post(`${origin}${path}`, {
+      data, headers: { 'x-csrf-token': csrf.token, 'x-astrion-workspace-id': 'default', origin }
+    });
+    const result = await response.json();
+    assert(response.ok() && result.success, `${path} ${response.status()} ${JSON.stringify(result)}`);
+    return result;
+  };
+  const { conversation_id: id } = await post('/api/runtime/sessions', {});
+  const gate = Promise.withResolvers();
+  const routePattern = `**/api/conversations/${id}/bootstrap*`;
+  const todoTitle = 'Desktop history todo';
+  const bodyText = 'Desktop history body';
+  await context.route(routePattern, async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    const history = Array.from({ length: 600 }, (_, index) => ({
+      id: `fixture-${index}`,
+      message_id: `fixture-${index}`,
+      role: index % 2 === 0 ? 'user' : 'assistant',
+      content: `**History item ${index + 1}**\n\n${'Synthetic conversation content. '.repeat(10)}`
+    }));
+    json.data.messages = [...history, { id: 'fixture-u', message_id: 'fixture-u', role: 'user', content: bodyText }];
+    json.data.todo_list = { tasks: [{ index: 1, title: todoTitle, status: 'pending' }] };
+    await gate.promise;
+    await route.fulfill({ response, json });
+  });
+  try {
+    const tabKey = 'tab_history_fixture';
+    const outcome = await post('/api/conversation-tabs/commands', {
+      command_id: randomUUID(), action: 'open',
+      payload: { key: tabKey, conversation_id: id, conversation_kind: 'agent', workspace_id: 'default' }
+    });
+    assert.equal(outcome.state.active_key, tabKey);
+    const history = await findPage((url) => url.searchParams.get('tab') === tabKey);
+    history.setDefaultTimeout(10000);
+    const opening = history.locator('.conversation-opening--content');
+    await opening.waitFor();
+    const cdp = await context.newCDPSession(history);
+    const setMotion = (value) => cdp.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value }]
+    });
+    await setMotion('reduce');
+    await history.waitForFunction(() => document.querySelector('.conversation-opening__avatar')?.getAnimations().length === 0);
+    const width = (await opening.locator('.conversation-opening__frame').boundingBox()).width;
+    assert(width >= 120, `The history avatar outline is only ${width}px wide`);
+    const box = await opening.boundingBox();
+    assert.deepEqual(box, await history.locator('.chat-container').boundingBox());
+    assert.equal(box.width, await history.evaluate(() => innerWidth));
+    await chrome.locator('.chrome-tab-strip').waitFor();
+    assert.equal(await history.locator('.quick-dock').evaluate((element) => getComputedStyle(element).display), 'none');
+    await setMotion('no-preference');
+    const avatar = '.conversation-opening__avatar';
+    await history.waitForFunction((selector) => (
+      document.querySelector(selector)?.getAnimations()[0]?.playState === 'running'
+    ), avatar);
+    const first = await history.locator(avatar).evaluate((element) => element.getAnimations()[0].currentTime);
+    await history.waitForFunction(({ avatar, first }) => (
+      document.querySelector(avatar)?.getAnimations()[0]?.currentTime > first
+    ), { avatar, first });
+    gate.resolve();
+    await history.locator('.messages-area').getByText(bodyText, { exact: true }).waitFor();
+    await history.locator('.quick-dock:not(.quick-dock--empty)').getByText(todoTitle, { exact: true }).waitFor();
+    assert.equal(await opening.count(), 0);
+    await cdp.detach();
+    console.log(`Desktop history avatar outline: ${width.toFixed(1)} px. The full-width bounce hands off to 601 history messages and saved todo.`);
+  } finally {
+    gate.resolve();
+    await context.unroute(routePattern);
+  }
+}
+
+async function startup(expectedKey, { checkAnimation = false, checkHistory = false } = {}) {
   const backend = checkAnimation ? await holdBackend() : null;
   const app = await _electron.launch({
     executablePath: join(appPath, 'Contents/MacOS/Astrion'), env: { ...env, ...backend?.env }, timeout: 15000
@@ -158,6 +244,7 @@ async function startup(expectedKey, checkAnimation = false) {
       }, startupView), Boolean);
       assert.ok(Date.now() - snapshotReadyAt < 7000, 'The first view should take over before the recovery timeout');
     }
+    if (checkHistory) await verifyHistoryView(app);
     return tab.key;
   } finally {
     await app.close();
@@ -165,7 +252,7 @@ async function startup(expectedKey, checkAnimation = false) {
 }
 
 try {
-  const first = await startup(undefined, true);
+  const first = await startup(undefined, { checkAnimation: true });
   console.log('Cold start animates before backend readiness, respects reduced motion and hands off in the same window.');
   await startup(first);
   console.log('Fresh launch opens one active empty conversation. Restart restores the same tab.');
@@ -176,7 +263,7 @@ try {
   assert.ok(state);
   Object.assign(state, { tabs: [], active_key: '', workspace_id: '', renderers: {} });
   await writeFile(stateFile, JSON.stringify(users));
-  assert.notEqual(await startup(), first);
+  assert.notEqual(await startup(undefined, { checkHistory: true }), first);
   console.log('A saved empty tab list also opens a new conversation.');
 } finally {
   await rm(root, { recursive: true });

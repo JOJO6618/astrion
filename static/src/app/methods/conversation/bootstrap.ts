@@ -232,7 +232,8 @@ export const bootstrapMethods = {
       this.handleCompressionState(
         data.compression || { conversation_id: normalizedId, in_progress: false }
       );
-      useQuickDockStore().setEditedFiles(data.edited_files || []);
+      const quickDock = useQuickDockStore();
+      quickDock.setEditedFiles(data.edited_files || []);
       useFileStore().setTodoList(data.todo_list || null);
       useResourceStore().setCurrentContextTokens(Number(data.current_context_tokens || 0));
       useResourceStore().setContextBaselineTokens(Number(data.context_baseline_tokens || 0));
@@ -255,6 +256,8 @@ export const bootstrapMethods = {
           }`
         );
       }
+      // Reveal the snapshot's panel content in the same render as the history.
+      if (this.historyLoadingFor) quickDock.settleInitialContent();
       this.historyLoading = false;
       this.historyLoadingFor = null;
       this.refreshBlankHeroState();

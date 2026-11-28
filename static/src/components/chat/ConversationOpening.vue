@@ -1,5 +1,9 @@
 <template>
-  <div class="conversation-opening conversation-opening--content">
+  <div
+    class="conversation-opening conversation-opening--content"
+    :role="failed ? undefined : 'status'"
+    :aria-label="failed ? undefined : $t('appCore.openingConversation')"
+  >
     <template v-if="failed">
       <p role="alert">{{ $t('appCore.conversationOpenFailed') }}</p>
       <button type="button" class="conversation-opening__retry" @click="retry">
@@ -7,126 +11,144 @@
       </button>
     </template>
     <template v-else>
-      <svg width="64" height="48" viewBox="0 60 400 300" aria-hidden="true">
-        <ellipse
-          ref="shadow"
-          cx="200"
-          cy="342"
-          rx="66"
-          ry="7"
-          fill="currentColor"
-          fill-opacity="0.13"
-        />
-        <path
-          ref="frame"
-          :d="avatarOutline"
-          transform="translate(100 165)"
-          class="conversation-opening__frame"
-        />
-        <path ref="leftEye" d="M184 250v22" class="conversation-opening__eye" />
-        <path ref="rightEye" d="M216 250v22" class="conversation-opening__eye" />
-      </svg>
-      <p role="status">{{ $t('appCore.openingConversation') }}</p>
+      <div class="conversation-opening__visual" aria-hidden="true">
+        <div ref="shadow" class="conversation-opening__shadow"></div>
+        <div ref="avatar" class="conversation-opening__avatar">
+          <svg ref="outline" class="conversation-opening__outline" viewBox="0 0 200 200">
+            <path ref="frame" :d="avatarOutline" class="conversation-opening__frame" />
+          </svg>
+          <svg ref="eyes" class="conversation-opening__eyes" viewBox="0 0 200 200">
+            <path d="M84 85v22 M116 85v22" class="conversation-opening__eye" />
+          </svg>
+        </div>
+      </div>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { isViewVisible, onViewVisibilityChange } from '@/app/methods/ui/viewVisibility';
 import { useConversationTabsStore } from '@/stores/conversationTabs';
-import { avatarOutline, createOpeningMotion } from './conversationOpeningMotion';
+import { avatarOutline, createCompositedOpeningMotion } from './conversationOpeningMotion';
 
-const props = defineProps<{ failed?: boolean }>();
+defineProps<{ failed?: boolean }>();
 const tabs = useConversationTabsStore();
+const motionReady = computed(() => !tabs.enabled || !!tabs.viewKey);
+const viewVisible = ref(isViewVisible());
+const avatar = ref<HTMLElement>();
+const outline = ref<SVGSVGElement>();
+const eyes = ref<SVGSVGElement>();
+const shadow = ref<HTMLElement>();
 const frame = ref<SVGPathElement>();
-const leftEye = ref<SVGPathElement>();
-const rightEye = ref<SVGPathElement>();
-const shadow = ref<SVGEllipseElement>();
-const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
-let reducesMotion = motionPreference.matches;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let removeVisibilityListener: (() => void) | undefined;
-let draw: ReturnType<typeof createOpeningMotion> | undefined;
-let request = 0;
-let previousFrame: number | undefined;
-let elapsed = 0;
+let animations: Animation[] = [];
 
-function canPlay() {
-  return (
-    !props.failed &&
-    !reducesMotion &&
-    !document.hidden &&
-    isViewVisible() &&
-    (!tabs.enabled || !!tabs.viewKey)
-  );
-}
-
-function tick(now: number) {
-  request = 0;
-  if (!canPlay() || !frame.value || !leftEye.value || !rightEye.value || !shadow.value) return;
-  draw ??= createOpeningMotion(frame.value, leftEye.value, rightEye.value, shadow.value);
-  if (previousFrame === undefined) frame.value.removeAttribute('transform');
-  else elapsed += Math.min(now - previousFrame, 50);
-  previousFrame = now;
-  draw(elapsed);
-  request = window.requestAnimationFrame(tick);
+function cancelPlayback() {
+  for (const animation of animations) animation.cancel();
+  animations = [];
 }
 
 function updatePlayback() {
-  if (!canPlay()) {
-    window.cancelAnimationFrame(request);
-    request = 0;
-    previousFrame = undefined;
-  } else if (!request) {
-    request = window.requestAnimationFrame(tick);
+  if (
+    !motionReady.value ||
+    reducedMotion.matches ||
+    !avatar.value ||
+    !outline.value ||
+    !eyes.value ||
+    !shadow.value ||
+    !frame.value
+  ) {
+    cancelPlayback();
+    return;
   }
-}
-
-function onMotionPreferenceChange(event: MediaQueryListEvent) {
-  reducesMotion = event.matches;
-  updatePlayback();
-  if (!reducesMotion) return;
-  frame.value?.setAttribute('d', avatarOutline);
-  frame.value?.setAttribute('transform', 'translate(100 165)');
-  leftEye.value?.setAttribute('d', 'M184 250v22');
-  rightEye.value?.setAttribute('d', 'M216 250v22');
-  shadow.value?.setAttribute('rx', '66');
-  shadow.value?.setAttribute('ry', '7');
-  shadow.value?.setAttribute('fill-opacity', '0.13');
+  if (animations.length === 0) {
+    animations = createCompositedOpeningMotion(
+      avatar.value,
+      outline.value,
+      eyes.value,
+      shadow.value,
+      frame.value
+    );
+  }
+  const playing = viewVisible.value && !document.hidden;
+  const [first] = animations;
+  if (first.playState === (playing ? 'running' : 'paused')) return;
+  const position = Number(first.currentTime ?? 0);
+  const startTime = Number(document.timeline.currentTime ?? 0) - position;
+  for (const animation of animations) {
+    if (playing) {
+      animation.startTime = startTime;
+    } else {
+      animation.pause();
+      animation.currentTime = position;
+    }
+  }
 }
 
 function retry() {
   window.location.reload();
 }
 
+watch([motionReady, viewVisible, avatar], updatePlayback, { flush: 'post' });
 onMounted(() => {
-  removeVisibilityListener = onViewVisibilityChange(updatePlayback);
+  removeVisibilityListener = onViewVisibilityChange((visible) => {
+    viewVisible.value = visible;
+  });
+  viewVisible.value = isViewVisible();
   document.addEventListener('visibilitychange', updatePlayback);
-  motionPreference.addEventListener('change', onMotionPreferenceChange);
+  reducedMotion.addEventListener('change', updatePlayback);
   updatePlayback();
 });
-watch(() => [tabs.enabled, tabs.viewKey], updatePlayback, { flush: 'post' });
-watch(
-  () => props.failed,
-  () => {
-    draw = undefined;
-    elapsed = 0;
-    updatePlayback();
-  },
-  { flush: 'post' }
-);
+
 onBeforeUnmount(() => {
-  window.cancelAnimationFrame(request);
   removeVisibilityListener?.();
   document.removeEventListener('visibilitychange', updatePlayback);
-  motionPreference.removeEventListener('change', onMotionPreferenceChange);
+  reducedMotion.removeEventListener('change', updatePlayback);
+  cancelPlayback();
 });
 </script>
 
 <style scoped lang="scss">
 .conversation-opening--content {
-  z-index: 1;
+  z-index: 60;
   background: var(--chat-surface-color);
+  pointer-events: auto;
+}
+
+.conversation-opening__visual {
+  position: relative;
+}
+
+.conversation-opening__avatar {
+  position: absolute;
+  top: 35%;
+  left: 25%;
+  width: 50%;
+  aspect-ratio: 1;
+}
+
+.conversation-opening__avatar svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.conversation-opening__eyes {
+  transform-origin: 50% 48%;
+}
+
+.conversation-opening__shadow {
+  position: absolute;
+  top: 91.67%;
+  left: 33.5%;
+  width: 33%;
+  height: 4.67%;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.13;
 }
 
 .conversation-opening__retry {
@@ -138,7 +160,6 @@ onBeforeUnmount(() => {
   color: var(--text-primary);
   font: inherit;
   cursor: pointer;
-  pointer-events: auto;
 
   &:hover {
     background: var(--hover-bg);
