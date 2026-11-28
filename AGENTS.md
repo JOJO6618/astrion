@@ -422,7 +422,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 > 显示加载唯一入口：`server/conversation_bootstrap.py` + `static/src/app/methods/conversation/bootstrap.ts`；契约 `docs/运行对话显示快照契约.md`。
 
-- **桌面标签导航（v3 多视图）**：标签唯一写者仍是 `modules/desktop_navigation/`（state v3：`placement`、`page`、`renderers`；无 navigation/commit/resume）。每个标签一个独立内容视图，**视图一生固定绑定一个标签**（启动 `attach {key, renderer_id}`）；侧边栏点击/新建/工作区/模式切换一律发命令并转发快照，由壳层切视图。仅 chrome 视图轮询快照、壳层广播（revision 更大者）。发送守卫校验 attach＋renderer 所有权＋标签与可见 session 一致；隐藏视图降频（≈1s、不停止）。**禁止恢复** eval 标签桥、全列表 PUT、pending→commit 门禁。契约 `docs/desktop_navigation.md`。
+- **桌面标签导航（v3 多视图）**：标签唯一写者在 `backend-rust/src/navigation/`（state v3：`placement`、`page`、`renderers`；无 navigation/commit/resume）。空标签快照在默认工作区可用时，于同一写锁下创建并保存活动的 Agent 新对话标签。每个标签一个独立内容视图，**视图一生固定绑定一个标签**（启动 `attach {key, renderer_id}`）；侧边栏点击/新建/工作区/模式切换一律发命令并转发快照，由壳层切视图。仅 chrome 视图轮询快照、壳层广播（revision 更大者）。发送守卫校验 attach＋renderer 所有权＋标签与可见 session 一致；隐藏视图降频（≈1s、不停止）。**禁止恢复** eval 标签桥、全列表 PUT、pending→commit 门禁。契约 `docs/desktop_navigation.md`。
 - **零工作区与默认工作区（仅 host）**：首次启动且 catalog 为空时 `ensure_default_host_workspace` 建默认工作区（`~/Desktop/Astrion/Default`，无桌面回退 `~/Astrion/Default`）；写过 `auto_default_workspace` 标记后即使删空也不重建；chat→agent 交接复用同一路径函数。零工作区是正常空态：`code=no_workspace` 时前端静默忽略、**不跳转**；**禁止用组件级 `currentHostWorkspaceId` 判断**；GET 快照不得 503；无模型时 `/new` 装配不报错，只在发送时给 `no_model_configured`。
 - **显示加载**：`conversation_view/` 冻结已提交历史前缀并增量维护当前任务显示投影，同一事务捕获投影、主任务摘要与绝对 `next_event_idx`；前端离线构造后一次提交，再用 `attachSnapshot` 从该游标续接。**有限事件 deque 只用于增量，不用于重建全部显示。**
 - **禁止恢复旁路**：不要恢复 `restoreTaskState`、从事件 0 重放、末条角色/工具猜边界、文本匹配去重、全历史扫描补工具注册、mounted/watcher 第二次恢复、对账独立写消息/归零游标或全局 task handler。
@@ -433,7 +433,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **工作区导航**：目标工作区与对话随快照一次提交，选择写入串行；同源 API 派发时捕获明确工作区；首次路由先取真实身份，**未知作用域不得猜为 default**；目录刷新不改写已提交的可见身份。
 - **输入草稿与运行引导**：无提前输入排队 UI、无自动续发；运行中发送直接作为引导，失败保留输入。引导附件复用 `media_paths`/`file_paths` 隐藏通知（`media_paths_only`），历史重建只传路径。草稿按「用户／工作区／对话」独立，localStorage + 服务器后台重试，以 revision CAS 防旧写覆盖；**不用无 CSRF 的 beacon**。回归 `test/2026-10-23_对话草稿与运行引导/`。
 - **查询／运行分层**：`context/workspace.py` 解析可信路径、`data.py` 轻量存储、`resources.py` 装配执行实例；bootstrap、列表、草稿、Token、模式及导航辅助查询**不得为读取而创建 WebTerminal／执行实例或复制技能**。
-- **启动期预热与端口复用**：壳层必须在 `waitBackendReady` 之后、**任何视图创建之前**完成一次免密 `host-login`（`session-priming.js`），否则首个 `/api/conversation-tabs` 401 →「同步失败」。后端端口复用上次值（`userData/backend-port.json`）——`SESSION_COOKIE_NAME` 与 localStorage 均按 origin 隔离。首帧主题经 `shell:theme-get` 注入 `window.__ASTRION_INITIAL_THEME__`，内联脚本优先读它。
+- **启动期预热与端口复用**：主窗口可先展示包内启动头像，正式内容首帧就绪后交接。壳层必须在 `waitBackendReady` 之后、**正式 chrome 和内容视图创建之前**完成一次免密 `host-login`（`session-priming.js`），否则首个 `/api/conversation-tabs` 401 →「同步失败」。后端端口复用上次值（`userData/backend-port.json`）——`SESSION_COOKIE_NAME` 与 localStorage 均按 origin 隔离。首帧主题经 `shell:theme-get` 注入 `window.__ASTRION_INITIAL_THEME__`，内联脚本优先读它。
 - 回归：`python -B test/2026-10-07_运行对话快照/run_regressions.py`、`test/2026-10-12_工作区切换重构/README.md`；**不将离线回归等同于实际速度达标**。
 
 ## 20) Linux host 沙箱

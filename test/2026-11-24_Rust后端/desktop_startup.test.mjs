@@ -46,7 +46,7 @@ function installShellMocks(shell) {
     './update-policy-window.js': [normal('enforceStartupUpdatePolicy', 'true'), normal('finishUpdatePolicyTransition')].join('\n'),
     './update-policy.js': 'export const desktopUpdateIdentity = () => globalThis.astrionTestShell.identity;',
     './browser/index.js': 'export const setBrowserDataRoot = root => globalThis.astrionTestShell.browserRoot = root;',
-    './window.js': 'export const { setMainWindowBackend, focusMainWindow } = globalThis.astrionTestShell; export const isManagedView = () => false; export const conversationNotificationWindows = () => [];'
+    './window.js': 'export const { setMainWindowBackend, showStartupWindow, focusMainWindow } = globalThis.astrionTestShell; export const isManagedView = () => false; export const conversationNotificationWindows = () => [];'
   };
   return registerHooks({ resolve(specifier, context, next) {
     const source = sources[specifier];
@@ -114,6 +114,7 @@ test('Rust-only staged sidecar primes a session before Electron binds the main w
   const shell = {
     identity,
     app: { getPath: () => f.profile, getVersion: () => 'test', setName() {} }, session: { defaultSession: ses },
+    showStartupWindow(staticRoot) { assert.equal(staticRoot, experiment.staticRoot); events.push('startup-view'); },
     setMainWindowBackend(port) { shell.port = port; events.push('bind'); },
     focusMainWindow() { events.push('focus'); }
   };
@@ -122,7 +123,7 @@ test('Rust-only staged sidecar primes a session before Electron binds the main w
   try {
     lifecycle = await import('../../desktop-electron/src/lifecycle.js');
     await lifecycle.startBackendAndCreateWindow(experiment);
-    assert.deepEqual(events, ['/api/session-status', '/api/csrf-token', '/host-login', 'bind', 'focus']);
+    assert.deepEqual(events, ['startup-view', '/api/session-status', '/api/csrf-token', '/host-login', 'bind', 'focus']);
     assert.equal(shell.browserRoot, f.data);
     const base = `http://127.0.0.1:${shell.port}`;
     const status = await (await fetch(`${base}/api/host-mode-enabled`)).json();

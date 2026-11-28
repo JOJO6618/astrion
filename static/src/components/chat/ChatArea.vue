@@ -1,5 +1,5 @@
 <template>
-  <div class="chat-area-shell" ref="shellRef">
+  <div class="chat-area-shell" ref="shellRef" :inert="renderPending">
     <div
       class="messages-area messages-area--stick"
       :class="{ 'messages-area--render-pending': renderPending }"
@@ -820,7 +820,7 @@
     </div>
     <!-- 左侧用户输入快捷跳转导航：每个真实用户输入一根横线，hover 波浪 + 预览，点击跳转 -->
     <nav
-      v-if="quickNavItems.length > 0 && quickNavMode !== 'hidden'"
+      v-if="!renderPending && quickNavItems.length > 0 && quickNavMode !== 'hidden'"
       class="chat-quick-nav"
       :class="{ 'chat-quick-nav--center': quickNavMode === 'center' }"
       :style="quickNavNavStyle"
@@ -839,6 +839,7 @@
       ></div>
     </nav>
     <div
+      v-show="!renderPending"
       class="quick-nav-preview"
       :class="{ 'is-visible': quickNavActiveIndex >= 0 }"
       :style="quickNavPreviewStyle"
@@ -909,12 +910,7 @@ const emit = defineEmits<{
 
 const personalization = usePersonalizationStore();
 const tappedChatMessageId = ref('');
-const personalizationReady = computed(() => {
-  return !!personalization.loaded || !!personalization.error;
-});
-const renderPending = computed(() => {
-  return !!props.historyLoading || !personalizationReady.value;
-});
+const renderPending = computed(() => !!props.historyLoading);
 
 // 行内引用：对话级来源收集（扫描所有消息的工具结果 result.citations）。
 // 工具完成先于模型输出 marker，chip 在输出瞬间即可解析渲染，不等任务完成。

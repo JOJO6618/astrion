@@ -5,8 +5,9 @@ export default {
   // ── 拖拽上传 / 首屏加载（App.vue） ──
   dragUploadText: '松开鼠标上传图片',
   dragUploadHint: '支持拖拽图片、视频文件到此处',
-  connectingServer: '正在连接服务器，请稍候',
-  refreshPage: '刷新页面',
+  openingConversation: '正在加载对话',
+  startingDesktop: '正在启动 Astrion',
+  conversationOpenFailed: '对话加载失败',
 
   // ── 头部下拉 / 移动端导航（App.vue） ──
   // TODO(common): 候选公共词
