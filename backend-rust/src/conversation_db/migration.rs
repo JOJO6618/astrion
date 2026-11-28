@@ -370,7 +370,7 @@ fn imported(dir: &Path) -> Result<HashSet<String>, String> {
     let version: i64 = db
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .map_err(super::error)?;
-    if !(0..=3).contains(&version) {
+    if !(0..=4).contains(&version) {
         return Err(format!("不支持的对话数据库版本 {version}"));
     }
     let exists:bool = db.query_row(
