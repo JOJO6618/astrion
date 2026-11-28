@@ -33,7 +33,8 @@ export async function createOwnedMessageTask(
   videos: any[],
   conversationId: string,
   options = {},
-  optimisticAssistant = host.messages[host.currentMessageIndex]
+  optimisticAssistant = host.messages[host.currentMessageIndex],
+  onAccepted?: (task: any) => { user: any; assistant: any }
 ) {
   const owns = () => ownsConversationSession(host, session);
   if (!owns()) return null;
@@ -43,13 +44,19 @@ export async function createOwnedMessageTask(
     signal: session.controller.signal,
     body: JSON.stringify({
       ...createTaskPayload(message, images, videos, conversationId, options),
-      workspace_id: session.workspaceId
+      workspace_id: session.workspaceId,
+      conversation_settings: options.conversation_settings ?? undefined
     })
   });
   const result = await response.json();
   if (!owns()) return null;
   if (!response.ok || !result.success) {
     throw new Error(result.error || result.message || t('appMessages.createTaskFailedMessage'));
+  }
+  if (onAccepted) {
+    const input = onAccepted(result.data);
+    optimisticUser = input.user;
+    optimisticAssistant = input.assistant;
   }
   if (optimisticAssistant?.role === 'assistant') optimisticAssistant.taskId = result.data.task_id;
   let inputBound = false;
