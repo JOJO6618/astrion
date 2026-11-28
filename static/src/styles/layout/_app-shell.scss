@@ -9,6 +9,11 @@
   color: var(--text-primary);
 }
 
+// Keep the panel components mounted and let the loaded layout take over in the same render.
+.main-container--opening > :is(.quick-dock, .qd-toggle-anchor, .qd-preview, .resize-handle--right-panels, .right-panels) {
+  display: none;
+}
+
 #app {
   min-height: var(--app-viewport);
   background: var(--surface-base);

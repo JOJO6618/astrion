@@ -34,6 +34,7 @@
       >
         <div
           ref="ribbon"
+          :inert="openingConversation && !isMobile"
           :class="[
             isMobile ? 'mobile-panel-trigger' : 'conversation-ribbon',
             { 'is-hidden': isMobile && mobileOpen }
@@ -88,11 +89,7 @@
             </template>
           </ConversationModelHeader>
         </div>
-        <ConversationOpening
-          v-if="openingConversation"
-          :key="chat.openingId || 'failed'"
-          :failed="chat.openingFailed"
-        />
+        <ConversationOpening v-if="openingConversation" :failed="chat.openingFailed" />
         <ConversationMigrationRequired v-else-if="chat.incompatibleId" />
         <ChatArea
           v-show="!chat.incompatibleId"
@@ -225,6 +222,7 @@
         <div
           v-show="!chat.incompatibleId"
           class="composer-container"
+          :inert="openingConversation"
           :class="{ 'blank-hero-mode': !messages.length && !openingConversation }"
         >
           <InputComposer
