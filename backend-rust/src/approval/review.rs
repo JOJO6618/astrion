@@ -281,40 +281,42 @@ pub(crate) async fn run(
         let calls = turn.message["tool_calls"]
             .as_array()
             .ok_or(ReviewFault::INVALID)?;
-        let [call] = calls.as_slice() else {
-            return Err(ReviewFault::INVALID);
-        };
-        let id = call["id"]
-            .as_str()
-            .filter(|id| !id.trim().is_empty())
-            .ok_or(ReviewFault::INVALID)?;
-        if !used_ids.insert(id.to_owned()) {
+        if calls.is_empty() {
             return Err(ReviewFault::INVALID);
         }
-        let function = &call["function"];
-        let args = function["arguments"].as_str().ok_or(ReviewFault::INVALID)?;
-        match function["name"].as_str() {
-            Some(DECISION_TOOL) => {
-                let answer: ReviewDecision =
-                    serde_json::from_str(args).map_err(|_| ReviewFault::INVALID)?;
-                let decision =
-                    Decision::parse(&answer.decision).map_err(|_| ReviewFault::INVALID)?;
-                let reason = answer.reason.trim();
-                if reason.is_empty() {
-                    return Err(ReviewFault::INVALID);
+        let mut results = Vec::with_capacity(calls.len());
+        for call in calls {
+            let id = call["id"]
+                .as_str()
+                .filter(|id| !id.trim().is_empty())
+                .ok_or(ReviewFault::INVALID)?;
+            if !used_ids.insert(id.to_owned()) {
+                return Err(ReviewFault::INVALID);
+            }
+            let function = &call["function"];
+            let args = function["arguments"].as_str().ok_or(ReviewFault::INVALID)?;
+            match function["name"].as_str() {
+                Some(DECISION_TOOL) if calls.len() == 1 => {
+                    let answer: ReviewDecision =
+                        serde_json::from_str(args).map_err(|_| ReviewFault::INVALID)?;
+                    let decision =
+                        Decision::parse(&answer.decision).map_err(|_| ReviewFault::INVALID)?;
+                    let reason = answer.reason.trim();
+                    if reason.is_empty() {
+                        return Err(ReviewFault::INVALID);
+                    }
+                    return Ok((decision, reason.chars().take(1024).collect()));
                 }
-                return Ok((decision, reason.chars().take(1024).collect()));
+                Some(HISTORY_TOOL) => {
+                    let query: HistoryQuery =
+                        serde_json::from_str(args).map_err(|_| ReviewFault::INVALID)?;
+                    results.push(json!({"role":"tool", "tool_call_id":id, "content":snapshot.page(query)}));
+                }
+                _ => return Err(ReviewFault::INVALID),
             }
-            Some(HISTORY_TOOL) => {
-                let query: HistoryQuery =
-                    serde_json::from_str(args).map_err(|_| ReviewFault::INVALID)?;
-                let result =
-                    json!({"role":"tool", "tool_call_id":id, "content":snapshot.page(query)});
-                messages.push(turn.message);
-                messages.push(result);
-            }
-            _ => return Err(ReviewFault::INVALID),
         }
+        messages.push(turn.message);
+        messages.extend(results);
     }
     Err(ReviewFault::LIMIT)
 }

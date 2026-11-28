@@ -441,10 +441,29 @@ async fn create_task(
     Json(body): Json<Value>,
 ) -> Reply {
     run(StatusCode::ACCEPTED, move || {
-        let model = app.turn_model(&ws, &body)?;
-        let settings = resolve_task_approval_settings(principal, &app.catalog)?;
+        let mut body = body;
+        let (metadata, binding, model) = if let Some(creation) = body.get("conversation_settings") {
+            let Some(creation) = creation.as_object() else {
+                return Err(RuntimeError { status: 400, message: "Invalid conversation settings".into() });
+            };
+            if !body["conversation_id"].is_null() {
+                return Err(RuntimeError { status: 400, message: "Creation settings require a new conversation".into() });
+            }
+            let creation = Value::Object(creation.clone());
+            let model = app.turn_model(&ws, &creation)?;
+            let (metadata, binding) = crate::web_conversations::prepare_creation(&app, &ws, &creation)?;
+            for key in ["model_key", "run_mode", "thinking_mode", "reasoning_effort", "chatgpt_fast_mode"] {
+                body[key] = metadata.get(key).cloned().unwrap_or(Value::Null);
+            }
+            (Some(metadata), binding, model)
+        } else {
+            (None, None, app.turn_model(&ws, &body)?)
+        };
+        let settings = resolve_task_approval_settings(principal, &app.catalog)
+            .map_err(|error| crate::web_conversations::creation_error(error, binding.clone()))?;
         app.runtime
-            .create_task_scoped(&ws, &body, model, settings)
+            .create_task_scoped(&ws, &body, model, settings, metadata)
+            .map_err(|error| crate::web_conversations::creation_error(error, binding))
     })
     .await
 }

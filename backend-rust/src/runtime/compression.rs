@@ -139,6 +139,13 @@ impl Runtime {
         task.completion = Some(completion.clone());
         store.register_task(task);
         drop(store);
+        // Running compressions reuse the admitted model; idle jobs bypass that binding.
+        let model = if model.is_opencode_endpoint() {
+            let session = self.opencode_session(&ws.id, id);
+            model.with_opencode_headers(session.as_deref(), false)
+        } else {
+            model
+        };
         let runtime = self.clone();
         let job = task_id.clone();
         tokio::spawn(async move {

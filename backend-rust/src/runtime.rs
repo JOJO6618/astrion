@@ -547,7 +547,7 @@ impl Runtime {
         if matches!(payload["message_source"].as_str(), Some("git_review" | "workflow" | "schedule" | "goal_prompt" | "goal_review" | "goal_recovery" | "background_command" | "sub_agent")) {
             return Err(RuntimeError::bad_request("Reserved task message source"));
         }
-        self.create_regular_task(workspace_id, None, payload, model, None)
+        self.create_regular_task(workspace_id, None, payload, model, None, None)
     }
 
     pub fn create_task_scoped(
@@ -556,23 +556,27 @@ impl Runtime {
         payload: &Value,
         model: ModelConfig,
         settings: TaskApprovalSettings,
+        creation_metadata: Option<serde_json::Map<String, Value>>,
     ) -> Result<Value, RuntimeError> {
         if matches!(payload["message_source"].as_str(), Some("git_review" | "workflow" | "schedule" | "goal_prompt" | "goal_review" | "goal_recovery" | "background_command" | "sub_agent")) {
             return Err(RuntimeError::bad_request("Reserved task message source"));
         }
-        self.create_regular_task(&workspace.id, Some(&workspace.path), payload, model, Some(settings))
+        if creation_metadata.is_some() && !payload["conversation_id"].is_null() {
+            return Err(RuntimeError::bad_request("Creation settings require a new conversation"));
+        }
+        self.create_regular_task(&workspace.id, Some(&workspace.path), payload, model, Some(settings), creation_metadata.map(Value::Object))
     }
 
     fn create_regular_task(
         &self, workspace_id: &str, expected_workspace: Option<&Path>, payload: &Value, model: ModelConfig,
-        approval: Option<TaskApprovalSettings>,
+        approval: Option<TaskApprovalSettings>, creation_metadata: Option<Value>,
     ) -> Result<Value, RuntimeError> {
         let admitted = {
             let mut store = self.store()?;
             verify_workspace_binding(&store, workspace_id, expected_workspace)?;
             let tools = store.workspace_tools.get(workspace_id).unwrap_or(&self.tools).clone();
             self.admit_task(&mut store, workspace_id, payload, &model, TaskAdmission {
-                exclusive_workspace: false, title: None, metadata: None,
+                exclusive_workspace: false, title: None, metadata: creation_metadata,
                 new_conversation_id: None, user_message_metadata: None, tools: Arc::new(tools),
             }, approval)?
         };
