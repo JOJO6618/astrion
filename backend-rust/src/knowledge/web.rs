@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Knowledge, global_memory::MemoryKind, skills};
-use crate::workspace_catalog::RegisteredWorkspace;
+use crate::{web_assets::personalization::Personalization, workspace_catalog::RegisteredWorkspace};
 
 /// Mount behind Host Web authentication and the Gateway workspace scope.
 pub fn scoped_router(data: PathBuf) -> Router {
@@ -51,10 +51,18 @@ async fn memory(
 async fn workspace_menu(
     State(data): State<PathBuf>,
     Extension(workspace): Extension<RegisteredWorkspace>,
+    settings: Option<Extension<Personalization>>,
 ) -> Response {
     run(move || {
+        let mirror_failed = settings.is_some_and(|Extension(settings)| {
+            settings.prepare_workspace_skills(&workspace.path).is_err()
+        });
         let knowledge = Knowledge::open(&workspace.path, &data)?;
-        Ok(json!({"success": true, "skills": skills::workspace_menu(&knowledge)?}))
+        let mut response = json!({"success": true, "skills": skills::workspace_menu(&knowledge)?});
+        if mirror_failed {
+            response["skill_sync_warning"] = json!(crate::web_assets::personalization::skill_mirror_warning(&data));
+        }
+        Ok(response)
     }).await
 }
 

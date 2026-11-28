@@ -28,6 +28,7 @@ pub(crate) struct Store {
     pub(super) crosspet: Option<crate::crosspet::CrossPetEvents>,
     pub search_sentences: HashMap<PathBuf, (std::time::SystemTime, u64, String)>,
     pub workspaces: HashMap<String, PathBuf>,
+    pub(super) workspace_labels: HashMap<String, String>,
     pub workspace_tools: HashMap<String, ToolSet>,
     pub tasks: HashMap<String, Task>,
     pub approvals: ApprovalStore,
@@ -73,6 +74,7 @@ pub(super) enum Status {
 pub(super) struct Task {
     pub start: TaskStart,
     pub(super) version_message_id: Option<String>,
+    pub(super) edit_history: super::modify_history::EditHistory,
     pub(super) kind: &'static str,
     pub(super) max_iterations: Option<u64>,
     pub(super) auto_compression: bool,
@@ -89,11 +91,13 @@ pub(super) struct Task {
     pub guidance_count: usize,
     pub runtime_queue: Value,
     events: VecDeque<Event>,
+    pub(super) approval_display: super::approval_display::ApprovalDisplay,
     next_offset: u64,
     committed_event_offset: u64,
     api_request_pending: bool,
     stream: Option<LiveText>,
     thinking_stream: Option<LiveText>,
+    chat_progress: super::chat::ChatProgress,
     tool_batches: Vec<ring::digest::Digest>,
     monitor_execution_ids: HashMap<String, String>,
     pub cancel_requested: bool,
@@ -126,6 +130,8 @@ pub(crate) struct TokenStats {
     pub total_cached_input_tokens: Option<u64>,
     pub cache_exempt_input_tokens: Option<u64>,
     pub current_context_tokens: Option<u64>,
+    #[serde(skip)]
+    cache_cold_start_pending: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -165,6 +171,7 @@ impl Store {
             crosspet: None,
             search_sentences: HashMap::new(),
             workspaces: HashMap::new(),
+            workspace_labels: HashMap::new(),
             workspace_tools: HashMap::new(),
             tasks: HashMap::new(),
             approvals: ApprovalStore::default(),
@@ -449,6 +456,7 @@ impl Store {
         if let Err(error) = super::host_modes::apply_pending_to_task(self, id, false) {
             self.tasks.get_mut(id).expect("existing task").emit("runtime_mode_error", json!({"message":error.message}));
         }
+        super::modify_history::finish(self, id, ts);
         let task = self.tasks.get_mut(id).expect("existing task");
         task.guidance_closed = true;
         task.guidance_count = 0;
@@ -504,6 +512,9 @@ pub(super) fn append_document(
     };
     let usage = usage.map(|stats| {
         let mut value = json!(stats);
+        if let Some(pending) = stats.cache_cold_start_pending {
+            value["cache_cold_start_pending"] = json!(pending);
+        }
         value
             .as_object_mut()
             .expect("token statistics object")
@@ -530,6 +541,9 @@ pub(super) fn append_document(
         raw["title"] = json!(title);
     }
     if let Some(model_key) = model_key {
+        super::adaptive_context::invalidate_if_model_changed(
+            raw["metadata"].as_object_mut().expect("validated conversation metadata"), model_key,
+        );
         raw["metadata"]["model_key"] = json!(model_key);
     }
     LegacyDocument::from_value(raw).map_err(legacy_error)
@@ -586,6 +600,7 @@ impl Task {
         Self {
             updated_at: start.created_at,
             version_message_id: None,
+            edit_history: Default::default(),
             kind: "chat",
             max_iterations: None,
             auto_compression: false,
@@ -602,11 +617,13 @@ impl Task {
             guidance_count: 0,
             runtime_queue: json!({"paused":false,"messages":[]}),
             events: VecDeque::new(),
+            approval_display: Default::default(),
             next_offset: 0,
             committed_event_offset: 0,
             api_request_pending: false,
             stream: None,
             thinking_stream: None,
+            chat_progress: super::chat::ChatProgress::default(),
             tool_batches: Vec::new(),
             monitor_execution_ids: HashMap::new(),
             cancel_requested: false,
@@ -655,6 +672,7 @@ impl Task {
         self.committed_event_offset = self.next_offset;
         self.stream = None;
         self.thinking_stream = None;
+        self.chat_progress = super::chat::ChatProgress::default();
     }
 
     pub fn terminal(&mut self, status: Status, error: Option<String>, kind: &str, data: Value, ts: f64) {
@@ -666,6 +684,7 @@ impl Task {
         self.approval = None;
         self.stream = None;
         self.thinking_stream = None;
+        self.chat_progress = super::chat::ChatProgress::default();
     }
 
     pub fn emit(&mut self, kind: &str, data: Value) {
@@ -679,8 +698,15 @@ impl Task {
             self.monitor_execution_ids.insert(call.to_owned(), execution.to_owned());
         }
         self.crosspet_event(kind, &data);
+        self.approval_display.apply(self.next_offset, kind, &data);
         if matches!(kind, "goal_progress" | "goal_completed" | "goal_stopped") {
             self.goal_progress = data.clone();
+        }
+        if self.workspace_id.is_empty() {
+            self.chat_progress.apply(&self.start.id, kind, &data, self.next_offset, ts);
+            if kind == "tool_preparing" {
+                self.api_request_pending = false;
+            }
         }
         match kind {
             "api_request_start" => {
@@ -766,6 +792,27 @@ impl Task {
             "cancel_requested":self.cancel_requested,"stream":self.stream,"thinking_stream":self.thinking_stream
         })
     }
+
+    pub(super) fn chat_display_snapshot(&self, from: u64) -> Value {
+        let mut activity = self.activity(from);
+        activity["chat_progress"] = self.chat_progress.display();
+        activity["compressing"] = json!(self.status == Status::Running && self.compression_stage.is_some());
+        activity
+    }
+
+    pub(super) fn interrupted_chat_response(&self, status: &str) -> Option<Value> {
+        let text = self.stream.as_ref().filter(|stream| !stream.content.trim().is_empty());
+        let reasoning = self.thinking_stream.as_ref().filter(|stream| !stream.content.trim().is_empty());
+        let response = text.or(reasoning)?.response_message_id.as_deref()?;
+        let content = text.filter(|stream| stream.response_message_id.as_deref() == Some(response))
+            .map_or("", |stream| stream.content.as_str());
+        let reasoning = reasoning.filter(|stream| stream.response_message_id.as_deref() == Some(response))
+            .map_or("", |stream| stream.content.as_str());
+        Some(json!({
+            "message_id":response,"role":"assistant","content":content,"reasoning_content":reasoning,
+            "metadata":{"interrupted":true,"stopped":status == "stopped","model_key":self.start.model_key},
+        }))
+    }
 }
 
 impl TokenStats {
@@ -776,6 +823,7 @@ impl TokenStats {
             total_cached_input_tokens: value["total_cached_input_tokens"].as_u64(),
             cache_exempt_input_tokens: value["cache_exempt_input_tokens"].as_u64(),
             current_context_tokens: value["current_context_tokens"].as_u64(),
+            cache_cold_start_pending: value["cache_cold_start_pending"].as_bool(),
         }
     }
 
@@ -786,7 +834,17 @@ impl TokenStats {
             .as_u64()
             .or_else(|| usage["cached_input_tokens"].as_u64());
         let context = usage["current_context_tokens"].as_u64().or(prompt);
-        let exempt = usage["cache_exempt_input_tokens"].as_u64();
+        let mut exempt = usage["cache_exempt_input_tokens"].as_u64();
+        if let Some(input) = prompt.filter(|tokens| *tokens > 0)
+            && (self.total_input_tokens.unwrap_or_default() == 0 || self.cache_cold_start_pending == Some(true))
+        {
+            // Only a miss on the first request for this prefix initializes a cache.
+            // A warm result proves that the provider reused its prefix normally.
+            if cached.unwrap_or_default() == 0 {
+                exempt = exempt.or(Some(input));
+            }
+            self.cache_cold_start_pending = Some(false);
+        }
         add_usage(&mut self.total_input_tokens, prompt);
         add_usage(&mut self.total_output_tokens, completion);
         add_usage(&mut self.total_cached_input_tokens, cached);
@@ -800,7 +858,10 @@ impl TokenStats {
     }
 
     pub fn event_data(&self) -> Value {
+        let total = self.total_input_tokens.zip(self.total_output_tokens)
+            .map(|(input, output)| input.saturating_add(output));
         json!({"cumulative_input_tokens":self.total_input_tokens,"cumulative_output_tokens":self.total_output_tokens,
+            "cumulative_total_tokens":total,
             "cumulative_cached_input_tokens":self.total_cached_input_tokens,"cache_exempt_input_tokens":self.cache_exempt_input_tokens,
             "current_context_tokens":self.current_context_tokens})
     }
