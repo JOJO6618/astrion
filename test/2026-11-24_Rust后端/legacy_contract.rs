@@ -1,3 +1,6 @@
+#[path = "../2026-11-28_Rust压缩历史误判/compression_history.rs"]
+mod compression_history;
+
 use std::{
     fs,
     io::Write,
