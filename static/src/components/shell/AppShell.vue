@@ -16,7 +16,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useScheduleNotifications } from '@/composables/useScheduleNotifications';
 import ConfirmDialog from '@/components/shell/ConfirmDialog.vue';
 import EasterEggOverlay from '@/components/shell/EasterEggOverlay.vue';
@@ -26,8 +26,14 @@ import QuotaToast from '@/components/shell/QuotaToast.vue';
 import ToastStack from '@/components/shell/ToastStack.vue';
 import NativeBrowserHost from '@/components/browser/NativeBrowserHost.vue';
 import { useNativeBrowserStore, nativeBrowserAvailable } from '@/stores/nativeBrowser';
+import { shellBridge } from '@/stores/conversationTabs';
 import { browserConversationPage } from '@/components/browser/browserScope';
 useScheduleNotifications();
+onMounted(() => {
+  document.getElementById('initial-conversation-opening')?.remove();
+  const ready = shellBridge()?.initialContentReady;
+  if (ready) requestAnimationFrame(() => requestAnimationFrame(ready));
+});
 const browser = useNativeBrowserStore();
 const browserAvailable = nativeBrowserAvailable();
 const browserVisible = computed(

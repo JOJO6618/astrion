@@ -32,6 +32,7 @@ import { initialMainWindowBounds, watchMainWindowWorkArea } from './views/work-a
 import { conversationKey } from './conversation-activity.js';
 import { broadcastConversationNotificationTheme, watchConversationNotificationFocus } from './conversation-notifications.js';
 import { registerNotificationSettingsIpc } from './notification-settings.js';
+import { createStartupView } from './startup-view.js';
 
 export { CHROME_STRIP_HEIGHT };
 
@@ -47,6 +48,9 @@ let views = null;
 let chromeView = null;
 let nativeBrowser = null;
 let backendPort = null;
+let startupView = null;
+let startupDeadline = null;
+const readyStartupContents = new WeakSet();
 
 // 窗口底色跟随前端主题（--surface-base），并记住上次的值：
 // 启动/拉伸窗口时页面还没画出来的区域显示主题底色，而不是透出系统默认色。
@@ -165,12 +169,18 @@ ipcMain.on('shell:theme-get', (event) => {
 });
 // astrionShell 桥（设计 §4.2）。身份一律按 sender 返回，页面不得自报。
 ipcMain.handle('shell:identity', (event) => (fromContentView(event) ? views.identityFor(event.sender) : null));
+ipcMain.on('shell:initial-content-ready', (event) => {
+  if (fromContentView(event)) markStartupContentReady(event.sender);
+});
 // 快照由 chrome（500ms 轮询）或任一受管内容视图（命令响应）转交；ViewManager 只接受更高 revision。
 ipcMain.on('shell:tabs-forward', (event, state) => {
   if (!fromContentView(event) && !fromChrome(event)) return;
   try {
     const previous = views.snapshot;
-    if (views.handleSnapshot(state, event.sender)) nativeBrowser?.navigationChanged(previous, state);
+    if (views.handleSnapshot(state, event.sender)) {
+      nativeBrowser?.navigationChanged(previous, state);
+      updateStartupPresentation();
+    }
   } catch (err) { console.error('[astrion-desktop] 快照处理失败:', err); }
 });
 ipcMain.on('shell:sidebar-width', (event, width) => {
@@ -324,9 +334,15 @@ export function focusMainWindow(route = '') {
   // ShipIt 就会判定仍有实例在运行并放弃本次安装。
   if (isUpdaterInstalling()) return;
   const target = ['/settings/quick-chat', '/schedules'].includes(route) ? route : '';
-  if (!backendPort) { pendingMainRoute = target; return; }
-  if (!mainWindow || mainWindow.isDestroyed()) createMainWindow(backendPort, target || '/');
-  else if (target) views?.requestPage(target);
+  if (!backendPort) {
+    if (target || pendingMainRoute === null) pendingMainRoute = target;
+    if (!startupView?.loaded) return;
+  } else if (!views) {
+    createMainWindow(backendPort, target || '/');
+  } else if (target) {
+    views.requestPage(target);
+  }
+  if (startupView && !startupView.loaded) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   views?.showDetached();
   mainWindow.show();
@@ -374,17 +390,59 @@ function layoutViews() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   views?.layout();
   nativeBrowser?.resize();
+  startupView?.layout();
 }
 
-export function createMainWindow(port, route = '/') {
-  backendPort = port;
-  const origin = `http://127.0.0.1:${port}`;
-  const chromeUrl = `${origin}/chrome`;
+function finishStartup() {
+  const startup = startupView;
+  if (!startup) return;
+  startupView = null;
+  clearTimeout(startupDeadline);
+  startupDeadline = null;
+  startup.dispose();
+  if (!startup.loaded && views && !mainWindow.isDestroyed()) mainWindow.show();
+}
 
+function updateStartupPresentation() {
+  if (!startupView || !views || mainWindow.isDestroyed()) return;
+  const active = views.getActiveView();
+  if (active ? readyStartupContents.has(active.webContents) : views.snapshot && !views.snapshot.active_key) {
+    finishStartup();
+  } else {
+    startupView.raise();
+  }
+}
+
+function markStartupContentReady(contents) {
+  if (!startupView || contents.isDestroyed()) return;
+  readyStartupContents.add(contents);
+  updateStartupPresentation();
+}
+
+export function showStartupWindow(staticRoot) {
+  if (mainWindow || isUpdaterInstalling()) return;
+  const window = allocateMainWindow();
+  const startup = createStartupView(window, staticRoot, currentThemeKey() || 'classic', surfaceColor);
+  startupView = startup;
+  void startup.ready.then(() => {
+    if (startupView !== startup) return;
+    startup.loaded = true;
+    if (BaseWindow.getFocusedWindow()) window.showInactive();
+    else window.show();
+  }).catch(error => {
+    if (startupView !== startup) return;
+    console.warn('[astrion-desktop] 无法显示启动页:', error.message);
+    finishStartup();
+  });
+}
+
+function allocateMainWindow() {
   nativeTheme.themeSource = currentThemeKey() === 'dark' ? 'dark' : 'light';
   surfaceColor = loadSurfaceColor();
   const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   mainWindow = new BaseWindow({
+    show: false,
+    title: 'Astrion',
     backgroundColor: surfaceColor,
     ...initialMainWindowBounds(workArea),
     // macOS：隐藏标题栏、红绿灯悬浮于 chrome 条上（替代 Tauri Overlay + objc2 手动定位）
@@ -392,6 +450,17 @@ export function createMainWindow(port, route = '/') {
   });
   // BaseWindow 的背景不等于其根 View 的背景；首帧和拉伸露出的底层也必须显式着色。
   mainWindow.contentView.setBackgroundColor(surfaceColor);
+  bindMainWindowLifecycle();
+  return mainWindow;
+}
+
+export function createMainWindow(port, route = '/') {
+  backendPort = port;
+  const origin = `http://127.0.0.1:${port}`;
+  const chromeUrl = `${origin}/chrome`;
+  const existingWindow = mainWindow && !mainWindow.isDestroyed();
+  if (!existingWindow) allocateMainWindow();
+  if (views) return mainWindow;
 
   const baseWebPreferences = {
     contextIsolation: true,
@@ -420,8 +489,14 @@ export function createMainWindow(port, route = '/') {
     view.setBackgroundColor(surfaceColor);
     installNavigationGuards(view);
     // 窗口标题 = 页面 document.title（独立对话窗口用）。
-    view.webContents.on('page-title-updated', (_event, title) => { views?.titleChanged(view.webContents, title); });
-    void view.webContents.loadURL(url);
+    const contents = view.webContents;
+    contents.on('page-title-updated', (_event, title) => { views?.titleChanged(contents, title); });
+    if (startupView) contents.on('did-finish-load', () => {
+      if (new URL(contents.getURL()).pathname === '/login') markStartupContentReady(contents);
+    });
+    void contents.loadURL(url).catch(error => {
+      if (error.code !== 'ERR_ABORTED') markStartupContentReady(contents);
+    });
     return view;
   };
   views = new ViewManager({
@@ -442,7 +517,10 @@ export function createMainWindow(port, route = '/') {
     hooks: {
       onViewCreated: (entry) => { nativeBrowser?.addViewHost(entry.view, entry.window); },
       onViewDestroyed: (entry) => { nativeBrowser?.removeViewHost(entry.view); },
-      onPresentationChanged: () => { nativeBrowser?.layout(); },
+      onPresentationChanged: () => {
+        nativeBrowser?.layout();
+        updateStartupPresentation();
+      },
       onViewMoved: (entry, window) => { nativeBrowser?.viewMoved(entry.view, window); },
       onViewResized: (entry) => { nativeBrowser?.resize(nativeBrowser.viewHosts.get(entry.view)); }
     }
@@ -478,7 +556,17 @@ export function createMainWindow(port, route = '/') {
   });
   // 打开特定路由（快捷对话设置）：经 chrome 发 `page` 命令；首个快照前排队。
   if (route && route !== '/') views.requestPage(route);
+  if (startupView) {
+    startupView.raise();
+    // Let Chrome show its recovery UI if the active renderer never reports a frame.
+    startupDeadline = setTimeout(finishStartup, 10_000);
+  } else if (!existingWindow) {
+    mainWindow.show();
+  }
+  return mainWindow;
+}
 
+function bindMainWindowLifecycle() {
   // 主窗口获得焦点：请 chrome 以当前 active 标签发 focus 命令（CrossPet 最近聚焦标签）。
   mainWindow.on('focus', () => {
     const key = views?.activeKey;
@@ -500,6 +588,7 @@ export function createMainWindow(port, route = '/') {
   });
 
   mainWindow.on('closed', () => {
+    finishStartup();
     nativeBrowser?.dispose();
     nativeBrowser = null;
     // BaseWindow does not own WebContentsView lifetimes：内容视图与 chrome 由 ViewManager 逐个关闭。
@@ -510,8 +599,6 @@ export function createMainWindow(port, route = '/') {
     chromeView = null;
     // 真正退出由应用/托盘菜单发起；意外关窗也保留后台调度。
   });
-
-  return mainWindow;
 }
 
 export function desktopWindowState() {
