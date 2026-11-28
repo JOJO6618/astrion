@@ -73,6 +73,7 @@ export const loadMethods = {
         !options.background &&
         offset === 0 &&
         !this.currentConversationId &&
+        !this.conversationOpeningFailed &&
         cache.list.length &&
         !this.isExplicitNewConversationRoute() &&
         !this.isConversationIndependentRoute() &&

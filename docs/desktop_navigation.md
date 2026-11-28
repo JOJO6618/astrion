@@ -4,9 +4,9 @@
 
 ## 唯一写者与状态
 
-`modules/desktop_navigation/` 是唯一标签写者（`model.py` 结构与迁移，`commands.py` 命令，`service.py` 存储/幂等/核验）。`server/conversation_tabs.py` 装配认证用户、可信工作区、存在性查询及运行态；不得为标签查询创建 WebTerminal、容器或读取完整历史。
+Rust 后端的唯一标签写者在 `backend-rust/src/navigation/`（`model.rs` 结构与迁移，`commands.rs` 命令，`store.rs` 存储、幂等与核验）。`backend-rust/src/navigation.rs` 装配认证用户、可信工作区、存在性查询及运行态。标签查询不得创建执行实例或读取完整历史。
 
-存储 `<DATA_DIR>/conversation_tabs.json` 按用户名分键，version=3，单后端进程 RLock 串行，原子文件替换。每个成功命令递增 revision；GET 仅在迁移或核验导致状态变化时递增。
+存储 `<DATA_DIR>/conversation_tabs.json` 按用户名分键，version=3，单后端进程内加锁串行，原子文件替换。成功写入递增 revision，GET 在迁移、初始化或核验改变状态时写入。
 
 - `tabs[]`（最多 100）：`key`（`tab_*`，贯穿 new→conv 绑定与关闭）、`kind`（`conv|new|page`）、`conversation_kind`（`agent|chat`，页面标签无）、`conversation_id`、`workspace_id`、`workspace_label`、`title`、`error`、`placement`（`main|detached`）；页面标签另有 `page_type`（`settings|workflows|git`）、`route`、`opener_key`。数组顺序即主窗口标签顺序，detached 标签留在数组中但不在标签栏。
 - 去重：conv 按 `(conversation_kind, workspace_id, normalized conversation_id)`；page 按 `page_type`（git 再加 `workspace_id`）。Chat 用空工作区。
@@ -66,9 +66,11 @@ CrossPet 聚焦：create/open/workspace/activate/page/focus/detach/dock/close �
 
 关闭命令在点击时即提交，230ms 动画只投影展示；关闭不停止任务。关闭后销毁对话内容视图，并触发内置网页回收。主智能体仍在运行时，网页回收等到主任务结束，见 `docs/native_browser.md`。真实删除成功后服务端移除匹配标签（含 detached，壳层随快照关闭独立窗口）；标签同步失败不能把已成功的删除报告为失败。对话工作区迁移仅服务端 `relocated`，保留 key、顺序、placement。GET 启动时及最多每 5 秒轻量核验：确认对话文件不存在才移除；工作区不可访问保留 `workspace_unavailable`；页面标签跳过核验（Git 核验工作区）。
 
-## 零工作区（2026-11-13，仍适用）
+## 首个标签与零工作区
 
-新装 host 无工作区是正常空态：后端 `WorkspaceRequired` → `400 code=no_workspace`，前端 `command` 对该 code 静默返回（清 `commandError`，**不再跳转**）；`_lookup` 捕获 `NoWorkspaceError`，`_reconcile` 把标签标 `workspace_unavailable` 并保留，GET 不得 503。判断零工作区只用导航快照，不用组件级 `currentHostWorkspaceId`（设置页等独立路由为空）。host 首次启动由 `ensure_default_host_workspace` 建默认工作区。
+认证快照读取到空标签列表且可信目录提供可用的默认工作区时，`store.rs` 在同一写锁内创建并保存一个活动的主窗口 Agent 新对话标签。首次返回的快照即包含该标签，壳层据此打开 `/new`。真实对话记录在首次发送时创建。此前已落盘的空标签列表也走同一初始化，重启后恢复原标签 key。
+
+零工作区是正常空态，空标签快照照常返回 200。已有标签的工作区不可访问时，核验保留标签并标记 `workspace_unavailable`。需要工作区的命令返回 `400 code=no_workspace`，前端清除 `commandError` 并保留当前页面。零工作区以导航快照为准，组件级 `currentHostWorkspaceId` 在设置页等独立路由也可能为空。host 首次启动可由 `ensure_default_host_workspace` 建立默认工作区。
 
 ## 启动期会话预热、端口复用与首帧主题（2026-11-15，仍适用）
 
@@ -81,7 +83,8 @@ CrossPet 聚焦：create/open/workspace/activate/page/focus/detach/dock/close �
 
 **修复（壳层 + 前端兜底）**：
 
-- `desktop-electron/src/session-priming.js`：`waitBackendReady` 之后、任何视图创建之前，用 `session.defaultSession.fetch` 完成一次免密 `host-login`（先 `GET /api/csrf-token`，带 `X-CSRF-Token` 提交；已登录则跳过，避免重复 `session.clear()` 重置会话）。失败只告警，前端登录流程仍兜底。
+- `desktop-electron/src/startup-view.js` 从包内静态资源加载启动头像，提前显示在同一个主窗口。动画沿用历史对话加载动效，系统开启减少动态效果时显示静态头像。正式内容视图绘制首帧后，主进程校验受管顶层 frame 与活动标签，释放启动视图。零标签快照、登录或加载失败也会交接。正式视图创建后最多等 10 秒，之后交由原有界面处理恢复。
+- `desktop-electron/src/session-priming.js`：`waitBackendReady` 之后、正式 chrome 和内容视图创建之前，用 `session.defaultSession.fetch` 完成一次免密 `host-login`（先 `GET /api/csrf-token`，带 `X-CSRF-Token` 提交；已登录则跳过，避免重复 `session.clear()` 重置会话）。失败只告警，前端登录流程仍兜底。
 - `backend.js`：`loadPreferredPort` / `savePreferredPort` / `isPortAvailable` / `resolveBackendPort`，端口记在 `userData/backend-port.json`；`lifecycle.js` 在「探测通过但 spawn 后被抢占」时换随机端口重试一次。
 - `window.js`：`shell:theme`（受管视图上报主题键，存 `userData/theme.json`）与 `shell:theme-get`（同步读取，供 preload 在页面脚本执行前注入 `window.__ASTRION_INITIAL_THEME__`）；`preload-chrome.cjs` / `preload-view.cjs` 注入该值，`index.html` / `chrome.html` / `login.html` 的内联首屏脚本优先用它、其次 `localStorage`。
 - 前端兜底：`conversationTabs.shouldSilenceSyncFailure` —— 未 `hydrated` 且启动 20 秒内的 401/网络错误不显示成同步失败（`refreshSnapshot` 不抛、轮询只清提示、`command` 只清 `commandError` 但保持重试），超期照常提示。

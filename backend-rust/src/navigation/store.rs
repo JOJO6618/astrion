@@ -15,7 +15,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::commands::{FOCUS_ACTIONS, same_conversation};
-use super::model::{ConversationKind, Kind, PageType, Receipt, State, conversation_id};
+use super::model::{ConversationKind, Kind, PageType, Receipt, State, Tab, conversation_id};
 use super::{Lookup, NavigationError, text};
 
 const RECHECK_AFTER: Duration = Duration::from_secs(5);
@@ -244,6 +244,21 @@ impl Navigation {
 
 impl State {
     fn reconcile(&mut self, lookup: &Lookup) -> bool {
+        if self.tabs.is_empty()
+            && let Ok(workspace) = lookup.workspace("")
+        {
+            self.tabs.push(Tab::conversation(
+                String::new(),
+                ConversationKind::Agent,
+                workspace.id.clone(),
+                workspace.label.clone(),
+                String::new(),
+                String::new(),
+            ));
+            self.activate(0);
+            return true;
+        }
+
         let mut changed = false;
         let mut missing = HashSet::new();
         for tab in &mut self.tabs {

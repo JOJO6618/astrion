@@ -11,6 +11,7 @@ const loginEntry = fileURLToPath(new URL('./static/src/auth/loginMain.ts', impor
 // 桌面壳顶部对话标签条（独立 chrome webview 的页面入口，双 webview 架构见
 // desktop/src-tauri/src/backend.rs）
 const chromeEntry = fileURLToPath(new URL('./static/src/chrome.ts', import.meta.url));
+const buildScripts = ['generate_entry_styles.mjs', 'build_desktop_startup.mjs'];
 
 export default defineConfig({
   // 统一静态资源基路径，避免动态 import 走到 /assets/* 导致 404
@@ -18,15 +19,19 @@ export default defineConfig({
   plugins: [
     vue(),
     {
-      name: 'astrion-entry-styles',
+      name: 'astrion-entry-assets',
       apply: 'build',
+      buildStart() {
+        for (const file of ['index.html', 'main.ts', 'style.scss']) {
+          this.addWatchFile(fileURLToPath(new URL(`./static/src/desktop-startup/${file}`, import.meta.url)));
+        }
+      },
       // Runs after the manifest/CSS are written, including each build --watch update.
       writeBundle() {
-        const script = fileURLToPath(
-          new URL('./scripts/generate_entry_styles.mjs', import.meta.url)
-        );
-        const output = execFileSync(process.execPath, [script], { encoding: 'utf8' });
-        process.stdout.write(output);
+        for (const name of buildScripts) {
+          const script = fileURLToPath(new URL(`./scripts/${name}`, import.meta.url));
+          execFileSync(process.execPath, [script], { stdio: 'inherit' });
+        }
       }
     }
   ],

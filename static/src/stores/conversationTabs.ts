@@ -24,6 +24,7 @@ export interface ConversationTab {
 
 /** 壳层桥（preload-view/preload-chrome 的 astrionShell 并集）；网页端不存在。 */
 export interface ShellBridge {
+  initialContentReady?: () => void;
   identity?: () => Promise<{
     key: string;
     placement: string;
