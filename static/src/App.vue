@@ -28,7 +28,10 @@
     <WorkflowDemoShell v-else-if="workflowDemoRoute" :route-path="workflowDemoRoute" />
 
     <template v-else-if="!isConversationIndependentRoute()">
-      <div class="main-container">
+      <div
+        class="main-container"
+        :class="{ 'main-container--opening': conversationOpeningVisible }"
+      >
         <ConversationSidebar
           v-if="!persistentDesktopSidebar && !isMobileViewport"
           :icon-style="iconStyle"
@@ -80,7 +83,7 @@
           :style="chatContainerStyle"
         >
           <TokenDrawer
-            :visible="Boolean(currentConversationId)"
+            :visible="Boolean(currentConversationId) && !conversationOpeningVisible"
             :conversation-id="currentConversationId"
             :collapsed="tokenPanelCollapsed"
             @toggle="handleTokenPanelToggleClick"
@@ -89,7 +92,12 @@
             :format-token-count="formatTokenCount"
           />
 
-          <div v-if="titleRibbonVisible" class="conversation-ribbon" ref="titleRibbon">
+          <div
+            v-if="titleRibbonVisible"
+            ref="titleRibbon"
+            class="conversation-ribbon"
+            :inert="conversationOpeningVisible"
+          >
             <ConversationModelHeader
               :header-menu-open="headerMenuOpen"
               :is-connected="isConnected && !migration.blockedAgent"
@@ -122,8 +130,7 @@
 
           <ConversationMigrationRequired v-if="migration.blockedAgent" />
           <ConversationOpening
-            v-else-if="historyLoadingFor || conversationOpeningFailed"
-            :key="historyLoadingFor || 'failed'"
+            v-else-if="conversationOpeningVisible"
             :failed="conversationOpeningFailed"
           />
           <ChatArea
@@ -185,6 +192,7 @@
           <div
             v-show="!migration.blockedAgent"
             class="composer-container"
+            :inert="conversationOpeningVisible"
             :class="{
               'blank-hero-mode':
                 composerHeroActive && !historyLoadingFor && !conversationOpeningFailed

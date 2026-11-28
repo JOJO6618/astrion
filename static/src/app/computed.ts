@@ -7,6 +7,7 @@ import { useConnectionStore } from '../stores/connection';
 import { useFileStore } from '../stores/file';
 import { useUiStore } from '../stores/ui';
 import { useConversationStore } from '../stores/conversation';
+import { useConversationStorageMigrationStore } from '../stores/conversationStorageMigration';
 import { useModelStore } from '../stores/model';
 import { useChatStore } from '../stores/chat';
 import { useInputStore } from '../stores/input';
@@ -301,6 +302,12 @@ export const computed = {
   },
   conversationBlank() {
     return this.isConversationBlank();
+  },
+  conversationOpeningVisible() {
+    return (
+      !useConversationStorageMigrationStore().blockedAgent &&
+      Boolean(this.historyLoadingFor || this.conversationOpeningFailed)
+    );
   },
   composerHeroActive() {
     return (this.blankHeroActive || this.blankHeroExiting) && !this.composerInteractionActive;

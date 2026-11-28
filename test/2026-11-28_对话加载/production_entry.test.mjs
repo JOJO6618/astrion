@@ -16,7 +16,9 @@ const first = '20261128_120000_001';
 const second = '20261128_120000_002';
 const third = '20261128_120000_003';
 const opening = '.conversation-opening--content';
-const openingText = '正在加载对话';
+const visual = '.conversation-opening__visual';
+const visibleOpening = '.conversation-opening:visible';
+const avatar = `${opening} .conversation-opening__avatar`;
 const defaultWorkspace = { workspace_id: 'default', name: 'Fixture', label: 'Fixture' };
 const snapshot = (id) => {
   const message = { id: `${id}-u`, message_id: `${id}-u`, role: 'user', content: `Message ${id}` };
@@ -76,11 +78,96 @@ const message = (page, id = first) => page.locator('.messages-area').getByText(`
 const pathNow = (page) => new URL(page.url()).pathname;
 const frames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
+async function assertCompositedBounce(page, checkBusyRenderer) {
+  const cdp = await page.context().newCDPSession(page);
+  let layers = [];
+  cdp.on('LayerTree.layerTreeDidChange', (event) => { layers = event.layers ?? []; });
+  try {
+    const { root } = await cdp.send('DOM.getDocument');
+    const selectors = ['avatar', 'outline', 'eyes', 'shadow'].map(
+      (name) => `${opening} .conversation-opening__${name}`
+    );
+    const nodes = await Promise.all(selectors.map(async (selector) => {
+      const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+      return (await cdp.send('DOM.describeNode', { nodeId })).node.backendNodeId;
+    }));
+    await cdp.send('LayerTree.enable');
+    const pending = new Set(nodes);
+    for (let attempt = 0; attempt < 10 && pending.size; attempt++) {
+      await frames(page);
+      for (const layer of layers) {
+        if (!pending.has(layer.backendNodeId)) continue;
+        const { compositingReasonIds } = await cdp.send('LayerTree.compositingReasons', { layerId: layer.layerId });
+        if (compositingReasonIds.includes('ActiveTransformAnimation')) pending.delete(layer.backendNodeId);
+      }
+    }
+    assert.equal(pending.size, 0, 'Chromium should composite all four animated layers');
+    if (checkBusyRenderer) await assertCompositorTicksWhileBusy(page, cdp);
+  } finally {
+    await cdp.detach();
+  }
+}
+
+async function assertCompositorTicksWhileBusy(page, cdp) {
+  const events = [];
+  const done = Promise.withResolvers();
+  cdp.on('Tracing.dataCollected', ({ value }) => events.push(...value));
+  cdp.once('Tracing.tracingComplete', done.resolve);
+  await cdp.send('Tracing.start', { categories: 'cc,blink.user_timing', transferMode: 'ReportEvents' });
+  try {
+    await page.evaluate(() => {
+      performance.mark('history-parse-start');
+      const end = performance.now() + 250;
+      while (performance.now() < end) {
+        // Simulate a long, synchronous parse and display-state commit.
+      }
+      performance.mark('history-parse-end');
+    });
+  } finally {
+    await cdp.send('Tracing.end');
+    await done.promise;
+  }
+  const start = events.find(({ name }) => name === 'history-parse-start');
+  const end = events.find(({ name }) => name === 'history-parse-end');
+  assert(start && end, 'Trace should include the synchronous work interval');
+  const inInterval = events.filter(({ pid, tid, ts }) => pid === start.pid && tid !== start.tid && ts > start.ts && ts < end.ts);
+  assert(inInterval.filter(({ name }) => name === 'AnimationHost::TickAnimations').length >= 2,
+    `Compositor should advance animation during main-thread work. Events: ${[...new Set(inInterval.map(({ name }) => name))].join(', ')}`);
+}
+
+async function assertSynchronizedBounce(canvas) {
+  const layers = await canvas.evaluate((element) => {
+    return Object.fromEntries(element.getAnimations({ subtree: true }).map((animation) => [
+      animation.effect.target.classList[0],
+      {
+        startTime: animation.startTime,
+        duration: animation.effect.getTiming().duration,
+        frames: animation.effect.getKeyframes()
+      }
+    ]));
+  });
+  assert.equal(Object.keys(layers).length, 4);
+  const body = layers['conversation-opening__avatar'];
+  const outline = layers['conversation-opening__outline'];
+  const eyes = layers['conversation-opening__eyes'];
+  for (const layer of Object.values(layers)) {
+    assert.equal(layer.startTime, body.startTime);
+    assert.equal(layer.duration, body.duration);
+    assert.deepEqual(layer.frames.map((frame) => frame.offset), body.frames.map((frame) => frame.offset));
+  }
+  const height = (frame) => Number(frame.transform.match(/, ([^)]+)\)$/)[1]);
+  const squat = body.frames.reduce((lowest, frame) => height(frame) < height(lowest) ? frame : lowest);
+  const atSquat = (layer) => layer.frames.find(({ offset }) => offset === squat.offset).transform;
+  assert(height(squat) < 0.8 && squat.offset * body.duration < 160);
+  assert.equal(atSquat(outline), 'rotate(0rad)', 'the flat side should align with maximum compression');
+  assert.equal(atSquat(eyes), 'scaleY(0.15)', 'eyes should close during the same squash');
+}
+
 await test('production history loading', async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
 
-  await t.test('HTML displays a 48px avatar before the entry module for history only', async (t) => {
+  await t.test('HTML displays the enlarged avatar before the entry module for history only', async (t) => {
     const { page, go } = await fixture(t, browser, async ({ path, route }) => {
       if (path !== entry) return false;
       await route.abort();
@@ -88,14 +175,16 @@ await test('production history loading', async (t) => {
     });
     for (const path of [`/${first}`, `/conv_${first}`, `/import_${'a'.repeat(32)}`, `/chat/${first}`]) {
       await go(path);
-      const label = page.locator('#initial-conversation-opening').getByText(openingText, { exact: true });
-      await label.waitFor();
-      assert.equal((await page.locator('#initial-conversation-opening svg').boundingBox()).height, 48);
+      const initial = page.locator('#initial-conversation-opening');
+      await initial.waitFor();
+      assert.equal((await initial.textContent()).trim(), '');
+      assert.equal((await initial.locator(visual).boundingBox()).height, 240);
+      assert((await initial.locator('.conversation-opening__frame').boundingBox()).width >= 120);
     }
     for (const path of ['/new', '/chat/new', '/settings', '/schedules', '/git', '/workflows']) {
       await go(path);
       await page.locator('#initial-conversation-opening').waitFor({ state: 'attached' });
-      assert.equal(await text(page, openingText).isVisible(), false, path);
+      assert.equal(await page.locator(visibleOpening).count(), 0, path);
     }
   });
 
@@ -124,7 +213,7 @@ await test('production history loading', async (t) => {
     ]) {
       await go(`${path}?tab=startup`);
       await page.locator(selector).waitFor();
-      assert.equal(await text(page, openingText).isVisible(), false, path);
+      assert.equal(await page.locator(visibleOpening).count(), 0, path);
     }
   });
 
@@ -140,13 +229,16 @@ await test('production history loading', async (t) => {
     await frames(page);
     await page.locator('.git-page').waitFor();
     assert.equal(pathNow(page), '/git');
-    assert.equal(await text(page, openingText).isVisible(), false);
+    assert.equal(await page.locator(visibleOpening).count(), 0);
   });
 
-  await t.test('saved todo items display when the conversation snapshot commits', async (t) => {
+  await t.test('the loading layer keeps its full width until the saved todo panel and history take over', async (t) => {
     const todo = { tasks: [{ index: 1, title: 'Saved todo', status: 'pending' }] };
+    const gate = Promise.withResolvers();
+    t.after(() => gate.resolve());
     const { page, go } = await fixture(t, browser, async ({ path, json }) => {
       if (path === `/api/conversations/conv_${first}/bootstrap`) {
+        await gate.promise;
         await json({ success: true, data: { ...snapshot(`conv_${first}`).agent, todo_list: todo } });
       } else if (path === '/api/todo-list') {
         await json({ success: true, data: todo });
@@ -156,9 +248,38 @@ await test('production history loading', async (t) => {
       return true;
     });
     await go(`/${first}`);
+    await page.locator(opening).waitFor();
+    const dock = page.locator('.main-container > .quick-dock');
+    assert.equal(await dock.evaluate((element) => getComputedStyle(element).display), 'none');
+    await page.evaluate((selector) => {
+      window.openingFrames = [];
+      const sample = () => {
+        const layer = document.querySelector(selector);
+        const chat = document.querySelector('.chat-container').getBoundingClientRect();
+        const main = document.querySelector('.main-container').getBoundingClientRect();
+        if (!layer) {
+          window.openingFrames.push({ chatRight: chat.right, mainRight: main.right });
+          return;
+        }
+        const box = layer.getBoundingClientRect();
+        window.openingFrames.push({ box: box.toJSON(), chat: chat.toJSON(), main: main.toJSON() });
+        requestAnimationFrame(sample);
+      };
+      sample();
+    }, opening);
+    gate.resolve();
     await message(page).waitFor();
-    await page.locator('.quick-dock:not(.quick-dock--empty) .qd-todo-item').getByText('Saved todo', { exact: true }).waitFor();
+    await dock.getByText('Saved todo', { exact: true }).waitFor();
+    await frames(page);
     assert.equal(await page.locator(opening).count(), 0);
+    const samples = await page.evaluate(() => window.openingFrames);
+    const committed = samples.pop();
+    assert(samples.length > 0);
+    for (const { box, chat, main } of samples) {
+      assert.deepEqual(box, chat);
+      assert.equal(box.right, main.right);
+    }
+    assert(committed.chatRight < committed.mainRight, 'the todo panel should occupy space on the first frame after loading');
   });
 
   for (const [kind, prefix, ending] of [['Agent', '', 'bootstrap'], ['Chat', '/chat', 'presentation']]) {
@@ -176,29 +297,32 @@ await test('production history loading', async (t) => {
         return false;
       }, { reducedMotion: 'reduce' });
       await go(routePath);
-      const initial = page.locator('#initial-conversation-opening svg');
+      const initial = page.locator(`#initial-conversation-opening ${visual}`);
       await initial.waitFor();
       const start = await initial.boundingBox();
       entryGate.resolve();
-      const label = page.locator(`.chat-container ${opening}`).getByText(openingText, { exact: true });
-      await label.waitFor();
-      const avatar = page.locator(`${opening} svg`);
-      const ready = await avatar.boundingBox();
-      assert.equal(ready.height, 48);
-      assert.equal(await text(page, openingText).count(), 1);
+      const layer = page.locator(`.chat-container ${opening}`);
+      const canvas = layer.locator(visual);
+      await canvas.waitFor();
+      const ready = await canvas.boundingBox();
+      const container = await layer.boundingBox();
+      assert.equal(ready.height, 240);
+      assert.equal(ready.width, start.width);
+      assert.equal((await layer.textContent()).trim(), '');
+      assert(Math.abs(ready.y + ready.height / 2 - (container.y + container.height / 2)) <= 1);
       assert.equal(await initial.count(), 0);
       assert(Math.abs(ready.x - start.x) <= 1 && Math.abs(ready.y - start.y) <= 1, `${kind} first-frame shift: ${JSON.stringify({ start, ready })}`);
-      const frame = avatar.locator('.conversation-opening__frame');
-      const still = await frame.getAttribute('d');
-      await frames(page);
-      assert.equal(await frame.getAttribute('d'), still);
+      assert((await canvas.locator('.conversation-opening__frame').boundingBox()).width >= 120);
+      const animationCount = () => canvas.evaluate((element) => element.getAnimations({ subtree: true }).length);
+      assert.equal(await animationCount(), 0);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
-      await page.waitForFunction(({ selector, still }) => document.querySelector(`${selector} .conversation-opening__frame`)?.getAttribute('d') !== still, { selector: opening, still });
+      await page.waitForFunction((selector) => document.querySelector(selector)?.getAnimations()[0]?.playState === 'running', avatar);
+      const transform = await page.locator(avatar).evaluate((element) => getComputedStyle(element).transform);
+      await page.waitForFunction(({ selector, transform }) => getComputedStyle(document.querySelector(selector)).transform !== transform, { selector: avatar, transform });
+      await assertSynchronizedBounce(canvas);
+      await assertCompositedBounce(page, kind === 'Agent');
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await frames(page);
-      assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
-      assert.equal((await frame.getAttribute('d')).slice(0, 40), still.slice(0, 40));
-      assert.equal(await frame.getAttribute('transform'), 'translate(100 165)');
+      await page.waitForFunction((selector) => document.querySelector(selector)?.getAnimations({ subtree: true }).length === 0, `${opening} ${visual}`);
       snapshotGate.resolve();
       await message(page).waitFor();
       assert.equal(await page.locator(opening).count(), 0);
@@ -216,7 +340,7 @@ await test('production history loading', async (t) => {
       await go(routePath);
       await text(page, '对话加载失败').waitFor();
       assert.equal(pathNow(page), routePath);
-      assert.equal(await text(page, openingText).count(), 0);
+      assert.equal(await page.locator(`${opening} ${visual}`).count(), 0);
       fail = false;
       await page.locator(opening).getByRole('button', { name: '重试', exact: true }).click();
       await message(page).waitFor();
@@ -251,12 +375,15 @@ await test('production history loading', async (t) => {
       const select = (id) => page.locator('.conversation-item').getByText(`Title conv_${id}`, { exact: true }).click();
       await select(second);
       await requested.get(second).promise;
-      await text(page, openingText).waitFor();
+      const animation = page.locator(`${opening} ${visual}`);
+      await animation.waitFor();
+      const canvas = await animation.elementHandle();
       await select(third);
       await requested.get(third).promise;
       delayed.get(second).resolve();
       await frames(page);
-      assert.equal(await text(page, openingText).isVisible(), true);
+      assert.equal(await animation.isVisible(), true);
+      assert(await canvas.evaluate((element) => element.isConnected), 'switching targets should preserve the animation');
       assert.equal(pathNow(page), `${prefix}/${first}`);
       delayed.get(third).resolve();
       await message(page, third).waitFor();
@@ -316,16 +443,21 @@ await test('production history loading', async (t) => {
     } });
     const desktopPath = `/${first}?tab=history&workspace_id=default`;
     await go(desktopPath);
-    const avatarPath = page.locator(`${opening} .conversation-opening__frame`);
-    await avatarPath.waitFor();
-    await frames(page);
-    assert.equal(await avatarPath.getAttribute('transform'), 'translate(100 165)');
+    const movingAvatar = page.locator(avatar);
+    await movingAvatar.waitFor();
+    const waitForAnimation = (state) => page.waitForFunction(({ selector, state }) => (
+      document.querySelector(selector)?.getAnimations()[0]?.playState === state
+    ), { selector: avatar, state });
+    await waitForAnimation('paused');
     await page.evaluate(() => window.fixtureVisibility(true));
-    await page.waitForFunction((selector) => !document.querySelector(`${selector} .conversation-opening__frame`)?.hasAttribute('transform'), opening);
+    await waitForAnimation('running');
     await page.evaluate(() => window.fixtureVisibility(false));
-    const paused = await avatarPath.getAttribute('d');
+    await waitForAnimation('paused');
     await frames(page);
-    assert.equal(await avatarPath.getAttribute('d'), paused);
+    const animationTime = () => movingAvatar.evaluate((element) => element.getAnimations()[0].currentTime);
+    const paused = await animationTime();
+    await frames(page);
+    assert.equal(await animationTime(), paused);
     initial.resolve();
     await message(page).waitFor();
     await attached.promise;
