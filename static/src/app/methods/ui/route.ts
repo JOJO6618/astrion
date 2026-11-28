@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { t } from '@/locales';
 import { useConversationTabsStore } from '../../../stores/conversationTabs';
+import { usePersonalizationStore } from '../../../stores/personalization';
 import { conversationViewEpoch, ownsConversationSession } from '../conversation/session';
 import { prepareInitialWorkspaceIdentity } from './workspaceStartup';
 
@@ -22,13 +23,33 @@ async function restoreRouteDraft(host, reason) {
 export const routeMethods = {
   async bootstrapRoute() {
     let path = window.location.pathname.replace(/^\/+|\/+$/g, '');
-    const blankRoute =
-      !path || this.isExplicitNewConversationRoute() || this.isConversationIndependentRoute();
+    const independent = this.isConversationIndependentRoute();
+    const explicitNew = this.isExplicitNewConversationRoute();
+    const blankRoute = !path || explicitNew || independent;
     if (blankRoute) this.leaveConversationView();
+    if (explicitNew) this.refreshBlankHeroState();
+    if (independent) {
+      if (path === 'workflow') {
+        history.replaceState({}, '', '/workflows');
+        path = 'workflows';
+      }
+      if (path === 'settings' || path.startsWith('settings/')) this.settingsRoute = path;
+      else if (path === 'git') this.gitRoute = path;
+      else if (path === 'schedules') this.schedulesRoute = path;
+      else this.workflowDemoRoute = path;
+      this.initialRouteResolved = true;
+      if (path !== 'git') return;
+    }
     const convId = blankRoute ? null : path.startsWith('conv_') ? path : `conv_${path}`;
     const session = convId
       ? this.beginConversationView(convId, this.currentHostWorkspaceId || '')
       : undefined;
+    if (session) {
+      const personalization = usePersonalizationStore();
+      if (!personalization.loaded && !personalization.loading) {
+        void personalization.fetchPersonalization();
+      }
+    }
     const epoch = conversationViewEpoch(this);
     const owns = () =>
       session ? ownsConversationSession(this, session) : conversationViewEpoch(this) === epoch;
@@ -43,58 +64,34 @@ export const routeMethods = {
       // 恢复失败不阻断路由
     }
     if (!owns()) return { success: false, superseded: true };
-    if (!this.isConversationIndependentRoute() || path === 'git') {
-      try {
-        const ready = await prepareInitialWorkspaceIdentity(this, owns);
-        if (!owns() || ready.superseded) return { success: false, superseded: true };
-        if (ready.code === 'no_workspace') {
-          this.initialRouteResolved = true;
-          this.leaveConversationView();
-          return ready;
-        }
-        if (session) session.workspaceId = this.currentHostWorkspaceId;
-      } catch (error) {
-        if (!owns()) return { success: false, superseded: true };
+    try {
+      const ready = await prepareInitialWorkspaceIdentity(this, owns);
+      if (!owns() || ready.superseded) return { success: false, superseded: true };
+      if (ready.code === 'no_workspace') {
         this.initialRouteResolved = true;
         this.leaveConversationView();
-        this.uiPushToast?.({
-          title: t('appMessages.loadConversationErrorTitle'),
-          message: String(error?.message || error),
-          type: 'error'
-        });
-        return { success: false, error: String(error?.message || error) };
+        return ready;
       }
+      if (session) session.workspaceId = this.currentHostWorkspaceId;
+    } catch (error) {
+      if (!owns()) return { success: false, superseded: true };
+      this.initialRouteResolved = true;
+      if (session) return this.failConversationOpening(error);
+      this.leaveConversationView();
+      this.uiPushToast?.({
+        title: t('appMessages.loadConversationErrorTitle'),
+        message: String(error?.message || error),
+        type: 'error'
+      });
+      return { success: false, error: String(error?.message || error) };
     }
+    if (independent) return;
     // 在路由解析期间抑制标题动画，避免预置"新对话"闪烁
     this.suppressTitleTyping = true;
     this.titleReady = false;
     this.currentConversationTitle = '';
     this.titleTypingText = '';
-    // 工作流编辑器：独立于对话体系的全屏路由，直接交给前端组件
-    if (this.isConversationIndependentRoute()) {
-      if (path === 'workflow') {
-        history.replaceState({}, '', '/workflows');
-        path = 'workflows';
-      }
-      if (path === 'settings' || path.startsWith('settings/')) {
-        this.settingsRoute = path;
-      } else if (path === 'git') {
-        this.gitRoute = path;
-      } else if (path === 'schedules') {
-        this.schedulesRoute = path;
-      } else {
-        this.workflowDemoRoute = path;
-      }
-      // Desktop page ownership is attached after bootstrap; no local tab mutation here.
-      this.currentConversationId = null;
-      this.currentConversationTitle = '';
-      this.messages = [];
-      this.titleReady = true;
-      this.suppressTitleTyping = false;
-      this.initialRouteResolved = true;
-      return;
-    }
-    if (!path || this.isExplicitNewConversationRoute()) {
+    if (!path || explicitNew) {
       this.currentConversationId = null;
       this.currentConversationTitle = t('common.newConversation');
       this.logMessageState('bootstrapRoute:clear-messages-for-new');
@@ -120,52 +117,42 @@ export const routeMethods = {
       return;
     }
 
+    let result;
     try {
       // 统一加载协议：一次 bootstrap 拿元数据+历史+运行状态（纯只读，不切换后端上下文）
-      const result = await this.enterConversation(convId, {
+      result = await this.enterConversation(convId, {
         source: 'refresh',
         session,
         workspaceId: this.currentHostWorkspaceId || '',
         urlMode: 'replace'
       });
-      if (!owns() || result.superseded) return { success: false, superseded: true };
-      if (result.migrationRequired) return result;
-      if (result.success) {
-        this.currentConversationTitle = result.title || '';
-        this.titleReady = true;
-        this.suppressTitleTyping = false;
-        this.startTitleTyping(this.currentConversationTitle, { animate: false });
-        // 刷新路径补拉当前快照的 token 统计。
-        this.fetchConversationTokenStatistics();
-        this.updateCurrentContextTokens();
-      } else {
-        this.initialRouteResolved = true;
-        return this.failDesktopViewOrNew(result?.error);
-      }
     } catch (error) {
       if (!owns()) return { success: false, superseded: true };
-      this.initialRouteResolved = true;
-      console.warn('初始化路由失败:', error);
-      return this.failDesktopViewOrNew(error);
-    } finally {
-      if (owns()) this.initialRouteResolved = true;
+      return this.failConversationOpening(error);
     }
+    if (!owns() || result.superseded) return { success: false, superseded: true };
+    this.initialRouteResolved = true;
+    if (result.migrationRequired) return result;
+    if (!result.success) return this.failConversationOpening(result.error);
+    this.currentConversationTitle = result.title || '';
+    this.titleReady = true;
+    this.suppressTitleTyping = false;
+    this.startTitleTyping(this.currentConversationTitle, { animate: false });
+    this.fetchConversationTokenStatistics();
+    this.updateCurrentContextTokens();
     await restoreRouteDraft(this, 'bootstrap-route:conversation');
     if (this.currentConversationId) {
       this.fetchPendingUserQuestions?.();
     }
   },
-  /** 桌面视图固定绑定标签：加载失败只标记本标签错误（不另开标签）；网页端回空对话。 */
-  failDesktopViewOrNew(error) {
-    const tabs = useConversationTabsStore();
-    if (!tabs.enabled) return this.enterNewConversationPage();
+  failConversationOpening(error) {
+    const message = String(error?.message || error || 'load_failed');
     this.leaveConversationView();
-    this.uiPushToast?.({
-      title: t('appMessages.loadConversationErrorTitle'),
-      message: String(error?.message || error || ''),
-      type: 'error'
-    });
-    return tabs.failView(String(error?.message || error || 'load_failed')).catch(() => {});
+    this.initialRouteResolved = true;
+    this.conversationOpeningFailed = true;
+    const tabs = useConversationTabsStore();
+    if (tabs.enabled) void tabs.failView(message).catch(() => {});
+    return { success: false, error: message };
   },
   handlePopState(event) {
     const state = event.state || {};

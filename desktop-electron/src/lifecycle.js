@@ -1,4 +1,4 @@
-// 启动编排：控制桥 → （必要时启动前迁移）→ 解析运行时 → spawn 后端 → 等就绪 → 建窗。
+// 主窗口先显示本地启动页，后端就绪并预热会话后才创建业务视图。
 // 迁移必须在后端启动前完成，避免运行中的日志与任务数据在复制/校验期间继续变化。
 
 import { app, dialog } from 'electron';
@@ -24,7 +24,7 @@ import {
 } from './rundata.js';
 import { loadLoginShellPath } from './shell_env.js';
 import { createMigrationWindow } from './migration-window.js';
-import { setMainWindowBackend, focusMainWindow, isManagedView, conversationNotificationWindows } from './window.js';
+import { setMainWindowBackend, showStartupWindow, focusMainWindow, isManagedView, conversationNotificationWindows } from './window.js';
 import { startConversationNotifications } from './conversation-notifications.js';
 import { startQuickEntry } from './quick/controller.js';
 import { startScheduleNotifications } from './schedule-notifications.js';
@@ -48,6 +48,7 @@ async function startRustDesktop(runtime) {
 }
 
 export async function startBackendAndCreateWindow(rust) {
+  showStartupWindow(rust.staticRoot);
   if (rust.experimental) {
     const port = await startRustDesktop(rust);
     setBrowserDataRoot(rust.dataRoot);

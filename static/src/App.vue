@@ -24,46 +24,10 @@
     />
     <SettingsShell v-if="settingsRoute" @close="closeSettingsPage" />
     <SchedulesShell v-else-if="schedulesRoute" @close="closeSettingsPage" />
-    <div v-else-if="!isConnected && messages.length === 0" class="app-loading-state">
-      <div class="loading-animation" aria-hidden="true">
-        <!-- From Uiverse.io by Nawsome -->
-        <div class="boxes">
-          <div class="box">
-            <div></div>
-            <div></div>
-            <div></div>
-            <div></div>
-          </div>
-          <div class="box">
-            <div></div>
-            <div></div>
-            <div></div>
-            <div></div>
-          </div>
-          <div class="box">
-            <div></div>
-            <div></div>
-            <div></div>
-            <div></div>
-          </div>
-          <div class="box">
-            <div></div>
-            <div></div>
-            <div></div>
-            <div></div>
-          </div>
-        </div>
-      </div>
-      <div class="loading-copy">
-        <h2>{{ $t('common.loading') }}</h2>
-        <p>{{ $t('appCore.connectingServer') }}</p>
-        <button type="button" class="loading-refresh-btn" @click="refreshCurrentPage">
-          {{ $t('appCore.refreshPage') }}
-        </button>
-      </div>
-    </div>
+    <GitShell v-else-if="gitRoute" :workspace-id="currentHostWorkspaceId" @close="closeGitPage" />
+    <WorkflowDemoShell v-else-if="workflowDemoRoute" :route-path="workflowDemoRoute" />
 
-    <template v-else>
+    <template v-else-if="!isConversationIndependentRoute()">
       <div class="main-container">
         <ConversationSidebar
           v-if="!persistentDesktopSidebar && !isMobileViewport"
@@ -157,6 +121,11 @@
           </div>
 
           <ConversationMigrationRequired v-if="migration.blockedAgent" />
+          <ConversationOpening
+            v-else-if="historyLoadingFor || conversationOpeningFailed"
+            :key="historyLoadingFor || 'failed'"
+            :failed="conversationOpeningFailed"
+          />
           <ChatArea
             v-show="!migration.blockedAgent && chatDisplayMode === 'chat'"
             ref="messagesArea"
@@ -175,13 +144,21 @@
             :format-search-topic="formatSearchTopic"
             :format-search-time="formatSearchTime"
             :format-search-domains="formatSearchDomains"
-            :history-loading="historyLoading"
+            :history-loading="Boolean(historyLoadingFor || conversationOpeningFailed)"
             @stick-state-change="handleStickStateChange"
             @user-scroll-intent="handleUserScrollIntent"
           />
           <VirtualMonitorSurface v-if="!migration.blockedAgent && chatDisplayMode === 'monitor'" />
 
-          <div v-if="!migration.blockedAgent && blankHeroActive" class="blank-hero-overlay">
+          <div
+            v-if="
+              !migration.blockedAgent &&
+              !historyLoadingFor &&
+              !conversationOpeningFailed &&
+              blankHeroActive
+            "
+            class="blank-hero-overlay"
+          >
             <StatusAvatar v-if="showStatusAvatar" mode="idle" :size="58" tracking />
             <p class="blank-hero-text">{{ blankWelcomeText }}</p>
           </div>
@@ -208,7 +185,10 @@
           <div
             v-show="!migration.blockedAgent"
             class="composer-container"
-            :class="{ 'blank-hero-mode': composerHeroActive }"
+            :class="{
+              'blank-hero-mode':
+                composerHeroActive && !historyLoadingFor && !conversationOpeningFailed
+            }"
           >
             <InputComposer
               ref="inputComposer"
@@ -217,7 +197,12 @@
               :input-is-focused="inputIsFocused"
               :is-connected="isConnected"
               :streaming-message="streamingUi"
-              :input-locked="!!migration.blockedAgent || displayLockEngaged"
+              :input-locked="
+                !!migration.blockedAgent ||
+                !!historyLoadingFor ||
+                conversationOpeningFailed ||
+                displayLockEngaged
+              "
               :uploading="uploading"
               :media-uploading="mediaUploading"
               :thinking-mode="thinkingMode"
@@ -711,10 +696,6 @@
           </div>
         </div>
       </transition>
-
-      <GitShell v-if="gitRoute" :workspace-id="currentHostWorkspaceId" @close="closeGitPage" />
-      <!-- 工作流编辑器 demo：/workflows 与 /workflow/<name> 全屏覆盖层 -->
-      <WorkflowDemoShell v-else-if="workflowDemoRoute" :route-path="workflowDemoRoute" />
     </template>
   </AppShell>
 </template>
@@ -728,6 +709,7 @@ import ImageLightbox from './components/overlay/ImageLightbox.vue';
 import ProjectMemoryMigrationDialog from './components/overlay/ProjectMemoryMigrationDialog.vue';
 import ConversationStorageMigrationDialog from './components/overlay/ConversationStorageMigrationDialog.vue';
 import ConversationMigrationRequired from './components/chat/ConversationMigrationRequired.vue';
+import ConversationOpening from './components/chat/ConversationOpening.vue';
 import { useConversationStorageMigrationStore } from './stores/conversationStorageMigration';
 import QuickDock from './components/chat/quickdock/QuickDock.vue';
 import FilePreviewPanel from './components/chat/quickdock/FilePreviewPanel.vue';
