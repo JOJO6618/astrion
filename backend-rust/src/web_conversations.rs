@@ -215,23 +215,31 @@ async fn create(
 ) -> Reply {
     run(StatusCode::CREATED, move || {
         let Json(body) = body.map_err(|_| invalid("Expected an object"))?;
-        let catalog = app.catalog.load();
-        let policy = admin_policy(app.catalog.host_data_dir(), &catalog).map_err(storage)?;
-        let preferences = app
-            .preferences
-            .agent_creation_preferences()
-            .map_err(storage)?;
-        let settings = &body["settings"];
-        let mut metadata = creation_metadata(settings, preferences, &catalog, &policy)?;
-        let binding = prepare_worktree_creation(&ws, settings, &mut metadata)?;
-        app.runtime.create_web_conversation(&ws, metadata).map_err(|mut error| {
-            if let Some(binding) = binding {
-                error.message.push_str(&format!("\n已保留分支 {}，目录 {}；可进入已有工作树。", binding.branch, binding.directory.display()));
-            }
-            error
-        })
+        let (metadata, binding) = prepare_creation(&app, &ws, &body["settings"])?;
+        app.runtime.create_web_conversation(&ws, metadata)
+            .map_err(|error| creation_error(error, binding))
     })
     .await
+}
+
+pub(crate) fn prepare_creation(
+    app: &Gateway,
+    ws: &RegisteredWorkspace,
+    settings: &Value,
+) -> Result<(Map<String, Value>, Option<Binding>), RuntimeError> {
+    let catalog = app.catalog.load();
+    let policy = admin_policy(app.catalog.host_data_dir(), &catalog).map_err(storage)?;
+    let preferences = app.preferences.agent_creation_preferences().map_err(storage)?;
+    let mut metadata = creation_metadata(settings, preferences, &catalog, &policy)?;
+    let binding = prepare_worktree_creation(ws, settings, &mut metadata)?;
+    Ok((metadata, binding))
+}
+
+pub(crate) fn creation_error(mut error: RuntimeError, binding: Option<Binding>) -> RuntimeError {
+    if let Some(binding) = binding {
+        error.message.push_str(&format!("\n已保留分支 {}，目录 {}；可进入已有工作树。", binding.branch, binding.directory.display()));
+    }
+    error
 }
 
 fn invalid(message: impl Into<String>) -> RuntimeError {
