@@ -1,0 +1,28 @@
+@use '../styles/base/tokens';
+
+body {
+  margin: 0;
+  color: var(--text-secondary);
+  background: var(--surface-base);
+}
+
+main {
+  display: grid;
+  position: fixed;
+  inset: 0;
+  place-items: center;
+}
+
+.startup-avatar-frame {
+  fill: var(--surface-base);
+  stroke: currentColor;
+  stroke-width: 12;
+  stroke-linejoin: round;
+}
+
+.startup-avatar-eye {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 10;
+  stroke-linecap: round;
+}
