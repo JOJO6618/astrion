@@ -163,6 +163,9 @@
                 </transition>
               </span>
             </span>
+            <span v-else-if="statusWorkspaceLabel" class="floating-project-status__left">
+              <span class="floating-project-status__workspace">{{ statusWorkspaceLabel }}</span>
+            </span>
             <span class="floating-project-status__right">
               <span v-if="goalRunning" class="floating-project-status__notice">{{
                 $t('input.goalModeRunning')
@@ -1167,10 +1170,8 @@ const applyLineMetrics = (lines: number, multiline: boolean) => {
 };
 
 const gitWorktreeStore = useGitWorktreeStore();
+// 状态栏常驻，不再受个人设置开关控制：有 git 时展示项目/分支/改动，没有 git 时只展示工作区名。
 const projectGitSummaryForRender = computed(() => {
-  if (personalizationStore?.form?.show_git_status_bar === false) {
-    return null;
-  }
   const summary = props.projectGitSummary;
   if (!summary?.has_git) {
     return null;
@@ -1214,7 +1215,20 @@ const approvalRestoreVisible = computed(
     (props.toolApprovals || []).some((item) => needsHumanDecision(item))
 );
 
+// 无 git 时状态栏左侧只显示当前工作区名。
+const statusWorkspaceLabel = computed(() => {
+  const workspaceId = String(props.currentHostWorkspaceId || '').trim();
+  if (!workspaceId) return '';
+  const list = Array.isArray(props.hostWorkspaces) ? props.hostWorkspaces : [];
+  const current = list.find((ws) => String(ws.workspace_id || '') === workspaceId);
+  return String(current?.label || '').trim();
+});
+
+// 状态栏常驻（Agent 模式）：有无 git 都在，属于输入栏的一部分，首帧与输入栏同时出现，
+// 不会再出现「输入栏先渲染、状态栏随后补一段进场动画」的错位。
+// 只有主动呼出的临时层（/ 菜单、@ 菜单、快捷菜单、审批面板展开）会让位，让位与恢复沿用原有动画。
 const floatingStatusVisible = computed(() => {
+  if (props.chatMode) return false;
   if (
     skillSlashMenuOpen.value ||
     fileAtOpen.value ||
@@ -1223,15 +1237,7 @@ const floatingStatusVisible = computed(() => {
   ) {
     return false;
   }
-  const visible =
-    !!projectGitSummaryForRender.value ||
-    !!props.goalRunning ||
-    !!props.goalModeArmed ||
-    approvalRestoreVisible.value ||
-    Number(props.pendingUserQuestionCount || 0) > 0 ||
-    (!!props.planApprovalMinimized && Number(props.pendingPlanApprovalCount || 0) > 0) ||
-    Number(props.subAgentCount || 0) > 0;
-  return visible;
+  return true;
 });
 
 const showComposerAvatar = computed(() => {
@@ -1795,20 +1801,6 @@ const rootSlashMenuItems = computed<SlashMenuItem[]>(() => {
       description: props.versioningEnabled ? t('input.versioningOn') : t('input.versioningOff'),
       disabled: !props.isConnected || props.streamingMessage,
       action: () => emit('open-versioning-dialog')
-    },
-    {
-      id: 'git-bar',
-      label: t('input.gitStatusBar'),
-      description:
-        personalizationStore?.form?.show_git_status_bar !== false
-          ? t('input.gitStatusBarShown')
-          : t('input.gitStatusBarHidden'),
-      action: () => {
-        const currentValue = personalizationStore?.form?.show_git_status_bar !== false;
-        const newValue = !currentValue;
-        personalizationStore.updateField({ key: 'show_git_status_bar', value: newValue });
-        void personalizationStore.flushAutoSave();
-      }
     },
     {
       id: 'path-auth',
@@ -3566,6 +3558,20 @@ onBeforeUnmount(() => {
 .floating-project-status__right {
   flex: 0 0 auto;
   margin-left: auto;
+}
+
+/* 无 git：左侧只显示工作区名，不可点击、不加悬浮底色。 */
+.floating-project-status__workspace {
+  min-width: 0;
+  max-width: min(260px, 36vw);
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .floating-project-status__menu-wrap {

@@ -215,7 +215,6 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     `${P}groupByWorkspaceTitle`,
     [`${P}enhancedToolDisplayTitle`, `${P}enhancedToolDisplayDesc`],
     [`${P}showStatusAvatarTitle`, `${P}showStatusAvatarDesc`],
-    [`${P}showGitStatusBarTitle`, `${P}showGitStatusBarDesc`],
     `${P}autoOpenTerminalTitle`,
     [`${P}quickDockAutoExpandTitle`, `${P}quickDockAutoExpandDesc`],
     [`${P}previewAutoOpenTitle`, `${P}previewAutoOpenDesc`],
