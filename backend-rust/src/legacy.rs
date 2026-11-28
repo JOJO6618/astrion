@@ -449,7 +449,7 @@ impl LegacyDocument {
         self.require_agent()?;
         let rows = self.raw["messages"].as_array().expect("validated message list");
         let tail = &rows[start.min(rows.len())..];
-        if tail.iter().any(|row| row["metadata"]["message_source"] == "compression_handoff") {
+        if tail.iter().any(agent::is_compression_handoff) {
             return self.agent_history_with_media(data,workspace,execution_root);
         }
         let projected = json!({"messages":tail, "metadata":self.raw["metadata"]});
@@ -468,7 +468,8 @@ impl LegacyDocument {
         let meta = &self.raw["metadata"];
         let record = meta["last_deep_compression_record"].as_object().map(|_| &meta["last_deep_compression_record"])
             .or_else(|| meta["deep_compression_records"].as_array()?.last());
-        let has_deep = record.is_some() || rows.iter().any(deep);
+        let has_deep = agent::has_deep_compression_metadata(meta)
+            || rows.iter().any(|message| deep(message) || agent::is_compression_handoff(message));
         if !has_deep && !rows.iter().any(shallow) {
             let mut history = self.agent_history()?;
             media::attach(&self.raw, &mut history[1..], data, workspace, execution_root);
@@ -482,12 +483,24 @@ impl LegacyDocument {
                 message["content"] = json!(crate::runtime::shallow::PLACEHOLDER);
             }
         }
-        let guide = active.iter().rev().find_map(|message| {
-            let body = message["content"].as_str()?;
-            (message["role"] == "user" && (message["metadata"]["message_source"] == "compression_handoff"
-                || body.contains("压缩记录文件：") && body.contains("本次压缩摘要："))).then_some(body)
+        let guide = active.iter().rev()
+            .filter(|message| agent::is_compression_handoff(message))
+            .filter_map(|message| message["content"].as_str())
+            .find(|body| !body.trim().is_empty());
+        let guide = guide.or_else(|| {
+            // Match the old guide format only after structured metadata establishes deep compression.
+            if !has_deep {
+                return None;
+            }
+            active.iter().rev()
+                .filter(|message| message["role"] == "user")
+                .filter_map(|message| message["content"].as_str())
+                .find(|body| {
+                    body.lines().any(|line| line.starts_with("压缩记录文件："))
+                        && body.lines().any(|line| line == "本次压缩摘要：")
+                })
         });
-        let restored_summary = guide.is_some_and(|body| !body.trim().is_empty()) || summary.is_some();
+        let restored_summary = guide.is_some() || summary.is_some();
         let reasons = agent::state_blockers_in_context(&self.raw, restored_summary || !has_deep);
         if !reasons.is_empty() { return Err(LegacyError::unsupported(&reasons)); }
         if has_deep && !agent::verified_transfer(&self.raw) {
