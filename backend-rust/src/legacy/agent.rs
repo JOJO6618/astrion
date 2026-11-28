@@ -29,20 +29,12 @@ pub(super) fn state_blockers_in_context(document: &Value, restored_summary: bool
     }
     let active_compression = ["compression_in_progress", "compression_resume_payload", "compression_job_id"]
         .iter().any(|key| field_is_set(metadata, key));
-    let historical_compression = [
-        "compression_count",
-        "last_deep_compression_record",
-        "deep_compression_records",
-    ]
-    .iter()
-    .any(|key| field_is_set(metadata, key))
+    let historical_compression = has_deep_compression_metadata(metadata)
         || messages.iter().any(|message| {
-            let metadata = &message["metadata"];
-            field_is_set(metadata, "deep_compacted")
-                || field_is_set(metadata, "auto_shallow_compacted")
-                || message["content"]
-                    .as_str()
-                    .is_some_and(references_legacy_material)
+            let message_metadata = &message["metadata"];
+            field_is_set(message_metadata, "deep_compacted")
+                || field_is_set(message_metadata, "auto_shallow_compacted")
+                || is_compression_handoff(message)
         });
     if active_compression || (historical_compression && !restored_summary && !verified_transfer(document)) {
         reasons.push(
@@ -116,15 +108,14 @@ pub(super) fn contains_media(message: &Value) -> bool {
         })
 }
 
-fn references_legacy_material(content: &str) -> bool {
-    [
-        ".astrion/compact_result/",
-        ".astrion/handoff/",
-        ".astrion\\compact_result\\",
-        ".astrion\\handoff\\",
-    ]
-    .iter()
-    .any(|prefix| content.contains(prefix))
+pub(super) fn has_deep_compression_metadata(metadata: &Value) -> bool {
+    ["compression_count", "last_deep_compression_record", "deep_compression_records"]
+        .iter()
+        .any(|key| field_is_set(metadata, key))
+}
+
+pub(super) fn is_compression_handoff(message: &Value) -> bool {
+    message["role"] == "user" && message["metadata"]["message_source"] == "compression_handoff"
 }
 
 pub(super) fn model_history(document: &Value) -> Result<Vec<Value>, String> {
