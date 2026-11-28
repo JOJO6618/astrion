@@ -29,8 +29,7 @@ const {
   selectLocaleOption,
   selectThemeOption,
   stackedHideBorders,
-  themeOptions,
-  wsDescKey
+  themeOptions
 } = ctx;
 
 const themeItems = computed(() =>
@@ -164,22 +163,6 @@ const selectCurrency = (value: string) => {
               value: $event.target.checked
             })
           " /><UiSwitch decorative :checked="form.show_status_avatar"
-      /></label>
-      <label class="stg-toggle-row"
-        ><span class="stg-row-copy"
-          ><span class="stg-row-title">{{ $t('personalization.showGitStatusBarTitle') }}</span
-          ><span class="stg-row-desc">{{
-            $t(wsDescKey('personalization.showGitStatusBarDesc'))
-          }}</span></span
-        ><input
-          type="checkbox"
-          :checked="form.show_git_status_bar"
-          @change="
-            personalization.updateField({
-              key: 'show_git_status_bar',
-              value: $event.target.checked
-            })
-          " /><UiSwitch decorative :checked="form.show_git_status_bar"
       /></label>
     </div>
     <div class="stg-section-divider">
