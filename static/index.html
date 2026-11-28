@@ -15,11 +15,49 @@
                     t = window.localStorage.getItem('agents_ui_theme');
                 }
             } catch (e) { /* localStorage 不可用时按默认浅色回退 */ }
+            var root = document.documentElement;
             if (t === 'classic' || t === 'light' || t === 'dark') {
-                document.documentElement.setAttribute('data-theme', t);
+                root.setAttribute('data-theme', t);
             }
+            // Match the historical conversation URLs accepted by the web entry.
+            if (/^\/(?:chat\/)?(?:conv_)?(?:\d{8}_\d{6}_\d{3}|import_[a-f0-9]{32})\/?$/.test(location.pathname)) {
+                root.setAttribute('data-initial-conversation-opening', '');
+                if (window.astrionShell?.persistentSidebar && new URLSearchParams(location.search).has('tab')) {
+                    root.setAttribute('data-initial-desktop-sidebar', '');
+                }
+            }
+            try {
+                if (window.localStorage.getItem('agents_ui_locale') === 'en-US') root.lang = 'en-US';
+            } catch (e) { /* Keep the initial locale. */ }
         })();
         </script>
+        <style>
+          .conversation-opening {
+            position: absolute;
+            inset-inline: 0;
+            inset-block: 44px calc(123px + var(--app-bottom-inset, 0px));
+            display: flex;
+            flex-direction: column;
+            place-content: center;
+            align-items: center;
+            gap: 8px;
+            color: var(--text-secondary);
+            font: 13px/20px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            pointer-events: none;
+          }
+          .conversation-opening p { margin: 0; }
+          .conversation-opening__frame { fill: var(--chat-surface-color, var(--surface-panel)); stroke: currentColor; stroke-width: 12; stroke-linejoin: round; }
+          .conversation-opening__eye { fill: none; stroke: currentColor; stroke-width: 10; stroke-linecap: round; }
+          #initial-conversation-opening { position: fixed; z-index: 1; }
+          @media (width > 768px) {
+            html:not([data-initial-desktop-sidebar]) #initial-conversation-opening {
+              inset-inline-start: var(--conversation-collapsed-width, 44px);
+            }
+          }
+          html:not([data-initial-conversation-opening]) #initial-conversation-opening,
+          html:lang(zh-CN) #initial-conversation-opening [lang='en-US'],
+          html:lang(en-US) #initial-conversation-opening [lang='zh-CN'] { display: none; }
+        </style>
         <link rel="icon" type="image/svg+xml" href="/static/astrion-avatar.svg">
         <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16x16.png">
@@ -30,6 +68,15 @@
     </head>
     <body>
         <div id="app"></div>
+        <div id="initial-conversation-opening" class="conversation-opening" role="status">
+            <svg width="64" height="48" viewBox="0 60 400 300" aria-hidden="true">
+                <ellipse cx="200" cy="342" rx="66" ry="7" fill="currentColor" fill-opacity="0.13" />
+                <path class="conversation-opening__frame" transform="translate(100 165)" d="M 175.959,107 Q 180,100 175.959,93 L 144.041,37.718 Q 140,30.718 131.917,30.718 L 68.083,30.718 Q 60,30.718 55.959,37.718 L 24.041,93 Q 20,100 24.041,107 L 55.959,162.282 Q 60,169.282 68.083,169.282 L 131.917,169.282 Q 140,169.282 144.041,162.282 Z" />
+                <path class="conversation-opening__eye" d="M184 250v22 M216 250v22" />
+            </svg>
+            <p lang="zh-CN">正在加载对话</p>
+            <p lang="en-US">Loading conversation</p>
+        </div>
         <script>
         // 全局复制代码块函数
         function decodeHtmlEntities(text) {

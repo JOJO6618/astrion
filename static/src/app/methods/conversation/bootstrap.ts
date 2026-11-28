@@ -37,6 +37,7 @@ export const bootstrapMethods = {
       workspaceId || this.currentHostWorkspaceId || ''
     );
     bindAuxiliaryConversationHost(this);
+    this.conversationOpeningFailed = false;
     // Retire the subscription at commit, while the previous view stays frozen.
     this.historyLoading = true;
     this.historyLoadingFor = conversationId;
@@ -48,6 +49,7 @@ export const bootstrapMethods = {
     useTaskStore().clearTask();
     this.historyLoading = false;
     this.historyLoadingFor = null;
+    this.conversationOpeningFailed = false;
     this.stopRunningStateReconcile?.();
   },
   async refreshConversationSnapshot() {
@@ -108,7 +110,9 @@ export const bootstrapMethods = {
       ownsRequest() &&
       (!syncing || (!session.submission && session.submissionVersion === submissionVersion));
     this.historyLoading = true;
-    this.historyLoadingFor = conversationId;
+    // Background reconciliation and navigation recovery keep the committed view visible.
+    this.historyLoadingFor =
+      syncing || options.source === 'navigation-recovery' ? null : conversationId;
     const wsQuery = workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : '';
     try {
       const [response, prepared] = await Promise.all([

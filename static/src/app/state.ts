@@ -95,6 +95,7 @@ export function dataState() {
     _scrollListenerReady: false,
     historyLoading: false,
     historyLoadingFor: null,
+    conversationOpeningFailed: false,
     newConversationSettingsReady: false,
     newConversationRestoreModes: {},
     blankHeroActive: false,

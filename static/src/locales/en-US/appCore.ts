@@ -3,8 +3,9 @@ export default {
   // Drag & drop upload / initial loading (App.vue)
   dragUploadText: 'Release to upload images',
   dragUploadHint: 'Drag image or video files here',
-  connectingServer: 'Connecting to server, please wait',
-  refreshPage: 'Refresh page',
+  openingConversation: 'Loading conversation',
+  startingDesktop: 'Starting Astrion',
+  conversationOpenFailed: 'Could not load the conversation',
 
   // Header dropdown / mobile navigation (App.vue)
   model: 'Model',

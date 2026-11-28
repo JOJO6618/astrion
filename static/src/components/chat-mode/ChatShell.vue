@@ -88,7 +88,12 @@
             </template>
           </ConversationModelHeader>
         </div>
-        <ConversationMigrationRequired v-if="chat.incompatibleId" />
+        <ConversationOpening
+          v-if="openingConversation"
+          :key="chat.openingId || 'failed'"
+          :failed="chat.openingFailed"
+        />
+        <ConversationMigrationRequired v-else-if="chat.incompatibleId" />
         <ChatArea
           v-show="!chat.incompatibleId"
           ref="area"
@@ -108,7 +113,7 @@
           :format-search-topic="formatSearchTopic"
           :format-search-time="formatSearchTime"
           :format-search-domains="formatSearchDomains"
-          :history-loading="chat.loading"
+          :history-loading="openingConversation"
         >
           <template #message-editor="{ message }">
             <ChatMessageEditor
@@ -204,7 +209,7 @@
           </template>
         </ChatArea>
         <div
-          v-if="!chat.incompatibleId && !messages.length && !chat.loading"
+          v-if="!chat.incompatibleId && !messages.length && !openingConversation"
           class="blank-hero-overlay"
         >
           <StatusAvatar
@@ -220,7 +225,7 @@
         <div
           v-show="!chat.incompatibleId"
           class="composer-container"
-          :class="{ 'blank-hero-mode': !messages.length }"
+          :class="{ 'blank-hero-mode': !messages.length && !openingConversation }"
         >
           <InputComposer
             ref="composer"
@@ -233,7 +238,9 @@
             :input-is-focused="inputFocused"
             :is-connected="!!chat.settings"
             :streaming-message="chat.running"
-            :input-locked="!!chat.incompatibleId || chat.loading || !draft.ready || saving"
+            :input-locked="
+              !!chat.incompatibleId || openingConversation || chat.loading || !draft.ready || saving
+            "
             :uploading="uploading"
             :media-uploading="uploading"
             :thinking-mode="chat.thinking"
@@ -329,6 +336,7 @@
 import ProjectMemoryMigrationDialog from '@/components/overlay/ProjectMemoryMigrationDialog.vue';
 import ConversationStorageMigrationDialog from '@/components/overlay/ConversationStorageMigrationDialog.vue';
 import ConversationMigrationRequired from '@/components/chat/ConversationMigrationRequired.vue';
+import ConversationOpening from '@/components/chat/ConversationOpening.vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import AppShell from '@/components/shell/AppShell.vue';
 import ConversationSidebar from '@/components/sidebar/ConversationSidebar.vue';
@@ -363,6 +371,7 @@ import {
 const persistentDesktopSidebar = hasDesktopSidebar();
 const page = reactive(useChatPage());
 const { chat, draft, ui, personalization, collapsedGroups, expandedBlocks } = page;
+const openingConversation = computed(() => !!chat.openingId || chat.openingFailed);
 
 /** 对话级深压缩阈值：对话文件里的值优先，老对话回退到 Chat 个人设置。 */
 const chatCompressLimit = computed(() => {

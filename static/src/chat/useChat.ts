@@ -8,7 +8,7 @@ import { useModelStore } from '@/stores/model';
 import type { ConversationSummary } from '@/stores/conversation';
 import { requiresConversationMigration } from '@/stores/conversationStorageMigration';
 
-export function useChat(onTaskError: (data: Record<string, any>) => void = () => {}) {
+export function useChat(onTaskError: (data: Record<string, any>) => void, initialId: string) {
   const settings = ref<ChatSettings | null>(null);
   const document = ref<ChatDocument | null>(null);
   const display = ref<ChatView['display'] | null>(null);
@@ -18,6 +18,8 @@ export function useChat(onTaskError: (data: Record<string, any>) => void = () =>
   const incompatibleId = ref('');
   const error = ref('');
   const loading = ref(false);
+  const openingId = ref(initialId);
+  const openingFailed = ref(false);
   const sending = ref(false);
   const model = ref('');
   const thinking = ref(true);
@@ -81,10 +83,11 @@ export function useChat(onTaskError: (data: Record<string, any>) => void = () =>
   function cancelList() {
     listSequence++;
   }
-  async function initialize({ loadHistory = true } = {}) {
-    settings.value = await chatApi<ChatSettings>('/settings');
+  async function initialize() {
+    const defaults = await chatApi<ChatSettings>('/settings');
+    if (disposed) return;
+    settings.value = defaults;
     resetSettings();
-    if (loadHistory) await list();
   }
   function resetSettings() {
     const defaults = settings.value?.settings;
@@ -148,20 +151,32 @@ export function useChat(onTaskError: (data: Record<string, any>) => void = () =>
     if (cid.value && document.value?.metadata.chat.handoff_presentation_id === presentationId.value)
       void releasePresentation(cid.value, presentationId.value).catch(() => {});
   }
-  async function load(id: string, owner: () => boolean = () => true) {
+  async function load(
+    id: string,
+    {
+      owner,
+      ready,
+      showFailure
+    }: { owner: () => boolean; ready?: Promise<void>; showFailure: boolean }
+  ) {
     releaseView();
     const token = ++epoch;
     presentationId.value = operationId();
     navigationOwns = owner;
     window.clearTimeout(pollTimer);
     loading.value = true;
+    openingId.value = id !== cid.value ? id : '';
+    const retainFailure = openingFailed.value;
+    openingFailed.value = false;
     sending.value = false;
     configuring.value = false;
     error.value = '';
-    viewingLeaf.value = null;
     try {
+      await ready;
+      if (!owns(token)) return false;
       const view = id ? await loadView(id, presentationId.value) : null;
       if (!owns(token)) return false;
+      viewingLeaf.value = null;
       incompatibleId.value = '';
       if (view) apply(view, token);
       else {
@@ -171,17 +186,23 @@ export function useChat(onTaskError: (data: Record<string, any>) => void = () =>
       }
     } catch (cause) {
       if (!owns(token)) return false;
-      if (
-        !(cause instanceof ChatApiError && requiresConversationMigration(cause.status, cause.code))
-      )
+      const migrationRequired =
+        cause instanceof ChatApiError && requiresConversationMigration(cause.status, cause.code);
+      if (!migrationRequired) {
+        openingFailed.value = !cid.value && (retainFailure || (showFailure && !!id));
         throw cause;
+      }
+      viewingLeaf.value = null;
       incompatibleId.value = id;
       document.value = null;
       display.value = null;
     } finally {
-      if (owns(token)) loading.value = false;
+      if (owns(token)) {
+        loading.value = false;
+        openingId.value = '';
+        schedule(token, true);
+      }
     }
-    schedule(token, true);
     return owns(token);
   }
   function leave() {
@@ -192,7 +213,7 @@ export function useChat(onTaskError: (data: Record<string, any>) => void = () =>
   async function reload() {
     const token = epoch;
     const conversationId = cid.value;
-    if (!conversationId) return;
+    if (loading.value || !conversationId) return;
     const view = await loadView(conversationId);
     if (!owns(token)) return;
     apply(view, token);
@@ -348,6 +369,8 @@ export function useChat(onTaskError: (data: Record<string, any>) => void = () =>
     viewingLeaf,
     error,
     loading,
+    openingId,
+    openingFailed,
     busy,
     running,
     model,

@@ -18,9 +18,16 @@ import { hasDesktopSidebar } from '@/components/chrome/desktopSidebarBridge';
 import { filterModelGroups, groupModelOptions } from '@/utils/modelGroups';
 import { reasoningCapabilityFor, type ReasoningChange } from '@/utils/reasoningStops';
 
+function routeConversationId() {
+  const id = window.location.pathname.split('/')[2];
+  return id && id !== 'new' ? `conv_${id.replace(/^conv_/, '')}` : '';
+}
+
 export function useChatPage() {
   const ui = useUiStore();
-  const chat = reactive(useChat((data) => ui.pushToast(taskErrorToast(data))));
+  const chat = reactive(
+    useChat((data) => ui.pushToast(taskErrorToast(data)), routeConversationId())
+  );
   const draft = reactive(useChatDraft(chat.report));
   const tabs = useConversationTabsStore();
   const conversations = useConversationStore();
@@ -37,6 +44,8 @@ export function useChatPage() {
   const mobileOpen = ref(false);
   const isMobile = ref(!hasDesktopSidebar() && window.innerWidth <= 768);
   let alive = true;
+  let settingsReady: Promise<void> | undefined;
+  let navigationRequest = 0;
   let searchTimer = 0;
   const displayIdentities = new Map<string, string>();
   watch(
@@ -139,11 +148,16 @@ export function useChatPage() {
       versions(message).findIndex((m) => m.id === message.message_id)
     );
   }
-  async function load(id: string, owner: () => boolean = () => true) {
+  async function load(id: string, pushUrl = false) {
+    const request = ++navigationRequest;
+    const owner = () => alive && request === navigationRequest;
     editing.value = null;
-    const accepted = await chat.load(id, owner);
-    if (alive && accepted && owner() && !chat.incompatibleId)
-      await draft.open(chat.settings?.username || '', chat.cid || 'new');
+    const accepted = await chat.load(id, { owner, ready: settingsReady, showFailure: !pushUrl });
+    if (!owner() || !accepted) return;
+    if (pushUrl) {
+      window.history.pushState({}, '', id ? `/chat/${id.replace(/^conv_/, '')}` : '/chat/new');
+    }
+    if (!chat.incompatibleId) await draft.open(chat.settings?.username || '', chat.cid || 'new');
   }
   function refreshAfterConversationMigration() {
     if (!hasDesktopSidebar()) {
@@ -168,11 +182,7 @@ export function useChatPage() {
           });
         else await tabs.addNewTab({ conversationKind: 'chat' });
       });
-    else
-      await run(async () => {
-        await load(id);
-        window.history.pushState({}, '', id ? `/chat/${id.replace(/^conv_/, '')}` : '/chat/new');
-      });
+    else await run(() => load(id, true));
     mobileOpen.value = false;
   }
   async function send() {
@@ -316,28 +326,37 @@ export function useChatPage() {
     uiPushToast: (value: { message: string }) => chat.report(value.message)
   };
   function pop() {
-    const id = window.location.pathname.split('/')[2];
-    void run(() => load(id && id !== 'new' ? `conv_${id.replace(/^conv_/, '')}` : ''));
+    void run(() => load(routeConversationId()));
   }
   function resize() {
     isMobile.value = !hasDesktopSidebar() && window.innerWidth <= 768;
   }
   onMounted(async () => {
-    conversations.conversationsLoading = !hasDesktopSidebar();
-    await run(async () => {
-      await chat.initialize({ loadHistory: !hasDesktopSidebar() });
-      personalization.applyPersonalizationData(chat.settings?.personalization || {});
-      personalization.loaded = true;
-      await models.fetchModels().catch(() => undefined);
-      if (!alive) return;
-      models.setModel(chat.model);
-      const id = window.location.pathname.split('/')[2];
-      await load(id && id !== 'new' ? `conv_${id.replace(/^conv_/, '')}` : '');
-      if (tabs.enabled) await startDesktopView(desktopHost);
-    });
-    conversations.conversationsLoading = false;
     window.addEventListener('popstate', pop);
     window.addEventListener('resize', resize);
+    if (tabs.enabled) void tabs.init();
+    if (!hasDesktopSidebar()) {
+      conversations.conversationsLoading = true;
+      void run(() => chat.list()).finally(() => {
+        if (alive) conversations.conversationsLoading = false;
+      });
+    }
+    settingsReady = chat.initialize().then(() => {
+      if (!alive) return;
+      personalization.applyPersonalizationData(chat.settings?.personalization || {});
+      personalization.loaded = true;
+    });
+    void models
+      .fetchModels()
+      .then(() => {
+        if (alive) models.setModel(chat.model);
+      })
+      .catch(() => {});
+    await run(() => load(routeConversationId()));
+    if (alive && tabs.enabled) {
+      if (chat.openingFailed) void tabs.failView(chat.error || 'load_failed').catch(() => {});
+      await startDesktopView(desktopHost);
+    }
   });
   onBeforeUnmount(() => {
     alive = false;

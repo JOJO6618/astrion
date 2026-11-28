@@ -63,7 +63,6 @@ async function recoverVisibleView(host, failedSession) {
     // Preserve visible content, but block sends until a fresh snapshot binds it.
     host.beginConversationView('', workspaceId);
     host.historyLoading = !!id;
-    host.historyLoadingFor = id || null;
     host.hostWorkspaceSwitching = false;
     host.uiPushToast({
       title: t('appMessages.loadConversationErrorTitle'),

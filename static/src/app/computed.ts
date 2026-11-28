@@ -315,7 +315,12 @@ export const computed = {
     return this.quickMenuOpen || hasText || hasImages || hasFiles;
   },
   showScrollToBottomButton() {
-    return this.chatDisplayMode === 'chat' && !this.stickIsNearBottom;
+    return (
+      this.chatDisplayMode === 'chat' &&
+      !this.stickIsNearBottom &&
+      !this.historyLoadingFor &&
+      !this.conversationOpeningFailed
+    );
   },
   rightPanelsStyle() {
     const w = Math.min(this.rightWidth || 420, 600);

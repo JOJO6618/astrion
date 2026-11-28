@@ -42,6 +42,7 @@ export const socketMethods = {
       if (status.conversation && status.conversation.current_id) {
         if (
           this.initialRouteResolved &&
+          !this.conversationOpeningFailed &&
           !this.currentConversationId &&
           !onExplicitNewRoute &&
           !onIndependentRoute &&
@@ -375,6 +376,7 @@ export const socketMethods = {
         owns() &&
         currentConversationSession(this) === startupSession &&
         !this.historyLoading &&
+        !this.conversationOpeningFailed &&
         !this.currentConversationId &&
         !isExplicitNewRoute &&
         !this.isConversationIndependentRoute() &&
