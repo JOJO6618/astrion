@@ -724,6 +724,14 @@
         />
       </div>
     </div>
+    <HostFilePicker
+      v-if="!chatMode"
+      :open="hostFilePickerOpen"
+      :workspace-id="currentHostWorkspaceId || ''"
+      :attached="selectedFiles || []"
+      @close="hostFilePickerOpen = false"
+      @select="selectHostFiles"
+    />
     <WorktreeDialog
       v-if="!chatMode"
       :open="worktreeDialogOpen"
@@ -747,6 +755,7 @@ import QuickMenu from '@/components/input/QuickMenu.vue';
 import ComposerApprovalDock from '@/components/input/ComposerApprovalDock.vue';
 import WorktreeMenu from '@/components/input/WorktreeMenu.vue';
 import WorktreeDialog from '@/components/input/WorktreeDialog.vue';
+import HostFilePicker from '@/components/input/HostFilePicker.vue';
 import { useGitWorktreeStore } from '@/stores/gitWorktree';
 import CompressLimitDialog from '@/components/input/CompressLimitDialog.vue';
 import {
@@ -811,6 +820,7 @@ const emit = defineEmits([
   'approve-tool-approval',
   'reject-tool-approval',
   'file-selected',
+  'host-files-selected',
   'paste-files',
   'remove-image',
   'remove-video',
@@ -979,6 +989,26 @@ const stadiumShellOuter = ref<HTMLElement | null>(null);
 const compactInputShell = ref<HTMLElement | null>(null);
 const stadiumInput = ref<HTMLTextAreaElement | null>(null);
 const fileUploadInput = ref<HTMLInputElement | null>(null);
+const hostFilePickerOpen = ref(false);
+function openFileAttachmentPicker() {
+  fileAtPickerActive.value = false;
+  if (window.astrionFileAttachments || props.chatMode) {
+    fileUploadInput.value?.click();
+  } else if (props.currentHostWorkspaceId) {
+    hostFilePickerOpen.value = true;
+  }
+}
+function selectHostFiles(paths: string[]) {
+  if (!hostFilePickerOpen.value) return;
+  hostFilePickerOpen.value = false;
+  emit('host-files-selected', paths);
+}
+watch(
+  () => [props.currentHostWorkspaceId, props.currentConversationId],
+  () => {
+    hostFilePickerOpen.value = false;
+  }
+);
 const baselineComposerVisualHeight = ref<number>(0);
 type SkillItem = { name: string; description: string; path: string };
 type SlashMenuMode =
@@ -3288,7 +3318,7 @@ defineExpose({
   stadiumShellOuter,
   compactInputShell,
   stadiumInput,
-  fileUploadInput,
+  openFileAttachmentPicker,
   emitComposerHeight,
   prepareMessageForSend,
   getComposerDraftMeta,

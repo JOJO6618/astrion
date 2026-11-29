@@ -5,11 +5,11 @@
       :key="file.path"
       class="file-chip"
       :class="{
-        'is-clickable': canPreview,
-        'is-previewing': canPreview && quickDock.previewPath === file.path
+        'is-clickable': canPreview(file),
+        'is-previewing': canPreview(file) && quickDock.previewPath === file.path
       }"
       role="listitem"
-      :title="file.name"
+      :title="file.path"
       @click="previewFile(file)"
     >
       <span class="file-chip-icon" :style="{ background: `var(--file-kind-${file.kind})` }">
@@ -86,6 +86,7 @@
 import { computed } from 'vue';
 import { useQuickDockStore } from '@/stores/quickDock';
 import { useUiStore } from '@/stores/ui';
+import { isHostFileAttachment } from '@/utils/hostFileAttachments';
 
 interface FileChipEntry {
   path: string;
@@ -210,12 +211,13 @@ const quickDock = useQuickDockStore();
 const uiStore = useUiStore();
 
 // 预览面板移动端不渲染，移动端点击不生效
-const canPreview = computed(() => !uiStore.isMobileViewport);
+const canPreview = (file: FileChipEntry) =>
+  !uiStore.isMobileViewport && !isHostFileAttachment(file.path);
 
 // 点击文件块 → 快捷窗口文件预览面板显示该文件。
 // openPreview 对同路径是 toggle 关闭；文件块点击语义是「查看」，同路径保持打开。
 const previewFile = (file: FileChipEntry) => {
-  if (!canPreview.value) return;
+  if (!canPreview(file)) return;
   if (quickDock.previewPath === file.path) return;
   quickDock.openPreview(file.path);
 };

@@ -302,6 +302,7 @@
               @approve-tool-approval="approveToolApproval"
               @reject-tool-approval="rejectToolApproval"
               @file-selected="handleFileSelected"
+              @host-files-selected="handleHostAttachmentPaths"
               @paste-files="handlePastedFiles"
               @pick-images="pickLocalImages"
               @pick-video="pickLocalVideo"

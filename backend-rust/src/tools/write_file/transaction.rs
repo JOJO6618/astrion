@@ -24,6 +24,11 @@ impl<'a> Destination<'a> {
         let directory = workspace.open_parent(path, create).map_err(io_error)?;
         let name = path.file_name().ok_or("不是文件")?;
         let original = existing(&directory, name)?;
+        if let Some(identity) = workspace.attachment_identity()
+            && !original.as_ref().is_some_and(|(_, meta)| Identity::of(meta).pair() == identity)
+        {
+            return Err(CHANGED.into());
+        }
         Ok(Self {
             directory,
             name,
@@ -60,7 +65,7 @@ impl<'a> Destination<'a> {
         Ok(Some(bytes))
     }
 
-    pub fn commit(self, workspace: &Workspace, path: &Path, bytes: &[u8]) -> Result<(), String> {
+    pub fn commit(self, workspace: &Workspace, path: &Path, bytes: &[u8]) -> Result<[u64; 2], String> {
         let staged = Staged::open(&self.directory).map_err(io_error)?;
         let source = staged.directory();
         let mut options = file_options();
@@ -100,7 +105,8 @@ impl<'a> Destination<'a> {
                     .map_err(io_error)
             }
             _ => Err(CHANGED.into()),
-        }
+        }?;
+        Ok(Identity::of(&staged_metadata).pair())
     }
 }
 

@@ -74,6 +74,7 @@ pub struct ReadFile(pub(super) Workspace);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum HostFileRoot {
     Authorized(PathBuf),
+    Attachment { path: PathBuf, identity: [u64; 2] },
     ProjectMemory { workspace: PathBuf },
 }
 
@@ -81,12 +82,23 @@ impl HostFileRoot {
     pub(crate) fn open(&self, data: &Path, create: bool) -> io::Result<ReadFile> {
         match self {
             Self::Authorized(root) => ReadFile::open(root, data),
+            Self::Attachment { path, identity } => Workspace::attachment(path, data, Some(*identity)).map(ReadFile),
             Self::ProjectMemory { workspace } => Workspace::open_project_memory(workspace, data, create).map(ReadFile),
         }
     }
 }
 
 impl ReadFile {
+    pub(crate) fn attachment_identity(path: &Path, data: &Path) -> io::Result<[u64; 2]> {
+        Workspace::attachment(path, data, None)?.attachment_identity().ok_or_else(|| io::ErrorKind::InvalidInput.into())
+    }
+
+    pub(crate) fn attachment_path_allowed(path: &Path) -> bool {
+        use std::path::Component;
+        path.is_absolute() && !path.components().any(|part| matches!(part, Component::ParentDir))
+            && !access::contains_private_component(path)
+    }
+
     /// Open the trusted startup workspace and exclude the initialized runtime data directory.
     pub fn open(workspace: &Path, data_dir: &Path) -> io::Result<Self> {
         Workspace::open(workspace, data_dir).map(Self)

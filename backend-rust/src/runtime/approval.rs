@@ -351,7 +351,7 @@ impl Runtime {
                 Ok(root) => root,
                 Err(error) => return Ok(tool_failure("file_authority_denied", &error)),
             };
-            let external_grant = matches!(&external_root, Some(crate::tools::read_file::HostFileRoot::Authorized(_)));
+            let external_grant = matches!(&external_root, Some(crate::tools::read_file::HostFileRoot::Authorized(_) | crate::tools::read_file::HostFileRoot::Attachment { .. }));
             let approval = match settings.native_write_route(&scope, &request, external_grant) {
                 Err(reason) => return Ok(tool_failure("readonly_denied", reason)),
                 Ok(WriteRoute::Exempt) => None,
@@ -397,7 +397,7 @@ impl Runtime {
             {
                 return Ok(tool_failure("file_authority_denied", "Host file authorization changed before launch"));
             }
-            let external_grant = matches!(&external_root, Some(crate::tools::read_file::HostFileRoot::Authorized(_)));
+            let external_grant = matches!(&external_root, Some(crate::tools::read_file::HostFileRoot::Authorized(_) | crate::tools::read_file::HostFileRoot::Attachment { .. }));
             let authority = match (settings.native_write_route(&scope, &request, external_grant), resolved) {
                 (Ok(WriteRoute::Exempt), None) => exempt_workspace_write(&scope, &request),
                 (Ok(WriteRoute::Approval), Some(item)) => {
@@ -444,7 +444,16 @@ impl Runtime {
                             workspace, scope.conversation_id(), std::path::Path::new(raw), write);
                         return Ok(result.unwrap_or_else(|error| tool_failure("workspace_memory_error", &error)));
                     }
-                    Ok(write(false))
+                    let mut result = write(false);
+                    if let Some(crate::tools::read_file::HostFileRoot::Attachment { path, .. }) = &external_root
+                        && let Some(identity) = result.as_object_mut().and_then(|value| value.remove("attachment_identity"))
+                    {
+                        let identity = serde_json::from_value(identity).expect("attachment writer returned a file identity");
+                        if let Err(error) = super::file_attachments::refresh(&store, scope.principal().workspace_id(), scope.conversation_id(), path, identity) {
+                            result["warning"] = json!(format!("原件已写入，附件授权更新失败：{}", error.message));
+                        }
+                    }
+                    Ok(result)
                 }
                 Err(error) => Ok(tool_failure(
                     "approval_authority_denied",
