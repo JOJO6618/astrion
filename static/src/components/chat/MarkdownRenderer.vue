@@ -59,15 +59,16 @@ const props = withDefaults(defineProps<{
 
 const containerRef = ref<HTMLElement | null>(null);
 const onMathRendered = inject<() => void>('mathRenderedCallback', () => {});
+const enableCards = computed(() => !props.thinking && props.enableUi);
 
 const segments = computed(() =>
-  parseMarkdownSegments(props.content || '', props.isStreaming, !props.thinking && props.enableUi !== false)
+  parseMarkdownSegments(props.content || '', props.isStreaming, enableCards.value)
 );
 
 function renderText(text: string) {
   // 透传流式标志：show_html 卡片在流式期间需要 partial 渲染（实时渲染/渲染中占位）
   // enableCitations：仅 assistant 正文开启引用渲染，其他场景【cite:】按原文显示
-  return renderMarkdownText(text, props.isStreaming, props.enableCitations, !props.thinking);
+  return renderMarkdownText(text, props.isStreaming, props.enableCitations, enableCards.value);
 }
 
 const reveal = createStreamReveal('[data-md-code-block]');
@@ -84,6 +85,7 @@ onBeforeUnmount(reveal.dispose);
 // 已完成分段重复做 HTML 解析/分块；内容变化时才重新分块。
 const segmentChunkCache = new Map<string, { content: string; chunks: HtmlChunk[] }>();
 const SEGMENT_CHUNK_CACHE_LIMIT = 40;
+watch(enableCards, () => segmentChunkCache.clear());
 
 function chunksForSegment(segment: MarkdownSegment): HtmlChunk[] {
   const cached = segmentChunkCache.get(segment.key);

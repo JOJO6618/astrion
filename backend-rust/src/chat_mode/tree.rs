@@ -6,7 +6,10 @@
 
 use serde_json::{Map, Value, json};
 
-use super::{ChatError, store::ChatPaths};
+use super::{
+    ChatError,
+    store::{ChatPaths, accumulated_usage},
+};
 use crate::{
     conversation_db::chat_delta::Messages,
     legacy::{LegacyChatTurn, LegacyDocument},
@@ -287,9 +290,10 @@ pub(super) fn append(
     turn_id: &str,
     message: Value,
     updated_at: f64,
-    statistics: Option<&Value>,
-) -> Result<Value, ChatError> {
+    usage: Option<&Value>,
+) -> Result<Option<Value>, ChatError> {
     let (message_id, payload) = append_payload(turn_id, &message)?;
+    let mut committed_statistics = None;
     command(
         paths,
         id,
@@ -299,10 +303,17 @@ pub(super) fn append(
         None,
         MessageChange::Append,
         |document| {
-            document.append_chat_messages(turn_id, vec![message], updated_at, statistics)?;
+            let statistics = usage.and_then(|usage| {
+                accumulated_usage(&document.raw()["token_statistics"], usage, true)
+            });
+            document.append_chat_messages(turn_id, vec![message], updated_at, statistics.as_ref())?;
+            if statistics.is_some() {
+                committed_statistics = Some(document.raw()["token_statistics"].clone());
+            }
             Ok(json!({"message_id":message_id}))
         },
-    )
+    )?;
+    Ok(committed_statistics)
 }
 
 fn append_payload(turn_id: &str, message: &Value) -> Result<(String, Value), ChatError> {
