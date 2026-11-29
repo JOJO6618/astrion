@@ -364,7 +364,7 @@ impl Runtime {
             }
             (conversation_id, workspace, advance)
         };
-        let (selected, rounds) = workflow.review_model()?;
+        let review_model = workflow.review_model();
         let scope = BillingScope::review_agent(conversation_id.clone(), "workflow_review");
         let mut advance = advance;
         loop {
@@ -375,6 +375,15 @@ impl Runtime {
                     return Ok(json!({"success":true, "message":progress.message}));
                 }
                 Advance::Review(request) => {
+                    let (selected, rounds) = match &review_model {
+                        Ok(settings) => settings,
+                        Err(error) => {
+                            let mut store = self.store().map_err(map_runtime)?;
+                            writable_task(&mut store, task_id).map_err(stopped)?;
+                            advance = workflow.states.resolve_review(*request, ReviewDecision::Unavailable(error.message.clone()))?;
+                            continue;
+                        }
+                    };
                     // OpenCode endpoints reject requests without the session header, so the
                     // workflow reviewer carries this conversation's identity too.
                     let (data_dir, session) = {
@@ -388,9 +397,9 @@ impl Runtime {
                     audit.event(&json!({"request":request.payload}))?;
                     let decision = run_recorded_review(
                         &request,
-                        &selected,
+                        selected,
                         session.as_deref(),
-                        rounds,
+                        *rounds,
                         &workspace,
                         workflow.evidence.as_deref(),
                         |data| {

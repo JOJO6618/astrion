@@ -6,7 +6,7 @@ use tokio::sync::oneshot;
 use super::conversation_review::agent_tools as conversation_tools;
 use super::{AgentTools, ModelConfig, Runtime, approval::workspace_write_request, billing::{BillingScope, ModelPrice, RequestBilling}};
 use crate::{chat::Completion, goals::INTERACTION_DENIED, process_runtime::MonitorStage};
-use crate::model::{RoundBudget, retry::Attempt};
+use crate::model::RoundBudget;
 use crate::tools::{easter_egg, media, vlm};
 use crate::web_assets::personalization;
 use crate::tools::write_file::{EDIT_NAME, WRITE_NAME, edit_file_tool, write_file_tool};
@@ -112,27 +112,33 @@ async fn run_inner(
         };
         let request = media::model_messages(with_instructions.as_deref().unwrap_or(&messages), &media_data, images, videos);
         let request = crate::mcp::model_messages(&request, images);
+        let mut retries = crate::model::retry::TurnRetries::default();
         let mut attempt = 0;
         let (completion, bill, stream) = loop {
             attempt += 1;
             let goal_active = goal.as_ref().map(|run| runtime.goals.is_active(run)).transpose()
                 .map_err(|error| error.message)?.unwrap_or(false);
-            let retry = Attempt::new(attempt, goal.is_none() || goal_active);
+            let retry = retries.attempt(attempt, goal.is_none() || goal_active);
             let bill = runtime.billing.begin(billing_scope.clone(), ModelPrice {
                 model_key: model.key(), model_id: &model.model, identity: &model.price_identity, responses,
             }).await;
             runtime.emit(task_id, "api_request_start", retry.start_event())?;
-            let (result, bill, stream) = stream_completion(runtime, task_id, &model, &request, &round_schemas, &mut budget, bill, workflow, intent_enabled, thinking).await?;
+            let (result, bill, stream) = stream_completion(runtime, task_id, &model, &request, &round_schemas, &used_ids, &mut budget, bill, workflow, intent_enabled, thinking).await?;
             match result {
                 Ok(completion) => break (completion, bill, stream),
-                Err(error) if retry.should_retry(&error) => {
+                Err(error) => {
+                    let Some(retry) = retries.next(&retry, &error) else {
+                        if crate::model::retry::invalid_output(&error) {
+                            runtime.emit(task_id, "stream_reset", json!({"reason":"invalid_output"}))?;
+                        }
+                        return Err(error);
+                    };
                     runtime.emit(task_id, "error", retry.error_event(&error))?;
                     if stream.text_started || stream.thinking_started || stream.tool_started {
                         runtime.emit(task_id, "stream_reset", retry.reset_event())?;
                     }
                     retry.wait().await;
                 }
-                Err(error) => return Err(error),
             }
         };
         let mut completion = completion;
@@ -504,7 +510,7 @@ struct StreamProgress {
 }
 
 async fn stream_completion(
-    runtime: &Runtime, task_id: &str, model: &ModelConfig, request: &[Value], schemas: &[Value],
+    runtime: &Runtime, task_id: &str, model: &ModelConfig, request: &[Value], schemas: &[Value], used_ids: &HashSet<String>,
     budget: &mut RoundBudget, mut bill: RequestBilling, track_preview: bool, intent_enabled: bool, work: Option<&super::thinking_auxiliary::ThinkingWork>,
 ) -> Result<(Result<Completion, String>, RequestBilling, StreamProgress), String> {
     use crate::model::StreamDelta;
@@ -518,6 +524,7 @@ async fn stream_completion(
     let mut tool_started = false;
     let (abort, failed) = oneshot::channel();
     let mut abort = Some(abort);
+    let mut streamed_usage = None;
     let mut completion = tokio::select! {
         biased;
         failure = failed => return Err(failure.unwrap_or_else(|_| "Text event writer closed".into())),
@@ -526,7 +533,7 @@ async fn stream_completion(
             let emitted = match delta {
                 StreamDelta::Thinking(delta) => thinking.push(delta),
                 StreamDelta::NativeSummary(summary) => { thinking.native_summary(summary); Ok(()) }
-                StreamDelta::Usage(_) => Ok(()),
+                StreamDelta::Usage(value) => { streamed_usage = Some(value.clone()); Ok(()) }
                 StreamDelta::ToolCall(update) => {
                     let events = tool_stream.push(update);
                     tool_started |= !events.is_empty();
@@ -555,6 +562,14 @@ async fn stream_completion(
         }) => completion,
     };
     if abort.is_none() { return Err("Could not publish streamed task text".into()); }
+    if let Some((usage, duration)) = crate::model::retry::discard_invalid(&mut completion, streamed_usage, |id| used_ids.contains(id))
+        && bill.settle_success(usage.as_ref(), duration).await.map_err(|error| error.to_string())?
+        && let Some(usage) = usage {
+        runtime.record_usage(task_id, &usage, Some(model.key()))?;
+        if let Some(goal) = runtime.task_goal(task_id)? && let Some(tokens) = crate::usage::normalize_usage(&usage) {
+            runtime.goals.record_usage(&goal, bill.request_id(), tokens.total_tokens).map_err(|e| e.message)?;
+        }
+    }
     if let Ok(completion) = &mut completion {
         thinking.end()?;
         thinking.keep();
@@ -591,13 +606,13 @@ fn validated_calls(
         return Ok(Vec::new());
     };
     // No tool runs until the entire batch has been validated.
-    calls
-        .iter()
+    let mut batch_ids = std::collections::HashSet::with_capacity(calls.len());
+    let validated = calls.iter()
         .map(|call| {
             let function = &call["function"];
             let name = function["name"].as_str().ok_or("Missing tool name")?;
             let id = call["id"].as_str().ok_or("Missing tool call id")?;
-            if !used_ids.insert(id.into()) {
+            if used_ids.contains(id) || !batch_ids.insert(id.to_owned()) {
                 return Err(format!("Duplicate tool call ID: {id}"));
             }
             let arguments =
@@ -611,5 +626,7 @@ fn validated_calls(
                 interaction_denied,
             })
         })
-        .collect()
+        .collect::<Result<Vec<ToolCall>, String>>()?;
+    used_ids.extend(batch_ids);
+    Ok(validated)
 }

@@ -632,7 +632,7 @@ impl Runtime {
                                     break Ok(completion);
                                 }
                                 Err(error) if retry.should_retry(&error) => {
-                                    retry.wait().await;
+                                    retry.wait_after(&error).await;
                                 }
                                 Err(error) => break Err(error),
                             }
