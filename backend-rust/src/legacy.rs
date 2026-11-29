@@ -331,8 +331,17 @@ impl LegacyDocument {
         selection: LegacyChatTurn<'_>,
         updated_at: f64,
     ) -> Result<String, LegacyError> {
+        self.begin_chat_turn_with_notice(selection, updated_at, None)
+    }
+
+    pub(crate) fn begin_chat_turn_with_notice(
+        &mut self,
+        selection: LegacyChatTurn<'_>,
+        updated_at: f64,
+        notice: Option<Value>,
+    ) -> Result<String, LegacyError> {
         self.require_chat()?;
-        tree::begin(&mut self.raw, selection, &format_timestamp(updated_at)?)
+        tree::begin(&mut self.raw, selection, &format_timestamp(updated_at)?, notice)
     }
 
     pub fn append_chat_messages(
@@ -357,12 +366,23 @@ impl LegacyDocument {
         status: &str,
         updated_at: f64,
     ) -> Result<(), LegacyError> {
+        self.close_chat_turn(turn_id, status, updated_at, true)
+    }
+
+    pub(crate) fn close_chat_turn(
+        &mut self,
+        turn_id: &str,
+        status: &str,
+        updated_at: f64,
+        observed_finish: bool,
+    ) -> Result<(), LegacyError> {
         self.require_chat()?;
         tree::finish(
             &mut self.raw,
             turn_id,
             status,
             &format_timestamp(updated_at)?,
+            observed_finish.then_some(updated_at),
         )
     }
 

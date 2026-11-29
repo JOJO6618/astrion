@@ -52,6 +52,10 @@ impl ChatMode {
     /// Accepts a durable Chat send before starting the model. Returns the public
     /// task payload; the caller can poll `/api/chat/tasks/<id>`.
     pub(super) fn create_task(&self, payload: &Value) -> Result<Value, ChatError> {
+        self.create_task_with_origin(payload, true)
+    }
+
+    pub(super) fn create_task_with_origin(&self, payload: &Value, user_initiated: bool) -> Result<Value, ChatError> {
         let operation = validate_payload(payload)?;
         let admission = self.tasks.admission.lock().map_err(ChatError::storage)?;
         let timestamp_now = now();
@@ -96,7 +100,7 @@ impl ChatMode {
             created_at: timestamp_now,
         })?;
 
-        let begin = match self.begin(payload, &operation, &plan, timestamp_now, media) {
+        let begin = match self.begin(payload, &operation, &plan, timestamp_now, media, user_initiated) {
             Ok(begin) => begin,
             Err(error) => {
                 let _ = self.runtime.finish_chat_task(
@@ -258,6 +262,7 @@ impl ChatMode {
         plan: &Plan,
         timestamp_now: f64,
         media: Vec<Value>,
+        user_initiated: bool,
     ) -> Result<BeginInfo, ChatError> {
         let configured = configured(payload);
         let parent_id = payload["parent_id"].as_str().filter(|id| !id.is_empty());
@@ -316,7 +321,7 @@ impl ChatMode {
             };
             let receipt = tree::begin(
                 paths, &plan.conversation_id, &operation.id, selection, initial, None, presentation,
-                &configured, timestamp_now,
+                &configured, timestamp_now, user_initiated,
             )?;
             let (header, count) = paths.read_header(&plan.conversation_id)?;
             let title_pending = count == 1 && parent_id.is_none() && regenerate.is_none() && edit_message.is_none()
@@ -383,7 +388,7 @@ impl ChatMode {
                 if tree_status == "complete" {
                     tree::finish(paths, &conversation_id, &turn_id, tree_status, now())
                 } else {
-                    tree::recover_with_partial(paths, &conversation_id, &turn_id, tree_status, now(), partial)
+                    tree::recover_with_partial(paths, &conversation_id, &turn_id, tree_status, now(), partial, true)
                 }
             })
             .map(|_| ());

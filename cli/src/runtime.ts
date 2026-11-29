@@ -148,6 +148,7 @@ export class ChatRuntime {
       const res = await this.gw.getSessionHistory(conversationId);
       const messages = Array.isArray(res?.messages) ? res.messages : Array.isArray(res) ? res : [];
       for (const m of messages) {
+        if (m?.metadata?.visibility === 'hidden') continue;
         const role = m?.role;
         const text = extractText(m?.content);
         if (!text) continue;

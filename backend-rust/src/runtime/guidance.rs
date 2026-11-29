@@ -322,29 +322,29 @@ pub(super) fn finish(
     messages: Vec<Value>,
     ts: f64,
 ) -> Result<Value, RuntimeError> {
-    if task.guidance_count == 0
-        && task.guidance_inherited == 0
-        && entries(&task.runtime_queue["messages"]).is_empty()
-        && !truthy(&task.runtime_queue["paused"])
-    {
-        if !messages.is_empty() {
-            store.append_messages(
-                &task.workspace_id,
-                &task.conversation_id,
-                messages,
-                ts,
-                None,
-                None,
-            )?;
-        }
-        return Ok(task.runtime_queue.clone());
+    let has_queue = task.guidance_count != 0
+        || task.guidance_inherited != 0
+        || !entries(&task.runtime_queue["messages"]).is_empty()
+        || truthy(&task.runtime_queue["paused"]);
+    let queue = if has_queue {
+        let (header, _) = store.header(&task.workspace_id, &task.conversation_id)?;
+        let mut queue = queue_snapshot(&header["metadata"][QUEUE], true);
+        queue["paused"] = json!(paused);
+        queue
+    } else {
+        task.runtime_queue.clone()
+    };
+    let main_task = task.kind == "chat";
+    if main_task || has_queue || !messages.is_empty() {
+        store.append_with_metadata(&task.workspace_id, &task.conversation_id, messages, ts, None, None, |meta| {
+            if main_task {
+                crate::conversation_idle::record_finish(meta, ts);
+            }
+            if has_queue {
+                meta[QUEUE] = json!({"pending":queue["messages"],"guidance":[],"paused":paused});
+            }
+        })?;
     }
-    let (header, _) = store.header(&task.workspace_id,&task.conversation_id)?;
-    let mut queue = queue_snapshot(&header["metadata"][QUEUE],true);
-    queue["paused"] = json!(paused);
-    store.append_with_metadata(&task.workspace_id,&task.conversation_id,messages,ts,None,None,|meta| {
-        meta[QUEUE]=json!({"pending":queue["messages"],"guidance":[],"paused":paused});
-    })?;
     Ok(queue)
 }
 

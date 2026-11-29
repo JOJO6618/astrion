@@ -122,6 +122,13 @@ impl<'a> Tree<'a> {
             .ok_or_else(|| LegacyError::invalid("Unknown legacy Chat message"))
     }
 
+    fn version_parent(&self, parent: Option<&'a str>) -> Option<&'a str> {
+        match parent.and_then(|id| self.nodes.get(id)) {
+            Some(node) if crate::conversation_idle::is_notice(node.message) => node.parent,
+            _ => parent,
+        }
+    }
+
     fn turn(&self, id: &str) -> Result<(usize, &'a Value), LegacyError> {
         self.turns
             .get(id)
@@ -174,11 +181,14 @@ pub(super) fn chat_turn_path(document: &Value, turn_id: &str) -> Result<Vec<Valu
 pub(super) fn siblings(document: &Value, message_id: &str) -> Result<Vec<String>, LegacyError> {
     let tree = Tree::read(document)?;
     let node = tree.node(message_id)?;
+    let parent = tree.version_parent(node.parent);
     let mut siblings: Vec<_> = tree
         .nodes
         .iter()
         .filter(|(_, candidate)| {
-            candidate.parent == node.parent && candidate.message["role"] == node.message["role"]
+            !crate::conversation_idle::is_notice(candidate.message)
+                && tree.version_parent(candidate.parent) == parent
+                && candidate.message["role"] == node.message["role"]
         })
         .map(|(id, candidate)| (candidate.index, *id))
         .collect();
@@ -194,6 +204,7 @@ pub(super) fn begin(
     document: &mut Value,
     selection: LegacyChatTurn<'_>,
     timestamp: &str,
+    notice: Option<Value>,
 ) -> Result<String, LegacyError> {
     let tree = Tree::read(document)?;
     if tree.active.is_some() {
@@ -238,20 +249,25 @@ pub(super) fn begin(
                 metadata.shift_remove(key);
             }
             edit_text(&mut message, content);
-            (node.parent, Some(message))
+            (tree.version_parent(node.parent), Some(message))
         }
     };
     if let Some(parent) = parent {
         tree.node(parent)?;
     }
-    let revision = tree.next_revision(if new_user.is_some() { 2 } else { 1 })?;
+    let notice = notice.filter(|_| new_user.is_some());
+    let revision = tree.next_revision(1 + u64::from(new_user.is_some()) + u64::from(notice.is_some()))?;
     let mut identities = tree.nodes.keys().map(|id| (*id).to_owned()).collect();
+    let notice = notice
+        .map(|message| prepare_node(message, parent, None, timestamp, &mut identities))
+        .transpose()?;
+    let user_parent = notice.as_ref().and_then(|message| message["message_id"].as_str()).or(parent);
     let user = new_user
         .map(|message| {
             if message["role"] != "user" {
                 return Err(LegacyError::invalid("Expected a legacy Chat user message"));
             }
-            prepare_node(message, parent, None, timestamp, &mut identities)
+            prepare_node(message, user_parent, None, timestamp, &mut identities)
         })
         .transpose()?;
     let parent = match &user {
@@ -267,12 +283,10 @@ pub(super) fn begin(
             break candidate;
         }
     };
-    if let Some(user) = user {
-        document["messages"]
-            .as_array_mut()
-            .expect("validated messages array")
-            .push(user);
-    }
+    document["messages"]
+        .as_array_mut()
+        .expect("validated messages array")
+        .extend(notice.into_iter().chain(user));
     let chat = &mut document["metadata"]["chat"];
     chat["turns"]
         .as_array_mut()
@@ -338,6 +352,7 @@ pub(super) fn finish(
     turn_id: &str,
     status: &str,
     timestamp: &str,
+    finished_at: Option<f64>,
 ) -> Result<(), LegacyError> {
     if !matches!(status, "complete" | "stopped" | "failed") {
         return Err(LegacyError::invalid("Invalid legacy Chat turn status"));
@@ -357,6 +372,9 @@ pub(super) fn finish(
     chat["turns"][index]["status"] = status.into();
     chat["active_turn_id"] = Value::Null;
     chat["revision"] = revision.into();
+    if let Some(finished_at) = finished_at {
+        crate::conversation_idle::record_finish(&mut document["metadata"], finished_at);
+    }
     touch(document, timestamp);
     Ok(())
 }

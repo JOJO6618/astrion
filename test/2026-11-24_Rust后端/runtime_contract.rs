@@ -700,3 +700,6 @@ fn creates_private_directory_and_conversation_under_a_public_parent() {
     assert!(dir.db().contains(id).unwrap());
     assert_eq!(mode(dir.index().with_file_name(crate::conversation_db::FILENAME)), 0o600);
 }
+
+#[path = "../2026-11-29_对话空闲提示/agent.rs"]
+mod idle_notice;
