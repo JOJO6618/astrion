@@ -42,9 +42,9 @@ class Model(LocalServices):
             assert result['status'] == 'running_background', result
             self.server.launches[mode].append(result)
             if mode == 'inline':
-                # Keep the main turn active until the command finishes, so
-                # notice delivery must use the inline path, not idle admission.
-                time.sleep(3)
+                # The command sleeps for seven seconds before producing output.
+                # Keep this model response open long enough for inline delivery.
+                time.sleep(8)
             return 'The original main turn only'
         return [call('run_command', f'local-{mode}', {
             'command': command(mode), 'timeout': 16, 'run_in_background': True,
@@ -141,11 +141,10 @@ def main():
                     for _ in range(3):
                         browser.api('GET', f'/api/conversations/{cid}/running-status?workspace_id=default')
                     assert len(service.launches[mode]) == 1, service.launches
-                idle = f'{PREFIX}\nBackground commands finished.\n\nCommand: {command("idle")}\nExit code: 0\n\nOutput:\nfixture-idle-done'
-                inline = f'{PREFIX}\n[Background run_command finished]\nfixture-inline-done'
-                assert [[idle]] == [[notice.rstrip() for notice in notices] for notices in service.notices['idle']], service.notices
-                assert service.notices['inline'] == [[inline]], service.notices
-                assert all(len(events) == 1 and len(events[0]) == 1 for events in service.notices.values()), service.notices
+                    command_id = service.launches[mode][0]['command_id']
+                    assert command_id
+                    notice = f'{PREFIX}\n[Background run_command finished][id={command_id}]\nfixture-{mode}-done'
+                    assert service.notices[mode] == [[notice]], service.notices
                 assert not service.errors, service.errors
         finally:
             service.shutdown()
