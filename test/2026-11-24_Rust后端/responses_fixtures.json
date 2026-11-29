@@ -1286,14 +1286,6 @@
       "name": "completion_flushes_in_order",
       "lines": [
         [
-          0,
-          "data: {\"type\": \"response.function_call_arguments.delta\", \"delta\": \"unmatched\"}"
-        ],
-        [
-          10,
-          "data: {\"type\": \"response.output_item.done\", \"item\": {\"type\": \"function_call\", \"id\": \"none\", \"call_id\": \"call-none\", \"name\": \"empty\", \"arguments\": \"{}\"}}"
-        ],
-        [
           20,
           "data: {\"type\": \"response.output_item.added\", \"item\": {\"type\": \"function_call\", \"id\": \"one\", \"call_id\": \"call-one\", \"name\": \"inspect\"}}"
         ],
@@ -1303,7 +1295,7 @@
         ],
         [
           40,
-          "data: {\"type\": \"response.function_call_arguments.delta\", \"delta\": \"{\\\"second\\\":false,\\\"z\\\":null}\"}"
+          "data: {\"type\": \"response.function_call_arguments.delta\", \"item_id\": \"two\", \"delta\": \"{\\\"second\\\":false,\\\"z\\\":null}\"}"
         ],
         [
           50,
@@ -1327,8 +1319,6 @@
         ]
       ],
       "steps": [
-        [],
-        [],
         [
           {
             "choices": [
@@ -1460,7 +1450,7 @@
               "total_tokens": 0
             },
             "_response_output_timing": {
-              "duration_ms": 60
+              "duration_ms": 40
             }
           }
         ]
@@ -1723,10 +1713,6 @@
           "data: {\"type\": \"response.output_text.delta\", \"delta\": \"partial\"}"
         ],
         [
-          2,
-          "data: {\"type\": \"response.incomplete\", \"response\": {\"status\": \"incomplete\"}}"
-        ],
-        [
           3,
           "data: [DONE]"
         ]
@@ -1744,7 +1730,6 @@
             ]
           }
         ],
-        [],
         []
       ],
       "reasoning": [],

@@ -187,10 +187,7 @@ pub(crate) async fn post_sse(
         .map_err(|error| format!("{protocol} request failed: {}", crate::net::describe_error(&error)))?;
     let status = response.status();
     if !status.is_success() {
-        return Err(format!(
-            "{protocol} HTTP {status}: {}",
-            response_detail(response).await
-        ));
+        return Err(http_failure(protocol, response).await);
     }
     if response_is_json(&response) {
         return Err(format!(
@@ -312,6 +309,19 @@ pub(crate) fn response_is_json(response: &Response) -> bool {
         })
 }
 
+pub(crate) async fn http_failure(protocol: &str, response: Response) -> String {
+    let status = response.status();
+    let delay = response.headers().get(header::RETRY_AFTER).and_then(|v| v.to_str().ok())
+        .and_then(|raw| raw.trim().parse::<u64>().ok().or_else(|| {
+            httpdate::parse_http_date(raw).ok().map(|when| {
+                let remaining = when.duration_since(std::time::SystemTime::now()).unwrap_or_default();
+                remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0)
+            })
+        }));
+    let retry = delay.map(|s| format!(" [Retry-After={s}]")).unwrap_or_default();
+    format!("{protocol} HTTP {status}{retry}: {}", response_detail(response).await)
+}
+
 pub(crate) async fn response_detail(mut response: Response) -> String {
     const MAX_ERROR_BYTES: usize = 4096;
     let mut body = Vec::new();
@@ -341,10 +351,12 @@ fn provider_error(value: &Value) -> String {
         .get("error")
         .filter(|error| !error.is_null())
         .unwrap_or(value);
-    error
-        .get("message")
+    let codes = ["type", "code"].into_iter().filter_map(|key| error[key].as_str())
+        .filter(|value| !value.is_empty() && *value != "error").collect::<Vec<_>>();
+    let message = error.get("message")
         .and_then(Value::as_str)
         .or_else(|| error.as_str())
         .map(str::to_owned)
-        .unwrap_or_else(|| error.to_string())
+        .unwrap_or_else(|| error.to_string());
+    if codes.is_empty() { message } else { format!("{}: {message}", codes.join("/")) }
 }

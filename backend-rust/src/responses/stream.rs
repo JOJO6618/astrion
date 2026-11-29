@@ -30,6 +30,8 @@ impl std::error::Error for ResponsesApiError {}
 pub struct ResponsesSseParser {
     required: ToolRequiredMap,
     item_indexes: HashMap<String, usize>,
+    output_indexes: HashMap<u64, usize>,
+    refusal: String,
     tool_names: Vec<String>,
     arguments: BTreeMap<usize, String>,
     summaries: BTreeMap<(String, i64), String>,
@@ -54,6 +56,8 @@ impl ResponsesSseParser {
         Self {
             required,
             item_indexes: HashMap::new(),
+            output_indexes: HashMap::new(),
+            refusal: String::new(),
             tool_names: Vec::new(),
             arguments: BTreeMap::new(),
             summaries: BTreeMap::new(),
@@ -113,6 +117,16 @@ impl ResponsesSseParser {
 
         let mut chunks = Vec::new();
         match kind {
+            "response.refusal.delta" => self.refusal.push_str(event["delta"].as_str().unwrap_or_default()),
+            "response.refusal.done" => {
+                if let Some(text) = event["refusal"].as_str() { self.refusal = text.into(); }
+            }
+            "response.incomplete" => {
+                let reason = event["response"]["incomplete_details"]["reason"].as_str().unwrap_or("unspecified");
+                let error = ResponsesApiError { code: Some("response_incomplete".into()), message: format!("Responses generation incomplete: {reason}") };
+                self.failure = Some(error.clone());
+                return Err(error);
+            }
             "response.created" => chunks.push(chat_delta(json!({"role": "assistant"}))),
             "response.output_text.delta" => {
                 if is_truthy(&event["delta"]) {
@@ -148,25 +162,27 @@ impl ResponsesSseParser {
             "response.output_item.added" => {
                 let item = &event["item"];
                 if has_type(item, "function_call") {
+                    let index = self.tool_names.len();
+                    if item["id"].as_str().is_some_and(|id| self.item_indexes.contains_key(id)) {
+                        return Err(self.invalid_call("duplicate tool item ID"));
+                    }
+                    if let Some(output) = event["output_index"].as_u64() && self.output_indexes.insert(output, index).is_some() {
+                        return Err(self.invalid_call("duplicate tool output index"));
+                    }
                     chunks.push(self.add_call(item));
                 }
             }
             "response.function_call_arguments.delta" => {
-                if let Some(index) = self.call_index(&event["item_id"]) {
-                    self.arguments
-                        .entry(index)
-                        .or_default()
-                        .push_str(&string_or_empty(&event["delta"]));
-                }
+                let index = self.call_index(&event["item_id"], &event["output_index"])?;
+                self.arguments.entry(index).or_default().push_str(&string_or_empty(&event["delta"]));
             }
             "response.output_item.done" => {
                 let item = &event["item"];
                 if has_type(item, "reasoning") {
                     self.collect_reasoning(item);
-                } else if has_type(item, "function_call")
-                    && let Some(chunk) = self.finish_call(item)
-                {
-                    chunks.push(chunk);
+                } else if has_type(item, "function_call") {
+                    let index = self.call_index(&item["id"], &event["output_index"])?;
+                    chunks.extend(self.finish_call(index, item));
                 }
             }
             "response.completed" => self.complete(&event["response"], &mut chunks),
@@ -239,15 +255,29 @@ impl ResponsesSseParser {
         }))
     }
 
-    fn call_index(&self, item_id: &Value) -> Option<usize> {
-        self.item_indexes
-            .get(&string_or_empty(item_id))
-            .copied()
-            .or_else(|| self.tool_names.len().checked_sub(1))
+    pub(crate) fn refusal(&self) -> &str { &self.refusal }
+
+    fn invalid_call(&mut self, message: &str) -> ResponsesApiError {
+        let error = ResponsesApiError { code: Some("malformed_tool_call".into()), message: message.into() };
+        self.failure = Some(error.clone());
+        error
     }
 
-    fn finish_call(&mut self, item: &Value) -> Option<Value> {
-        let index = self.call_index(&item["id"])?;
+    fn call_index(&mut self, item: &Value, output: &Value) -> Result<usize, ResponsesApiError> {
+        let by_output = output.as_u64().and_then(|i| self.output_indexes.get(&i)).copied();
+        if let Some(id) = item.as_str().filter(|id| !id.is_empty()) {
+            if let Some(&index) = self.item_indexes.get(id) && by_output.is_none_or(|other| other == index) {
+                return Ok(index);
+            }
+        } else if let Some(index) = by_output {
+            return Ok(index);
+        } else if output.is_null() && self.tool_names.len() == 1 {
+            return Ok(0);
+        }
+        Err(self.invalid_call("cannot identify tool call for argument fragment"))
+    }
+
+    fn finish_call(&mut self, index: usize, item: &Value) -> Option<Value> {
         let buffered = self.arguments.remove(&index).unwrap_or_default();
         let raw = string_field(item, "arguments")
             .filter(|args| !args.is_empty())
@@ -276,6 +306,11 @@ impl ResponsesSseParser {
 
     fn complete(&mut self, response: &Value, chunks: &mut Vec<Value>) {
         self.completed = true;
+        if self.refusal.is_empty() {
+            for part in values(&response["output"]).iter().flat_map(|item| values(&item["content"])) {
+                if has_type(part, "refusal") { self.refusal.push_str(part["refusal"].as_str().unwrap_or_default()); }
+            }
+        }
         for text in std::mem::take(&mut self.summaries).into_values() {
             chunks.extend(self.summary_chunk(&text));
         }

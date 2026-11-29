@@ -205,7 +205,7 @@ impl GoalReviewer {
             }
             match result {
                 Ok(completion) => return Ok(completion),
-                Err(message) if retry.should_retry(&message) => retry.wait().await,
+                Err(message) if retry.should_retry(&message) => retry.wait_after(&message).await,
                 Err(message) => return Err(GoalFailure::from_message(message)),
             }
         }

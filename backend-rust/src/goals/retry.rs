@@ -20,7 +20,14 @@ impl GoalFailure {
         let status_code = message.to_ascii_lowercase().split_once("http ")
             .and_then(|(_, status)| status.get(..3))
             .and_then(|status| status.parse().ok());
-        Self { status_code, message, ..Self::default() }
+        let retry_after = Self::provider_delay(&message).map(|delay| delay.as_secs_f64());
+        Self { status_code, message, retry_after, ..Self::default() }
+    }
+
+    pub(crate) fn provider_delay(message: &str) -> Option<Duration> {
+        let (head, _) = message.split_once(": ")?;
+        let (_, value) = head.split_once(" [Retry-After=")?;
+        value.strip_suffix(']')?.parse().ok().map(Duration::from_secs)
     }
 
     pub fn from_details(raw: &Value) -> Self {
@@ -30,17 +37,18 @@ impl GoalFailure {
         failure.error_type = string(&["error_type", "type"]);
         failure.status_code = raw["status_code"].as_u64().and_then(|status| status.try_into().ok())
             .or_else(|| raw["status_code"].as_str()?.parse().ok()).or(failure.status_code);
-        failure.retry_after = raw["retry_after"].as_f64();
+        failure.retry_after = raw["retry_after"].as_f64().or(failure.retry_after);
         failure
     }
 
     pub fn reason(&self) -> &'static str {
+        if crate::model::retry::invalid_output(&self.message) { return "unknown_error"; }
         let text = format!("{} {} {}", self.error_code.as_deref().unwrap_or_default(),
             self.error_type.as_deref().unwrap_or_default(), self.message).to_lowercase();
         let has = |terms: &[&str]| terms.iter().any(|term| text.contains(term));
         if has(&["insufficient_quota", "usage_limit", "usage limit", "out_of_usage", "out of usage",
             "outof usage", "outofusage", "credit balance", "insufficient balance", "quota_exceeded",
-            "quota exceeded", "billing_hard_limit", "额度不足", "额度已用", "余额不足", "用量上限"]) {
+            "quota exceeded", "quota exhausted", "billing_hard_limit", "额度不足", "额度已用", "余额不足", "用量上限"]) {
             "quota_exhausted"
         } else if matches!(self.status_code, Some(401 | 403))
             || has(&["authentication", "invalid_api_key", "unauthorized", "http 401", "http 403"]) {
@@ -51,6 +59,7 @@ impl GoalFailure {
         } else if matches!(self.status_code, Some(408 | 409 | 425 | 429 | 500..=599))
             || (self.status_code.is_none() && has(&[
                 "rate_limit", "rate limit", "timeout", "timed out", "connection", "connecterror",
+                "server_error", "overloaded", "service_unavailable", "service unavailable",
                 "readerror", "writeerror", "protocolerror", "network", "disconnect", "断流", "超时", "连接", "网络",
                 "request_error: connect:", "tls handshake eof", "stream read failed:", "stream ended before [done]",
                 "responses stream error (stream_incomplete):", " request failed: connect:",
