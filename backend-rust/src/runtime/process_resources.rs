@@ -137,7 +137,15 @@ impl Runtime {
                 return Err("Required process approval is unavailable".into());
             }
             scope.approval_required = false;
-            store.process_resources.start(scope, invocation).map_err(|error| error.to_string())
+            let attachments = if scope.mode == ExecutionMode::Sandbox
+                && matches!(invocation, Invocation::Command { .. } | Invocation::Open { .. } | Invocation::Reset { .. })
+            {
+                super::file_attachments::for_process(&store, &scope.owner.workspace_id, &scope.owner.conversation)
+                    .map_err(|error| error.message)?
+            } else {
+                Vec::new()
+            };
+            store.process_resources.start_with_attachments(scope, invocation, &attachments).map_err(|error| error.to_string())
         }).await.map_err(|_| "Process admission interrupted".to_owned())?;
         let operation = match started {
             Ok(operation) => operation,

@@ -12,7 +12,7 @@ pub(super) fn distro_name(value: Option<&str>) -> io::Result<String> {
     Ok(name.to_owned())
 }
 
-pub(super) fn wsl_path(raw: &str) -> io::Result<String> {
+pub(crate) fn wsl_path(raw: &str) -> io::Result<String> {
     let raw = raw.strip_prefix(r"\\?\").unwrap_or(raw);
     let bytes = raw.as_bytes();
     if bytes.len() < 4 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':'

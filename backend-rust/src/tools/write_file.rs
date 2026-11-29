@@ -148,7 +148,7 @@ impl WorkspaceFileWriter {
             };
             let mut result = self.mutate(&reader.0, &scope.call().tool_name, &scope.call().arguments, messages, injected_memory, None)
                 .unwrap_or_else(failure);
-            if matches!(root, super::read_file::HostFileRoot::ProjectMemory { .. }) && result["success"] == true {
+            if !matches!(root, super::read_file::HostFileRoot::Authorized(_)) && result["success"] == true {
                 result["path"] = scope.call().arguments["file_path"].clone();
             }
             return result;
@@ -239,7 +239,7 @@ impl WorkspaceFileWriter {
                 } else {
                     encoded
                 };
-                destination.commit(workspace, &path, &output)?;
+                let identity = destination.commit(workspace, &path, &output)?;
                 if let Some(receipt) = receipt {
                     *receipt = Some(RecordedWrite {
                         path: path.clone(),
@@ -248,13 +248,9 @@ impl WorkspaceFileWriter {
                     });
                 }
                 let after = decoded(output.into_owned()).unwrap_or_else(|| content.to_owned());
-                Ok(write_result(
-                    &path_display,
-                    content,
-                    mode,
-                    before.and_then(decoded),
-                    after,
-                ))
+                let mut result = write_result(&path_display, content, mode, before.and_then(decoded), after);
+                if workspace.attachment_identity().is_some() { result["attachment_identity"] = json!(identity); }
+                Ok(result)
             }
             Operation::Edit(replacements) => {
                 let before = before.ok_or("文件不存在")?;
@@ -266,7 +262,7 @@ impl WorkspaceFileWriter {
                     Err(result) => return Ok(result),
                 };
                 let bytes = native_bytes(&edited.content);
-                destination.commit(workspace, &path, &bytes)?;
+                let identity = destination.commit(workspace, &path, &bytes)?;
                 if let Some((receipt, original_bytes)) = receipt.zip(original_bytes) {
                     *receipt = Some(RecordedWrite {
                         path: path.clone(),
@@ -277,6 +273,7 @@ impl WorkspaceFileWriter {
                 let after = decoded(bytes.into_owned()).expect("UTF-8 text written by edit_file");
                 let mut result =
                     write_result(&path_display, &edited.content, "w", Some(original), after);
+                if workspace.attachment_identity().is_some() { result["attachment_identity"] = json!(identity); }
                 result
                     .as_object_mut()
                     .expect("write result object")
