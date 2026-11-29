@@ -656,11 +656,6 @@
   align-self: flex-start;
 }
 
-.user-message.user-message--multi-agent .message-text.user-bubble-text .bubble-text {
-  white-space: normal;
-  word-break: normal;
-}
-
 /* 首尾元素贴合气泡内边距，避免 XML 内容换行导致的空段落撑开间距 */
 .user-message.user-message--multi-agent .bubble-text .markdown-text-segment > *:first-child {
   margin-top: 0;
@@ -1009,6 +1004,12 @@
   white-space: pre-wrap;
   word-break: break-all;
   position: relative;
+}
+
+.user-message .message-text.user-bubble-text .bubble-text--markdown {
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 .user-message .message-text.user-bubble-text.is-history-loading .bubble-text {

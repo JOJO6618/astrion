@@ -511,12 +511,12 @@ impl ChatMode {
                             // that would make subsequent branch projection fail.
                             stored.as_object_mut().expect("assistant message object").shift_remove("tool_calls");
                         }
-                        let stats = completion.usage.as_ref().and_then(usage_statistics);
-                        if let Err(error) = self.store_message(
-                            conversation_id, turn_id, stored, stats.as_ref(),
+                        let stats = match self.store_message(
+                            conversation_id, turn_id, stored, completion.usage.as_ref(),
                         ) {
-                            return Outcome::failed(error.message);
-                        }
+                            Ok(stats) => stats,
+                            Err(error) => return Outcome::failed(error.message),
+                        };
                         thinking.keep();
                         break (completion, stats, calls);
                     }
@@ -696,18 +696,10 @@ impl ChatMode {
         conversation_id: &str,
         turn_id: &str,
         message: Value,
-        statistics: Option<&Value>,
-    ) -> Result<(), ChatError> {
+        usage: Option<&Value>,
+    ) -> Result<Option<Value>, ChatError> {
         self.storage(|paths| {
-            tree::append(
-                paths,
-                conversation_id,
-                turn_id,
-                message,
-                now(),
-                statistics,
-            )
-            .map(|_| ())
+            tree::append(paths, conversation_id, turn_id, message, now(), usage)
         })
     }
 
@@ -904,31 +896,6 @@ fn assistant_model_message(message: &Value) -> Value {
         }
     }
     projected
-}
-
-fn usage_statistics(usage: &Value) -> Option<Value> {
-    let prompt = usage["prompt_tokens"].as_u64();
-    let completion = usage["completion_tokens"].as_u64();
-    let cached = usage["prompt_tokens_details"]["cached_tokens"]
-        .as_u64()
-        .or_else(|| usage["cached_input_tokens"].as_u64());
-    let exempt = usage["cache_exempt_input_tokens"].as_u64();
-    let context = usage["current_context_tokens"].as_u64().or(prompt);
-    if prompt.is_none() && completion.is_none() && cached.is_none() && context.is_none() && exempt.is_none() {
-        return None;
-    }
-    let mut stats = Map::new();
-    let mut set = |key: &str, value: Option<u64>| {
-        if let Some(value) = value {
-            stats.insert(key.into(), json!(value));
-        }
-    };
-    set("total_input_tokens", prompt);
-    set("total_output_tokens", completion);
-    set("total_cached_input_tokens", cached);
-    set("cache_exempt_input_tokens", exempt);
-    set("current_context_tokens", context);
-    Some(Value::Object(stats))
 }
 
 struct Outcome {

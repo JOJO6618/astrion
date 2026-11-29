@@ -649,7 +649,7 @@ fn move_responses_state(message: &mut Map<String, Value>) -> Result<(), LegacyEr
     Ok(())
 }
 
-fn merge_statistics(document: &mut Value, statistics: &Value, updated_at: &str) {
+pub(crate) fn merge_statistics(document: &mut Value, statistics: &Value, updated_at: &str) {
     const FIELDS: [&str; 5] = [
         "total_input_tokens",
         "total_output_tokens",
