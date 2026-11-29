@@ -40,6 +40,8 @@ struct State {
     stage_rounds: u64,
     round_limit_notified: bool,
     stage_start_msg_index: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pending_review: Option<advance::PendingReview>,
     reject_counts: BTreeMap<String, u64>,
     history: Vec<Value>,
     pending_notices: Vec<Value>,
@@ -250,7 +252,7 @@ impl WorkflowStates {
         let _guard = lock()?;
         let dir = self.directory(conversation_id)?;
         let mut state = State::load(&dir)?;
-        if !state.is_active() {
+        if !state.is_active() || state.pending_review.is_some() {
             return Ok(None);
         }
         state.stage_rounds = state.stage_rounds.saturating_add(1);
@@ -348,6 +350,7 @@ impl State {
         self.active = false;
         self.status = Some(status.into());
         self.exit_reason = Some(reason.into());
+        self.pending_review = None;
     }
 
     fn save(&self, dir: &Path) -> Result<()> {
@@ -383,7 +386,7 @@ impl State {
         json!({
             "active": true, "name": self.workflow_name, "status": self.status,
             "history": history, "current": current.map(|node| json!({"name":node.name, "rounds":self.stage_rounds})),
-            "next": next, "reviewing": false, "footnote": null,
+            "next": next, "reviewing": false, "footnote": self.pending_review.as_ref().map(|_| json!({"kind":"warning","text":"审核服务不可用，可重试审核"})),
         })
     }
 }

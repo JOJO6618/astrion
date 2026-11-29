@@ -63,10 +63,7 @@ where
     Bill: Send,
 {
     if request.mode == ReviewMode::Active && evidence.is_none() {
-        return Err(WorkflowError::new(
-            503,
-            "工作流审核的只读取证执行器不可用。",
-        ));
+        return Ok(ReviewDecision::Unavailable("工作流审核的只读取证执行器不可用。".into()));
     }
     let model = match ModelConfig::from_catalog(model.clone()) {
         Ok(model) => model
@@ -103,7 +100,7 @@ where
                     break completion.message;
                 }
                 Err(error) if retry.should_retry(&error) => {
-                    retry.wait().await;
+                    retry.wait_after(&error).await;
                 }
                 Err(error) => return Ok(ReviewDecision::Unavailable(error)),
             }

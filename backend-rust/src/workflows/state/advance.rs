@@ -51,7 +51,15 @@ struct Plan {
     messages: Vec<String>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(super) struct PendingReview {
+    payload: String,
+    stage: Option<StageReport>,
+    trace: String,
+    traversed: HashSet<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct StageReport {
     pub(super) node_id: String,
     pub(super) summary: String,
@@ -67,6 +75,13 @@ impl WorkflowStates {
     ) -> Result<Advance> {
         let _guard = lock()?;
         let mut plan = self.plan(conversation_id, history)?;
+        if let Some(pending) = plan.state.pending_review.take() {
+            let review = plan.current()?.clone();
+            plan.stage = pending.stage;
+            plan.trace = pending.trace;
+            plan.traversed = pending.traversed;
+            return Ok(plan.review_request(&review, pending.payload));
+        }
         let current = plan.current()?;
         let target = match &current.kind {
             NodeKind::Stage { next, .. } => next
@@ -134,6 +149,7 @@ impl WorkflowStates {
         let _guard = lock()?;
         let ReviewRequest {
             review_id,
+            payload,
             mut plan,
             ..
         } = request;
@@ -157,12 +173,15 @@ impl WorkflowStates {
         let (decision, message) = match decision {
             ReviewDecision::Pass(message) => ("pass", message),
             ReviewDecision::Reject(message) => ("reject", message),
-            ReviewDecision::Unavailable(message) => (
-                "reject",
-                format!(
-                    "审核智能体执行异常（{message}）。本次按驳回处理：请告知用户审核服务可能异常；若属偶发，可稍后重新汇报本阶段。"
-                ),
-            ),
+            ReviewDecision::Unavailable(message) => {
+                plan.state.move_to(&review_id, plan.message_index);
+                plan.state.pending_review = Some(PendingReview {
+                    payload, stage: plan.stage.take(), trace: std::mem::take(&mut plan.trace),
+                    traversed: std::mem::take(&mut plan.traversed),
+                });
+                plan.messages.push(format!("审核服务不可用（{message}）。阶段报告已保留。可稍后调用 report_workflow_stage 重试本次审核。"));
+                return plan.commit(json!({"event":"workflow_review_unavailable", "review_node":review.name}));
+            }
         };
         plan.state.history.push(json!({
             "node_id":review_id, "name":review.name, "kind":"review", "decision":decision, "message":message, "at":files::now_epoch(),
@@ -251,21 +270,8 @@ impl Plan {
                 }
                 NodeKind::Review { .. } => {
                     self.visit(&target)?;
-                    return Ok(Advance::Review(Box::new(ReviewRequest {
-                        mode: self.definition.review_mode,
-                        payload: text::review(
-                            &self.definition,
-                            &self.state,
-                            self.stage.as_ref(),
-                            &node,
-                            &self.trace,
-                        ),
-                        progress: json!({"conversation_id":self.conversation_id, "progress":{
-                            "stage":"start", "message":format!("审核「{}」开始", node.name),
-                        }}),
-                        review_id: target,
-                        plan: self,
-                    })));
+                    let payload = text::review(&self.definition, &self.state, self.stage.as_ref(), &node, &self.trace);
+                    return Ok(self.review_request(&node, payload));
                 }
                 NodeKind::Stage { .. } | NodeKind::Branch { .. } => {
                     self.record_stage();
@@ -293,6 +299,16 @@ impl Plan {
                 }
             }
         }
+    }
+
+    fn review_request(self, node: &Node, payload: String) -> Advance {
+        Advance::Review(Box::new(ReviewRequest {
+            mode: self.definition.review_mode, payload,
+            progress: json!({"conversation_id":self.conversation_id, "progress":{
+                "stage":"start", "message":format!("审核「{}」开始", node.name),
+            }}),
+            review_id: node.id.clone(), plan: self,
+        }))
     }
 
     fn visit(&mut self, id: &str) -> Result<()> {
