@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod chat;
 pub mod chat_mode;
 pub mod conversation_db;
+mod conversation_idle;
 mod conversation_transfer;
 pub mod crosspet;
 pub mod desktop_bridge;

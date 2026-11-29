@@ -68,11 +68,13 @@ async fn run_inner(
     let max_rounds = runtime.store().map_err(|e| e.message)?.tasks[task_id].max_iterations;
     let mut rounds: u64 = 0;
     let mut batch_sequence = 0;
+    let mut before_first_request = true;
     loop {
         rounds += 1;
         if workflow {
             runtime.queue_auto_compression(task_id)?;
-            if let Some(compacted) = runtime.compress_turn(task_id, &model).await? {
+            let preserve_input = std::mem::take(&mut before_first_request);
+            if let Some(compacted) = runtime.compress_turn(task_id, &model, preserve_input).await? {
                 messages = compacted;
                 budget = RoundBudget::new(None);
             }

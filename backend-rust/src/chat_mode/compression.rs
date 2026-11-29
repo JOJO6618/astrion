@@ -100,7 +100,7 @@ impl ChatMode {
         let path = document.chat_turn_path(turn)?;
         let users: Vec<_> = path.iter().enumerate()
             .filter(|(_, message)| message["role"] == "user" && message["metadata"]["visibility"] != "hidden")
-            .map(|(index, _)| index)
+            .map(|(index, _)| crate::conversation_idle::input_start(&path, index))
             .collect();
         let cutoff = match users.as_slice() {
             [.., previous, _last] if users.len() >= 3 => *previous,
