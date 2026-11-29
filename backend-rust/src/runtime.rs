@@ -20,6 +20,7 @@ pub(crate) mod shallow;
 mod git_review;
 mod goals;
 pub mod guidance;
+pub mod file_attachments;
 pub mod host_policy;
 mod host_modes;
 mod modify_history;
@@ -764,6 +765,10 @@ impl Runtime {
                 })
                 .unwrap_or_default();
             guidance::admit(&document, &mut task);
+            if matches!(origin, Origin::User) {
+                let grants = file_attachments::prepare(store, workspace, &conversation_id, payload)?;
+                file_attachments::merge(&mut document["metadata"], grants);
+            }
             let document = LegacyDocument::from_value(document).map_err(legacy_error)?;
             let token_statistics = &document.raw()["token_statistics"];
             let billing_scope = billing::BillingScope::main(conversation_id.clone(), token_statistics);

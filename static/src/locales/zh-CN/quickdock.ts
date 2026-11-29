@@ -100,7 +100,7 @@ export default {
 
   // —— 快速菜单（QuickMenu） ——
   uploading: '上传中...',
-  uploadFile: '上传文件',
+  uploadFile: '附加文件',
   conversationReview: '对话回顾',
   sendImage: '发送图片',
   sendVideo: '发送视频',

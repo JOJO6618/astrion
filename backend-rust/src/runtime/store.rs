@@ -24,6 +24,7 @@ const EVENT_WINDOW: usize = 20_000;
 pub(crate) struct Store {
     pub data_dir: PathBuf,
     runtime_dir: PathBuf,
+    pub(super) attachment_key: ring::hmac::Key,
     _lock: File,
     pub(super) crosspet: Option<crate::crosspet::CrossPetEvents>,
     pub search_sentences: HashMap<PathBuf, (std::time::SystemTime, u64, String)>,
@@ -166,6 +167,7 @@ impl Store {
         })?;
         let store = Self {
             data_dir,
+            attachment_key: super::file_attachments::key(&runtime_dir.join("attachment-key.json"))?,
             runtime_dir,
             _lock: lock,
             crosspet: None,

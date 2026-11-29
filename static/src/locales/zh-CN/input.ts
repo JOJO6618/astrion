@@ -77,7 +77,7 @@ export default {
 
   // ── / 快捷指令菜单 ──
   newConversationDesc: '开始一个新的对话（new / clear）',
-  uploadFile: '上传文件',
+  uploadFile: '附加文件',
   uploadingDesc: '上传中...',
   selectFileDesc: '选择本地文件上传',
   sendImage: '发送图片',

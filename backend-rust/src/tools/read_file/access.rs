@@ -47,6 +47,10 @@ impl Identity {
             inode: metadata.ino(),
         }
     }
+
+    pub(in crate::tools) fn pair(&self) -> [u64; 2] {
+        [self.device, self.inode]
+    }
 }
 
 #[derive(Debug)]
@@ -57,9 +61,25 @@ pub(in crate::tools) struct Workspace {
     private_path: Option<PathBuf>,
     private_identity: Identity,
     pub(in crate::tools) data_path: PathBuf,
+    attachment: Option<(PathBuf, [u64; 2])>,
 }
 
 impl Workspace {
+    pub(super) fn attachment(path: &Path, data: &Path, identity: Option<[u64; 2]>) -> io::Result<Self> {
+        let parent = path.parent().filter(|_| path.is_absolute()).ok_or(ErrorKind::InvalidInput)?;
+        let name = path.file_name().ok_or(ErrorKind::InvalidInput)?;
+        let mut workspace = Self::open(parent, data)?;
+        let relative = Path::new(name);
+        if contains_private_component(relative) { return Err(ErrorKind::PermissionDenied.into()); }
+        let actual = Identity::of(&workspace.open_regular(relative)?.metadata()?).pair();
+        if identity.is_some_and(|expected| expected != actual) { return Err(ErrorKind::PermissionDenied.into()); }
+        workspace.attachment = Some((relative.to_owned(), actual));
+        Ok(workspace)
+    }
+
+    pub(in crate::tools) fn attachment_identity(&self) -> Option<[u64; 2]> {
+        self.attachment.as_ref().map(|(_, identity)| *identity)
+    }
     pub(super) fn open_project_memory(project: &Path, data_dir: &Path, create: bool) -> io::Result<Self> {
         let namespace = crate::knowledge::workspace_namespace(project)?;
         let data_path = data_dir.to_path_buf();
@@ -75,7 +95,7 @@ impl Workspace {
         }
         let canonical_path = data_path.join("memory").join(namespace);
         Ok(Self { directory, startup_path: canonical_path.clone(), canonical_path, data_path,
-            private_path: None, private_identity })
+            private_path: None, private_identity, attachment: None })
     }
 
     pub fn open(workspace: &Path, data_dir: &Path) -> io::Result<Self> {
@@ -104,6 +124,7 @@ impl Workspace {
             private_path,
             private_identity,
             data_path,
+            attachment: None,
         })
     }
 
@@ -135,14 +156,16 @@ impl Workspace {
     pub(in crate::tools) fn matches_read_result(&self, raw: &str, target: &Path) -> bool {
         // External memory results are absolute. A relative workspace result can
         // have the same suffix without referring to this file.
-        if self.canonical_path.starts_with(&self.data_path) && !Path::new(raw).is_absolute() {
+        if (self.attachment.is_some() || self.canonical_path.starts_with(&self.data_path))
+            && !Path::new(raw).is_absolute()
+        {
             return false;
         }
         self.relative_path(raw).is_ok_and(|path| path == target)
     }
 
     pub(in crate::tools) fn relative_path(&self, raw: &str) -> Result<PathBuf, String> {
-        let raw = raw.trim();
+        let raw = if self.attachment.is_some() { raw } else { raw.trim() };
         let path = Path::new(raw);
         let relative = native_or_workspace_relative(path, raw, &self.startup_path, &self.canonical_path)?;
         let mut path = PathBuf::new();
@@ -156,7 +179,8 @@ impl Workspace {
         if path.as_os_str().is_empty() {
             return Err(NOT_A_FILE.into());
         }
-        if contains_private_component(&path)
+        if self.attachment.as_ref().is_some_and(|(expected, _)| expected != &path)
+            || contains_private_component(&path)
             || self
                 .private_path
                 .as_ref()
@@ -175,7 +199,7 @@ impl Workspace {
         if !metadata.is_file() {
             return Err(ErrorKind::IsADirectory.into());
         }
-        if metadata.nlink() != 1 {
+        if metadata.nlink() != 1 || self.attachment_identity().is_some_and(|identity| Identity::of(&metadata).pair() != identity) {
             return Err(ErrorKind::PermissionDenied.into());
         }
         Ok(file)
@@ -255,7 +279,7 @@ fn open_startup_directory(path: &Path) -> io::Result<Dir> {
     Ok(directory)
 }
 
-fn contains_private_component(path: &Path) -> bool {
+pub(super) fn contains_private_component(path: &Path) -> bool {
     let mut previous = String::new();
     for component in path.components() {
         let Component::Normal(name) = component else {

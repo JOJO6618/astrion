@@ -34,10 +34,7 @@ export const pickerMethods = {
     if (this.uploading) {
       return;
     }
-    const input = this.getComposerElement('fileUploadInput');
-    if (input) {
-      input.click();
-    }
+    this.getInputComposerRef()?.openFileAttachmentPicker?.();
   },
   handleFileSelected(files) {
     const policyStore = usePolicyStore();
@@ -49,7 +46,7 @@ export const pickerMethods = {
       });
       return;
     }
-    // 快速上传与拖拽/粘贴统一走三路分发：图片→图片附加，视频→视频附加，其余→文件附加
+    // 系统选择、拖拽和粘贴共用同一条附件分发链路。
     const list = Array.isArray(files)
       ? files.filter(Boolean)
       : Array.from(files || []).filter(Boolean);

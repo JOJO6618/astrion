@@ -1,6 +1,7 @@
 // @ts-nocheck
 import './shared';
 import { t } from '@/locales';
+import { usePolicyStore } from '../../../stores/policy';
 
 export const processMethods = {
   normalizeLocalFiles(files) {
@@ -82,57 +83,31 @@ export const processMethods = {
       this.inputAddSelectedImage(item.path);
     });
   },
-  // 普通文件上传后附加到输入栏（与图片/视频并列，随消息一同发送）
-  async handleLocalGenericFiles(files) {
-    if (!this.isConnected) {
-      return;
-    }
-    if (this.uploading) {
-      this.uiPushToast({
-        title: t('appUi.uploadingTitle'),
-        message: t('appUi.waitFileUploadDone'),
-        type: 'info'
-      });
-      return;
-    }
-    const list = this.normalizeLocalFiles(files);
-    if (!list.length) {
-      this.uiPushToast({
-        title: t('appUi.noFileReceived'),
-        message: t('appUi.noValidFileContent'),
-        type: 'warning'
-      });
-      return;
-    }
-    const existingCount = Array.isArray(this.selectedFiles) ? this.selectedFiles.length : 0;
-    const remaining = Math.max(0, 9 - existingCount);
-    if (!remaining) {
+  handleHostAttachmentPaths(paths: string[]) {
+    if (!this.isConnected || usePolicyStore().uiBlocks?.block_upload) return;
+    const existing = new Set<string>(this.selectedFiles || []);
+    const added = [...new Set(paths)].filter((path) => path && !existing.has(path));
+    const remaining = Math.max(0, 9 - existing.size);
+    if (added.length > remaining) {
       this.uiPushToast({
         title: t('appUi.limitReachedTitle'),
         message: t('appUi.maxFilesMessage', { max: 9 }),
         type: 'warning'
       });
-      return;
     }
-    const limited = list.slice(0, remaining);
-    if (list.length > remaining) {
+    added.slice(0, remaining).forEach((path) => this.inputAddSelectedFile(path));
+  },
+  handleLocalGenericFiles(files: File[]) {
+    const bridge = window.astrionFileAttachments;
+    const paths = bridge ? files.map((file) => bridge.pathForFile(file)).filter(Boolean) : [];
+    if (paths.length < files.length) {
       this.uiPushToast({
-        title: t('appUi.exceededTitle'),
-        message: t('appUi.truncatedFilesMessage', { n: remaining }),
+        title: t('appUi.hostFilePickerTitle'),
+        message: t('appUi.hostFileUsePicker'),
         type: 'warning'
       });
     }
-    const uploaded = await this.uploadBatchFiles(limited, {
-      markUploading: true,
-      markMediaUploading: false
-    });
-    if (!uploaded.length) {
-      return;
-    }
-    uploaded.forEach((item) => {
-      if (!item?.path) return;
-      this.inputAddSelectedFile(item.path);
-    });
+    this.handleHostAttachmentPaths(paths);
   },
   async handleLocalVideoFiles(files) {
     if (!this.isConnected) {

@@ -80,7 +80,7 @@ export default {
 
   // ── Slash command menu ──
   newConversationDesc: 'Start a new conversation (new / clear)',
-  uploadFile: 'Upload File',
+  uploadFile: 'Attach File',
   uploadingDesc: 'Uploading...',
   selectFileDesc: 'Choose a local file to upload',
   sendImage: 'Send Image',
