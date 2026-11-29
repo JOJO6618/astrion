@@ -325,7 +325,7 @@ fn rejection_limit_and_user_exit_are_soft_and_stale_review_cannot_resume() {
             panic!("review required")
         };
         let Advance::Progress(progress) = states
-            .resolve_review(*request, ReviewDecision::Unavailable("上游超时".into()))
+            .resolve_review(*request, ReviewDecision::Reject("材料不足".into()))
             .unwrap()
         else {
             panic!("must stop review")
@@ -580,7 +580,7 @@ async fn active_review_waits_for_a_trusted_read_only_executor() {
         ),
     )
     .await;
-    assert_eq!(result.unwrap_err().status, 503);
+    assert!(matches!(result.unwrap(), ReviewDecision::Unavailable(message) if message.contains("只读取证执行器")));
     assert!(received.lock().unwrap().is_empty());
     assert_eq!(state(&temp.0, cid)["history"], json!([]));
     let evidence = Evidence::default();
@@ -1015,7 +1015,7 @@ async fn subscription_review_reuses_the_workflow_session_with_fast_disabled() {
     .expect("quota exhaustion must not sleep before retrying")
     .unwrap();
     assert!(
-        matches!(unavailable, ReviewDecision::Unavailable(error) if error.contains("subscription usage limit"))
+        matches!(unavailable, ReviewDecision::Unavailable(error) if error.contains("quota exhausted"))
     );
     let requests = requests.lock().unwrap();
     assert_eq!(requests.len(), 3);
@@ -1097,3 +1097,6 @@ async fn mock_subscription_review(
     )
         .into_response()
 }
+
+#[path = "../2026-11-29_对话重试边界/workflow.rs"]
+mod workflow_retry_boundaries;

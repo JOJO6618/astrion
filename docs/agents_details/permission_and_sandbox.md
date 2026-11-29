@@ -70,7 +70,7 @@
   - 三个审核智能体：`auto_approval`（自动审批）/ `goal_review`（目标审核）/ `workflow_review`（工作流审核）
   - 字段：`model`（主模型注册表 key，留空=自动规则：第一个可见模型，纯 Codex 环境优先 -luna）/ `max_rounds`（默认 10）。**无产品层请求超时（2026-11-07 取消 `timeout_seconds`），HTTP 层 300s；取证命令超时固定 60 秒（取消 `max_command_timeout`）**
   - **思考固定开启、推理强度走默认（2026-11-06）**：删除 `thinking` 设置项与字段（旧值保存时被清洗丢弃），不提供推理强度设置；模型无独立思考段时沿用 fast 段配置
-  - **模型调用**：Rust `ModelConfig::complete` 统一承接 Chat Completions 和 Responses。暂时性连接故障（含 TLS 握手 EOF）、断流、限流及可重试的 HTTP 状态按共享请求规则处理，首次加最多 9 次重试，固定间隔 10 秒。
+  - **模型调用**：Rust `ModelConfig::complete` 统一承接 Chat Completions 和 Responses。暂时性连接故障（含 TLS 握手 EOF）、断流、限流及可重试的 HTTP 状态按共享请求规则处理，首次加最多 9 次重试，按供应商的 `Retry-After` 等待，缺省为 10 秒。
   - **计费**：每次请求写入所属对话账本（`kind=review_agent`），见 `docs/conversation_api_costs.md`
   - 解析入口：`modules/review_agent_config.py::resolve_review_agent_config`（复用 `modules/aux_model_resolver.py` 统一解析主注册表；独立 `sub_agent_models.json` 库已于 2026-09 彻底废弃无兼容，子智能体/审核/标题生成模型同源）
   - 旧的独立 json 配置（`config/auto_approval.json` / `goal_review.json` / `workflow_review.json.example`）已彻底废除，无向后兼容

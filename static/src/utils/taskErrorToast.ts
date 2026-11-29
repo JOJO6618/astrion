@@ -15,7 +15,7 @@ export function isToolArgumentError(data: TaskError) {
 export function taskErrorToast(data: TaskError) {
   const error = data.message || t('common.unknownError');
   if (data.retry) {
-    const seconds = Number(data.retry_in) || 5;
+    const seconds = Number(data.retry_in ?? 5);
     const attempt = Number(data.attempt) || 1;
     return {
       title: t('appTasks.retrySoonTitle'),

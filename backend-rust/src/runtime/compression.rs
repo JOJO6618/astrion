@@ -207,10 +207,13 @@ impl Runtime {
                     .map_err(|e| e.message)?;
             }
         }
-        let history = self
-            .compress_turn(id, model)
-            .await?
-            .ok_or("Queued compression was not completed")?;
+        let history = match self.compress_turn(id, model).await {
+            Ok(Some(history)) => history,
+            Ok(None) => return Err("Queued compression was not completed".into()),
+            // The final answer has already been committed. compress_turn has
+            // published the compression error independently of this reply.
+            Err(_) => return Ok(std::ops::ControlFlow::Break(Vec::new())),
+        };
         let mut store = self.store().map_err(|e| e.message)?;
         let task = super::writable_task(&mut store, id)?;
         task.guidance_closed = false;
@@ -360,14 +363,15 @@ impl Runtime {
                     {
                         break text.to_owned();
                     }
-                    "压缩模型返回了空总结".to_owned()
+                    crate::model::retry::EMPTY_REPLY.to_owned()
                 }
                 Err(error) => error,
             };
-            if attempts == 5 {
+            let retry = crate::model::retry::Attempt::new(attempts, true);
+            if !retry.retry_summary(&reason) {
                 return Err(reason);
             }
-            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            retry.wait_after(&reason).await;
         };
         let workspace = RegisteredWorkspace {
             id: ws.clone(),

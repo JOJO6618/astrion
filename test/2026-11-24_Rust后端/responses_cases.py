@@ -234,11 +234,9 @@ def stream_cases():
             [201, "data: [DONE]\r"],
         ],
         "completion_flushes_in_order": [
-            event(0, "response.function_call_arguments.delta", delta="unmatched"),
-            event(10, "response.output_item.done", item=function_item("none", "empty", arguments="{}")),
             event(20, "response.output_item.added", item=function_item("one", "inspect")),
             event(30, "response.output_item.added", item=function_item("two", "empty")),
-            event(40, "response.function_call_arguments.delta", delta='{"second":false,"z":null}'),
+            event(40, "response.function_call_arguments.delta", item_id="two", delta='{"second":false,"z":null}'),
             event(50, "response.function_call_arguments.delta", item_id="one", delta='{"first":true,"z":null}'),
             event(60, "response.reasoning_summary_text.delta", item_id="z", summary_index=1, delta="last"),
             event(70, "response.reasoning_summary_text.delta", item_id="a", summary_index=2, delta="middle"),
@@ -271,9 +269,12 @@ def stream_cases():
         "failed_event_default": [event(0, "response.failed", response=None)],
         "top_level_error": [event(0, "error", code="stream_error", error={"message": "synthetic"})],
         "error_event_default": [event(0, "error")],
+        # response.incomplete 在 Rust 侧是终止错误（response_incomplete + reason，
+        # 由 responses_contract.rs 的专用用例覆盖）；legacy 只是当作未知事件、
+        # 走到 EOF 才报 stream_incomplete，两边语义不同，所以这里只留
+        # “收到 [DONE] 但从未 completed” 这一种断流样本。
         "eof_after_done_without_completed": [
             event(1, "response.output_text.delta", delta="partial"),
-            event(2, "response.incomplete", response={"status": "incomplete"}),
             [3, "data: [DONE]"],
         ],
     }

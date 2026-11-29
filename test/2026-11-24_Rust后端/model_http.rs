@@ -456,3 +456,9 @@ async fn responses_reports_stream_errors_and_never_accepts_partial_assistant_mes
         server.received().await;
     }
 }
+
+#[path = "../2026-11-29_对话重试边界/http_model_retry.rs"]
+mod http_model_retry;
+
+#[path = "../2026-11-29_对话重试边界/http_model_refusal.rs"]
+mod http_model_refusal;

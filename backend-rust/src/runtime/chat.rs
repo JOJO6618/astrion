@@ -106,7 +106,7 @@ impl Runtime {
     pub(crate) async fn chat_summary(
         &self, model: &super::ModelConfig, conversation: &str, previous: &Value,
         messages: &[Value],
-    ) -> Result<crate::chat::Completion, String> {
+    ) -> Result<Result<crate::chat::Completion, String>, RuntimeError> {
         use super::billing::{BillingScope, ModelPrice};
         let responses = reqwest::Url::parse(&model.endpoint).is_ok_and(|url| {
             url.path().trim_end_matches('/').rsplit('/').next() == Some("responses")
@@ -114,10 +114,13 @@ impl Runtime {
         let mut bill = self.billing.begin(BillingScope::main(conversation.to_owned(), previous), ModelPrice {
             model_key: model.key(), model_id: model.model_id(), identity: model.price_identity(), responses,
         }).await;
-        let reply = model.complete(messages, &[], |text| bill.observe_text(text)).await?;
+        let reply = match model.complete(messages, &[], |text| bill.observe_text(text)).await {
+            Ok(reply) => reply,
+            Err(provider_error) => return Ok(Err(provider_error)),
+        };
         bill.settle_success(reply.usage.as_ref(), reply.responses_duration_ms).await
-            .map_err(|error| format!("Could not persist Chat summary usage: {error}"))?;
-        Ok(reply)
+            .map_err(|error| RuntimeError::new(500, format!("Could not persist Chat summary usage: {error}")))?;
+        Ok(Ok(reply))
     }
 
     pub(crate) fn with_chat_display<T, E>(

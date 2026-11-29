@@ -220,3 +220,6 @@ fn completion_preserves_observed_zero_usage_without_inventing_missing_usage() {
         );
     }
 }
+
+#[path = "../2026-11-29_对话重试边界/responses_protocol.rs"]
+mod responses_protocol;

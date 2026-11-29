@@ -1,3 +1,4 @@
+use crate::model::retry::MALFORMED_CALL;
 use std::collections::{BTreeMap, HashSet};
 
 use serde::Deserialize;
@@ -12,10 +13,11 @@ pub(crate) struct Assistant {
     calls: BTreeMap<u64, ToolCall>,
     finish_reason: Option<FinishReason>,
     usage: Option<Value>,
-    /// Some providers leak argument fragments into `content` once tool calls
-    /// start streaming; like the previous backend, those bytes are not content.
-    streamed_tool_calls: bool,
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-11-29_工具首帧正文/stream.rs"]
+mod stream_boundary;
 
 #[derive(Deserialize)]
 struct Chunk {
@@ -35,6 +37,7 @@ struct Choice {
 struct Delta {
     role: Option<String>,
     content: Option<String>,
+    refusal: Option<String>,
     reasoning_content: Option<String>,
     reasoning_details: Option<Vec<Value>>,
     tool_calls: Option<Vec<ToolDelta>>,
@@ -85,8 +88,10 @@ impl Assistant {
                 provider_error(&value)
             ));
         }
+        let has_calls = value["choices"].as_array().is_some_and(|choices| choices.iter().any(|choice| !choice["delta"]["tool_calls"].is_null()));
         let chunk: Chunk = serde_json::from_value(value)
-            .map_err(|error| format!("invalid Chat Completions SSE chunk: {error}"))?;
+            .map_err(|error| if has_calls { format!("{}{error}", crate::model::retry::MALFORMED_CALL) }
+                else { format!("invalid Chat Completions SSE chunk: {error}") })?;
         if let Some(usage) = chunk.usage {
             on_delta(StreamDelta::Usage(&usage));
             self.usage = Some(usage);
@@ -129,12 +134,20 @@ impl Assistant {
             self.thinking.push_str(&thinking);
             on_delta(StreamDelta::Thinking(&thinking));
         }
+        // The first tool delta can finish a sentence. Once a previous delta has
+        // opened a call, some providers echo argument fragments into content.
+        if self.calls.is_empty()
+            && let Some(text) = delta.content.filter(|text| !text.is_empty()).or(delta.refusal)
+            && !text.is_empty()
+        {
+            self.content.push_str(&text);
+            on_delta(StreamDelta::Text(&text));
+        }
         if let Some(calls) = delta.tool_calls {
-            self.streamed_tool_calls = true;
             for fragment in calls {
                 if let Some(kind) = fragment.kind.as_deref().filter(|kind| *kind != "function") {
                     return Err(format!(
-                        "unsupported Chat Completions tool call type {kind:?}"
+                        "{MALFORMED_CALL}unsupported Chat Completions tool call type {kind:?}"
                     ));
                 }
                 let index = fragment.index;
@@ -149,12 +162,6 @@ impl Assistant {
                     arguments: &call.arguments,
                 }));
             }
-        }
-        if let Some(text) = delta.content.filter(|text| !text.is_empty())
-            && !self.streamed_tool_calls
-        {
-            self.content.push_str(&text);
-            on_delta(StreamDelta::Text(&text));
         }
         Ok(())
     }
@@ -179,7 +186,7 @@ impl Assistant {
         if self.calls.is_empty() {
             if self.finish_reason == Some(FinishReason::ToolCalls) {
                 return Err(
-                    "Chat Completions finished with tool_calls but sent no tool calls".into(),
+                    format!("{MALFORMED_CALL}Chat Completions finished with tool_calls but sent no tool calls"),
                 );
             }
             if self.finish_reason.is_none() && self.content.is_empty() {
@@ -195,29 +202,29 @@ impl Assistant {
         for (expected, (index, call)) in self.calls.into_iter().enumerate() {
             if index != expected as u64 {
                 return Err(format!(
-                    "Chat Completions skipped tool call index {expected}"
+                    "{MALFORMED_CALL}Chat Completions skipped tool call index {expected}"
                 ));
             }
             if call.id.trim().is_empty() || call.name.trim().is_empty() {
                 return Err(format!(
-                    "Chat Completions tool call {index} is missing an id or function name"
+                    "{MALFORMED_CALL}Chat Completions tool call {index} is missing an id or function name"
                 ));
             }
             if !ids.insert(call.id.clone()) {
                 return Err(format!(
-                    "Chat Completions tool call {index} has a duplicate id"
+                    "{MALFORMED_CALL}Chat Completions tool call {index} has a duplicate id"
                 ));
             }
             match serde_json::from_str::<Value>(&call.arguments) {
                 Ok(Value::Object(_)) => {}
                 Ok(_) => {
                     return Err(format!(
-                        "Chat Completions tool call {index} arguments must be a JSON object"
+                        "{MALFORMED_CALL}Chat Completions tool call {index} arguments must be a JSON object"
                     ));
                 }
                 Err(error) => {
                     return Err(format!(
-                        "Chat Completions tool call {index} has invalid JSON arguments: {error}"
+                        "{MALFORMED_CALL}Chat Completions tool call {index} has invalid JSON arguments: {error}"
                     ));
                 }
             }
