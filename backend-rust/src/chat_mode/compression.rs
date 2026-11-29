@@ -3,8 +3,13 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::{ChatError, ChatMode, settings::load_preferences, store::ChatPaths, tasks::now};
-use crate::runtime::ModelConfig;
+use super::{
+    ChatError, ChatMode,
+    settings::load_preferences,
+    store::{ChatPaths, accumulated_usage, timestamp},
+    tasks::now,
+};
+use crate::{conversation_db::chat_delta::Messages, legacy::merge_statistics, runtime::ModelConfig};
 
 const SUMMARY_INSTRUCTION: &str = concat!(
     "请总结这段对话，供后续模型准确继续。保留用户原始目标、确认的约束、关键决策、",
@@ -130,6 +135,22 @@ impl ChatMode {
     ) -> Result<(), ChatError> {
         let completion = self.runtime.chat_summary(model, conversation, &plan.previous_usage, &plan.executor_input)
             .await.map_err(|error| ChatError::new(502, error))?;
+        // A completed model request contributes usage even if its summary cannot be archived.
+        if let Some(usage) = completion.usage.as_ref() {
+            let statistics = self.runtime.with_running_chat_storage(task, conversation, |root| {
+                let paths = ChatPaths::new(root);
+                let (mut raw, count) = paths.read_header(conversation)?;
+                let Some(statistics) = accumulated_usage(&raw["token_statistics"], usage, false) else {
+                    return Ok::<_, ChatError>(None);
+                };
+                merge_statistics(&mut raw, &statistics, &timestamp(now())?);
+                paths.commit_delta(conversation, count, &raw, Messages::Unchanged)?;
+                Ok(Some(raw["token_statistics"].take()))
+            })?;
+            if let Some(statistics) = statistics {
+                self.emit(task, "token_update", statistics);
+            }
+        }
         let summary = completion.message["content"].as_str().map(str::trim)
             .filter(|text| !text.is_empty() && text.chars().count() <= MAX_SUMMARY_CHARS)
             .ok_or_else(|| ChatError::new(502, "The Chat model returned an empty or oversized summary"))?;
@@ -152,7 +173,7 @@ impl ChatMode {
                 let revision = chat["revision"].as_u64().and_then(|value| value.checked_add(1))
                     .ok_or_else(|| ChatError::storage("Chat revision overflow"))?;
                 chat["revision"] = json!(revision);
-                raw["updated_at"] = json!(super::store::timestamp(now())?);
+                raw["updated_at"] = json!(timestamp(now())?);
                 Ok(())
             })
         })

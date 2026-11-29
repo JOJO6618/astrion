@@ -20,6 +20,29 @@ use crate::{
 
 const LEGACY_DOCUMENT_LIMIT: u64 = 128 * 1024 * 1024;
 
+pub(super) fn accumulated_usage(previous: &Value, usage: &Value, include_context: bool) -> Option<Value> {
+    let prompt = usage["prompt_tokens"].as_u64();
+    let cached = usage["prompt_tokens_details"]["cached_tokens"]
+        .as_u64()
+        .or_else(|| usage["cached_input_tokens"].as_u64());
+    let mut stats = serde_json::Map::new();
+    for (field, amount) in [
+        ("total_input_tokens", prompt),
+        ("total_output_tokens", usage["completion_tokens"].as_u64()),
+        ("total_cached_input_tokens", cached),
+        ("cache_exempt_input_tokens", usage["cache_exempt_input_tokens"].as_u64()),
+    ] {
+        if let Some(amount) = amount {
+            let total = previous[field].as_u64().unwrap_or_default().saturating_add(amount);
+            stats.insert(field.into(), json!(total));
+        }
+    }
+    if include_context && let Some(context) = usage["current_context_tokens"].as_u64().or(prompt) {
+        stats.insert("current_context_tokens".into(), json!(context));
+    }
+    (!stats.is_empty()).then_some(Value::Object(stats))
+}
+
 impl ChatMode {
     /// Runs one bounded Chat storage operation while holding the Host Store
     /// mutex. Never call this from inside another `with_chat_storage` closure.

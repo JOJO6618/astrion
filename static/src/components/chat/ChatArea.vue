@@ -78,21 +78,21 @@
                     }"
                   >
                     <div
-                      v-if="msg.content"
+                      v-if="userBubbleContent(msg)"
                       class="bubble-text"
-                      :class="{ 'is-expanded': isUserBubbleExpanded(msg, index) }"
+                      :class="{
+                        'is-expanded': isUserBubbleExpanded(msg, index),
+                        'bubble-text--markdown': userBubbleUsesMarkdown(msg)
+                      }"
                       :style="getUserBubbleStyle(msg, index)"
                       :ref="(el) => registerUserBubbleRef(msg, index, el)"
                     >
-                      <template v-if="isMultiAgentMessage(msg)">
-                        <MarkdownRenderer
-                          :content="multiAgentBubbleContent(msg)"
-                          :is-streaming="false"
-                        />
-                      </template>
-                      <template v-else>
-                        <span v-html="renderUserMessageContent(msg.content)"></span>
-                      </template>
+                      <MarkdownRenderer
+                        v-if="userBubbleUsesMarkdown(msg)"
+                        :content="userBubbleContent(msg)"
+                        :enable-ui="isMultiAgentMessage(msg)"
+                      />
+                      <span v-else v-html="renderUserMessageContent(userBubbleContent(msg))"></span>
                     </div>
                     <div
                       v-if="(msg.images && msg.images.length) || messageFiles(msg).length"
@@ -1042,7 +1042,7 @@ const registerUserBubbleRef = (msg: any, index: number, el: Element | null) => {
 };
 
 const estimateUserBubbleNeedsFold = (msg: any): boolean => {
-  const content = typeof msg?.content === 'string' ? msg.content : '';
+  const content = userBubbleContent(msg);
   if (!content) return false;
   // 按常见桌面端气泡宽度和字号估算：每行约 48 个字符。
   // 预留余量，避免短气泡被误判为需要折叠而出现“先折叠后展开”的跳变。
@@ -1288,9 +1288,29 @@ function isContinuousMultiAgentMessage(message: any, index: number): boolean {
   return multiAgentHeaderLabel(message) === multiAgentHeaderLabel(prev);
 }
 
-function multiAgentBubbleContent(message: any): string {
-  const parsed = parseMultiAgentMessage(message?.content || '');
-  return (parsed?.content || message?.content || '').trim();
+function isSubAgentReply(message: any, source: string): boolean {
+  return source === 'sub_agent' || source === 'multi_agent_notice' || isMultiAgentMessage(message);
+}
+
+function userBubbleUsesMarkdown(message: any): boolean {
+  const source = userHeaderSource(message);
+  return source === 'compression' || source === 'compression_handoff' || isSubAgentReply(message, source);
+}
+
+function userBubbleContent(message: any): string {
+  const content = typeof message?.content === 'string' ? message.content : '';
+  const source = userHeaderSource(message);
+  if (source === 'guidance') {
+    const original = message?.metadata?.runtime_guidance_original;
+    return typeof original === 'string'
+      ? original
+      : content.replace(/^\[\u7cfb\u7edf\u901a\u77e5\|guidance\]\r?\n/, '');
+  }
+  if (isSubAgentReply(message, source)) {
+    const parsed = parseMultiAgentMessage(content);
+    if (parsed) return parsed.content;
+  }
+  return content;
 }
 
 const escapeUserHtml = (value: string): string =>
@@ -1354,12 +1374,7 @@ const isHiddenUserMessage = (message: any) => {
   if (compactMessageDisplay.value !== 'hidden' || isMultiAgentMessage(message)) {
     return false;
   }
-  const meta = message.metadata || {};
-  const source = String(
-    meta.message_source || meta.source || message.message_source || message.source || 'user'
-  )
-    .trim()
-    .toLowerCase();
+  const source = userHeaderSource(message);
   // 引导消息等同用户消息：即使选了「不显示」系统消息也保留。
   return (
     getMessageVisibility(message) === 'compact' || !['user', 'presend', 'guidance'].includes(source)
@@ -2735,7 +2750,8 @@ function findAssistantHeaderAnchorUser(index: number): any | null {
 }
 
 function userHeaderSource(msg: any): string {
-  return String(msg?.metadata?.message_source || 'user')
+  const meta = msg?.metadata;
+  return String(meta?.message_source || meta?.source || msg?.message_source || msg?.source || 'user')
     .trim()
     .toLowerCase();
 }
