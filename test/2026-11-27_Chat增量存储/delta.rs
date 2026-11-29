@@ -55,6 +55,7 @@ fn existing_messages_are_never_upserted_during_appends_or_header_updates() {
         None,
         &Value::Null,
         NOW,
+        true,
     )
     .unwrap();
     let turn = first["value"]["id"].as_str().unwrap();
@@ -160,6 +161,7 @@ fn concurrent_header_updates_merge_and_a_branch_uses_only_new_rows() {
                 None,
                 &Value::Null,
                 NOW,
+                true,
             )?;
             let turn = first["value"]["id"].as_str().unwrap();
             append(
@@ -217,6 +219,7 @@ fn concurrent_header_updates_merge_and_a_branch_uses_only_new_rows() {
                 None,
                 &Value::Null,
                 NOW + 3.0,
+                true,
             )?;
             let turn = edit_begin["value"]["id"].as_str().unwrap();
             append(
@@ -244,3 +247,6 @@ fn concurrent_header_updates_merge_and_a_branch_uses_only_new_rows() {
         })
         .unwrap();
 }
+
+#[path = "../2026-11-29_对话空闲提示/chat.rs"]
+mod idle_notice;

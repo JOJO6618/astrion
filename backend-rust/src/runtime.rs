@@ -796,6 +796,12 @@ impl Runtime {
                 emit_user_message(&mut task, text, notice["metadata"].clone());
                 durable.push(notice.clone());
             }
+            if matches!(origin, Origin::User) && !create
+                && let Some(notice) = crate::conversation_idle::notice(&document.raw()["metadata"], created_at)
+            {
+                messages.push(json!({"role":"user","content":notice["content"]}));
+                durable.push(notice);
+            }
             let (submitted, model_input) = if guidance::has_attachments(payload) {
                 guidance::initial_media(
                     payload, durable_user, &store.data_dir, workspace,

@@ -153,7 +153,7 @@ impl Runtime {
             let result = tokio::select! {
                 biased;
                 _=cancel => Err("Task stopped".to_owned()),
-                result=runtime.compress_turn(&job,&model) => result.map(|_| Vec::new()),
+                result=runtime.compress_turn(&job,&model,false) => result.map(|_| Vec::new()),
             };
             let _ = tokio::task::spawn_blocking(move || runtime.finish(&job, result)).await;
         });
@@ -207,7 +207,7 @@ impl Runtime {
                     .map_err(|e| e.message)?;
             }
         }
-        let history = match self.compress_turn(id, model).await {
+        let history = match self.compress_turn(id, model, false).await {
             Ok(Some(history)) => history,
             Ok(None) => return Err("Queued compression was not completed".into()),
             // The final answer has already been committed. compress_turn has
@@ -225,6 +225,7 @@ impl Runtime {
         &self,
         task_id: &str,
         model: &ModelConfig,
+        before_first_request: bool,
     ) -> Result<Option<Vec<Value>>, String> {
         {
             let mut store = self.store().map_err(|e| e.message)?;
@@ -236,7 +237,7 @@ impl Runtime {
             task.compression_stage = Some("generating_summary");
             task.emit("compression_state",json!({"in_progress":true,"stage":"generating_summary","job_id":task_id,"mode":compression_mode(task)}));
         }
-        let result = self.summarize(task_id, model).await;
+        let result = self.summarize(task_id, model, before_first_request).await;
         if let Err(reason) = &result
             && let Ok(mut store) = self.store()
             && let Some(task) = store.tasks.get_mut(task_id)
@@ -256,8 +257,8 @@ impl Runtime {
         result.map(Some)
     }
 
-    async fn summarize(&self, task_id: &str, model: &ModelConfig) -> Result<Vec<Value>, String> {
-        let (ws, id, mode, root, mut document, mut history, round) = {
+    async fn summarize(&self, task_id: &str, model: &ModelConfig, before_first_request: bool) -> Result<Vec<Value>, String> {
+        let (ws, id, mode, root, mut document, mut history, round, input_id) = {
             let store = self.store().map_err(|e| e.message)?;
             let task = &store.tasks[task_id];
             let root = store.workspaces[&task.workspace_id].clone();
@@ -286,6 +287,7 @@ impl Runtime {
                 doc.into_raw(),
                 history,
                 round,
+                task.version_message_id.clone().filter(|_| before_first_request),
             )
         };
         let tools = {
@@ -413,8 +415,13 @@ impl Runtime {
             return Err("生成摘要期间对话历史发生了变化".into());
         }
         let stamp = iso_time(now()).ok_or("Invalid timestamp")?;
+        // Keep a newly admitted notice and its user input together for the first reply.
+        let cutoff = input_id.and_then(|id| previous.iter().position(|message| message["message_id"] == id))
+            .map(|index| (index, crate::conversation_idle::input_start(previous, index)))
+            .filter(|(index, start)| start < index)
+            .map_or(previous.len(), |(_, start)| start);
         let mut marked = 0;
-        for message in messages.iter_mut().take(previous.len()) {
+        for message in messages.iter_mut().take(cutoff) {
             if message["metadata"]["deep_compacted"] != true {
                 if !message["metadata"].is_object() {
                     message["metadata"] = json!({});
