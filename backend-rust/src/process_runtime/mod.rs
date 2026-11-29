@@ -6,7 +6,7 @@ pub(crate) mod linux;
 #[cfg(windows)]
 pub(crate) mod windows;
 #[cfg(any(windows, test))]
-mod windows_plan;
+pub(crate) mod windows_plan;
 mod process;
 mod tools;
 
@@ -38,6 +38,13 @@ pub(crate) struct Owner {
     pub(crate) workspace: PathBuf,
     pub(crate) conversation: String,
     pub(crate) actor: Option<String>,
+}
+
+/// A regular Host file pinned by identity when a mount is opened.
+pub(crate) struct FileMount {
+    pub(crate) path: PathBuf,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(crate) identity: [u64; 2],
 }
 
 #[derive(PartialEq, Eq)]
@@ -123,7 +130,13 @@ impl ProcessResources {
     }
 
     pub(crate) fn start(&mut self, scope: Scope, call: Invocation) -> io::Result<Operation> {
-        self.start_scoped(scope, call, None)
+        self.start_scoped(scope, call, None, &[])
+    }
+
+    pub(crate) fn start_with_attachments(&mut self, scope: Scope, call: Invocation, attachments: &[FileMount]) -> io::Result<Operation> {
+        if attachments.is_empty() { return self.start(scope, call); }
+        if scope.owner.actor.is_some() { return Err(denied("Attachment access belongs to the main conversation")); }
+        self.start_scoped(scope, call, None, attachments)
     }
 
     pub(crate) fn start_child(&mut self, scope: Scope, call: Invocation, fixed_write_root: Option<&Path>) -> io::Result<Operation> {
@@ -132,10 +145,10 @@ impl ProcessResources {
         {
             return Err(denied("The requested process capability is not available for this child"));
         }
-        self.start_scoped(scope, call, fixed_write_root)
+        self.start_scoped(scope, call, fixed_write_root, &[])
     }
 
-    fn start_scoped(&mut self, scope: Scope, call: Invocation, fixed_write_root: Option<&Path>) -> io::Result<Operation> {
+    fn start_scoped(&mut self, scope: Scope, call: Invocation, fixed_write_root: Option<&Path>, attachments: &[FileMount]) -> io::Result<Operation> {
         if !self.available_mode(scope.mode) { return Err(denied("The selected Host execution environment is unavailable")); }
         let policy = self.policy.as_ref().expect("available process policy");
         if call.requires_terminal_panel() && !policy.terminal_allowed()? {
@@ -169,7 +182,7 @@ impl ProcessResources {
                 }
                 policy.validate_command(&command)?;
                 let plan = policy.command(&owner.workspace, &scope.execution_root, scope.access, scope.mode,
-                    Some(&command), fixed_write_root, owner.actor.is_none())?;
+                    Some(&command), fixed_write_root, owner.actor.is_none(), attachments)?;
                 let process = Process::spawn(plan, Some(timeout), false)?;
                 let row = Background { id: format!("cmd_{}", Uuid::new_v4().simple()), command, timeout,
                     process: process.clone(), consumed: false, suppress_notice: false };
@@ -186,7 +199,7 @@ impl ProcessResources {
                 if records.terminals.len() >= TERMINALS { return Err(denied("Maximum terminal session count reached")); }
                 let cwd = terminal_cwd(&owner.workspace, &scope.execution_root, &cwd)?;
                 let terminal = Terminal::start(policy, &owner.workspace, cwd, scope.access, scope.mode,
-                    fixed_write_root, owner.actor.is_none())?;
+                    fixed_write_root, owner.actor.is_none(), attachments)?;
                 let output = terminal_result("open", &name, &terminal);
                 records.terminals.insert(name.clone(), terminal);
                 records.active = Some(name);
@@ -207,7 +220,7 @@ impl ProcessResources {
                 previous.process.wait_blocking();
                 records.reselect();
                 let terminal = Terminal::start(policy, &owner.workspace, cwd, scope.access, scope.mode,
-                    fixed_write_root, owner.actor.is_none())?;
+                    fixed_write_root, owner.actor.is_none(), attachments)?;
                 let output = terminal_result("reset", &name, &terminal);
                 records.terminals.insert(name.clone(), terminal);
                 records.active = Some(name);
@@ -456,8 +469,8 @@ impl Resources {
 
 impl Terminal {
     fn start(policy: &HostPolicy, workspace: &Path, cwd: PathBuf, access: SandboxAccess, mode: ExecutionMode,
-        fixed_write_root: Option<&Path>, include_memory: bool) -> io::Result<Self> {
-        let command = policy.command(workspace, &cwd, access, mode, None, fixed_write_root, include_memory)?;
+        fixed_write_root: Option<&Path>, include_memory: bool, attachments: &[FileMount]) -> io::Result<Self> {
+        let command = policy.command(workspace, &cwd, access, mode, None, fixed_write_root, include_memory, attachments)?;
         let cmd = cfg!(windows) && mode == ExecutionMode::Direct;
         Ok(Self { process: Process::spawn(command, None, cmd)?, cwd, access, mode })
     }

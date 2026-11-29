@@ -86,6 +86,8 @@ pub struct RunRequest {
     pub cwd: String,
     pub reads: Vec<String>,
     pub writes: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub exact_files: BTreeMap<String, [u64; 2]>,
     pub readonly: bool,
     pub workspace_only: bool,
     pub network: Network,
@@ -124,13 +126,17 @@ impl RunRequest {
                 return Err(invalid("Invalid fixed workspace write root"));
             }
         }
-        if self.reads.len() > MAX_PATHS || self.writes.len() > MAX_PATHS {
+        if self.workspace_only && !self.exact_files.is_empty() {
+            return Err(invalid("Workspace-only scopes cannot request exact files"));
+        }
+        if self.reads.len() > MAX_PATHS || self.writes.len() > MAX_PATHS || self.exact_files.len() > MAX_PATHS {
             return Err(invalid("Invalid sandbox path list"));
         }
         let paths: HashSet<_> = self
             .reads
             .iter()
             .chain(&self.writes)
+            .chain(self.exact_files.keys())
             .chain([&self.workspace])
             .collect();
         if paths.len() > MAX_PATHS {
@@ -138,6 +144,9 @@ impl RunRequest {
         }
         for path in paths {
             mount_path(path)?;
+        }
+        if self.exact_files.keys().any(|path| Path::new(path).starts_with(workspace)) {
+            return Err(invalid("Exact file targets must be outside the workspace"));
         }
         if (self.readonly || self.workspace_only) && !self.writes.is_empty() {
             return Err(invalid(

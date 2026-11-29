@@ -9,6 +9,7 @@ fn request() -> RunRequest {
         cwd: "/home/dev/project/subdir".into(),
         reads: vec!["/home/dev/reference".into()],
         writes: vec![],
+        exact_files: Default::default(),
         readonly: false,
         workspace_only: true,
         network: Network::Restricted,
@@ -65,6 +66,24 @@ fn identity_and_privileged_fields_cannot_be_supplied_by_the_client() {
     plan.env
         .insert("LD_PRELOAD".into(), "/home/dev/unsafe.so".into());
     assert!(plan.validate().is_err());
+}
+
+#[test]
+fn exact_attachments_round_trip_and_respect_the_authority_boundary() {
+    let mut plan = request();
+    let path = "/home/dev/external/file";
+    plan.exact_files.insert(path.into(), [12, 34]);
+    assert!(plan.validate().is_err());
+    plan.workspace_only = false;
+    plan.workspace_write_root = None;
+    plan.validate().unwrap();
+    let payload = serde_json::to_value(Request::Run(plan)).unwrap();
+    assert_eq!(payload["exact_files"][path], json!([12, 34]));
+    let Request::Run(mut decoded) = serde_json::from_value(payload).unwrap() else {
+        panic!("expected run");
+    };
+    decoded.exact_files.insert("/proc/outside".into(), [12, 34]);
+    assert!(decoded.validate().is_err());
 }
 
 #[test]

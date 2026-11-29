@@ -35,7 +35,7 @@ impl Runtime {
         let raw = raw.to_owned();
         let args = args.clone();
         tokio::task::spawn_blocking(move || {
-            let (reader, memory) = {
+            let (reader, use_absolute_path) = {
                 let store = runtime.store().map_err(|error| error.message)?;
                 let root = match native_file_root(&store, &task_id, &raw, false) {
                     Ok(Some(root)) => root,
@@ -43,12 +43,12 @@ impl Runtime {
                     Err(error) => return Ok(Some(json!({"success":false,"error":error}))),
                 };
                 match root.open(&store.data_dir, false) {
-                    Ok(reader) => (reader, matches!(root, HostFileRoot::ProjectMemory { .. })),
+                    Ok(reader) => (reader, !matches!(root, HostFileRoot::Authorized(_))),
                     Err(error) => return Ok(Some(json!({"success":false,"error":error.to_string()}))),
                 }
             };
             let mut result = reader.execute(&args);
-            if memory && result["success"] == true {
+            if use_absolute_path && result["success"] == true {
                 result["path"] = json!(raw);
             }
             Ok(Some(result))
@@ -66,6 +66,15 @@ pub(super) fn native_file_root(store: &Store, task_id: &str, raw: &str, write: b
         settings.process_modes().ok_or("Invalid Host file authority")?;
         let workspace = store.workspaces.get(scope.principal().workspace_id()).ok_or("The workspace is not bound")?;
         return project_memory_root(&store.data_dir, store.process_resources.deployment(), workspace, path).map(Some);
+    }
+    if path.is_absolute()
+        && let Ok((scope, settings)) = task_scope(store, task_id)
+        && !path.starts_with(scope.workspace_root())
+    {
+        settings.process_modes().ok_or("Invalid Host file authority")?;
+        let attachment = super::file_attachments::for_native(store, scope.principal().workspace_id(), scope.conversation_id(), path)
+            .map_err(|error| error.message)?;
+        if attachment.is_some() { return Ok(attachment); }
     }
     native_path_root(store, task_id, raw, write).map(|root| root.map(HostFileRoot::Authorized))
 }

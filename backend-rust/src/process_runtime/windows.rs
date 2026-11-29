@@ -5,7 +5,9 @@ use std::{io, os::windows::process::CommandExt, path::{Path, PathBuf}, process::
 use serde_json::{Value, json};
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
-use super::{policy::{SandboxAccess, denied}, windows_plan};
+use super::{FileMount, policy::{SandboxAccess, denied}, windows_plan};
+
+const FILE_MOUNTS: &str = include_str!("windows_attachment_mounts.py");
 
 const NO_INTEROP: &str = r#"if [ -e /proc/sys/fs/binfmt_misc/WSLInterop ] && ! /bin/grep -qx disabled /proc/sys/fs/binfmt_misc/WSLInterop 2>/dev/null; then if [ -x /mnt/c/Windows/System32/cmd.exe ] && timeout 3 /mnt/c/Windows/System32/cmd.exe /c exit >/dev/null 2>&1; then exit 1; fi; fi; exit 0"#;
 
@@ -66,14 +68,14 @@ pub(crate) fn virtual_machine_platform_ready() -> bool {
 
 pub(super) fn command(
     workspace: &Path, cwd: &Path, access: SandboxAccess, script: &str, reads: Vec<String>, writes: Vec<String>,
-    fixed_write_root: Option<&Path>,
+    fixed_write_root: Option<&Path>, attachments: &[FileMount],
 ) -> io::Result<Command> {
-    command_argv(workspace,cwd,access,&["/bin/bash","--noprofile","--norc","-c",script],reads,writes,fixed_write_root)
+    command_argv(workspace,cwd,access,&["/bin/bash","--noprofile","--norc","-c",script],reads,writes,fixed_write_root,attachments)
 }
 
 fn command_argv(
     workspace: &Path, cwd: &Path, access: SandboxAccess, argv: &[&str], reads: Vec<String>, writes: Vec<String>,
-    fixed_write_root: Option<&Path>,
+    fixed_write_root: Option<&Path>, attachments: &[FileMount],
 ) -> io::Result<Command> {
     let wsl = system_program("wsl.exe").ok_or_else(|| denied("WSL is not installed"))?;
     let distro = distro()?;
@@ -86,7 +88,15 @@ fn command_argv(
     let args = windows_plan::sandbox_argv(&distro, &map(workspace)?, &map(cwd)?, access, argv,
         &map_list(reads)?, &map_list(writes)?, fixed_write_root.as_deref());
     let mut command = Command::new(wsl);
-    command.args(args).env("WSL_UTF8", "1").current_dir(cwd).creation_flags(CREATE_NO_WINDOW);
+    if attachments.is_empty() {
+        command.args(args);
+    } else {
+        let files = attachments.iter().map(|attachment| map(&attachment.path)).collect::<io::Result<Vec<_>>>()?;
+        let option = if access.write { "--bind-fd" } else { "--ro-bind-fd" };
+        command.args(["-d", &distro, "-e", "/usr/bin/python3", "-I", "-c", FILE_MOUNTS, option])
+            .arg(files.len().to_string()).args(files).args(&args[4..]);
+    }
+    command.env("WSL_UTF8", "1").current_dir(cwd).creation_flags(CREATE_NO_WINDOW);
     Ok(command)
 }
 

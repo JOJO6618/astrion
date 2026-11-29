@@ -59,6 +59,9 @@
 - 配置来源（2026-08-30 收敛为两个）：`config/host_sandbox_policy.json`（UI 唯一读写目标）+ 真·环境变量 `HOST_SANDBOX_MACOS_WRITABLE_PATHS`（部署通道，与文件合并去重）。settings.json 的 `terminal.macos_writable_paths` 映射已移除（历史值一次性失效，需用路径授权重新添加）；.env 注入技术上仍生效，但不是受支持的通道，不推荐使用
 - **工作区级授权（2026-09-27 新增）**：弹窗内分「作用域」（当前工作区 / 全局，默认当前工作区）与「类型」两个切换器，保存只写当前作用域。工作区级条目存 `host_sandbox_policy.json` 的 `workspaces` 字典（key=工作区根目录 resolve 后绝对路径，value=`{writable, readable_extra}`），合并语义**只增不减**（工作区级只能在全球基础上追加；deny 清单仍仅全球级）。生效集合 = 全球 + 当前工作区（`get_macos_writable_paths(workspace_path)` / `get_macos_readable_paths(workspace_path)`，调用方：host_sandbox_runner 沙箱 profile、file_manager 原生工具读边界）。工作区移动/重命名后其授权条目自然失效（fail-safe 方向）。该模块锁为 `threading.RLock`（save_workspace_entry 持锁期间回调 load/save_policy，普通 Lock 会自死锁）。
 
+- **Host 普通附件提供对话级单文件权限**。普通发送受理后生效，运行中引导在主智能体消费时生效。主智能体原生文件工具和新启动的前台命令、后台命令、终端可使用该权限，重置终端时会重新装配。已有进程沿用启动时的沙箱。工具继续遵守当前只读、计划与审批模式。
+- 工作区外的原件由原生工具通过单文件能力原子保存，同目录暂存由文件工具内部处理，提交后更新对话中的文件身份。命令对原件的写权限限于该文件本身。Linux 的单文件挂载需要更新宿主机沙箱助手，Windows 的本地盘文件由专用 WSL 发行版固定文件描述符后挂载，发行版的 bubblewrap 需支持 `--bind-fd` 和 `--ro-bind-fd`。
+
 ### 10.4 维护约束
 
 - 不要在提示词里暴露内部实现细节（例如“命令文本猜测”等）

@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { t } from '@/locales';
+import { hostFileAttachments } from '@/utils/hostFileAttachments';
 import { useTaskStore } from '../../../stores/task';
 import { workspaceScopedFetch as fetch } from '../workspaceRequestScope';
 import { ensureMessageSession } from './ownership';
@@ -37,6 +38,7 @@ export const guidanceMethods = {
           images,
           videos,
           files,
+          host_files: hostFileAttachments(files),
           media_paths_only: true,
           conversation_id: session.conversationId
         })
