@@ -410,7 +410,7 @@ impl ChatMode {
         _message: String,
         work: Option<&crate::runtime::thinking_auxiliary::ThinkingWork>,
     ) -> Outcome {
-        use crate::model::{RoundBudget, StreamDelta, retry::Attempt};
+        use crate::model::{RoundBudget, StreamDelta};
 
         if let Err(error) = self
             .storage(|paths| tree::consume_network_notices(paths, conversation_id, turn_id, now()))
@@ -448,10 +448,11 @@ impl ChatMode {
                 Ok(false) => (),
                 Err(error) => return Outcome::failed(error.message),
             }
+            let mut retries = crate::model::retry::TurnRetries::default();
             let mut attempt = 0;
             let (completion, stats, calls) = loop {
                 attempt += 1;
-                let retry = Attempt::new(attempt, true);
+                let retry = retries.attempt(attempt, true);
                 let response_message_id = format!("msg_{}", Uuid::new_v4().simple());
                 let mut start = retry.start_event();
                 start["response_message_id"] = json!(response_message_id);
@@ -462,12 +463,13 @@ impl ChatMode {
                 let mut tool_started = false;
                 let mut tool_stream = crate::runtime::tool_call_stream::ToolCallStream::default();
                 let mut thinking = crate::runtime::thinking::ThinkingStream::new(&self.runtime, task_id, &response_message_id, work);
-                match model
+                let mut streamed_usage = None;
+                let mut result = model
                     .complete_with_updates(&messages, &tools, &mut RoundBudget::default(), |update| {
                         let delta = match update {
                             StreamDelta::Thinking(delta) => { let _ = thinking.push(delta); return; }
                             StreamDelta::NativeSummary(summary) => { thinking.native_summary(summary); return; }
-                            StreamDelta::Usage(_) => return,
+                            StreamDelta::Usage(value) => { streamed_usage = Some(value.clone()); return; }
                             StreamDelta::ToolCall(update) => {
                                 let events = tool_stream.push(update);
                                 tool_started |= !events.is_empty();
@@ -488,8 +490,12 @@ impl ChatMode {
                         }
                         let _ = self.emit(task_id, "text_chunk", json!({"content":delta}));
                     })
-                    .await
-                {
+                    .await;
+                if let Some((Some(usage), _)) = crate::model::retry::discard_invalid(&mut result, streamed_usage, |id| used_ids.contains(id))
+                    && let Err(error) = self.record_discarded_usage(task_id, conversation_id, &usage) {
+                    return Outcome::failed(error.message);
+                }
+                match result {
                     Ok(mut completion) => {
                         if thinking.end().is_err() { return Outcome::stopped(); }
                         crate::tools::web::annotate(&mut completion.message, &messages);
@@ -520,7 +526,13 @@ impl ChatMode {
                         thinking.keep();
                         break (completion, stats, calls);
                     }
-                    Err(error) if retry.should_retry(&error) => {
+                    Err(error) => {
+                        let Some(retry) = retries.next(&retry, &error) else {
+                            if crate::model::retry::invalid_output(&error) {
+                                self.emit(task_id, "stream_reset", json!({"reason":"invalid_output"}));
+                            }
+                            return Outcome::failed(error);
+                        };
                         let had_thinking = thinking.started();
                         drop(thinking);
                         if !self.emit(task_id, "error", retry.error_event(&error)) {
@@ -533,7 +545,6 @@ impl ChatMode {
                         }
                         retry.wait().await;
                     }
-                    Err(error) => return Outcome::failed(error),
                 }
             };
             if let Some(stats) = stats {
@@ -825,8 +836,8 @@ pub(super) fn validated_calls(
         Value::Array(calls) => calls,
         _ => return Err("Invalid Chat tool calls array".into()),
     };
-    calls
-        .iter()
+    let mut batch_ids = std::collections::HashSet::with_capacity(calls.len());
+    let validated = calls.iter()
         .map(|call| {
             let id = call["id"]
                 .as_str()
@@ -835,7 +846,7 @@ pub(super) fn validated_calls(
             if call["type"] != "function" {
                 return Err("Unsupported Chat tool call type".into());
             }
-            if !used.insert(id.into()) {
+            if used.contains(id) || !batch_ids.insert(id.to_owned()) {
                 return Err(format!("Duplicate Chat tool call ID: {id}"));
             }
             let name = call["function"]["name"].as_str().ok_or("Missing Chat tool name")?;
@@ -853,7 +864,9 @@ pub(super) fn validated_calls(
                 arguments,
             })
         })
-        .collect()
+        .collect::<Result<Vec<Call>, String>>()?;
+    used.extend(batch_ids);
+    Ok(validated)
 }
 
 fn assistant_message(message: &Value, model_key: &str, response_message_id: &str) -> Value {

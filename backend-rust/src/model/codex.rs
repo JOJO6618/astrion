@@ -49,13 +49,7 @@ pub(crate) async fn complete_with_updates(
         .await?;
     let status = response.status();
     if status != StatusCode::OK {
-        let detail = chat::response_detail(response).await;
-        if status == StatusCode::TOO_MANY_REQUESTS {
-            return Err(format!(
-                "Codex Responses HTTP {status} (subscription usage limit): {detail}"
-            ));
-        }
-        return Err(format!("Codex Responses HTTP {status}: {detail}"));
+        return Err(chat::http_failure("Codex Responses", response).await);
     }
     if chat::response_is_json(&response) {
         return Err(format!(

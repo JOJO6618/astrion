@@ -130,7 +130,11 @@ pub(super) fn status(definition: &Workflow, state: &State) -> String {
     {
         lines.extend([String::new(), node_brief(current)]);
     }
-    lines.push(format!("当前步骤已进行轮数：{}", state.stage_rounds));
+    if state.pending_review.is_some() {
+        lines.push("原阶段报告已保存。调用 report_workflow_stage 可用原报告重新审核。".into());
+    } else {
+        lines.push(format!("当前步骤已进行轮数：{}", state.stage_rounds));
+    }
     lines.join("\n")
 }
 

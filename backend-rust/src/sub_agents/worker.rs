@@ -6,7 +6,7 @@ use tokio::{sync::watch, time::Instant};
 use crate::{
     conversation_db::Database,
     knowledge::{self, Knowledge, KnowledgeAccess},
-    model::{RoundBudget, StreamDelta, retry::{Attempt, RETRY_DELAY}},
+    model::{RoundBudget, StreamDelta, retry::{TurnRetries, discard_invalid}},
     runtime::{ModelConfig, todos::operations as todos, tool_call_stream::{ToolCallStream, ToolStreamEvent}},
     tools::{media, read_file, web, write_file::{EDIT_NAME, WRITE_NAME}},
 };
@@ -237,15 +237,16 @@ impl Worker<'_> {
             let model = external_id.map_or_else(||self.model.clone(),|id|self.model.clone().with_session(id,false))
                 .with_opencode_headers(external_id.filter(|_|opencode),true);
             let request = media::model_messages(context.messages(), data, images, videos);
-            let request = crate::mcp::model_messages(&request, images);
+            let request = crate::mcp::model_messages(&request, images).into_owned();
             let mut calling = Calling::new(&self.app.registry, self.id);
             let (mut completion, billing) = {
+                let mut retries = TurnRetries::default();
                 let mut attempt = 0;
                 loop {
                     if self.timeout.is_some_and(|deadline| Instant::now() >= deadline) { return Ok(End::Timeout); }
                     if stop.borrow().cancelled() { return Ok(End::Failed("子智能体已停止。".into())); }
                     attempt += 1;
-                    let retry = Attempt::new(attempt, true);
+                    let retry = retries.attempt(attempt, true);
                     let mut billing = tokio::select! {
                         biased;
                         _ = stop.changed() => return Ok(End::Failed("子智能体已停止。".into())),
@@ -255,12 +256,14 @@ impl Worker<'_> {
                     if self.timeout.is_some_and(|deadline| Instant::now() >= deadline) { return Ok(End::Timeout); }
                     let mut stream = ToolCallStream::default();
                     let mut activity_error = None;
-                    let response = tokio::select! {
+                    let mut streamed_usage = None;
+                    let mut response = tokio::select! {
                         biased;
                         _ = stop.changed() => return Ok(End::Failed("子智能体已停止。".into())),
                         response = model.complete_with_updates(&request, &schemas, &mut budget, |delta| {
                             match delta {
                                 StreamDelta::Text(text) => billing.observe_text(text),
+                                StreamDelta::Usage(value) => streamed_usage = Some(value.clone()),
                                 StreamDelta::ToolCall(update) if activity_error.is_none() => {
                                     for event in stream.push(update) {
                                         if let ToolStreamEvent::Preparing {id, name, ..} = event
@@ -276,19 +279,26 @@ impl Worker<'_> {
                         }) => response,
                     };
                     if let Some(error) = activity_error { return Err(io_error(error)); }
+                    if let Some((usage, duration)) = discard_invalid(&mut response, streamed_usage, |id| {
+                        context.messages().iter().filter_map(|m| m["tool_calls"].as_array()).flatten().any(|call| call["id"] == id)
+                    }) && let Some(actor) = self.app.runtime.settle_child_billing(&billing, usage.as_ref(), duration).await? {
+                        context.usage(usage.as_ref());
+                        context.document["stats"]["cost_usd"] = actor["cost_usd"].clone();
+                        context.document["stats"]["cost_ledger_requests"] = actor["requests"].clone();
+                        context.save(&self.app.registry).map_err(io_error)?;
+                    }
                     match response {
                         Ok(completion) => break (completion,billing),
-                        Err(error) if retry.should_retry(&error) => {
+                        Err(error) => {
+                            let Some(retry) = retries.next(&retry, &error) else { return Err(error); };
                             calling.close();
-                            let next_attempt = Instant::now() + RETRY_DELAY;
-                            let wake = self.timeout.map_or(next_attempt, |deadline| deadline.min(next_attempt));
+                            let wait = self.timeout.map_or(retry.delay, |deadline| retry.delay.min(deadline.saturating_duration_since(Instant::now())));
                             tokio::select! {
                                 biased;
                                 _ = stop.changed() => return Ok(End::Failed("子智能体已停止。".into())),
-                                _ = tokio::time::sleep_until(wake) => (),
+                                _ = tokio::time::sleep(wait) => (),
                             }
                         }
-                        Err(error) => return Err(error),
                     }
                 }
             };

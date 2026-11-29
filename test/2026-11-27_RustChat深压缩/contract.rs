@@ -125,15 +125,18 @@ async fn rejected_chat_summary_still_records_usage() {
     fixture.as_object_mut().unwrap().shift_remove("token_statistics");
     data.save(&fixture);
     let (model, server) = MockModel::start(1, None);
-    let server = server.serve_streams(vec![response_with_usage("   ", json!({
-        "prompt_tokens": 200, "completion_tokens": 3,
-    }))]);
+    // An oversized summary is a permanent error: it must fail this one request
+    // without spending retries, while still counting the reported usage.
+    let server = server.serve_streams(vec![response_with_usage(
+        &"oversized summary ".repeat(12_000), json!({
+            "prompt_tokens": 200, "completion_tokens": 3,
+        }))]);
     let mode = mode(&data, model);
     let request = send(&mode, CONVERSATION, "reject-summary", "continue", Some("msg_answer_2"));
     let finished = wait_task(&mode, request["task_id"].as_str().unwrap()).await;
     assert_eq!(finished["data"]["status"], "failed", "{finished}");
-    assert!(finished["data"]["error"].as_str().unwrap().contains("empty or oversized summary"));
-    server.join().unwrap();
+    assert!(finished["data"]["error"].as_str().unwrap().contains("oversized summary"));
+    assert_eq!(server.join().unwrap().len(), 1);
     let saved = data.raw(CONVERSATION);
     assert_eq!(saved["metadata"]["chat"]["summaries"], json!([]));
     let stats = &saved["token_statistics"];

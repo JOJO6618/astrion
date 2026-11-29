@@ -130,30 +130,44 @@ impl ChatMode {
         result.map(|()| true)
     }
 
+    /// Count reported usage for an attempt that contributes no conversation message.
+    pub(super) fn record_discarded_usage(&self, task: &str, conversation: &str, usage: &Value) -> Result<(), ChatError> {
+        let statistics = self.runtime.with_running_chat_storage(task, conversation, |root| {
+            let paths = ChatPaths::new(root);
+            let (mut raw, count) = paths.read_header(conversation)?;
+            let Some(statistics) = accumulated_usage(&raw["token_statistics"], usage, false) else {
+                return Ok::<_, ChatError>(None);
+            };
+            merge_statistics(&mut raw, &statistics, &timestamp(now())?);
+            paths.commit_delta(conversation, count, &raw, Messages::Unchanged)?;
+            Ok(Some(raw["token_statistics"].take()))
+        })?;
+        if let Some(statistics) = statistics {
+            self.emit(task, "token_update", statistics);
+        }
+        Ok(())
+    }
+
     async fn run_chat_compression(
         &self, task: &str, conversation: &str, turn: &str, model: &ModelConfig, plan: Plan,
     ) -> Result<(), ChatError> {
-        let completion = self.runtime.chat_summary(model, conversation, &plan.previous_usage, &plan.executor_input)
-            .await.map_err(|error| ChatError::new(502, error))?;
-        // A completed model request contributes usage even if its summary cannot be archived.
-        if let Some(usage) = completion.usage.as_ref() {
-            let statistics = self.runtime.with_running_chat_storage(task, conversation, |root| {
-                let paths = ChatPaths::new(root);
-                let (mut raw, count) = paths.read_header(conversation)?;
-                let Some(statistics) = accumulated_usage(&raw["token_statistics"], usage, false) else {
-                    return Ok::<_, ChatError>(None);
-                };
-                merge_statistics(&mut raw, &statistics, &timestamp(now())?);
-                paths.commit_delta(conversation, count, &raw, Messages::Unchanged)?;
-                Ok(Some(raw["token_statistics"].take()))
-            })?;
-            if let Some(statistics) = statistics {
-                self.emit(task, "token_update", statistics);
-            }
-        }
-        let summary = completion.message["content"].as_str().map(str::trim)
-            .filter(|text| !text.is_empty() && text.chars().count() <= MAX_SUMMARY_CHARS)
-            .ok_or_else(|| ChatError::new(502, "The Chat model returned an empty or oversized summary"))?;
+        let mut attempt = 0;
+        let summary = loop {
+            attempt += 1;
+            let retry = crate::model::retry::Attempt::new(attempt, true);
+            let error = match self.runtime.chat_summary(model, conversation, &plan.previous_usage, &plan.executor_input).await? {
+                Ok(reply) => {
+                    if let Some(usage) = &reply.usage { self.record_discarded_usage(task, conversation, usage)?; }
+                    let text = reply.message["content"].as_str().unwrap_or_default().trim();
+                    if text.chars().count() > MAX_SUMMARY_CHARS { return Err(ChatError::new(502, "The Chat model returned an oversized summary")); }
+                    if !text.is_empty() { break text.to_owned(); }
+                    crate::model::retry::EMPTY_REPLY.to_owned()
+                }
+                Err(error) => error,
+            };
+            if !retry.retry_summary(&error) { return Err(ChatError::new(502, error)); }
+            retry.wait_after(&error).await;
+        };
         self.runtime.with_running_chat_storage(task, conversation, |root| {
             let paths = ChatPaths::new(root);
             let document = paths.read_document(conversation)?;
