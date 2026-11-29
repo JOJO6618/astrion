@@ -93,7 +93,7 @@ export default {
 
   // —— Quick menu ——
   uploading: 'Uploading...',
-  uploadFile: 'Upload file',
+  uploadFile: 'Attach file',
   conversationReview: 'Review conversation',
   sendImage: 'Send image',
   sendVideo: 'Send video',

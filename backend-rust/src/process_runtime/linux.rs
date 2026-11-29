@@ -16,7 +16,7 @@ use astrion_linux_sandbox::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 
-use super::policy::{Network, SandboxAccess, denied};
+use super::{FileMount, policy::{Network, SandboxAccess, denied}};
 
 pub(super) use astrion_linux_sandbox::linux::config::ordinary_user;
 
@@ -45,6 +45,7 @@ pub(super) fn command_argv(
     reads: Vec<String>,
     writes: Vec<String>,
     fixed_write_root: Option<&Path>,
+    attachments: &[FileMount],
 ) -> io::Result<Command> {
     let program = installed_program()
         .filter(|_| supported_platform() && ordinary_user())
@@ -71,6 +72,8 @@ pub(super) fn command_argv(
         cwd: path_text(cwd)?,
         reads,
         writes: if access.write { writes } else { Vec::new() },
+        exact_files: attachments.iter().map(|attachment| Ok((path_text(&attachment.path)?, attachment.identity)))
+            .collect::<io::Result<_>>()?,
         readonly: !access.write,
         workspace_only: fixed_write_root.is_some(),
         network,

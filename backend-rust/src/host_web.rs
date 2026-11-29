@@ -106,6 +106,7 @@ pub fn routes(
         .merge(astrion_headless::runtime::versioning::browser_router(gateway.runtime.clone()))
         .merge(astrion_headless::runtime::versioning::mutation_router(gateway.runtime.clone()))
         .merge(astrion_headless::runtime::web_messages::router(gateway.runtime.clone()))
+        .merge(astrion_headless::runtime::file_attachments::browser_router(gateway.runtime.clone()))
         .merge(astrion_headless::runtime::process_resources::browser_router(gateway.runtime.clone()))
         .merge(astrion_headless::knowledge::web::scoped_router(data.to_owned())
             .layer(axum::Extension(gateway.preferences.clone())))

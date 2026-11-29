@@ -317,6 +317,7 @@ fn verify_install(config: &Config, setpriv: &Path, account: &Account) -> io::Res
             cwd: workspace.clone(),
             reads: vec![],
             writes: vec![],
+            exact_files: BTreeMap::new(),
             readonly,
             workspace_only: true,
             network,

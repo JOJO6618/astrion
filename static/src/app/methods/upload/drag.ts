@@ -68,16 +68,13 @@ export const dragMethods = {
     const videoFiles = files.filter((file) => this.isVideoFile(file));
     const otherFiles = files.filter((file) => !this.isImageFile(file) && !this.isVideoFile(file));
 
+    if (otherFiles.length > 0) this.handleLocalGenericFiles(otherFiles);
+
     // 优先处理图片，其次视频
     if (imageFiles.length > 0) {
       await this.handleDroppedImages(imageFiles);
     } else if (videoFiles.length > 0) {
       await this.handleDroppedVideo(videoFiles[0]); // 视频只取第一个
-    }
-
-    // 处理其他文件（上传后附加到输入栏，随消息一同发送）
-    if (otherFiles.length > 0) {
-      await this.handleLocalGenericFiles(otherFiles);
     }
   },
   async handleDroppedImages(files: File[]) {

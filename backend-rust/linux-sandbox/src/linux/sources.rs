@@ -110,6 +110,9 @@ fn specifications(request: &RunRequest) -> io::Result<Vec<Source>> {
     for path in request.reads.iter().chain(&request.writes) {
         insert(path.clone(), path, writes.contains(path), false);
     }
+    for path in request.exact_files.keys() {
+        insert(path.clone(), path, !request.readonly, true);
+    }
     let write_root = request
         .workspace_write_root
         .as_deref()
@@ -155,6 +158,13 @@ fn open_sources(
             open_path(path, needs_directory)?
         };
         let information = stat(fd.as_raw_fd())?;
+        if let Some(identity) = request.exact_files.get(&source.mount.target)
+            && (information.st_mode & libc::S_IFMT != libc::S_IFREG
+                || information.st_nlink != 1
+                || [information.st_dev as u64, information.st_ino as u64] != *identity)
+        {
+            return Err(denied("Host attachment was replaced before the sandbox opened it"));
+        }
         if source.mount.writable
             && information.st_mode & libc::S_IFMT == libc::S_IFREG
             && information.st_nlink != 1

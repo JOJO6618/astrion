@@ -2,6 +2,7 @@ use std::{collections::BTreeSet, fs, io, path::{Path, PathBuf}, process::Command
 
 use serde_json::Value;
 use crate::approval::ExecutionMode;
+use super::FileMount;
 
 pub(crate) const DEFAULT_DENY_PATHS: &[&str] = &[
     "~/.ssh", "~/.aws", "~/.azure", "~/.gcp", "~/.google", "~/.kube", "~/.docker",
@@ -115,6 +116,7 @@ impl HostPolicy {
         script: Option<&str>,
         fixed_write_root: Option<&Path>,
         include_memory: bool,
+        attachments: &[FileMount],
     ) -> io::Result<Command> {
         if !(match mode { ExecutionMode::Sandbox => self.supports_processes(), ExecutionMode::Direct => self.supports_direct() }) {
             return Err(denied("The selected Host execution environment is unavailable"));
@@ -142,7 +144,7 @@ impl HostPolicy {
                 path_text(&path).map(str::to_owned)
             }).collect::<io::Result<Vec<_>>>();
             let writable = if fixed_write_root.is_some() { Vec::new() } else { resolve(writable)? };
-            return super::windows::command(workspace,cwd,access,shell_script(script),resolve(readable)?,writable,fixed_write_root);
+            return super::windows::command(workspace,cwd,access,shell_script(script),resolve(readable)?,writable,fixed_write_root,attachments);
         }
         #[cfg(not(windows))]
         {
@@ -155,11 +157,11 @@ impl HostPolicy {
                 path_text(&path).map(str::to_owned)
             }).collect::<io::Result<Vec<_>>>();
             let writable = if fixed_write_root.is_some() { Vec::new() } else { expand(writable)? };
-            return super::linux::command_argv(workspace, cwd, access, &argv, expand(readable)?, writable, fixed_write_root);
+            return super::linux::command_argv(workspace, cwd, access, &argv, expand(readable)?, writable, fixed_write_root, attachments);
         }
         let command = match mode {
             ExecutionMode::Sandbox => {
-                let profile = self.profile(workspace, access, fixed_write_root, include_memory)?;
+                let profile = self.profile(workspace, access, fixed_write_root, include_memory, attachments)?;
                 let mut command = Command::new("/usr/bin/sandbox-exec");
                 command.args(["-p",&profile]).args(argv);
                 command
@@ -211,7 +213,7 @@ impl HostPolicy {
     }
 
     fn profile(&self, workspace: &Path, access: SandboxAccess, fixed_write_root: Option<&Path>,
-        include_memory: bool) -> io::Result<String> {
+        include_memory: bool, attachments: &[FileMount]) -> io::Result<String> {
         let (policy, mut writable, mut readable) = self.configured_paths(workspace, include_memory)?;
         readable.extend([
             "/bin", "/sbin", "/usr", "/lib", "/System", "/Library/Apple",
@@ -232,6 +234,16 @@ impl HostPolicy {
         }
         for path in literals { rule(&mut profile, "allow file-read*", "literal", &path)?; }
         for path in subpaths { rule(&mut profile, "allow file-read*", "subpath", &path)?; }
+        for attachment in attachments {
+            let path = &attachment.path;
+            for parent in path.ancestors().skip(1) {
+                rule(&mut profile, "allow file-read-metadata", "literal", parent)?;
+            }
+            rule(&mut profile, "allow file-read*", "literal", path)?;
+            if access.write {
+                rule(&mut profile, "allow file-write-data", "literal", path)?;
+            }
+        }
 
         match access.network {
             Network::None => (),
