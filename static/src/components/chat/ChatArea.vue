@@ -1300,17 +1300,17 @@ function userBubbleUsesMarkdown(message: any): boolean {
 function userBubbleContent(message: any): string {
   const content = typeof message?.content === 'string' ? message.content : '';
   const source = userHeaderSource(message);
-  if (source === 'guidance') {
-    const original = message?.metadata?.runtime_guidance_original;
-    return typeof original === 'string'
-      ? original
-      : content.replace(/^\[\u7cfb\u7edf\u901a\u77e5\|guidance\]\r?\n/, '');
+  if (source === 'guidance' && typeof message?.metadata?.runtime_guidance_original === 'string') {
+    return message.metadata.runtime_guidance_original;
   }
+  const body = ['user', 'presend', 'schedule'].includes(source)
+    ? content
+    : content.replace(/^\[\u7cfb\u7edf\u901a\u77e5\|[a-z_]+\](?:\r?\n|$)/, '');
   if (isSubAgentReply(message, source)) {
-    const parsed = parseMultiAgentMessage(content);
+    const parsed = parseMultiAgentMessage(body);
     if (parsed) return parsed.content;
   }
-  return content;
+  return body;
 }
 
 const escapeUserHtml = (value: string): string =>

@@ -59,8 +59,8 @@ async fn idle_background_batch_enters_history_and_model_input_in_one_task() {
     let workspace = "workspace";
     let session = runtime.create_session(workspace, &json!({})).unwrap();
     let id = session["conversation_id"].as_str().unwrap();
-    let first = notice_message(&json!({"command_id":"first","command":"pwd","return_code":0}), 1.0, false, true);
-    let last = notice_message(&json!({"command_id":"last","command":"ls","return_code":0}), 2.0, false, true);
+    let first = notice_message(&json!({"command_id":"first","command":"pwd","return_code":0}), 1.0, false);
+    let last = notice_message(&json!({"command_id":"last","command":"ls","return_code":0}), 2.0, false);
     let payload = json!({"conversation_id":id,"message":last["content"],"message_source":"background_command"});
     let model = ModelConfig::fixed("http://127.0.0.1:9/v1/chat/completions".into(), None, "fixture".into());
     let admission = TaskAdmission {
