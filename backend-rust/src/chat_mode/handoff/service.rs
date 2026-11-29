@@ -355,9 +355,9 @@ fn decline(mode: &ChatMode, key: &Key, source: &str) -> Result<(), ChatError> {
     let Some(leaf) = leaf else {
         return Ok(());
     };
-    let accepted = mode.create_task(&json!({
+    let accepted = mode.create_task_with_origin(&json!({
         "conversation_id":key.0,"parent_id":leaf,"operation_id":format!("{}:decline",key.1),"message":CONTINUE,
-    }))?;
+    }), false)?;
     mode.storage(|paths| {
         let mut doc = paths.read_raw(&key.0)?;
         let current = state_mut(&mut doc, &key.1)?;

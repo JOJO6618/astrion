@@ -91,6 +91,9 @@ pub(super) fn duplicate(
     }
     document["messages"] = source["messages"].clone();
     document["metadata"] = source["metadata"].clone();
+    if let Some(metadata) = document["metadata"].as_object_mut() {
+        metadata.shift_remove(crate::conversation_idle::LAST_FINISHED_AT);
+    }
     document["metadata"]["chat"]["commands"] = json!({});
     document["metadata"]["chat"]["creation_operation_id"] = json!(key);
     document["metadata"]["chat"]["copied_from"] = json!(conversation_id);

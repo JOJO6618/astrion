@@ -171,6 +171,7 @@ pub(super) fn begin(
     presentation_id: Option<&str>,
     configured: &Value,
     updated_at: f64,
+    user_initiated: bool,
 ) -> Result<Value, ChatError> {
     // Python's payload always carries these five keys (with null for unused
     // selectors). Fingerprints are compared byte-for-byte on canonical JSON, so
@@ -212,8 +213,13 @@ pub(super) fn begin(
             if empty && let Some(presentation) = presentation_id.filter(|value| !value.is_empty()) {
                 raw["metadata"]["chat"]["handoff_presentation_id"] = json!(presentation);
             }
+            let notice = if user_initiated && !empty {
+                crate::conversation_idle::notice(&raw["metadata"], updated_at)
+            } else {
+                None
+            };
             *document = LegacyDocument::from_value(raw)?;
-            let turn_id = document.begin_chat_turn(selection.into_legacy(), updated_at)?;
+            let turn_id = document.begin_chat_turn_with_notice(selection.into_legacy(), updated_at, notice)?;
             super::handoff::after_send(document, &previous_leaf)?;
             let raw = document.raw();
             let turn = raw["metadata"]["chat"]["turns"]
@@ -431,7 +437,7 @@ pub(super) fn recover(
     status: &str,
     updated_at: f64,
 ) -> Result<Value, ChatError> {
-    recover_with_partial(paths, id, turn_id, status, updated_at, None)
+    recover_with_partial(paths, id, turn_id, status, updated_at, None, false)
 }
 
 pub(super) fn recover_with_partial(
@@ -441,6 +447,7 @@ pub(super) fn recover_with_partial(
     status: &str,
     updated_at: f64,
     partial: Option<Value>,
+    observed_finish: bool,
 ) -> Result<Value, ChatError> {
     // Python's recovery mutates the document directly instead of writing a
     // command receipt; keep the same on-disk shape and rely on turn state for
@@ -481,7 +488,7 @@ pub(super) fn recover_with_partial(
         {
             document.append_chat_messages(turn_id, vec![message], updated_at, None)?;
         }
-        document.finish_chat_turn(turn_id, status, updated_at)?;
+        document.close_chat_turn(turn_id, status, updated_at, observed_finish)?;
         super::handoff::after_finish(&mut document, turn_id, false)?;
     }
     let raw = document.into_raw();
