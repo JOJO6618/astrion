@@ -1436,3 +1436,6 @@ fn chat_scope_requires_an_absolute_data_root() {
         400
     );
 }
+
+#[path = "../2026-11-29_对话空闲提示/chat_compression.rs"]
+mod idle_notice;
