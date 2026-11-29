@@ -248,9 +248,9 @@ impl Runtime {
         let Some((trigger, preceding)) = notices.split_last() else { return Ok(None); };
         let timestamp = now();
         let english = crate::web_assets::personalization::english(&store.data_dir);
-        let preceding = preceding.iter().map(|notice| notice_message(notice, timestamp, false, english))
+        let preceding = preceding.iter().map(|notice| notice_message(notice, timestamp, english))
             .collect::<Vec<_>>();
-        let message = notice_message(trigger, timestamp, false, english);
+        let message = notice_message(trigger, timestamp, english);
         let payload = json!({"conversation_id":owner.conversation,"message":message["content"],
             "model_key":model.key(),"message_source":"background_command"});
         let tools = store.workspace_tools.get(&workspace.id).unwrap_or(&self.tools).clone();
@@ -279,7 +279,7 @@ impl Runtime {
         if notices.is_empty() { return Ok(Vec::new()); }
         let timestamp = now();
         let english = crate::web_assets::personalization::english(&store.data_dir);
-        let messages = notices.iter().map(|notice| notice_message(notice, timestamp, true, english)).collect::<Vec<_>>();
+        let messages = notices.iter().map(|notice| notice_message(notice, timestamp, english)).collect::<Vec<_>>();
         let durable = preceding.into_iter().chain(messages.iter().cloned()).collect();
         if let Err(error) = store.append_messages(&owner.workspace_id, &owner.conversation, durable, timestamp, None, None) {
             store.process_resources.restore_notices(&owner, &notice_ids(&notices));
@@ -372,31 +372,13 @@ fn readonly_command(command: &str) -> bool {
     })
 }
 
-fn notice_message(notice: &Value, timestamp: f64, inline: bool, english: bool) -> Value {
-    use std::fmt::Write;
-    let command = notice["command"].as_str().unwrap_or_default();
-    let output = notice["output"].as_str().filter(|text| !text.is_empty()).unwrap_or("[no_output]");
-    let mut content = String::from("[系统通知|background_command]\n");
-    if inline {
-        let header = if english { "[Background run_command finished]" } else { "[后台 run_command 完成]" };
-        let _ = write!(content, "{header}\n{output}");
-        content.truncate(content.trim_end().len());
-    } else {
-        let (header, command_label, exit_label, output_label) = if english {
-            ("Background commands finished.", "Command: ", "Exit code: ", "Output:")
-        } else {
-            ("后台指令已完成。", "命令：", "退出码：", "输出：")
-        };
-        content.push_str(header);
-        if !command.is_empty() {
-            let _ = write!(content, "\n\n{command_label}{command}");
-        }
-        if let Some(code) = notice["return_code"].as_i64() {
-            let _ = write!(content, "\n{exit_label}{code}");
-        }
-        let _ = write!(content, "\n\n{output_label}\n{output}");
-    }
-    let id = format!("background_notice_{}", notice["command_id"].as_str().unwrap_or_default());
+fn notice_message(notice: &Value, timestamp: f64, english: bool) -> Value {
+    let command_id = notice["command_id"].as_str().unwrap_or_default();
+    let output = notice["output"].as_str().map(str::trim_end)
+        .filter(|text| !text.is_empty()).unwrap_or("[no_output]");
+    let header = if english { "[Background run_command finished]" } else { "[后台 run_command 完成]" };
+    let content = format!("[系统通知|background_command]\n{header}[id={command_id}]\n{output}");
+    let id = format!("background_notice_{command_id}");
     json!({"role":"user","content":content,"message_id":id,"metadata":{
         "message_id":id,"message_source":"background_command","auto_message_type":"background_command",
         "starts_work":false,"command_id":notice["command_id"],
