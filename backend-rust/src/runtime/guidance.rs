@@ -25,7 +25,7 @@ use super::{
 
 const MAX_QUEUED: usize = 5;
 pub(super) const ATTACHMENT_PROMPT: &str = "请查看本次附带的附件。";
-const QUEUE: &str = "runtime_message_queue";
+pub(super) const QUEUE: &str = "runtime_message_queue";
 
 /// Install after Gateway authentication and workspace selection.
 pub fn router(runtime: Runtime) -> Router {
@@ -54,7 +54,7 @@ async fn enqueue(
         }
     };
     let result = tokio::task::spawn_blocking(move || {
-        let item = guidance_item(&payload)?;
+        let mut item = guidance_item(&payload)?;
         let mut store = runtime.store()?;
         verify_workspace_binding(&store, principal.workspace_id(), Some(&workspace.path))?;
         let task = store
@@ -77,6 +77,8 @@ async fn enqueue(
         if task.guidance_count >= MAX_QUEUED {
             return Err(RuntimeError::new(409, "Guidance queue is full (max 5)"));
         }
+        let grants = super::file_attachments::prepare(&store, &workspace.path, &task.conversation_id, &payload)?;
+        if !grants.is_empty() { item[super::file_attachments::GRANTS] = json!(grants); }
         let path = store.conversation_path(&task.workspace_id,&task.conversation_id)?;
         let mut db=crate::conversation_db::Database::open(path.parent().unwrap()).map_err(RuntimeError::storage)?;
         let mut state=db.field(&task.conversation_id,"metadata",QUEUE).map_err(RuntimeError::storage)?.unwrap_or_default();
@@ -118,13 +120,7 @@ fn guidance_item(payload: &Value) -> Result<Value, RuntimeError> {
             .trim(),
         None => "",
     };
-    let files = entries(&payload["files"])
-        .iter()
-        .filter_map(Value::as_str)
-        .map(str::trim)
-        .filter(|file| !file.is_empty() && file.chars().count() <= 500);
-    let mut unique = HashSet::new();
-    let files: Vec<_> = files.filter(|file| unique.insert(*file)).take(9).collect();
+    let files = file_paths(payload);
     let (mut images, mut videos) = (Vec::new(), Vec::new());
     for (default_kind, values) in [("image", &payload["images"]), ("video", &payload["videos"])] {
         for item in entries(values) {
@@ -159,6 +155,17 @@ fn guidance_item(payload: &Value) -> Result<Value, RuntimeError> {
         }
     }
     Ok(item)
+}
+
+pub(super) fn file_paths(payload: &Value) -> Vec<&str> {
+    let host_files = entries(&payload["host_files"]);
+    let mut unique = HashSet::new();
+    entries(&payload["files"]).iter().filter_map(|value| {
+        let file = value.as_str()?;
+        if host_files.contains(value) { return Some(file); }
+        let file = file.trim();
+        (!file.is_empty() && file.chars().count() <= 500).then_some(file)
+    }).filter(|file| unique.insert(*file)).take(9).collect()
 }
 
 fn media_path(item: &Value) -> &str {
@@ -217,9 +224,25 @@ fn attachment_messages(writer: &mut media::Writer<'_>, mut user: Value, item: &V
     }
     let paths = path_lines(files.iter().filter_map(Value::as_str));
     if !paths.is_empty() {
-        durable.push(runtime_message("file_paths", &format!("本次消息附带的文件路径：{paths}"), "hidden"));
+        let text = format!("本次消息附带的文件路径：{paths}");
+        #[cfg(windows)]
+        let text = windows_attachment_paths(text, files);
+        durable.push(runtime_message("file_paths", &text, "hidden"));
     }
     Ok(durable)
+}
+
+#[cfg(windows)]
+fn windows_attachment_paths(mut text: String, files: &[Value]) -> String {
+    let paths = files.iter().filter_map(Value::as_str).filter_map(|path| {
+        let wsl = crate::process_runtime::windows_plan::wsl_path(path).ok()?;
+        Some(format!("\n- `{path}` → `{wsl}`"))
+    }).collect::<String>();
+    if !paths.is_empty() {
+        text.push_str("\n若命令在 Windows 的 WSL 沙箱中执行，请使用以下路径：");
+        text.push_str(&paths);
+    }
+    text
 }
 
 fn model_media(durable: &[Value], data: &FsPath, workspace: &FsPath, execution_root: &FsPath, document: &Value) -> Vec<Value> {
@@ -275,6 +298,7 @@ pub fn queue_snapshot(state: &Value, include_guidance: bool) -> Value {
             )
             .into_uuid();
             let item_fields = item.as_object_mut().expect("guidance object");
+            item_fields.remove(super::file_attachments::GRANTS);
             item_fields.entry("id").or_insert_with(|| json!(id));
             item_fields.entry("created_at").or_insert(json!(0));
             item_fields.entry("source").or_insert(json!("guidance"));
@@ -369,6 +393,7 @@ pub(super) fn consume(
         .ok_or_else(|| {
             RuntimeError::storage("Guidance queue changed while the task was running")
         })?;
+    let grants = super::file_attachments::queued(store, workspace, &task.conversation_id, accepted)?;
     for item in accepted {
         let text = item
             .as_str()
@@ -386,6 +411,7 @@ pub(super) fn consume(
     let inherited = json!(inherited);
     store.append_with_metadata(&task.workspace_id,&task.conversation_id,messages,ts,None,None,|meta| {
         meta[QUEUE]["guidance"]=inherited;
+        super::file_attachments::merge(meta, grants);
     })?;
     // Blob paths in the committed document resolve even if the derived index is unavailable.
     if let Err(error) = media.publish_index(&task.conversation_id, &durable) {

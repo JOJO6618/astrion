@@ -110,8 +110,9 @@ impl Transfer {
     fn export(&self, scope: &Scope, id: &str) -> Result<Value, RuntimeError> {
         let (data, identity, encoded, resources) = {
             let store = self.runtime.store()?;
-            let raw = self.read(&store, scope, id)?;
+            let mut raw = self.read(&store, scope, id)?;
             self.idle(&store, scope, id, &raw)?;
+            super::file_attachments::strip_from_document(&mut raw);
             let mut identity = scope.identity();
             identity["api_protocol"] = json!(document::source_protocol(&raw, &self.catalog.load()));
             let encoded = encode(&raw)?;
@@ -455,6 +456,7 @@ impl Transfer {
         };
         // Validate the projected tree before writing any project files or media.
         let mut raw = prepared.prepare(&archive.document, json!({}))?;
+        super::file_attachments::strip_from_document(&mut raw);
         let stamp = format!(
             "{op}:{}:{model:?}:{target}",
             archive.manifest.document_sha256

@@ -1,4 +1,6 @@
 // 纯协议函数：不读写 store、不触发 IO；请求所有权只由 task.ts 管理。
+import { hostFileAttachments } from '@/utils/hostFileAttachments';
+
 export type EventHandler = (event: any) => void;
 export type TaskStatus =
   | 'idle'
@@ -44,7 +46,8 @@ export function createTaskPayload(
     goal_action: options.goal_action,
     goal_options: options.goal_options,
     skill_refs: Array.isArray(options.skill_refs) ? options.skill_refs : undefined,
-    files: Array.isArray(options.files) && options.files.length ? options.files : undefined
+    files: Array.isArray(options.files) && options.files.length ? options.files : undefined,
+    host_files: hostFileAttachments(options.files || [])
   };
 }
 
