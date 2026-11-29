@@ -250,7 +250,7 @@ export const completionMethods = {
     });
     const shouldRetry = Boolean(data?.retry);
     if (shouldRetry) {
-      const retryIn = Number(data?.retry_in) || 5;
+      const retryIn = Number(data?.retry_in ?? 5);
       const attempt = Number(data?.attempt) || 1;
       const maxAttempts = Number(data?.max_attempts) || attempt;
 

@@ -144,6 +144,10 @@ async fn collect_responses(
     parser.finish().map_err(responses_error)?;
 
     let mut completion = assistant.finish()?;
+    if completion.message["content"].as_str().unwrap_or_default().trim().is_empty() && !parser.refusal().is_empty() {
+        completion.message["content"] = json!(parser.refusal());
+        on_delta(StreamDelta::Text(parser.refusal()));
+    }
     completion.responses_duration_ms = responses_duration_ms;
     if !parser.reasoning_items().is_empty() || completion.message["reasoning_content"].is_string() {
         completion.message[REASONING_CONNECTION] = Value::String(connection);
@@ -156,6 +160,7 @@ async fn collect_responses(
 
 fn responses_error(error: ResponsesApiError) -> String {
     match &error.code {
+        Some(code) if code == "malformed_tool_call" => format!("{}{error}", retry::MALFORMED_CALL),
         Some(code) => format!("Responses stream error ({code}): {error}"),
         None => format!("Responses stream error: {error}"),
     }
