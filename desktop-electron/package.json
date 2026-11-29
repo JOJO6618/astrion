@@ -2,7 +2,7 @@
   "name": "astrion-desktop-electron",
   "private": true,
   "version": "0.99.4",
-  "description": "Astrion 桌面壳（Electron/Chromium）：内嵌后端与双 WebContentsView 标签条",
+  "description": "Astrion",
   "type": "module",
   "main": "src/main.js",
   "scripts": {
