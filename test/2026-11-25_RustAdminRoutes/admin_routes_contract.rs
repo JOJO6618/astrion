@@ -412,7 +412,7 @@ async fn retires_the_custom_tool_routes_and_category_without_rewriting_stored_da
     assert!(effective["data"]["forced_category_states"].get("custom").is_none());
     let described = fixture.json(Method::GET, POLICY, None, &browser).await;
     assert!(described["defaults"]["categories"].get("custom").is_none());
-    let (categories, _) = crate::web_assets::personalization::runtime_categories(&fixture.root).unwrap();
+    let categories = crate::web_assets::personalization::runtime_categories(&fixture.root).unwrap().rows;
     assert!(!categories.iter().any(|category| category["id"] == "custom"));
     assert!(categories.iter().any(|category| category["id"] == "mcp"));
     assert_eq!(fs::read_to_string(policy_file).unwrap(), stored);

@@ -40,7 +40,7 @@ pub(super) fn normalize(
         config[key] = match key.as_str() {
             "full_access_warning_dismissed"
             | "allow_auto_approve_full_access"
-            | "require_read_before_edit" | "git_worktree_enabled" => json!(raw == &Value::Bool(true)),
+            | "require_read_before_edit" | "git_worktree_enabled" | "omit_disabled_tools" => json!(raw == &Value::Bool(true)),
             "chat_default_thinking_mode" | "chat_network_enabled" if raw.is_boolean() => {
                 raw.clone()
             }
