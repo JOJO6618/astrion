@@ -1,14 +1,14 @@
 //! Ordinary-user command planning for the administrator-installed broker.
 
 use std::{
-    fs, io,
+    ffi::OsStr, fs, io,
     os::unix::fs::{FileTypeExt, MetadataExt},
     path::{Path, PathBuf},
     process::Command,
 };
 
 use astrion_linux_sandbox::{
-    linux::config::{EXECUTABLE_NAME, supported_platform, trusted_path},
+    linux::{config::{EXECUTABLE_NAME, supported_platform, trusted_path}, verify_declared_writes},
     protocol::{
         DEFAULT_SOCKET, INSTALL_ROOT, MAX_PACKET, Network as BrokerNetwork, Request, RunRequest,
     },
@@ -33,6 +33,10 @@ fn installed_program() -> Option<PathBuf> {
     (info.uid() == 0 && info.file_type().is_socket()).then_some(program)
 }
 
+pub(super) fn is_helper(program: &OsStr) -> bool {
+    Path::new(program) == Path::new(INSTALL_ROOT).join(EXECUTABLE_NAME)
+}
+
 pub(super) fn helper_installed() -> bool {
     supported_platform() && ordinary_user() && installed_program().is_some()
 }
@@ -46,6 +50,7 @@ pub(super) fn command_argv(
     writes: Vec<String>,
     fixed_write_root: Option<&Path>,
     attachments: &[FileMount],
+    declared_paths: &[String],
 ) -> io::Result<Command> {
     let program = installed_program()
         .filter(|_| supported_platform() && ordinary_user())
@@ -83,6 +88,7 @@ pub(super) fn command_argv(
         workspace_write_root: fixed_write_root.map(path_text).transpose()?,
     };
     request.validate()?;
+    verify_declared_writes(&request, declared_paths)?;
     let payload = serde_json::to_vec(&Request::Run(request))?;
     if payload.len() > MAX_PACKET {
         return Err(denied(

@@ -114,9 +114,6 @@ pub(super) fn normalize(
                 &["traditional", "stacked", "minimal"],
                 default,
             ),
-            "versioning_backup_mode" => {
-                exact(&json!(strtolower(raw)), &["shallow", "full"], default)
-            }
             "versioning_restore_mode" => default.clone(),
             "search_provider" => exact(
                 &json!(strtolower(raw)),

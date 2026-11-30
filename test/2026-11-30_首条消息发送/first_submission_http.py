@@ -33,8 +33,7 @@ def main():
         dump(Path(env['DEPLOY_CONFIG_DIR']) / 'custom_models.json', {'models': [
             {'model_name': 'process-fixture', 'model_id': 'process-fixture', 'url': endpoint, 'apikey': 'fixture-only'}
         ]})
-        dump(data / 'personalization.json', {'auto_generate_title': False, 'versioning_enabled_by_default': True,
-                                            'versioning_backup_mode': 'shallow'})
+        dump(data / 'personalization.json', {'auto_generate_title': False, 'versioning_enabled_by_default': True})
         body = {'first_submission_id': str(uuid4()), 'message': 'same input', 'message_source': 'user',
                 'conversation_settings': {'model_key': 'process-fixture', 'run_mode': 'fast', 'thinking_mode': False,
                                           'reasoning_effort': None, 'work_mode': 'execute', 'permission_mode': 'approval',

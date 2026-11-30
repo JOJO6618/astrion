@@ -36,7 +36,14 @@ impl Runtime {
     ) -> Result<(), RuntimeError> {
         let store = self.store()?;
         verify_workspace_binding(&store, &workspace.id, Some(&workspace.path))?;
-        scheduled_worktree(&store, &workspace.path, saved_metadata, modes, selection).map(|_| ())
+        let selected = scheduled_worktree(&store, &workspace.path, saved_metadata, modes, selection)?;
+        let binding = selected.as_ref().or_else(|| saved_metadata.map(|metadata| &metadata["git_worktree"]));
+        if let Some(directory) = binding.filter(|binding| binding["active"] == true)
+            .and_then(|binding| binding["directory"].as_str())
+        {
+            self.require_free_worktree(Path::new(directory))?;
+        }
+        Ok(())
     }
 
     pub(crate) fn create_scheduled_task(

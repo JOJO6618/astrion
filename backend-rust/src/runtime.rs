@@ -24,7 +24,7 @@ pub mod guidance;
 pub mod file_attachments;
 pub mod host_policy;
 mod host_modes;
-mod modify_history;
+pub(crate) mod modify_history;
 mod mode_notice;
 mod host_policy_setup;
 mod navigation;
@@ -150,6 +150,7 @@ struct AdmittedTask {
     fast: bool,
     completion: Arc<TaskCompletion>,
     title_input: Option<(String, String)>,
+    startup_error: Option<String>,
 }
 
 /// A terminal result becomes observable after its supervisor gives up the store.
@@ -679,7 +680,7 @@ impl Runtime {
         let create = requested_id.is_none();
         let document = match requested_id {
             Some(id) => {
-                versioning::recover_pending(store, workspace_id, id)?;
+                versioning::recover_for_runtime(self, store, workspace_id, id)?;
                 store.read(workspace_id, id)?
             }
             None => new_document_with_id(store, workspace_id, payload, created_at, admission.new_conversation_id.as_deref())?,
@@ -699,6 +700,9 @@ impl Runtime {
         if !create && matches!(origin, Origin::User) {
             admission_recovery::recover_idle_agent(store, &mut document)?;
         }
+        let before_versioning = matches!(origin, Origin::User).then(|| {
+            json!({"id":document["id"],"title":document["title"],"metadata":document["metadata"]})
+        });
         if let Some(title) = admission.title {
             document["title"] = json!(title);
             document["metadata"]["title"] = json!(title);
@@ -710,8 +714,9 @@ impl Runtime {
                 .extend(metadata);
         }
         apply_turn_settings(&mut document["metadata"], payload)?;
-        // The /new page previously took checkpoint zero before admitting input.
-        let initial_document = admission.first_submission.as_ref().map(|_| document.clone());
+        let initial_document = create.then(|| {
+            json!({"id":document["id"],"title":document["title"],"metadata":document["metadata"]})
+        });
         let fast = document["metadata"]["chatgpt_fast_mode"].as_bool().unwrap_or(false);
         if document["metadata"]["git_review"].is_object() && !admission.exclusive_workspace {
             return Err(RuntimeError::new(422, "Git review conversations require their fixed review tools"));
@@ -722,6 +727,7 @@ impl Runtime {
             None
         };
         let tools: Arc<dyn AgentTools> = if let Some(root) = &execution_root {
+            self.require_free_worktree(root)?;
             let base = store.workspace_tools.get(workspace_id).unwrap_or(&self.tools);
             Arc::new(base.with_execution_root(root, &store.data_dir).map_err(RuntimeError::storage)?)
         } else {
@@ -754,6 +760,7 @@ impl Runtime {
                 crate::web_assets::personalization::skill_mirror_warning(&store.data_dir)}));
         }
         let mut prepared = None;
+        let mut startup_error = None;
         self.goals.admit(crate::goals::Admission {
             conversation_id: &conversation_id, task_id: &task_id, message, request: &request, origin,
         }, |assignment| -> Result<(), RuntimeError> {
@@ -865,10 +872,24 @@ impl Runtime {
                 });
                 store.persist_with_receipt(workspace_id,document,true,receipt)?;
                 if let Err(error) = versioning::set_enabled_on_create(store, workspace_id, &conversation_id, initial_document.as_ref()) {
-                    task.emit("versioning_error",json!({"conversation_id":conversation_id,"error":error.message}));
+                    startup_error = Some(error.message);
                 }
             } else {
                 store.persist_admission(workspace_id,document,prior_count)?;
+            }
+            if startup_error.is_none() {
+                let anchor = if let Some(before) = before_versioning.as_ref() {
+                    versioning::record_start(store, &task, before, prior_count)
+                } else {
+                    versioning::inherit_anchor(store, &task)
+                };
+                match anchor {
+                    Ok(anchor) => task.actor_anchor = anchor,
+                    Err(error) => startup_error = Some(error.message),
+                }
+            }
+            if let Some(error) = &startup_error {
+                task.emit("versioning_error", json!({"conversation_id":conversation_id,"error":error}));
             }
             if let Some(event) = input_event {
                 task.emit("user_message", event);
@@ -890,15 +911,15 @@ impl Runtime {
         Ok(AdmittedTask {
             handle, cancel, workspace_id: workspace_id.into(), conversation_id,
             task_id, created_at, billing_scope, messages, tools, saved_context_tokens, fast, completion,
-            title_input,
+            title_input, startup_error,
         })
     }
 
     fn spawn_admitted(&self, admitted: AdmittedTask, model: ModelConfig) -> Value {
         let AdmittedTask { handle, cancel, workspace_id, conversation_id, task_id, created_at,
-            billing_scope, messages, tools, saved_context_tokens, fast, completion, title_input } = admitted;
+            billing_scope, messages, tools, saved_context_tokens, fast, completion, title_input, startup_error } = admitted;
         let model = self.with_conversation_session(model, &workspace_id, &conversation_id, fast);
-        if let Some((title, first_message)) = title_input {
+        if startup_error.is_none() && let Some((title, first_message)) = title_input {
             self.spawn_automatic_title(&workspace_id, &conversation_id, &title, &first_message);
         }
         let runtime = self.clone();
@@ -906,6 +927,9 @@ impl Runtime {
         let worker_id = task_id.clone();
         let recovery_model = model.clone();
         let worker = handle.spawn(async move {
+            if let Some(error) = startup_error {
+                return Err(error);
+            }
             tokio::select! {
                 biased;
                 _ = cancel => Err("Task stopped".into()),

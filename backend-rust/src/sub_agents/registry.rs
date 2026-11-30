@@ -12,18 +12,25 @@ use serde_json::{Map, Value, json};
 
 use super::{
     activity::{self, ActivityPage},
-    normalize_conversation, valid_task_id, context_rows, worker::Context,
+    Parent, context_rows, history::{self, Checkpoint}, normalize_conversation, valid_task_id, worker::Context,
 };
 
 const DATABASE: &str = "sub_agents.sqlite3";
 
 // Execution holds this through each read-modify-write of the child registry.
 // Migration stages its files before taking the same lock for publication.
+static MUTATION: Mutex<()> = Mutex::new(());
+
 pub(super) fn mutation_guard() -> io::Result<MutexGuard<'static, ()>> {
-    static MUTATION: Mutex<()> = Mutex::new(());
     MUTATION
         .lock()
         .map_err(|_| io::Error::other("Child registry is unavailable"))
+}
+
+// A restore runs under the main Store lock. It must never wait for a child
+// registry writer that may itself be waiting to enter the main runtime.
+pub(super) fn try_mutation_guard() -> io::Result<MutexGuard<'static, ()>> {
+    MUTATION.try_lock().map_err(|_| io::Error::other("Child registry is busy; retry the restore"))
 }
 
 pub(super) type Record = Map<String, Value>;
@@ -81,24 +88,27 @@ impl Registry {
         let version = db
             .query_row("PRAGMA user_version", [], |row| row.get::<_, u64>(0))
             .map_err(sql)?;
-        if version < 2 && write {
+        if version < 3 && write {
             db.execute_batch("PRAGMA journal_mode=WAL;").map_err(sql)?;
             let tx = db
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(sql)?;
-            match tx.query_row("PRAGMA user_version", [], |row| row.get::<_,u64>(0)).map_err(sql)? {
-                0 => {
-                    tx.execute_batch(include_str!("schema.sql")).map_err(sql)?;
-                    tx.execute_batch(include_str!("context_rows.sql")).map_err(sql)?;
-                }
-                1 => tx.execute_batch(include_str!("context_rows.sql")).map_err(sql)?,
-                2 => (),
-                _ => return Err(ErrorKind::InvalidData.into()),
+            let current = tx.query_row("PRAGMA user_version", [], |row| row.get::<_,u64>(0)).map_err(sql)?;
+            if current == 0 {
+                tx.execute_batch(include_str!("schema.sql")).map_err(sql)?;
+            }
+            if current < 2 {
+                tx.execute_batch(include_str!("context_rows.sql")).map_err(sql)?;
+            }
+            if current < 3 {
+                tx.execute_batch(include_str!("history.sql")).map_err(sql)?;
+            } else if current > 3 {
+                return Err(ErrorKind::InvalidData.into());
             }
             tx.commit().map_err(sql)?;
         } else if version == 0 {
             return Ok(None);
-        } else if version > 2 {
+        } else if version > 3 {
             return Err(io::Error::new(
                 ErrorKind::InvalidData,
                 format!("Unsupported child database version {version}"),
@@ -135,18 +145,30 @@ impl Registry {
     }
 
     pub(super) fn document(&self) -> io::Result<Value> {
+        self.read_document(None)
+    }
+
+    pub(super) fn parent_document(&self, parent: &str) -> io::Result<Value> {
+        self.read_document(Some(parent))
+    }
+
+    fn read_document(&self, parent: Option<&str>) -> io::Result<Value> {
         let mut document = json!({"version":1,"tasks":{},"states":{}});
         let Some(mut db) = self.connect(false)? else {
             return Ok(document);
         };
         let tx = db.transaction().map_err(sql)?;
-        for (key, query) in [
-            ("tasks", "SELECT id, record FROM child_task"),
-            ("states", "SELECT parent_id, state FROM child_state"),
-        ] {
+        let queries = if parent.is_some() {
+            [("tasks", "SELECT id, record FROM child_task WHERE parent_id=?"),
+             ("states", "SELECT parent_id, state FROM child_state WHERE parent_id=?")]
+        } else {
+            [("tasks", "SELECT id, record FROM child_task"),
+             ("states", "SELECT parent_id, state FROM child_state")]
+        };
+        for (key, query) in queries {
             let mut statement = tx.prepare(query).map_err(sql)?;
             let rows = statement
-                .query_map([], |row| {
+                .query_map(rusqlite::params_from_iter(parent), |row| {
                     Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
                 })
                 .map_err(sql)?;
@@ -176,6 +198,26 @@ impl Registry {
         document: &Value,
         context: Option<&mut Context>,
         output: Option<(&Value, &Value)>,
+    ) -> io::Result<()> {
+        self.store_context_and_history(document, context, output, None)
+    }
+
+    pub(super) fn store_consumed_work(
+        &self,
+        document: &Value,
+        context: &mut Context,
+        parent: &Parent,
+        checkpoints: &[Checkpoint],
+    ) -> io::Result<()> {
+        self.store_context_and_history(document, Some(context), None, Some((parent, checkpoints)))
+    }
+
+    fn store_context_and_history(
+        &self,
+        document: &Value,
+        context: Option<&mut Context>,
+        output: Option<(&Value, &Value)>,
+        history: Option<(&Parent, &[Checkpoint])>,
     ) -> io::Result<()> {
         let mut db = self.connect(true)?.ok_or(ErrorKind::NotFound)?;
         let tx = db
@@ -207,8 +249,12 @@ impl Registry {
         }
         if let Some(context) = context.as_deref() {
             write_context(&tx, context)?;
+            let id = context.document["task_id"].as_str().ok_or(ErrorKind::InvalidData)?;
+            if let Some((parent, checkpoints)) = history {
+                let record = tasks.get(id).ok_or(ErrorKind::InvalidData)?;
+                history::publish(&tx, parent, id, &record["final_result"], checkpoints)?;
+            }
             if let Some((event, output)) = output {
-                let id = context.document["task_id"].as_str().ok_or(ErrorKind::InvalidData)?;
                 activity::append(&tx, id, event)?;
                 tx.execute(
                     "UPDATE child_task SET output=? WHERE id=?",
@@ -302,7 +348,7 @@ fn check_id(id: &str) -> io::Result<()> {
     }
 }
 
-fn write_context(db: &Connection, context: &Context) -> io::Result<()> {
+pub(super) fn write_context(db: &Connection, context: &Context) -> io::Result<()> {
     let doc = &context.document;
     let id = doc["task_id"].as_str().ok_or(ErrorKind::InvalidData)?;
     check_id(id)?;

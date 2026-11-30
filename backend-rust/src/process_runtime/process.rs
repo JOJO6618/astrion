@@ -11,6 +11,8 @@ use uuid::Uuid;
 
 const COMMAND_BUFFER: usize = 50_000;
 const TERMINAL_BUFFER: usize = 100_000;
+pub(super) type Settlement = Box<dyn FnOnce() -> io::Result<()> + Send>;
+
 pub(super) const CMD_READY: &str = "__ASTRION_TERMINAL_READY__";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,12 +45,14 @@ struct Shared {
     state: Mutex<State>,
     wake: Condvar,
     revision: watch::Sender<u64>,
+    settlement: Mutex<Option<Settlement>>,
 }
 
 pub(super) struct State {
     pub(super) status: Status,
     pub(super) return_code: Option<i32>,
     pub(super) message: Option<String>,
+    pub(super) versioning_error: Option<String>,
     pub(super) created_at: f64,
     pub(super) updated_at: f64,
     pub(super) finished_at: Option<f64>,
@@ -151,12 +155,12 @@ impl Output {
 }
 
 impl Process {
-    pub(super) fn spawn(command: Command, timeout: Option<Duration>, cmd_input: bool) -> io::Result<Arc<Self>> {
+    pub(super) fn spawn(command: Command, timeout: Option<Duration>, cmd_input: bool, settlement: Option<Settlement>) -> io::Result<Arc<Self>> {
         let now = now();
         let (revision, _) = watch::channel(0);
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
-                status: Status::Running, return_code: None, message: None, created_at: now, updated_at: now,
+                status: Status::Running, return_code: None, message: None, versioning_error: None, created_at: now, updated_at: now,
                 finished_at: None, last_output_at: None, last_command: String::new(), command_count: 0,
                 output: Output { bytes: VecDeque::new(), end: 0, limit: if timeout.is_some() { COMMAND_BUFFER } else { TERMINAL_BUFFER } },
                 cancelled: false, input: VecDeque::new(),
@@ -165,9 +169,14 @@ impl Process {
                 marker_tail: Vec::new(),
                 stderr_filter: StderrFilter::new(is_wsl_client(&command)),
             }),
-            wake: Condvar::new(), revision,
+            wake: Condvar::new(), revision, settlement: Mutex::new(settlement),
         });
-        platform::spawn(command, timeout, shared.clone(), timeout.is_none())?;
+        if let Err(error) = platform::spawn(command, timeout, shared.clone(), timeout.is_none()) {
+            return Err(match shared.settle() {
+                Ok(()) => error,
+                Err(settlement_error) => io::Error::new(error.kind(), format!("{error}. Could not archive command changes: {settlement_error}")),
+            });
+        }
         let process = Arc::new(Self { shared, cmd_input });
         if timeout.is_none() { process.require_terminal_ready()?; }
         Ok(process)
@@ -264,6 +273,50 @@ impl Shared {
         self.revision.send_modify(|revision| *revision = revision.wrapping_add(1));
         self.wake.notify_all();
     }
+
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+    fn finish(&self, finish: io::Result<Status>, code: io::Result<i32>, out: &[u8], err: &[u8], confirmed: bool) {
+        let (status, message) = match (&finish, &code) {
+            (_, Err(error)) | (Err(error), _) => (Status::Failed, Some(format!("Process supervision failed: {error}"))),
+            (Ok(Status::Completed), Ok(0)) => (Status::Completed, None),
+            (Ok(Status::Completed), Ok(code)) => (Status::Failed, Some(format!("Command exited with return code {code}"))),
+            (Ok(Status::Timeout), _) => (Status::Timeout, Some("Command timed out".into())),
+            (Ok(Status::Cancelled), _) => (Status::Cancelled, Some("Command cancelled".into())),
+            (Ok(status), _) => (*status, None),
+        };
+        // Unconfirmed exits leave the durable pre-execution capture pending.
+        let versioning_error = if confirmed {
+            self.settle().err().map(|error| error.to_string())
+        } else {
+            self.take_settlement().map(|_| "Command archive is pending because process termination could not be confirmed".into())
+        };
+        let mut state = self.state();
+        if !(out.is_empty() && err.is_empty()) { state.read_output(out, err); }
+        let unfinished = std::mem::take(&mut state.marker_tail);
+        state.output.push(&unfinished);
+        state.marker = None;
+        state.flush_stderr();
+        state.input.clear();
+        state.status = status;
+        state.message = message;
+        state.versioning_error = versioning_error;
+        state.return_code = code.ok();
+        state.updated_at = now();
+        state.finished_at = Some(state.updated_at);
+        self.changed();
+    }
+
+    fn take_settlement(&self) -> Option<Settlement> {
+        self.settlement.lock().unwrap_or_else(|error| error.into_inner()).take()
+    }
+
+    fn settle(&self) -> io::Result<()> {
+        if let Some(settlement) = self.take_settlement() {
+            return std::panic::catch_unwind(std::panic::AssertUnwindSafe(settlement))
+                .unwrap_or_else(|_| Err(io::Error::other("Command archive settlement interrupted")));
+        }
+        Ok(())
+    }
 }
 
 impl State {
@@ -325,20 +378,28 @@ mod platform {
         process::{Child, Stdio},
     };
 
+    #[cfg(target_os = "linux")]
+    use astrion_linux_sandbox::linux::client::{CLEANUP_RECEIPT, CLEANUP_RECEIPT_FD};
+
     const POLL: Duration = Duration::from_millis(15);
 
     pub(super) fn spawn(command: Command, timeout: Option<Duration>, shared: Arc<Shared>, input: bool) -> io::Result<()> {
         let (ready, wait) = std::sync::mpsc::sync_channel(0);
         std::thread::Builder::new().name("astrion-host-process".into()).spawn(move || {
-            let mut child = match start(command, input) {
+            let mut child = match start(command, input, &shared) {
                 Ok(child) => child,
                 Err(error) => { let _ = ready.send(Err(error)); return; }
             };
-            if ready.send(Ok(())).is_err() { return; }
+            if ready.send(Ok(())).is_err() {
+                let code = child.reap();
+                let confirmed = code.is_ok() && child.confirmed();
+                shared.finish(Ok(Status::Cancelled), code, &[], &[], confirmed);
+                return;
+            }
             let launched = Instant::now();
-            let mut stdout = child.0.stdout.take();
-            let mut stderr = child.0.stderr.take();
-            let mut stdin = child.0.stdin.take();
+            let mut stdout = child.process.stdout.take();
+            let mut stderr = child.process.stderr.take();
+            let mut stdin = child.process.stdin.take();
             let mut out = Vec::with_capacity(8192);
             let mut err = Vec::with_capacity(8192);
             let finish = loop {
@@ -367,7 +428,21 @@ mod platform {
                 }
                 let _state = shared.wake.wait_timeout(state, POLL).unwrap_or_else(|error| error.into_inner());
             };
+            #[cfg(target_os = "linux")]
+            if child.receipt.is_some() && !matches!(finish, Ok(Status::Completed)) {
+                child.stop_delegated(|| {
+                    out.clear();
+                    err.clear();
+                    read(&mut stdout, &mut out);
+                    read(&mut stderr, &mut err);
+                    if !(out.is_empty() && err.is_empty()) {
+                        shared.state().read_output(&out, &err);
+                        shared.changed();
+                    }
+                });
+            }
             let code = child.reap();
+            let confirmed = code.is_ok() && child.confirmed();
             drop(stdin);
             // All remaining reads are non-blocking. Escaped descriptors cannot
             // hold the worker, HTTP cancellation, or backend shutdown open.
@@ -376,27 +451,7 @@ mod platform {
             read(&mut stdout, &mut out);
             read(&mut stderr, &mut err);
             drop((stdout, stderr));
-            let (status, message) = match (&finish, &code) {
-                (_, Err(error)) | (Err(error), _) => (Status::Failed, Some(format!("Process supervision failed: {error}"))),
-                (Ok(Status::Completed), Ok(0)) => (Status::Completed, None),
-                (Ok(Status::Completed), Ok(code)) => (Status::Failed, Some(format!("Command exited with return code {code}"))),
-                (Ok(Status::Timeout), _) => (Status::Timeout, Some("Command timed out".into())),
-                (Ok(Status::Cancelled), _) => (Status::Cancelled, Some("Command cancelled".into())),
-                (Ok(status), _) => (*status, None),
-            };
-            let mut state = shared.state();
-            if !(out.is_empty() && err.is_empty()) { state.read_output(&out, &err); }
-            let unfinished = std::mem::take(&mut state.marker_tail);
-            state.output.push(&unfinished);
-            state.marker = None;
-            state.flush_stderr();
-            state.input.clear();
-            state.status = status;
-            state.message = message;
-            state.return_code = code.ok();
-            state.updated_at = now();
-            state.finished_at = Some(state.updated_at);
-            shared.changed();
+            shared.finish(finish, code, &out, &err, confirmed);
         })?;
         wait.recv().map_err(io::Error::other)?
     }
@@ -416,18 +471,32 @@ mod platform {
         }
     }
 
-    fn start(plan: Command, input: bool) -> io::Result<OwnedChild> {
+    fn start(plan: Command, input: bool, _shared: &Shared) -> io::Result<OwnedChild> {
         let (watch, control) = UnixStream::pair()?;
         // Reserve an owned descriptor before spawning. It stays close-on-exec in
         // the backend and is inherited deliberately only by the fixed guard script.
-        let descriptor = unsafe { libc::fcntl(watch.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 10) };
-        if descriptor == -1 { return Err(io::Error::last_os_error()); }
-        let watch = unsafe { OwnedFd::from_raw_fd(descriptor) };
+        let watch = duplicate_guard_fd(&watch)?;
+        let descriptor = watch.as_raw_fd();
+        #[cfg(target_os = "linux")]
+        let receipt = if crate::process_runtime::linux::is_helper(plan.get_program())
+            && _shared.settlement.lock().unwrap_or_else(|error| error.into_inner()).is_some()
+        {
+            let (receiver, sender) = UnixStream::pair()?;
+            receiver.set_nonblocking(true)?;
+            Some((receiver, duplicate_guard_fd(&sender)?))
+        } else {
+            None
+        };
+        #[cfg(target_os = "linux")]
+        let receipt_fd = receipt.as_ref().map(|(_, sender)| sender.as_raw_fd());
+        #[cfg(not(target_os = "linux"))]
+        let receipt_fd: Option<i32> = None;
+        let close_receipt = receipt_fd.map(|fd| format!("exec {fd}>&-; ")).unwrap_or_default();
         let watcher = format!(concat!(
-            "(IFS= builtin read -r closed <&{fd}; builtin kill -KILL -- -\"$$\") </dev/null >/dev/null 2>&1 &\n",
+            "({close_receipt}IFS= builtin read -r closed <&{fd}; builtin kill -KILL -- -\"$$\") </dev/null >/dev/null 2>&1 &\n",
             "exec {fd}<&-\n",
             "exec \"$@\"\n",
-        ), fd=descriptor);
+        ), fd=descriptor, close_receipt=close_receipt);
         let mut command = Command::new("/bin/bash");
         // This fixed supervisor handles only backend liveness. The supplied
         // command remains an opaque argv element of the OS sandbox invocation.
@@ -436,21 +505,29 @@ mod platform {
         for (key, value) in plan.get_envs() {
             if let Some(value) = value { command.env(key, value); }
         }
+        #[cfg(target_os = "linux")]
+        if let Some(fd) = receipt_fd { command.env(CLEANUP_RECEIPT_FD, fd.to_string()); }
         command.current_dir(plan.get_current_dir().ok_or_else(|| io::Error::other("Missing process cwd"))?)
             .stdin(if input { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
-        // SAFETY: setsid and fcntl are async-signal-safe. The descriptor is owned
-        // by watch across spawn, and only the child descriptor's flag changes.
+        // SAFETY: setsid and fcntl are async-signal-safe. The parent holds both
+        // descriptors across spawn, and only the child descriptor flags change.
         unsafe {
             command.pre_exec(move || {
-                if libc::setsid() == -1 || libc::fcntl(descriptor, libc::F_SETFD, 0) == -1 {
+                if libc::setsid() == -1 || libc::fcntl(descriptor, libc::F_SETFD, 0) == -1
+                    || receipt_fd.is_some_and(|fd| libc::fcntl(fd, libc::F_SETFD, 0) == -1)
+                {
                     return Err(io::Error::last_os_error());
                 }
                 Ok(())
             });
         }
-        let child = OwnedChild(command.spawn()?, false, control);
+        let child = OwnedChild {
+            process: command.spawn()?, reaped: false, control,
+            #[cfg(target_os = "linux")]
+            receipt: receipt.map(|(receiver, _sender)| receiver),
+        };
         drop(watch);
-        for fd in [child.0.stdin.as_ref().map(AsRawFd::as_raw_fd), child.0.stdout.as_ref().map(AsRawFd::as_raw_fd), child.0.stderr.as_ref().map(AsRawFd::as_raw_fd)].into_iter().flatten() {
+        for fd in [child.process.stdin.as_ref().map(AsRawFd::as_raw_fd), child.process.stdout.as_ref().map(AsRawFd::as_raw_fd), child.process.stderr.as_ref().map(AsRawFd::as_raw_fd)].into_iter().flatten() {
             // SAFETY: each fd is held by child for the duration of the calls.
             let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
             if flags == -1 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } == -1 {
@@ -460,14 +537,46 @@ mod platform {
         Ok(child)
     }
 
-    struct OwnedChild(Child, bool, UnixStream);
+    fn duplicate_guard_fd(stream: &UnixStream) -> io::Result<OwnedFd> {
+        let fd = unsafe { libc::fcntl(stream.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 10) };
+        if fd == -1 { return Err(io::Error::last_os_error()); }
+        Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+    }
+
+    struct OwnedChild {
+        process: Child,
+        reaped: bool,
+        control: UnixStream,
+        #[cfg(target_os = "linux")]
+        receipt: Option<UnixStream>,
+    }
 
     impl OwnedChild {
+        fn confirmed(&mut self) -> bool {
+            #[cfg(target_os = "linux")]
+            if let Some(receipt) = &mut self.receipt {
+                let mut byte = [0];
+                return receipt.read_exact(&mut byte).is_ok() && byte == [CLEANUP_RECEIPT];
+            }
+            true
+        }
+
+        #[cfg(target_os = "linux")]
+        fn stop_delegated(&self, mut drain: impl FnMut()) {
+            // Signal our unreaped client and wait for its broker stop receipt.
+            if unsafe { libc::kill(self.process.id() as i32, libc::SIGTERM) } == -1 { return; }
+            let deadline = Instant::now() + Duration::from_secs(12);
+            while Instant::now() < deadline && matches!(self.exited(), Ok(false)) {
+                drain();
+                std::thread::sleep(POLL);
+            }
+        }
+
         fn exited(&self) -> io::Result<bool> {
             let mut status = std::mem::MaybeUninit::<libc::siginfo_t>::zeroed();
             // SAFETY: waitid only observes our child. WNOWAIT retains the PID
             // until we kill its process group, preventing PID reuse during cleanup.
-            let result = unsafe { libc::waitid(libc::P_PID, self.0.id() as libc::id_t, status.as_mut_ptr(), libc::WEXITED | libc::WNOHANG | libc::WNOWAIT) };
+            let result = unsafe { libc::waitid(libc::P_PID, self.process.id() as libc::id_t, status.as_mut_ptr(), libc::WEXITED | libc::WNOHANG | libc::WNOWAIT) };
             if result == 0 {
                 Ok(unsafe { status.assume_init().si_pid() } != 0)
             } else {
@@ -477,20 +586,20 @@ mod platform {
         }
 
         fn reap(&mut self) -> io::Result<i32> {
-            let pid = self.0.id() as libc::pid_t;
+            let pid = self.process.id() as libc::pid_t;
             // SAFETY: only this thread waits/reaps the process and its PID is
             // retained here. A successful setsid made pid its isolated group ID.
             let sent = unsafe { libc::kill(-pid, libc::SIGKILL) };
             let termination = if sent == -1 {
                 let error = io::Error::last_os_error();
                 if error.raw_os_error() == Some(libc::ESRCH) { Ok(()) } else {
-                    let _ = self.0.kill();
+                    let _ = self.process.kill();
                     Err(error)
                 }
             } else { Ok(()) };
-            let result = self.0.wait();
-            self.1 = true;
-            let _ = self.2.shutdown(std::net::Shutdown::Both);
+            let result = self.process.wait();
+            self.reaped = true;
+            let _ = self.control.shutdown(std::net::Shutdown::Both);
             termination?;
             let status = result?;
             Ok(status.code().or_else(|| status.signal().map(|signal| -signal)).unwrap_or(-1))
@@ -499,7 +608,7 @@ mod platform {
 
     impl Drop for OwnedChild {
         fn drop(&mut self) {
-            if !self.1 { let _ = self.reap(); }
+            if !self.reaped { let _ = self.reap(); }
         }
     }
 }
@@ -511,6 +620,57 @@ mod platform;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn settles_real_processes_after_success_failure_timeout_and_cancellation() {
+        use std::sync::{atomic::{AtomicUsize, Ordering}, mpsc};
+
+        for (script, status) in [
+            ("exit 0", Status::Completed),
+            ("exit 3", Status::Failed),
+            ("exec /bin/sleep 5", Status::Timeout),
+            ("exec /bin/sleep 5", Status::Cancelled),
+        ] {
+            let timeout = if status == Status::Timeout { Duration::from_millis(80) } else { Duration::from_secs(3) };
+            let mut command = Command::new("/bin/bash");
+            command.args(["-c", script]).current_dir(".");
+            let (entered, wait) = mpsc::sync_channel(1);
+            let (release, finish) = mpsc::sync_channel(1);
+            let visits = Arc::new(AtomicUsize::new(0));
+            let count = visits.clone();
+            let process = Process::spawn(command, Some(timeout), false, Some(Box::new(move || {
+                count.fetch_add(1, Ordering::Relaxed);
+                entered.send(()).map_err(io::Error::other)?;
+                finish.recv_timeout(Duration::from_secs(5)).map_err(io::Error::other)
+            }))).unwrap();
+            if status == Status::Cancelled { process.cancel(); }
+            wait.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|error| {
+                let state = process.state();
+                panic!("{status:?}: settlement did not start ({error}) / {:?} / {:?}", state.status, state.message);
+            });
+            assert_eq!(process.state().status, Status::Running);
+            release.send(()).unwrap();
+            process.wait_blocking();
+            assert_eq!(process.state().status, status);
+            assert!(process.state().versioning_error.is_none());
+            drop(process);
+            assert_eq!(visits.load(Ordering::Relaxed), 1);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn settles_a_confirmed_launch_failure() {
+        let mut command = Command::new("/bin/bash");
+        command.current_dir(format!("nonexistent-{}", Uuid::new_v4()));
+        let (entered, wait) = std::sync::mpsc::sync_channel(1);
+        let result = Process::spawn(command, Some(Duration::from_secs(1)), false, Some(Box::new(move || {
+            entered.send(()).map_err(io::Error::other)
+        })));
+        assert!(result.is_err());
+        assert!(wait.try_recv().is_ok());
+    }
 
     const NOTICE: &str = "wsl: 检测到 localhost 代理配置，但未镜像到 WSL。NAT 模式下的 WSL 不支持 localhost 代理。\r\n";
     const ENGLISH: &str = "wsl: A localhost proxy configuration was detected but not mirrored into WSL.\r\n";

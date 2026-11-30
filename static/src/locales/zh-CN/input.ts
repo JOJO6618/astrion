@@ -4,6 +4,8 @@ export default {
   worktreeSwitch: '切换工作树',
   worktreeTarget: '工作环境',
   worktreeMain: '主目录',
+  worktreeFollowParent: '跟随父对话工作树',
+  worktreeIndependent: '独立工作树',
   worktreeCreate: '创建新工作树',
   worktreeBranch: '新分支名称',
   worktreeStart: '起始分支或版本',

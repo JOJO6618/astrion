@@ -420,11 +420,12 @@ impl Runtime {
             };
             match authority {
                 Ok(authority) => {
-                    if external_root.is_none()
-                        && let Some(path) = request.arguments.get("file_path").and_then(Value::as_str)
-                        && let Err(error) = super::versioning::track_edit(&store, &task_id, path) {
-                        return Ok(tool_failure("versioning_backup_failed", &error.message));
-                    }
+                    let pending = if external_root.is_none() {
+                        match super::versioning::begin_native_edit(&store, &task_id, scope.workspace_root(), raw) {
+                            Ok(pending) => pending,
+                            Err(error) => return Ok(tool_failure("versioning_backup_failed", &error.message)),
+                        }
+                    } else { None };
                     if record_edit && external_root.is_none() {
                         let (result, receipt) = writer.execute_recorded(authority, scope.conversation_id(), &messages);
                         if let Some(receipt) = receipt
@@ -435,7 +436,7 @@ impl Runtime {
                                 task.emit("edit_history_error", json!({"phase":"write","message":error.message}));
                             }
                         }
-                        return Ok(result);
+                        return Ok(super::versioning::settle_native(pending, result));
                     }
                     let write = |injected| writer.execute_with_host_root(authority, scope.conversation_id(),
                         &messages, external_root.as_ref(), injected);
@@ -453,7 +454,7 @@ impl Runtime {
                             result["warning"] = json!(format!("原件已写入，附件授权更新失败：{}", error.message));
                         }
                     }
-                    Ok(result)
+                    Ok(super::versioning::settle_native(pending, result))
                 }
                 Err(error) => Ok(tool_failure(
                     "approval_authority_denied",

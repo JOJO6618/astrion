@@ -826,7 +826,9 @@ function renderWorktreeResult(result: any, args: any): string {
           ? t('input.worktreeCreate')
           : target.action === 'enter'
             ? t('input.worktreeSwitch')
-            : ''
+            : state?.mode === 'follow'
+              ? t('input.worktreeFollowParent')
+              : ''
       ),
       param(L('branch'), target.branch_name),
       param(L('worktreeStart'), create ? target.start_ref : ''),

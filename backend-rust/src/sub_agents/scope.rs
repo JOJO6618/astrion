@@ -8,6 +8,8 @@ use crate::{
     approval::{ApprovalPrincipal, ApprovalType, ExecutionMode, TaskScope, ToolRequest, exempt_workspace_write},
     knowledge::storage::open_canonical_dir,
     process_runtime::{Network, Owner, SandboxAccess, Scope},
+    runtime::{Runtime, versioning::ActorCapture},
+    web_assets::personalization::modify_history_enabled,
     tools::{read_file::ReadFile, write_file::WorkspaceFileWriter},
 };
 
@@ -49,6 +51,10 @@ impl Access {
             Some("full_access") => Ok(Self::Full),
             _ => Err("创建子智能体必须明确选择 access_level。".into()),
         }
+    }
+
+    pub(super) fn supports_worktree(self) -> bool {
+        matches!(self, Self::Workspace | Self::Full)
     }
 
     pub(super) fn check_parent(self, parent: ParentAccess) -> Result<(), String> {
@@ -107,9 +113,11 @@ pub(super) struct ChildScope {
     writer_root: PathBuf,
     identity: Value,
     reader: ReadFile,
+    external: Option<(ReadFile, WorkspaceFileWriter, TaskScope)>,
     writer: WorkspaceFileWriter,
     task: TaskScope,
     access: Access,
+    can_switch_worktree: bool,
 }
 
 impl ChildScope {
@@ -118,13 +126,20 @@ impl ChildScope {
         let working = PathBuf::from(string(record, "working_dir").ok_or(INVALID_SCOPE)?);
         let execution = string(record, "execution_root").map_or_else(|| working.clone(), PathBuf::from);
         let access = Access::parse(record.get("access_level").unwrap_or(&Value::Null))?;
-        if !same_path(&workspace, bound) || !working.starts_with(bound) || !execution.starts_with(bound)
+        let external = !execution.starts_with(bound);
+        let worktree = record.get("rust_worktree");
+        if !same_path(&workspace, bound) || !working.starts_with(bound)
+            || external && (!access.supports_worktree()
+                || worktree.is_none_or(|tree| tree["root"]["directory"] != json!(execution)))
             || [&workspace, &working, &execution].into_iter().any(|path| {
                 path.components().any(|part| matches!(part, Component::CurDir | Component::ParentDir))
                     || !path.canonicalize().is_ok_and(|resolved| same_path(path, &resolved))
             })
         {
             return Err(INVALID_SCOPE.into());
+        }
+        if let Some(state) = worktree {
+            super::worktree::validate_scope(&workspace, &execution, state)?;
         }
         let current = identity(&workspace, &working, &execution).map_err(|_| INVALID_SCOPE)?;
         if record.get("rust_scope_identity").is_some_and(|saved| saved != &current) {
@@ -139,7 +154,15 @@ impl ChildScope {
             .map_err(|error| error.to_string())?;
         let task = TaskScope::new(principal, string(record, "conversation_id").ok_or(INVALID_SCOPE)?,
             task_id, task_id, writer_root.clone(), ExecutionMode::Sandbox).map_err(|error| error.to_string())?;
-        Ok(Self { workspace, working, execution, writer_root, identity: current, reader, writer, task, access })
+        let external = if external {
+            let reader = ReadFile::open(&execution, data).map_err(|_| INVALID_SCOPE)?;
+            let writer = WorkspaceFileWriter::new(Arc::new(ReadFile::open(&execution, data).map_err(|_| INVALID_SCOPE)?));
+            let task = TaskScope::new(task.principal().clone(), task.conversation_id(), task_id, task_id,
+                execution.clone(), ExecutionMode::Sandbox).map_err(|error| error.to_string())?;
+            Some((reader, writer, task))
+        } else { None };
+        let can_switch_worktree = access.supports_worktree() && worktree.is_some_and(|state| state["can_switch"] == true);
+        Ok(Self { workspace, working, execution, writer_root, identity: current, reader, external, writer, task, access, can_switch_worktree })
     }
 
     pub(super) fn check(&self) -> Result<(), String> {
@@ -150,6 +173,12 @@ impl ChildScope {
     }
 
     pub(super) fn working_dir(&self) -> &Path { &self.working }
+
+    pub(super) fn execution_root(&self) -> &Path { &self.execution }
+
+    pub(super) fn external_worktree(&self) -> bool { self.external.is_some() }
+
+    pub(super) fn can_switch_worktree(&self) -> bool { self.can_switch_worktree }
 
     pub(super) fn process_mode(&self) -> ExecutionMode {
         match self.access {
@@ -176,7 +205,8 @@ impl ChildScope {
         Ok((scope, fixed_write_root))
     }
 
-    pub(super) fn path(&self, raw: &Value) -> Result<String, String> {
+    pub(super) fn file_path(&self, runtime: &Runtime, raw: &Value) -> Result<String, String> {
+        self.check()?;
         let raw = raw.as_str().filter(|path| !path.trim().is_empty()).ok_or("缺少文件路径参数。")?;
         let path = if Path::new(raw).starts_with(&self.workspace) {
             PathBuf::from(raw)
@@ -185,33 +215,87 @@ impl ChildScope {
         } else {
             self.execution.join(raw)
         };
+        if self.external_worktree() && path.starts_with(&self.execution) {
+            runtime.authorize_child_external_file(self.task.principal().workspace_id(), &self.workspace,
+                &path, self.process_mode() == ExecutionMode::Direct)?;
+        }
         Ok(path.to_string_lossy().into_owned())
     }
 
     pub(super) fn read(&self, runtime: &crate::runtime::Runtime, mut args: Value) -> Result<Value, String> {
-        self.check()?;
-        args["path"] = json!(self.path(&args["path"])?);
+        args["path"] = json!(self.file_path(runtime, &args["path"])?);
         if let Some(result) = runtime.read_child_project_memory(self.task.principal().workspace_id(), &self.workspace, &args) {
             return Ok(result);
         }
-        let mut result = self.reader.execute(&args);
-        absolute_result(&mut result, &self.workspace);
+        let (reader, root) = match &self.external {
+            Some((reader, _, _)) if Path::new(args["path"].as_str().unwrap_or_default()).starts_with(&self.execution) => (reader, &self.execution),
+            _ => (&self.reader, &self.workspace),
+        };
+        let mut result = reader.execute(&args);
+        absolute_result(&mut result, root);
         Ok(result)
     }
 
-    pub(super) fn write(&self, id: &str, name: &str, mut args: Value, history: &[Value]) -> Result<Value, String> {
-        self.check()?;
-        args["file_path"] = json!(self.path(&args["file_path"])?);
+    pub(super) fn write(
+        &self, runtime: &Runtime, data: &Path, anchor: Option<&str>,
+        id: &str, name: &str, mut args: Value, history: &[Value],
+    ) -> Result<Value, String> {
+        args["file_path"] = json!(self.file_path(runtime, &args["file_path"])?);
         let request = ToolRequest {
             tool_call_id: id.into(), tool_name: name.into(),
             arguments: args.as_object().cloned().ok_or("参数必须为对象。")?,
             preview: Default::default(), approval_type: ApprovalType::SandboxWrite, browser_site: None,
         };
-        let scope = exempt_workspace_write(&self.task, &request).map_err(|error| error.to_string())?;
-        let mut result = self.writer.execute(scope, self.task.conversation_id(), history);
-        absolute_result(&mut result, &self.writer_root);
+        let target = request.arguments["file_path"].as_str().ok_or("缺少文件路径参数。")?;
+        let (reader, read_root, writer, task, root) = match &self.external {
+            Some((reader, writer, task)) if Path::new(target).starts_with(&self.execution) => {
+                (reader, &self.execution, writer, task, &self.execution)
+            }
+            _ => (&self.reader, &self.workspace, &self.writer, &self.task, &self.writer_root),
+        };
+        let scope = exempt_workspace_write(task, &request).map_err(|error| error.to_string())?;
+        let absolute = read_root.join(reader.checked_relative_path(target)?);
+        if !absolute.starts_with(root) { return Err(INVALID_SCOPE.into()); }
+        // Express the path relative to the actual active root where possible.
+        // Explicitly permitted writes outside it remain relative to their writer capability.
+        let tracking_root = if self.execution.starts_with(root) && absolute.starts_with(&self.execution) {
+            &self.execution
+        } else { root };
+        let relative = absolute.strip_prefix(tracking_root).expect("checked writer root");
+        let tracked = anchor.zip(portable_path(relative));
+        let mut pending = None;
+        if let Some((anchor, path)) = &tracked
+            && let Some(capture) = ActorCapture::for_child(runtime, task.principal().workspace_id(),
+                task.conversation_id(), task.task_id(), anchor).map_err(|error| error.message)? {
+            pending = Some(capture.begin(tracking_root, std::slice::from_ref(path)).map_err(|error| error.to_string())?);
+        }
+        let archive = tracked.is_some() && modify_history_enabled(data);
+        let (mut result, receipt) = if archive {
+            writer.execute_recorded(scope, task.conversation_id(), history)
+        } else { (writer.execute(scope, task.conversation_id(), history), None) };
+        if let Some(pending) = pending
+            && let Err(error) = pending.finish() {
+            result["versioning_error"] = json!(format!("无法结算子智能体文件撤回记录：{error}"));
+        }
+        if let Some((anchor, path)) = tracked
+            && let Some(receipt) = receipt
+            && let Err(error) = super::modify_history::record(&self.workspace, task.conversation_id(),
+                task.task_id(), anchor, tracking_root, &path, receipt) {
+            result["edit_history_error"] = json!(format!("无法保存子智能体修改记录：{error}"));
+        }
+        absolute_result(&mut result, root);
         Ok(result)
     }
+}
+
+fn portable_path(path: &Path) -> Option<String> {
+    let parts = path.components().map(|component| match component {
+        Component::Normal(name) => name.to_str().filter(|name| {
+            !name.contains(['\\', ':']) && !name.eq_ignore_ascii_case(".git") && !name.eq_ignore_ascii_case(".astrion")
+        }),
+        _ => None,
+    }).collect::<Option<Vec<_>>>()?;
+    (!parts.is_empty()).then(|| parts.join("/"))
 }
 
 fn absolute_result(result: &mut Value, base: &Path) {

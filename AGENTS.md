@@ -25,6 +25,7 @@
 | 公共执行层（文件/进程/终端/远程边界） | `execution_contract.md` |
 | 私有项目常驻记忆（MEMORY.md） | `workspace_memory.md` |
 | Git worktree、执行根、主子环境同步 | `git_worktree.md` |
+| 主子版本管理、文件回溯与冲突报告 | `actor_versioning.md` |
 | 前端设计（唯一规范） | 根目录 `DESIGN.md` |
 | 定时任务 | `scheduled_tasks.md` |
 | Chat 模式与消息树 | `chat_mode.md` |
@@ -515,7 +516,8 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 - **启用与落点**：用户级默认关闭，创建新对话时快照 metadata，老对话不迁移；工作树固定落 `.astrion/worktrees/<name>/`；**workspace 身份与执行根分离**。
 - **工具**：`enter_worktree`（创建/进入；创建必传 `start_ref` 与 `include_uncommitted`，携带未提交修改用复制并保留原修改）与 `exit_worktree`（返回主目录、保留成果）；**不提供合并工具、不自动清理**。
-- **切换时机**：用户只在主智能体空闲时切换（子/后台运行不阻止）；初始环境进 system，后续切换以工具结果／user 通知传达，**冻结 system 不改**；子运行中在完整工具批次边界同步，idle 等下次主发消息同步。
+- **切换时机**：用户只在主智能体空闲时切换。初始环境进 system，后续变更由工具结果／user 通知传达，**冻结 system 不改**。跟随父树的子智能体在完整工具批次边界或下一次工作前同步。独立工作的子智能体保持自己的绑定。
+- **子工作树**：主智能体可在 `create_sub_agent.worktree` 指定跟随或独立绑定。子 `exit_worktree` 回到跟随父树。独立绑定跨子轮次保留，退出或终结时释放，具体准入和占用规则见工作树契约。
 - **执行根跟随**：前台/后台命令与新终端按当前执行根解析，既有进程保留原 cwd；技能与项目记忆归属原工作区；编辑记录/预览用 workspace-relative 路径，根偏移时模型工具结果用绝对路径，**不得把 bootstrap 的文件资源改成执行根后重复拼接**；失效绑定保留恢复入口，**执行失败不得回退主目录**；非 Local 后端明确拒绝。
 - **外部/非托管工作树**：`enter` 的键是 `branch_name` 或 `directory`，**严格互斥**（同时给或都不给直接报错）。create 只落 `.astrion/worktrees/`，不接受路径、不产生授权。工作区外需：模型侧在「路径授权」可读写集合内或 `execution_mode=direct`；用户手动切换须是本仓库已注册工作树（拒绝主工作树、符号链接、非工作树目录）。绑定外部根时写 `git_worktree.grant={path, added}`，运行期只由 `modules/git_worktree/grants.py` 的 ContextVar 经 `get_macos_writable_paths`／`get_macos_readable_paths` 单点并入沙箱边界（文件工具、前后台命令、`terminal_manager` cwd 守门同源），**禁止写用户级策略文件**；`threading.Thread` 不继承 ContextVar，后台命令必须显式快照并重绑。该根下有运行中子智能体/后台命令/终端时拒绝退出；退出即清除绑定与临时放行。
 - **绑定点必须覆盖主任务全流程**：除工具分发外，`server/chat_flow.py::process_message_task` 线程入口、`service.enter`（branch_name 分支）与 `service.change`（exit 前残留检查）也必须包 `bind_extra_roots`；只绑工具层会漏掉建对话与系统提示词的 git 状态校验，表现为「发送失败：工作目录必须在项目文件夹内」。
@@ -555,6 +557,14 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **消息形态**：`visibility: compact` + `starts_work: false` + `runtime_mode_notice: true`，`source` 仍按 kind 分 `permission_change` / `execution_change` / `network_change` / `work_mode_change`；前端靠 `visibility` 与 `runtime_mode_notice` 识别，无需改动。
 - **首次冻结**：权限、执行环境、网络和运行模式与运行期通知共用模式归一化；没有任务审批作用域的固定只读运行不描述为可写或 direct。已冻结快照不回写。 Chat 模式（`allows_workflow()==false`）仍只在 admission 补发。
 - 回归 `test/2026-11-27_运行期模式通知/mode_notice_contract.rs`（经 `#[path]` 挂进 `mode_notice` 模块）。
+
+## 31) 主子智能体版本管理
+
+> 回溯、编辑跟踪和前端协议见 `docs/actor_versioning.md`。
+
+- 检查点按工作区、对话和执行者归属。主为 `main`，子为真实实例 ID。`boundary=before` 回到指令前。主可覆盖或复制，子仅原地回溯。两者均可选是否回溯文件。
+- 跟踪按写入时的执行根记账。`run_command.modified_files` 相对启动目录，后台完成后仍归属启动指令。深备份已退役，旧浅记录保留原语义。
+- 后端负责空闲门闸和文件预检。出现冲突时保留现有文件和对话状态。前端按执行者查询，提交显式传 `actor_id`，展示逐文件结果及报告路径。
 
 ---
 
