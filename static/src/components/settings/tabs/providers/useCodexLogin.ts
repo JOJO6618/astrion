@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { t } from '@/locales';
+import { codexSyncWarning } from '@/utils/codexModelSync';
 import { openExternal } from '@/utils/openExternal';
 import { useUiStore } from '@/stores/ui';
 
@@ -10,7 +11,9 @@ import { useUiStore } from '@/stores/ui';
  * （CodexConnectDialog.vue）；Codex 分区（CodexTab.vue）只保留状态展示与
  * 高级管理（用量/重置/代理），不再内联登录 / 断开 / 刷新模型。
  */
-export function useCodexLogin(options: { reconnectId?: string; onCompleted?: () => Promise<void> } = {}) {
+export function useCodexLogin(
+  options: { reconnectId?: string; onCompleted?: () => Promise<void> } = {}
+) {
   const uiStore = useUiStore();
   const query = options.reconnectId ? `?account_id=${encodeURIComponent(options.reconnectId)}` : '';
   const busy = ref(false);
@@ -24,7 +27,9 @@ export function useCodexLogin(options: { reconnectId?: string; onCompleted?: () 
   const phase = computed<string>(() => loginFlow.value?.phase || '');
   const errorText = computed<string>(() => {
     const message = loginFlow.value?.error || error.value || '';
-    return message === 'reconnect_account_mismatch' ? t('settings.codexReconnectMismatch') : message;
+    return message === 'reconnect_account_mismatch'
+      ? t('settings.codexReconnectMismatch')
+      : message;
   });
   const userCode = computed<string>(() => loginFlow.value?.user_code || '');
   const verificationUri = computed<string>(() => loginFlow.value?.verification_uri || '');
@@ -34,7 +39,9 @@ export function useCodexLogin(options: { reconnectId?: string; onCompleted?: () 
   /** 任一流程：用户已授权，后端正在换 token（可重试，可能持续数秒） */
   const exchanging = computed(() => pending.value && phase.value === 'exchanging');
   const refreshingModels = computed(() => pending.value && phase.value === 'refreshing_models');
-  const modelsRefreshFailed = computed(() => loginFlow.value.models_refresh_failed === true);
+  const modelsSyncWarning = computed(() =>
+    loginFlow.value.models_refresh_failed ? codexSyncWarning(loginFlow.value.models_fallback) : ''
+  );
 
   const stopPolling = () => {
     if (pollTimer) {
@@ -176,7 +183,7 @@ export function useCodexLogin(options: { reconnectId?: string; onCompleted?: () 
     deviceStarting,
     exchanging,
     refreshingModels,
-    modelsRefreshFailed,
+    modelsSyncWarning,
     errorText,
     userCode,
     verificationUri,
