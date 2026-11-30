@@ -75,6 +75,7 @@ pub(super) enum Status {
 pub(super) struct Task {
     pub start: TaskStart,
     pub(super) version_message_id: Option<String>,
+    pub(super) actor_anchor: Option<String>,
     pub(super) edit_history: super::modify_history::EditHistory,
     pub(super) kind: &'static str,
     pub(super) max_iterations: Option<u64>,
@@ -606,6 +607,7 @@ impl Task {
         Self {
             updated_at: start.created_at,
             version_message_id: None,
+            actor_anchor: None,
             edit_history: Default::default(),
             kind: "chat",
             max_iterations: None,

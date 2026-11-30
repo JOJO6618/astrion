@@ -5,16 +5,21 @@ mod communication;
 mod compression;
 mod context_rows;
 mod execution;
+mod history;
+mod history_gate;
 mod mcp;
 mod migration;
+mod modify_history;
 mod processes;
 pub(crate) mod protocol;
 mod registry;
 mod routes;
 mod scope;
 mod worker;
+mod worktree;
 
 pub(crate) use execution::{Create, Parent};
+pub(crate) use history::{ChildRestore, versioning_child_scope};
 pub(crate) use migration::{discover_legacy, ChildMigration};
 #[cfg(test)]
 pub(crate) use migration::{legacy_pending, migrate_legacy};

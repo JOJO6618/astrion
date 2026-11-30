@@ -1,4 +1,6 @@
 use std::io;
+#[cfg(any(windows, test))]
+use std::path::Path;
 
 use super::policy::{Network, SandboxAccess, denied};
 
@@ -42,20 +44,8 @@ pub(super) fn sandbox_argv(
     let mut args = ["-d", distro, "-e", "/usr/bin/bwrap", "--die-with-parent", "--new-session", "--unshare-all"]
         .map(str::to_owned).to_vec();
     if access.network == Network::Full { args.push("--share-net".into()); }
-    for path in ["/bin", "/sbin", "/usr", "/lib", "/etc"] {
-        args.extend(["--ro-bind", path, path].map(str::to_owned));
-    }
-    for path in reads {
-        args.extend(["--ro-bind", path, path].map(str::to_owned));
-    }
-    let workspace_writable = access.write && fixed_write_root.is_none_or(|root| root == workspace);
-    args.extend([if workspace_writable { "--bind" } else { "--ro-bind" }, workspace, workspace].map(str::to_owned));
-    if access.write {
-        if let Some(root) = fixed_write_root {
-            if root != workspace { args.extend(["--bind", root, root].map(str::to_owned)); }
-        } else {
-            for path in writes { args.extend(["--bind", path, path].map(str::to_owned)); }
-        }
+    for (path, writable) in sandbox_mounts(workspace, access, reads, writes, fixed_write_root) {
+        args.extend([if writable { "--bind" } else { "--ro-bind" }, path, path].map(str::to_owned));
     }
     args.extend([
         "--chdir", cwd, "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/var/tmp",
@@ -65,6 +55,39 @@ pub(super) fn sandbox_argv(
     ].map(str::to_owned));
     args.extend(argv.iter().map(|arg|(*arg).to_owned()));
     args
+}
+
+fn sandbox_mounts<'a>(workspace: &'a str, access: SandboxAccess, reads: &'a [String],
+    writes: &'a [String], fixed_write_root: Option<&'a str>,
+) -> Vec<(&'a str, bool)> {
+    let mut mounts: Vec<_> = ["/bin", "/sbin", "/usr", "/lib", "/etc"].into_iter()
+        .map(|path| (path, false)).collect();
+    mounts.extend(reads.iter().map(|path| (path.as_str(), false)));
+    mounts.push((workspace, access.write && fixed_write_root.is_none_or(|root| root == workspace)));
+    if access.write {
+        if let Some(root) = fixed_write_root {
+            if root != workspace { mounts.push((root, true)); }
+        } else {
+            mounts.extend(writes.iter().map(|path| (path.as_str(), true)));
+        }
+    }
+    mounts
+}
+
+#[cfg(any(windows, test))]
+pub(super) fn verify_declared_writes(workspace: &str, access: SandboxAccess, reads: &[String], writes: &[String],
+    fixed_write_root: Option<&str>, declared: &[String],
+) -> io::Result<()> {
+    if declared.is_empty() { return Ok(()); }
+    let mounts = sandbox_mounts(workspace, access, reads, writes, fixed_write_root);
+    for path in declared {
+        // bwrap applies binds in argv order, so the last covering bind wins.
+        let mount = mounts.iter().rev().find(|(target, _)| Path::new(path).starts_with(target));
+        if !mount.is_some_and(|(_, writable)| *writable) {
+            return Err(denied("A modified_files path is on a read-only WSL sandbox mount"));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

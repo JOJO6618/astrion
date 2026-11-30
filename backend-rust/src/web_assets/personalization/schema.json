@@ -72,7 +72,6 @@
     "show_git_status_bar": true,
     "send_shortcut": "mod_enter",
     "versioning_enabled_by_default": true,
-    "versioning_backup_mode": "shallow",
     "versioning_restore_mode": "overwrite",
     "agents_md_auto_inject": false,
     "claude_md_auto_inject": false,

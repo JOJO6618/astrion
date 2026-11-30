@@ -26,7 +26,8 @@ use crate::{
 
 use super::{ModelConfig, Origin, Runtime, RuntimeError, Status, TaskAdmission, TaskApprovalSettings,
     approval::{claim_process_approval, create_process_approval, task_scope}, emit_user_message, goals::verify_conversation_root, iso_time, now,
-    store::Store, sub_agent_execution::notice_model, resolve_task_approval_settings, verify_workspace_binding, writable_task};
+    store::Store, sub_agent_execution::notice_model, resolve_task_approval_settings, verify_workspace_binding,
+    versioning::ActorCapture, writable_task};
 
 const HOST: &str = "host";
 const MONITOR_CHARS: usize = 60_000;
@@ -90,6 +91,9 @@ impl Runtime {
         {
             return Ok(failure("The current scope cannot request full access for a command"));
         }
+        if invocation.declares_writes() && !(full_access || admitted_scope.access.write || admitted_scope.approval_required) {
+            return Ok(failure("modified_files requires command write permission"));
+        }
         let needs_approval = full_access || admitted_scope.approval_required && invocation_needs_approval(&invocation, admitted_scope.mode);
         let approved = if needs_approval {
             let request = ToolRequest {
@@ -97,7 +101,7 @@ impl Runtime {
                 tool_name: name.to_owned(),
                 arguments: arguments.as_object().expect("validated invocation").clone(),
                 preview: json!({"command":arguments["command"],"session_name":arguments["session_name"],
-                    "full_access_reason":arguments["full_access_reason"]})
+                    "full_access_reason":arguments["full_access_reason"],"modified_files":arguments["modified_files"]})
                     .as_object().expect("preview object").clone(),
                 approval_type: if full_access {
                     ApprovalType::FullAccess
@@ -147,7 +151,13 @@ impl Runtime {
             } else {
                 Vec::new()
             };
-            store.process_resources.start_with_attachments(scope, invocation, &attachments).map_err(|error| error.to_string())
+            let capture = if invocation.declares_writes() {
+                ActorCapture::for_main(&store, &task_id).map_err(|error| error.message)?
+            } else {
+                None
+            };
+            store.process_resources.start_with_attachments(scope, invocation, &attachments, capture)
+                .map_err(|error| error.to_string())
         }).await.map_err(|_| "Process admission interrupted".to_owned())?;
         let operation = match started {
             Ok(operation) => operation,
@@ -348,7 +358,8 @@ fn process_admission(
 fn invocation_needs_approval(invocation: &Invocation, mode: ExecutionMode) -> bool {
     match invocation {
         Invocation::Open { .. } | Invocation::Close { .. } | Invocation::Reset { .. } | Invocation::List => true,
-        Invocation::Command { command, .. } => mode == ExecutionMode::Direct || !readonly_command(command),
+        Invocation::Command { command, .. } => mode == ExecutionMode::Direct
+            || invocation.declares_writes() || !readonly_command(command),
         Invocation::Input { .. } => mode == ExecutionMode::Direct,
         _ => false,
     }
@@ -382,7 +393,11 @@ fn notice_message(notice: &Value, timestamp: f64, english: bool) -> Value {
     let output = notice["output"].as_str().map(str::trim_end)
         .filter(|text| !text.is_empty()).unwrap_or("[no_output]");
     let header = if english { "[Background run_command finished]" } else { "[后台 run_command 完成]" };
-    let content = format!("[系统通知|background_command]\n{header}[id={command_id}]\n{output}");
+    let mut content = format!("[系统通知|background_command]\n{header}[id={command_id}]\n{output}");
+    if let Some(error) = notice["versioning_error"].as_str() {
+        let warning = if english { "Could not archive command changes" } else { "命令改动存档失败" };
+        content.push_str(&format!("\n{warning} ({error})"));
+    }
     let id = format!("background_notice_{command_id}");
     json!({"role":"user","content":content,"message_id":id,"metadata":{
         "message_id":id,"message_source":"background_command","auto_message_type":"background_command",

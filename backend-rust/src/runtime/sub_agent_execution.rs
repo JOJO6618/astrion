@@ -29,8 +29,8 @@ impl Runtime {
         children.activity_for_bound_parent(&workspace, &parent).unwrap_or_default()
     }
 
-    pub(super) fn sub_agent_tool_schemas(&self) -> Vec<Value> {
-        self.sub_agents.as_ref().map_or_else(Vec::new, |_| protocol::main_schemas())
+    pub(super) fn sub_agent_tool_schemas(&self, worktree_enabled: bool) -> Vec<Value> {
+        self.sub_agents.as_ref().map_or_else(Vec::new, |_| protocol::main_schemas(worktree_enabled))
     }
 
     pub(super) fn validate_sub_agent_tool(&self, name: &str, args: &Value) -> Option<Result<(), String>> {
@@ -69,7 +69,9 @@ impl Runtime {
         match name {
             protocol::CREATE => children.create(&parent, Create {
                 model, access, owner: owner.as_deref().unwrap_or("host"), execution_root: execution_root.as_deref(),
-                reasoning_effort: reasoning, args,
+                reasoning_effort: reasoning, metadata: &document["metadata"],
+                authorize_worktree: &|directory, direct| super::worktree::authorize_child(&store, &parent.root, directory, direct),
+                args,
             }),
             protocol::SEND => children.send(&parent, args),
             protocol::STATUS => children.status(&parent, args),

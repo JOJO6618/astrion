@@ -1,7 +1,9 @@
 use std::{collections::BTreeSet, fs, io, path::{Path, PathBuf}, process::Command};
 
+use cap_fs_ext::{DirExt, MetadataExt};
+use cap_std::{ambient_authority, fs::Dir};
 use serde_json::Value;
-use crate::approval::ExecutionMode;
+use crate::{approval::ExecutionMode, runtime::host_policy::forbidden_path, tools::read_file::ReadFile};
 use super::FileMount;
 
 pub(crate) const DEFAULT_DENY_PATHS: &[&str] = &[
@@ -107,6 +109,61 @@ impl HostPolicy {
         Ok(())
     }
 
+    fn validate_declared_paths(
+        &self, cwd: &Path, access: SandboxAccess, mode: ExecutionMode, fixed_write_root: Option<&Path>,
+        paths: &[String], policy: &Value,
+    ) -> io::Result<()> {
+        if mode == ExecutionMode::Sandbox && !access.write {
+            return Err(denied("modified_files requires command write permission"));
+        }
+        // Keep the archive inside the actual command cwd, the fixed child
+        // write root (if any), and the file tool's workspace read capability.
+        let reader = ReadFile::open(cwd, &self.data)?;
+        let directory = Dir::open_ambient_dir(cwd, ambient_authority())?;
+        'declared: for path in paths {
+            let relative = reader.checked_relative_path(path).map_err(|error| denied(&error))?;
+            if relative != Path::new(path) || path != path.trim() {
+                return Err(denied("A modified_files path must keep its exact file name"));
+            }
+            let absolute = cwd.join(&relative);
+            if protected_prefix(&absolute, &self.deploy) || protected_prefix(&absolute, &self.data)
+                || forbidden_path(&absolute, policy).map_err(|error| denied(&error.message))?
+            {
+                return Err(denied("A modified_files path is protected by the Host path policy"));
+            }
+            if fixed_write_root.is_some_and(|root| !absolute.starts_with(root)) {
+                return Err(denied("A modified_files path is outside the fixed command write directory"));
+            }
+            let mut directory = directory.try_clone()?;
+            #[cfg(windows)]
+            let mut current = cwd.to_path_buf();
+            for component in relative.parent().expect("relative file path").components() {
+                match directory.open_dir_nofollow(component.as_os_str()) {
+                    Ok(child) => {
+                        #[cfg(windows)]
+                        {
+                            current.push(component.as_os_str());
+                            validate_windows_spelling(&current)?;
+                        }
+                        directory = child;
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => continue 'declared,
+                    Err(error) => return Err(error),
+                }
+            }
+            match directory.symlink_metadata(relative.file_name().expect("relative file name")) {
+                Ok(metadata) if metadata.is_file() && metadata.nlink() == 1 => {
+                    #[cfg(windows)]
+                    validate_windows_spelling(&absolute)?;
+                }
+                Ok(_) => return Err(denied("modified_files must name regular files without links")),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn command(
         &self,
         workspace: &Path,
@@ -117,6 +174,7 @@ impl HostPolicy {
         fixed_write_root: Option<&Path>,
         include_memory: bool,
         attachments: &[FileMount],
+        declared_paths: &[String],
     ) -> io::Result<Command> {
         if !(match mode { ExecutionMode::Sandbox => self.supports_processes(), ExecutionMode::Direct => self.supports_direct() }) {
             return Err(denied("The selected Host execution environment is unavailable"));
@@ -133,35 +191,44 @@ impl HostPolicy {
         {
             return Err(denied("The fixed write directory is outside the sandbox scope"));
         }
+        let policy = if mode == ExecutionMode::Sandbox || !declared_paths.is_empty() {
+            read_object(&self.deploy.join("host_sandbox_policy.json"))?
+        } else {
+            Value::Null
+        };
+        if !declared_paths.is_empty() {
+            self.validate_declared_paths(cwd, access, mode, fixed_write_root, declared_paths, &policy)?;
+        }
         #[cfg(windows)]
         {
             if mode == ExecutionMode::Direct {
                 return super::windows::direct(cwd,script);
             }
-            let (_, writable, readable) = self.configured_paths(workspace, include_memory)?;
+            let (writable, readable) = self.configured_paths(&policy, workspace, include_memory)?;
             let resolve = |paths: Vec<String>| paths.iter().map(|path| {
                 let path = expand(path)?.canonicalize()?;
                 path_text(&path).map(str::to_owned)
             }).collect::<io::Result<Vec<_>>>();
             let writable = if fixed_write_root.is_some() { Vec::new() } else { resolve(writable)? };
-            return super::windows::command(workspace,cwd,access,shell_script(script),resolve(readable)?,writable,fixed_write_root,attachments);
+            return super::windows::command(workspace,cwd,access,shell_script(script),resolve(readable)?,writable,fixed_write_root,attachments,declared_paths);
         }
         #[cfg(not(windows))]
         {
         let argv = ["/bin/bash","--noprofile","--norc","-c",shell_script(script)];
         #[cfg(target_os = "linux")]
         if mode == ExecutionMode::Sandbox {
-            let (_, writable, readable) = self.configured_paths(workspace, include_memory)?;
+            let (writable, readable) = self.configured_paths(&policy, workspace, include_memory)?;
             let expand = |paths: Vec<String>| paths.iter().map(|path| {
                 let path = expand(path)?;
                 path_text(&path).map(str::to_owned)
             }).collect::<io::Result<Vec<_>>>();
             let writable = if fixed_write_root.is_some() { Vec::new() } else { expand(writable)? };
-            return super::linux::command_argv(workspace, cwd, access, &argv, expand(readable)?, writable, fixed_write_root, attachments);
+            return super::linux::command_argv(workspace, cwd, access, &argv, expand(readable)?, writable,
+                fixed_write_root, attachments, declared_paths);
         }
         let command = match mode {
             ExecutionMode::Sandbox => {
-                let profile = self.profile(workspace, access, fixed_write_root, include_memory, attachments)?;
+                let profile = self.profile(&policy, workspace, access, fixed_write_root, include_memory, attachments)?;
                 let mut command = Command::new("/usr/bin/sandbox-exec");
                 command.args(["-p",&profile]).args(argv);
                 command
@@ -178,9 +245,8 @@ impl HostPolicy {
         }
     }
 
-    fn configured_paths(&self, workspace: &Path, include_memory: bool)
-        -> io::Result<(Value, Vec<String>, Vec<String>)> {
-        let policy = read_object(&self.deploy.join("host_sandbox_policy.json"))?;
+    fn configured_paths(&self, policy: &Value, workspace: &Path, include_memory: bool)
+        -> io::Result<(Vec<String>, Vec<String>)> {
         let workspaces = match policy.get("workspaces") {
             None => None,
             Some(Value::Object(workspaces)) => Some(workspaces),
@@ -209,12 +275,12 @@ impl HostPolicy {
         let mut readable = strings(policy.get("macos_readable_extra_paths"))?;
         readable.extend(strings(local.and_then(|paths| paths.get("readable_extra")))?);
         readable.extend(writable.iter().cloned());
-        Ok((policy, writable, readable))
+        Ok((writable, readable))
     }
 
-    fn profile(&self, workspace: &Path, access: SandboxAccess, fixed_write_root: Option<&Path>,
+    fn profile(&self, policy: &Value, workspace: &Path, access: SandboxAccess, fixed_write_root: Option<&Path>,
         include_memory: bool, attachments: &[FileMount]) -> io::Result<String> {
-        let (policy, mut writable, mut readable) = self.configured_paths(workspace, include_memory)?;
+        let (mut writable, mut readable) = self.configured_paths(policy, workspace, include_memory)?;
         readable.extend([
             "/bin", "/sbin", "/usr", "/lib", "/System", "/Library/Apple",
             "/Library/Developer/CommandLineTools", "/Library/Preferences", "/Applications",
@@ -305,6 +371,61 @@ impl HostPolicy {
         }
         Ok(profile)
     }
+}
+
+#[cfg(target_os = "macos")]
+pub(super) struct SeatbeltReadCheck {
+    profile: std::ffi::OsString,
+    paths: Vec<PathBuf>,
+}
+
+#[cfg(target_os = "macos")]
+impl SeatbeltReadCheck {
+    pub(super) fn from_plan(plan: &Command, cwd: &Path, paths: &[String]) -> io::Result<Option<Self>> {
+        if plan.get_program() != "/usr/bin/sandbox-exec" { return Ok(None); }
+        let profile = plan.get_args().nth(1).ok_or_else(|| io::Error::other("Missing Seatbelt profile"))?;
+        let paths = paths.iter().map(|path| cwd.join(path)).collect();
+        Ok(Some(Self { profile: profile.to_owned(), paths }))
+    }
+
+    pub(super) fn check(&self) -> io::Result<()> {
+        use std::process::Stdio;
+
+        let mut files = Vec::new();
+        for path in &self.paths {
+            match fs::symlink_metadata(path) {
+                Ok(_) => files.push(path),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+                Err(error) => return Err(error),
+            }
+        }
+        if files.is_empty() { return Ok(()); }
+        // Seatbelt applies each file-read* deny to metadata and data access.
+        // Use the exact compiled policy to check existing files without reading
+        // content or creating anything, including after the command exits.
+        let status = Command::new("/usr/bin/sandbox-exec").arg("-p").arg(&self.profile)
+            .args(["/usr/bin/stat", "-f", "%HT"]).args(files).env_clear()
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status()?;
+        if !status.success() { return Err(denied("Seatbelt denied access to a modified_files path")); }
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+fn validate_windows_spelling(path: &Path) -> io::Result<()> {
+    let canonical = path.canonicalize()?;
+    if !path_text(&canonical)?.eq_ignore_ascii_case(path_text(path)?) {
+        return Err(denied("modified_files must use the actual Windows file name"));
+    }
+    Ok(())
+}
+
+fn protected_prefix(path: &Path, root: &Path) -> bool {
+    if cfg!(any(windows, target_os = "macos")) {
+        let normalize = |path: &Path| path.to_string_lossy().to_lowercase().replace('\\', "/");
+        return Path::new(&normalize(path)).starts_with(normalize(root));
+    }
+    path.starts_with(root)
 }
 
 /// Same effective Host UI policy as the authenticated terminal page.

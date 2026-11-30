@@ -5,7 +5,7 @@ use crate::{
     process_runtime::{Invocation, Network, Operation, Scope},
 };
 
-use super::{Runtime, verify_workspace_binding};
+use super::{Runtime, verify_workspace_binding, versioning::ActorCapture};
 
 impl Runtime {
     pub(crate) fn child_processes_available(&self, mode: ExecutionMode) -> bool {
@@ -18,6 +18,7 @@ impl Runtime {
         mut scope: Scope,
         invocation: Invocation,
         fixed_write_root: Option<&Path>,
+        anchor: Option<&str>,
     ) -> Result<Operation, String> {
         let mut store = self.store().map_err(|error| error.message)?;
         verify_workspace_binding(
@@ -31,9 +32,22 @@ impl Runtime {
             .map_err(|error| error.message)?;
         scope.access.network = Network::from_metadata(&header["metadata"]["network_permission"])
             .map_err(|error| error.to_string())?;
+        let capture = match (invocation.declares_writes(), scope.owner.actor.as_deref(), anchor) {
+            (true, Some(actor), Some(anchor)) => ActorCapture::for_actor(
+                &store, &scope.owner.workspace_id, &scope.owner.conversation, actor, anchor,
+            ).map_err(|error| error.message)?,
+            _ => None,
+        };
+        let external = (!scope.execution_root.starts_with(&scope.owner.workspace)).then(|| scope.execution_root.clone());
+        let fixed_write_root = if let Some(root) = &external {
+            super::worktree::authorize_child(&store, &scope.owner.workspace, root, scope.mode == ExecutionMode::Direct)?;
+            crate::worktree::Worktree::new(&scope.owner.workspace).and_then(|tree| tree.inspect(root))
+                .map_err(|error| error.to_string())?;
+            (scope.mode == ExecutionMode::Sandbox).then_some(root.as_path())
+        } else { fixed_write_root };
         store
             .process_resources
-            .start_child(scope, invocation, fixed_write_root)
+            .start_child(scope, invocation, fixed_write_root, capture, external.as_deref())
             .map_err(|error| error.to_string())
     }
 
