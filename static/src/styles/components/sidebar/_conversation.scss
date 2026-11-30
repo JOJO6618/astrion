@@ -288,8 +288,12 @@
   letter-spacing: 0.01em;
 }
 
-.conversation-sidebar .running-task-item {
+.conversation-sidebar .running-task-row {
   position: relative;
+  display: grid;
+}
+
+.conversation-sidebar .running-task-item {
   display: grid;
   width: 100%;
   grid-template-columns: minmax(0, 1fr);
@@ -307,7 +311,7 @@
     color 140ms ease;
 }
 
-.conversation-sidebar .running-task-item:hover,
+.conversation-sidebar .running-task-row:hover .running-task-item,
 .conversation-sidebar .running-task-item.active {
   background: var(--theme-tab-active);
 }
@@ -342,9 +346,9 @@
   justify-self: center;
 }
 
-[data-theme='dark'] .conversation-sidebar .running-task-item:hover,
+[data-theme='dark'] .conversation-sidebar .running-task-row:hover .running-task-item,
 [data-theme='dark'] .conversation-sidebar .running-task-item.active,
-body[data-theme='dark'] .conversation-sidebar .running-task-item:hover,
+body[data-theme='dark'] .conversation-sidebar .running-task-row:hover .running-task-item,
 body[data-theme='dark'] .conversation-sidebar .running-task-item.active {
   background: var(--hover-bg);
 }
@@ -568,23 +572,36 @@ body[data-theme='dark'] .conversation-sidebar .conversation-item.active:focus-wi
 }
 
 .conversation-sidebar .conversation-item:hover .conversation-more-btn,
-.conversation-sidebar .conversation-action-wrap.menu-open .conversation-more-btn {
+.conversation-sidebar .conversation-more-btn[aria-expanded='true'],
+.conversation-sidebar .conversation-more-btn:focus-visible,
+.conversation-sidebar .conversation-more-btn--running {
   opacity: 1;
 }
 
 .conversation-sidebar .conversation-more-btn:hover,
-.conversation-sidebar .conversation-action-wrap.menu-open .conversation-more-btn {
+.conversation-sidebar .conversation-more-btn[aria-expanded='true'] {
   color: var(--text-primary);
 }
 
-.conversation-sidebar .conversation-more-btn span {
+.conversation-sidebar .running-task-more-btn {
+  position: absolute;
+  right: 4px;
+  bottom: 1px;
+}
+
+.conversation-sidebar .conversation-more-icon {
   position: relative;
   display: inline-block;
   width: 22px;
   height: 22px;
 }
 
-.conversation-sidebar .conversation-more-btn span::before {
+.conversation-sidebar .conversation-more-btn--running:not(:hover, :focus-visible, [aria-expanded='true']) .conversation-more-icon,
+.conversation-sidebar .conversation-more-btn--running:is(:hover, :focus-visible, [aria-expanded='true']) .conversation-running-loader {
+  display: none;
+}
+
+.conversation-sidebar .conversation-more-icon::before {
   content: '';
   position: absolute;
   left: 4px;
