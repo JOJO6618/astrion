@@ -43,7 +43,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue';
 import { useFileStore } from '@/stores/file';
 
 /**
@@ -81,25 +81,34 @@ const todoList = computed(() => fileStore.todoList);
 const rows = ref<Row[]>([]);
 const visible = ref(false);
 const windowEntering = ref(false);
-const busy = ref(false);
 const listRef = ref<HTMLElement | null>(null);
 
-/** 代际标记：动画流程中途来了新数据时，旧流程不再写状态 */
+let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+let windowEnterTimer: ReturnType<typeof setTimeout> | undefined;
+// 滚动完成后，只允许最新快照更新对应行。
 let gen = 0;
+
+onScopeDispose(() => {
+  gen += 1;
+  clearTimeout(leaveTimer);
+  clearTimeout(windowEnterTimer);
+});
 
 const doneCount = computed(() => rows.value.filter((r) => r.done).length);
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function tasksOf(val: any): TodoTask[] {
+function tasksOf(val: typeof todoList.value | undefined): TodoTask[] {
   return Array.isArray(val?.tasks) ? val.tasks : [];
 }
 
-function signature(tasks: TodoTask[]): string {
-  return tasks.map((t) => `${t.index}:${t.title}`).join('|');
+function taskKey(task: TodoTask): string {
+  return `${task.index}:${task.title}`;
 }
 
-function isDoneStatus(status: any): boolean {
+function matchesTaskKeys(tasks: TodoTask[], keys: string[]): boolean {
+  return tasks.length === keys.length && tasks.every((task, i) => taskKey(task) === keys[i]);
+}
+
+function isDoneStatus(status: string): boolean {
   return status === 'done' || status === 'completed';
 }
 
@@ -113,21 +122,28 @@ function rowStyle(row: Row) {
   return undefined;
 }
 
-async function playLeave() {
-  const current = rows.value;
-  if (!current.length) {
-    return;
-  }
-  current.forEach((row, i) => {
+function playLeave() {
+  const duration = rows.value.length * LEAVE_STAGGER + LEAVE_DURATION + 20;
+  rows.value.forEach((row, i) => {
+    row.entering = false;
     row.leaveDelay = i * LEAVE_STAGGER;
     row.leaving = true;
   });
-  await wait(current.length * LEAVE_STAGGER + LEAVE_DURATION + 20);
+  leaveTimer = setTimeout(() => {
+    leaveTimer = undefined;
+    // 退场期间可能收到刷新或勾选，结束时按最新快照决定显示哪些行。
+    const tasks = tasksOf(todoList.value);
+    if (tasks.length) {
+      renderEntering(tasks);
+    } else {
+      renderStatic(tasks);
+    }
+  }, duration);
 }
 
 function renderEntering(tasks: TodoTask[], baseDelay = 0) {
   rows.value = tasks.map((t, i) => ({
-    key: `${t.index}:${t.title}`,
+    key: taskKey(t),
     title: t.title,
     done: isDoneStatus(t.status),
     entering: true,
@@ -139,12 +155,12 @@ function renderEntering(tasks: TodoTask[], baseDelay = 0) {
   }));
   // 用 setTimeout 而非 animationend：动画事件会冒泡造成干扰
   const total = baseDelay + tasks.length * ENTER_STAGGER + 340 + 30;
-  const myGen = gen;
+  const enteringRows = rows.value;
   setTimeout(() => {
-    if (myGen !== gen) {
+    if (rows.value !== enteringRows) {
       return;
     }
-    rows.value.forEach((row) => {
+    enteringRows.forEach((row) => {
       row.entering = false;
       row.enterDelay = 0;
     });
@@ -195,8 +211,11 @@ function scrollRowIntoView(index: number): Promise<void> {
 }
 
 function renderStatic(tasks: TodoTask[]) {
+  clearTimeout(windowEnterTimer);
+  windowEntering.value = false;
+  visible.value = tasks.length > 0;
   rows.value = tasks.map((t) => ({
-    key: `${t.index}:${t.title}`,
+    key: taskKey(t),
     title: t.title,
     done: isDoneStatus(t.status),
     entering: false,
@@ -212,31 +231,25 @@ watch(
   async (newVal, oldVal) => {
     const myGen = ++gen;
     const newTasks = tasksOf(newVal);
-    const oldTasks = tasksOf(oldVal);
-    // live=true 来自任务期实时事件（播动画）；false 来自加载/切换/fetch（静态呈现）
-    const live = fileStore.todoListLive;
+    // 重挂时直接呈现快照，挂载后的实时更新才播动画。
+    const live = oldVal !== undefined && fileStore.todoListLive;
 
-    // 有 → 空：移出后隐藏窗口（加载来源直接消失）
-    if (!newTasks.length) {
-      if (rows.value.length && live) {
-        busy.value = true;
-        await playLeave();
-        if (myGen !== gen) {
-          return;
-        }
-        busy.value = false;
+    if (leaveTimer !== undefined) {
+      // 同一列表的静态回填和连续实时更新交给已经排定的退场回调。
+      if (live || matchesTaskKeys(newTasks, tasksOf(oldVal).map(taskKey))) {
+        return;
       }
-      rows.value = [];
-      visible.value = false;
+      clearTimeout(leaveTimer);
+      leaveTimer = undefined;
+      renderStatic(newTasks);
       return;
     }
 
-    // 空 → 有：实时事件播窗口 + 行进入动画；加载回填静态呈现
     if (!rows.value.length) {
-      visible.value = true;
-      if (live) {
+      if (live && newTasks.length) {
+        visible.value = true;
         windowEntering.value = true;
-        setTimeout(() => {
+        windowEnterTimer = setTimeout(() => {
           windowEntering.value = false;
         }, 320);
         // 窗口进入动画 0.3s 播完后条目再逐个进入（顺序播放）
@@ -247,8 +260,9 @@ watch(
       return;
     }
 
-    // 有 → 有：title 序列相同 = 状态更新；不同 = 整表替换
-    if (signature(oldTasks) === signature(newTasks)) {
+    // 用实际渲染的行判断能否原地同步勾选状态。
+    const renderedKeys = rows.value.map((row) => row.key);
+    if (matchesTaskKeys(newTasks, renderedKeys)) {
       // 加载来源：静态同步状态，不播划线动画
       if (!live) {
         newTasks.forEach((t, i) => {
@@ -261,19 +275,9 @@ watch(
       }
       for (let i = 0; i < newTasks.length; i += 1) {
         const row = rows.value[i];
-        if (!row) {
-          continue;
-        }
         const done = isDoneStatus(newTasks[i].status);
         if (row.done === done) {
           continue;
-        }
-        // 等待进行中的整表动画结束，避免状态互相覆盖
-        while (busy.value) {
-          await wait(50);
-          if (myGen !== gen) {
-            return;
-          }
         }
         if (done) {
           await scrollRowIntoView(i); // 区域外先滚动露出
@@ -293,18 +297,12 @@ watch(
       return;
     }
 
-    // 整表替换：实时事件播移出+进入；加载来源直接静态替换
-    if (!live) {
+    // 整表替换或清空：实时事件先退场，加载来源直接静态呈现。
+    if (live) {
+      playLeave();
+    } else {
       renderStatic(newTasks);
-      return;
     }
-    busy.value = true;
-    await playLeave();
-    if (myGen !== gen) {
-      return;
-    }
-    renderEntering(newTasks);
-    busy.value = false;
   },
   // immediate 必须存在：窗口随移动端↔桌面端切换卸载重挂时，
   // store 中 todoList 数据未变化不会触发 watch，需要立即按现有数据初始化，
