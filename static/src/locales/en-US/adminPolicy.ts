@@ -41,7 +41,7 @@ export default {
   uiBlockSection: 'Disabled Frontend Features',
   uiBlockCollapseWorkspace: 'Collapse workspace',
   uiBlockFileManager: 'Block file manager',
-  uiBlockPersonalSpace: 'Block personal space',
+  uiBlockPersonalSpace: 'Block access to personalization settings',
   uiBlockUpload: 'Block uploads',
   uiBlockConversationReview: 'Block conversation review',
   uiBlockToolToggle: 'Block tool disabling',

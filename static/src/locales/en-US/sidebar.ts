@@ -50,8 +50,7 @@ export default {
   searchExhausted: 'All results shown',
   renameTitle: 'Rename {kind}',
   renamePlaceholder: 'Enter a name',
-  personalSpace: 'Personal space',
-  preferences: 'Personalization',
+  footerMenu: 'Menu',
   help: 'Help',
 
   // ── WorkspaceSwitcher: workspace/project switcher popover ──

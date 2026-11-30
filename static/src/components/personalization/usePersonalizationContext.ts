@@ -1,55 +1,27 @@
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, provide } from 'vue';
+import { ref, computed, watch, onBeforeUnmount, provide } from 'vue';
 import type { Ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { usePersonalizationStore } from '@/stores/personalization';
 import type { ReviewAgentKey, ReviewAgentSetting } from '@/stores/personalization';
 import { useUiStore } from '@/stores/ui';
 import { usePolicyStore } from '@/stores/policy';
-import { useTutorialStore } from '@/stores/tutorial';
 import { useModelStore } from '@/stores/model';
-import { useSettingsStore } from '@/stores/settings';
-import { formatTokenCount } from '@/utils/formatters';
+import { useSettingsStore, type SettingsSection } from '@/stores/settings';
 import { useTheme } from '@/utils/theme';
 import type { ThemeKey } from '@/utils/theme';
 import { t, currentLocale, useLocale } from '@/locales';
 import type { LocaleKey } from '@/locales';
 import { useSubAgentSettings } from './useSubAgentSettings';
 
-/**
- * 个人空间共享上下文 composable（从 PersonalizationDrawer.vue 抽离）。
- *
- * 用途：PersonalizationDrawer（个人空间抽屉）与 SettingsShell（全屏设置页）
- * 各自在 setup 中调用本函数，向自己的子树 provide 同一份 'personalizationDrawer' 上下文，
- * 使 tabs/*.vue 子组件在两个宿主中零改动复用（inject('personalizationDrawer') 解构同名绑定）。
- *
- * 宿主差异通过参数注入：
- * - activeTab：宿主当前激活的 tab/section（Drawer 传 personalization store 的 activeTab，
- *   设置页传 settings store 的 activeSection），用于 tab 懒加载触发。
- * - hostVisible：宿主是否可见（Drawer 传 visible；设置页由 App.vue v-if 挂载，传常量 true ref）。
- *
- * 管理员和 Host 判定统一由 stores/settings.ts 提供。
- * 两个宿主共享同一份会话状态（fetchSessionStatus 内部去重）。
- */
-export interface PersonalizationContextOptions {
-  /** 宿主当前激活的 tab/section（受控 ref；本 composable 只读不写） */
-  activeTab: Ref<string>;
-  /** 宿主是否可见/激活（用于按需加载触发） */
-  hostVisible: Ref<boolean>;
-}
+const PERSONALIZATION_CONTEXT_KEY = 'personalizationContext';
 
-export const PERSONALIZATION_DRAWER_CONTEXT_KEY = 'personalizationDrawer';
-
-export function usePersonalizationContext(options: PersonalizationContextOptions) {
-  const { activeTab, hostVisible } = options;
-
+export function usePersonalizationContext(activeSection: Ref<SettingsSection>) {
   const personalization = usePersonalizationStore();
   const uiStore = useUiStore();
-  const tutorialStore = useTutorialStore();
   const settingsStore = useSettingsStore();
   const {
     loading,
     form,
-    tonePresets,
     saving,
     toggleUpdating,
     toolCategories,
@@ -87,109 +59,14 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
   // ---- 管理员判定（统一走 settings store） ----
   const isAdmin = computed(() => settingsStore.isAdmin);
 
-  // ── 自定义下拉浮层定位 ──
-  const activeDropdown = ref<string | null>(null);
-  const floatingMenuStyle = ref<Record<string, string>>({});
-
-  const updateFloatingMenuPosition = async () => {
-    if (!activeDropdown.value || typeof window === 'undefined') {
-      floatingMenuStyle.value = {};
-      return;
-    }
-    await nextTick();
-    const button = document.querySelector<HTMLElement>(
-      '.settings-select-wrap.open .settings-select-button'
-    );
-    const menu = document.querySelector<HTMLElement>(
-      '.settings-select-wrap.open .settings-floating-menu'
-    );
-    if (!button) {
-      return;
-    }
-    const rect = button.getBoundingClientRect();
-    const menuWidth = Math.min(300, Math.max(240, window.innerWidth - 32));
-    const left = Math.max(16, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 16));
-
-    const padding = 16;
-    const gap = 10;
-
-    // 测量单个选项高度，计算 4 选项固定 max-height
-    const optionEl = menu?.querySelector<HTMLElement>('.settings-menu-option');
-    const optionHeight = optionEl ? optionEl.getBoundingClientRect().height : 44;
-    const menuPadding = 10; // menu padding 5px top + 5px bottom
-    const fixedMaxHeight = Math.round(optionHeight * 4) + menuPadding;
-
-    // 先限制菜单高度为固定值，再次获取实际高度
-    if (menu) {
-      menu.style.maxHeight = `${fixedMaxHeight}px`;
-    }
-    // 重新读取受限后的菜单高度
-    const menuHeight = menu?.getBoundingClientRect().height || fixedMaxHeight;
-
-    const spaceBelow = window.innerHeight - rect.bottom - padding;
-    const spaceAbove = rect.top - padding;
-
-    let top: number;
-    let maxHeight: number | undefined;
-
-    if (spaceBelow >= menuHeight) {
-      // 下方空间足够完整显示
-      top = rect.bottom + gap;
-    } else if (spaceAbove >= menuHeight) {
-      // 上方空间足够完整显示，翻转到上方
-      top = rect.top - menuHeight - gap;
-    } else if (spaceBelow >= spaceAbove) {
-      // 上下都不够，下方空间相对更大：限制高度到可用空间，贴按钮向下
-      const availableHeight = Math.max(80, spaceBelow - gap);
-      maxHeight = availableHeight;
-      top = rect.bottom + gap;
-    } else {
-      // 上方空间相对更大：限制高度到可用空间，翻转到上方
-      const availableHeight = Math.max(80, spaceAbove - gap);
-      maxHeight = availableHeight;
-      top = Math.max(padding, rect.top - availableHeight - gap);
-    }
-
-    floatingMenuStyle.value = {
-      position: 'fixed',
-      top: `${Math.round(top)}px`,
-      left: `${Math.round(left)}px`,
-      right: 'auto',
-      width: `${Math.round(menuWidth)}px`,
-      zIndex: '2147483647',
-      ...(maxHeight !== undefined ? { maxHeight: `${Math.round(maxHeight)}px` } : {})
-    };
-  };
-
-  const toggleDropdown = async (key: string) => {
-    activeDropdown.value = activeDropdown.value === key ? null : key;
-    await updateFloatingMenuPosition();
-  };
-
-  const closeDropdown = () => {
-    activeDropdown.value = null;
-    floatingMenuStyle.value = {};
-  };
-
-  onMounted(() => {
-    window.addEventListener('resize', updateFloatingMenuPosition);
-    window.addEventListener('scroll', updateFloatingMenuPosition, true);
-  });
-
   onBeforeUnmount(() => {
-    window.removeEventListener('resize', updateFloatingMenuPosition);
-    window.removeEventListener('scroll', updateFloatingMenuPosition, true);
-    // 离开设置页／个人空间：立即发出积压的自动保存
     void personalization.flushAutoSave();
   });
 
-  // 切换分区或宿主隐藏：立即发出积压的自动保存（Drawer 与设置页共用）
-  watch(
-    () => [activeTab.value, hostVisible.value],
-    () => {
-      void personalization.flushAutoSave();
-    }
-  );
+  // 切换分区时立即发出积压的自动保存。
+  watch(activeSection, () => {
+    void personalization.flushAutoSave();
+  });
 
   type RunModeValue = 'fast' | 'thinking' | null;
   type ReasoningEffortValue = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | null;
@@ -390,7 +267,6 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
 
   const selectDefaultReasoningEffort = (value: ReasoningEffortValue) => {
     personalization.setDefaultReasoningEffort(value);
-    closeDropdown();
   };
 
   const permissionModeLabel = computed(() => {
@@ -421,21 +297,6 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
     return found ? t(found.labelKey) : t('common.unset');
   });
 
-  const communicationStyleLabel = computed(() => {
-    void currentLocale.value;
-    if (form.value.communication_style === 'human_like')
-      return t('personalization.communicationHumanLike');
-    if (form.value.communication_style === 'auto') return t('personalization.communicationAuto');
-    return t('personalization.communicationDefault');
-  });
-
-  const conversationContinuityLabel = computed(() => {
-    void currentLocale.value;
-    if (form.value.conversation_continuity === 'high') return t('personalization.continuityHigh');
-    if (form.value.conversation_continuity === 'low') return t('personalization.continuityLow');
-    return t('personalization.continuityMedium');
-  });
-
   const currentBlockDisplayMode = computed(() => experiments.value.blockDisplayMode);
 
   const stackedHideBorders = computed(() => form.value.stacked_hide_borders);
@@ -457,69 +318,6 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
       (option) => option.value === currentCompactMessageDisplay.value
     );
     return found ? t(found.labelKey) : t('personalization.compactMessageFull');
-  });
-
-  // ── 用量统计 ──
-  const usageSummary = ref({
-    total_input_tokens: 0,
-    total_output_tokens: 0,
-    total_conversations: 0,
-    total_user_messages: 0,
-    total_tools: 0
-  });
-  const usageLoading = ref(false);
-  const usageError = ref('');
-  const usageUpdatedAt = ref<string | null>(null);
-
-  const usageUpdatedText = computed(() => {
-    void currentLocale.value;
-    if (!usageUpdatedAt.value) {
-      return t('personalization.usageNeverRefreshed');
-    }
-    const date = new Date(usageUpdatedAt.value);
-    if (Number.isNaN(date.getTime())) {
-      return t('personalization.usageUnknownTime');
-    }
-    return date.toLocaleString(currentLocale.value === 'en-US' ? 'en-US' : 'zh-CN', {
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  });
-
-  const fetchUsageSummary = async () => {
-    if (usageLoading.value) {
-      return;
-    }
-    usageLoading.value = true;
-    usageError.value = '';
-    try {
-      const response = await fetch('/api/conversations/statistics');
-      const payload = await response.json();
-      if (!response.ok || !payload.success) {
-        throw new Error(payload.error || payload.message || t('personalization.usageFetchFailed'));
-      }
-      const data = payload.data || {};
-      const tokenStats = data.token_statistics || {};
-      usageSummary.value = {
-        total_input_tokens: Number(tokenStats.total_input_tokens || 0),
-        total_output_tokens: Number(tokenStats.total_output_tokens || 0),
-        total_conversations: Number(data.total_conversations || 0),
-        total_user_messages: Number(data.total_user_messages || 0),
-        total_tools: Number(data.total_tools || 0)
-      };
-      usageUpdatedAt.value = new Date().toISOString();
-    } catch (error: any) {
-      usageError.value = error?.message || t('personalization.usageFetchFailed');
-    } finally {
-      usageLoading.value = false;
-    }
-  };
-
-  onMounted(async () => {
-    // 会话状态（管理员判定）统一由 settings store 拉取（内部去重）
-    await settingsStore.fetchSessionStatus();
   });
 
   // ----- 子智能体管理 -----
@@ -594,43 +392,19 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
     updateReviewAgent(key, { [field]: Math.max(lo, Math.min(parsed, hi)) });
   };
 
-  // tab 懒加载：切到对应分区时才拉取数据（Drawer 与设置页共用同一套触发逻辑）。
-  // 注意：immediate 会在 setup 阶段同步执行，本 watcher 必须位于其引用的
-  // 全部 load* 函数定义之后，否则触发 TDZ（Cannot access before initialization）
+  // 切到分区时按需加载该分区使用的子智能体设置与模型。
   watch(
-    () => [activeTab.value, hostVisible.value],
-    ([tab, isVisible]) => {
-      if (!isVisible) return;
-      if (tab === 'sub-agents') {
-        loadSubAgentSettings();
-        loadSubAgentModels();
+    activeSection,
+    (section) => {
+      if (section === 'sub-agents') {
+        void loadSubAgentSettings();
       }
-      if (tab === 'review-agents') {
-        loadSubAgentModels();
-      }
-      if (tab === 'model' || tab === 'model-pref') {
-        // 模型页签的辅助模型选择器复用子智能体模型库
-        loadSubAgentModels();
-      }
-      if (tab === 'account') {
-        // 个人空间「账户」页签（用量统计）：切到时拉取一次
-        fetchUsageSummary();
-      }
-      if (tab === 'general') {
-        // 「标题生成模型」菜单（设置页「通用」分区）复用子智能体模型库
-        loadSubAgentModels();
+      if (['sub-agents', 'review-agents', 'model-pref', 'general'].includes(section)) {
+        void loadSubAgentModels();
       }
     },
     { immediate: true }
   );
-
-  const startTutorial = () => {
-    tutorialStore.markCompleted();
-    personalization.closeDrawer();
-    window.setTimeout(() => {
-      tutorialStore.startTutorial();
-    }, 320);
-  };
 
   const isRunModeActive = (value: RunModeValue) => {
     if (value === null) {
@@ -665,57 +439,32 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
     personalization.setDefaultPermissionMode(value);
   };
 
-  const setCommunicationStyle = (value: 'default' | 'human_like' | 'auto') => {
-    personalization.setCommunicationStyle(value);
-  };
-
-  const setConversationContinuity = (value: 'low' | 'medium' | 'high') => {
-    personalization.setConversationContinuity(value);
-  };
-
   const selectDefaultModel = (value: string) => {
     setDefaultModel(value);
-    closeDropdown();
   };
 
   const selectDefaultRunMode = (value: RunModeValue) => {
     setDefaultRunMode(value);
-    closeDropdown();
   };
 
   const selectDefaultPermissionMode = (value: PermissionModeValue) => {
     setDefaultPermissionMode(value);
-    closeDropdown();
   };
 
   const selectDefaultWorkMode = (value: WorkModeValue) => {
     personalization.setDefaultWorkMode(value);
-    closeDropdown();
   };
 
   const selectVersioningBackupMode = (value: 'shallow' | 'full') => {
     personalization.setVersioningBackupMode(value);
-    closeDropdown();
-  };
-
-  const selectCommunicationStyle = (value: 'default' | 'human_like' | 'auto') => {
-    setCommunicationStyle(value);
-    closeDropdown();
-  };
-
-  const selectConversationContinuity = (value: 'low' | 'medium' | 'high') => {
-    setConversationContinuity(value);
-    closeDropdown();
   };
 
   const selectImageCompression = (value: (typeof imageCompressionOptions)[number]['id']) => {
     personalization.setImageCompression(value);
-    closeDropdown();
   };
 
   const selectBlockDisplayMode = (mode: 'traditional' | 'stacked' | 'minimal') => {
     handleBlockDisplayModeChange(mode);
-    closeDropdown();
   };
 
   const checkModeModelConflict = (mode: RunModeValue, model: string | null): boolean => {
@@ -885,7 +634,6 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
 
   const selectCompactMessageDisplay = (mode: 'full' | 'brief' | 'hidden') => {
     personalization.setCompactMessageDisplay(mode);
-    closeDropdown();
   };
 
   // ===== 主题切换 =====
@@ -938,7 +686,6 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
 
   const selectThemeOption = (theme: ThemeKey) => {
     applyThemeOption(theme);
-    closeDropdown();
   };
 
   // ===== 界面语言切换 =====
@@ -966,7 +713,6 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
     setLocale(nextLocale);
     // 同步到后端个人偏好（personalization.json ui_locale）：后端用户可见消息语言随动
     personalization.updateField({ key: 'ui_locale', value: nextLocale });
-    closeDropdown();
   };
 
   const applyThemeOption = async (theme: ThemeKey) => {
@@ -978,29 +724,19 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
     await personalization.flushAutoSave();
   };
 
-  // ──── 向拆分出的 tab 子组件（tabs/*.vue）提供共享上下文 ────
-  // 子组件 inject('personalizationDrawer') 后按同名解构，模板绑定与原单文件保持一致。
-  const drawerContext = {
-    activeDropdown,
-    activeTab,
+  const context = {
     activeTheme,
     blockDisplayLabel,
     blockDisplayOptions,
-    closeDropdown,
     commitProjectMemoryInjectLimitInput,
     commitRecentConversationsPromptLimitInput,
-    communicationStyleLabel,
     compactMessageDisplayLabel,
     compactMessageDisplayOptions,
-    conversationContinuityLabel,
     currentBlockDisplayMode,
     currentCompactMessageDisplay,
     defaultModelLabel,
-    fetchUsageSummary,
     filteredModelOptions,
-    floatingMenuStyle,
     form,
-    formatTokenCount,
     goalTokenLimitEnabled,
     handleCompressionNumberInput,
     handleMinimalExpandHeightLimitedChange,
@@ -1031,9 +767,7 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
     saveSubAgentSettings,
     saving,
     selectBlockDisplayMode,
-    selectCommunicationStyle,
     selectCompactMessageDisplay,
-    selectConversationContinuity,
     selectDefaultModel,
     selectDefaultPermissionMode,
     selectDefaultReasoningEffort,
@@ -1045,7 +779,6 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
     selectVersioningBackupMode,
     skillsCatalog,
     stackedHideBorders,
-    startTutorial,
     subAgentMaxInstances,
     subAgentCompressThreshold,
     subAgentModels,
@@ -1056,18 +789,12 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
     themeLabel,
     themeOptions,
     toggleCategory,
-    toggleDropdown,
     toggleGoalTokenLimit,
     toggleUpdating,
-    tonePresets,
     toolCategories,
     toolLoadingRegistry,
     updateReviewAgent,
     updateReviewAgentInt,
-    usageError,
-    usageLoading,
-    usageSummary,
-    usageUpdatedText,
     versioningBackupModeLabel,
     workModeLabel,
     runModeOptions,
@@ -1079,10 +806,5 @@ export function usePersonalizationContext(options: PersonalizationContextOptions
     clampGoalMaxTurns,
     clampGoalMaxTokens
   };
-  provide(PERSONALIZATION_DRAWER_CONTEXT_KEY, drawerContext);
-
-  return drawerContext;
+  provide(PERSONALIZATION_CONTEXT_KEY, context);
 }
-
-/** 上下文类型（宿主组件可将返回值类型用于子组件 inject 提示） */
-export type PersonalizationDrawerContext = ReturnType<typeof usePersonalizationContext>;

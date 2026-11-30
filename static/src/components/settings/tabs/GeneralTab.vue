@@ -6,6 +6,7 @@ import UiSwitch from '@/components/ui/UiSwitch.vue';
 import UiIcon from '@/components/ui/UiIcon.vue';
 import HostPasswordSettings from './HostPasswordSettings.vue';
 import CrossPetSettings from './CrossPetSettings.vue';
+import PersonalizationSettings from './PersonalizationSettings.vue';
 import { t } from '@/locales';
 import { useCommandBlockingStore } from '@/stores/commandBlocking';
 import { desktopPlatform, isDesktopShell } from '@/utils/desktopPlatform';
@@ -64,9 +65,9 @@ async function toggleConversationNotifications(event: Event) {
 
 /**
  * 设置页「通用」分区：标题生成设置、应用更新与桌面运行数据目录。
- * 共享上下文由 usePersonalizationContext（PersonalizationDrawer / SettingsShell 各自 provide 同一份）注入。
+ * 共享上下文由 SettingsShell 提供。
  */
-const ctx = inject<Record<string, any>>('personalizationDrawer')!;
+const ctx = inject<Record<string, any>>('personalizationContext')!;
 const { personalization, form, subAgentModels, wsDescKey } = ctx;
 
 // 运行数据目录：两个桌面壳（macOS Electron / Windows Tauri）都支持——
@@ -267,6 +268,7 @@ onMounted(() => {
   <section class="stg-page">
     <HostPasswordSettings />
     <CrossPetSettings />
+    <PersonalizationSettings />
     <div class="stg-section-divider">
       <span class="stg-section-divider__label">{{ $t('settings.cardGeneralShortcuts') }}</span>
     </div>
