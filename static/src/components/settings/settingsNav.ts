@@ -50,6 +50,11 @@ export const NAV_GROUPS: NavGroup[] = [
     titleKey: 'settings.groupSystem',
     items: [
       { id: 'general', labelKey: 'settings.navGeneral', icon: 'general' },
+      {
+        id: 'personalization',
+        labelKey: 'settings.navPersonalization',
+        icon: 'personalization'
+      },
       { id: 'chat', labelKey: 'chatMode.settings', icon: 'chat' },
       { id: 'quick-chat', labelKey: 'settings.navQuickChat', icon: 'quick-chat' },
       { id: 'workspace', labelKey: 'settings.navWorkspace', icon: 'workspace' },
@@ -80,6 +85,7 @@ export const SECTION_TITLE_KEYS: Record<SettingsSection, string> = {
   'model-pref': 'settings.modelPrefTitle',
   codex: 'settings.codexTitle',
   general: 'settings.generalTitle',
+  personalization: 'settings.personalizationTitle',
   chat: 'chatMode.settings',
   'quick-chat': 'settings.quickChatTitle',
   workspace: 'settings.workspaceTitle',
@@ -123,10 +129,7 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     `${P}codexResetsTitle`,
     [`${P}codexProxyRowTitle`, `${P}codexProxyDesc`]
   ]),
-  ...entries('general', [
-    'settings.hostPasswordTitle',
-    ['settings.crosspetTitle', 'settings.crosspetDesc'],
-    'settings.cardGeneralPersonalization',
+  ...entries('personalization', [
     [`${P}preferencesTitle`, `${P}preferencesDesc`],
     [`${P}selfIdentifyTitle`, `${P}selfIdentifyDesc`],
     [`${P}userNameTitle`, `${P}userNameDesc`],
@@ -138,7 +141,11 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     [`${P}conversationContinuityTitle`, `${P}conversationContinuityDesc`],
     [`${P}moralityTitle`, `${P}moralityDesc`],
     [`${P}adultContentTitle`, `${P}adultContentDesc`],
-    [`${P}considerationsTitle`, `${P}considerationsDesc`],
+    [`${P}considerationsTitle`, `${P}considerationsDesc`]
+  ]),
+  ...entries('general', [
+    'settings.hostPasswordTitle',
+    ['settings.crosspetTitle', 'settings.crosspetDesc'],
     `${P}sendShortcutTitle`,
     [`${P}subscriptionQuotaTitle`, `${P}subscriptionQuotaDesc`],
     `${P}subscriptionQuotaSourceTitle`,

@@ -8,6 +8,7 @@ import ModelsTab from './tabs/ModelsTab.vue';
 import ModelPrefTab from './tabs/ModelPrefTab.vue';
 import CodexTab from './tabs/CodexTab.vue';
 import GeneralTab from './tabs/GeneralTab.vue';
+import PersonalizationSettings from './tabs/PersonalizationSettings.vue';
 import ChatTab from './tabs/ChatTab.vue';
 import QuickEntrySettings from './tabs/QuickEntrySettings.vue';
 import WorkspaceTab from './tabs/WorkspaceTab.vue';
@@ -104,6 +105,7 @@ const SECTION_COMPONENTS: Record<SettingsSection, Component> = {
   'model-pref': ModelPrefTab,
   codex: CodexTab,
   general: GeneralTab,
+  personalization: PersonalizationSettings,
   chat: ChatTab,
   'quick-chat': QuickEntrySettings,
   workspace: WorkspaceTab,
@@ -235,21 +237,16 @@ const onSearchKeydown = (event: KeyboardEvent) => {
 const personalizationFocus = computed(() => {
   const route = tabs.isSettingsView ? tabs.viewTab?.route : '';
   const url = new URL(route || window.location.href, window.location.origin);
-  if (!/^\/settings\/general\/?$/.test(url.pathname)) return '';
-  if (url.searchParams.get('focus') !== 'personalization') return '';
+  if (!/^\/settings\/personalization\/?$/.test(url.pathname)) return '';
   return url.searchParams.get('focus_request') || 'personalization';
 });
 let handledPersonalizationFocus = '';
 watch(
   [personalizationFocus, loaded, innerEl],
-  async ([request, ready, root]) => {
+  ([request, ready, root]) => {
     if (!request || request === handledPersonalizationFocus || !ready || !root) return;
     handledPersonalizationFocus = request;
-    selectSection('general');
-    await nextTick();
-    if (personalizationFocus.value === request && activeSection.value === 'general') {
-      highlightRow(t('settings.cardGeneralPersonalization'));
-    }
+    selectSection('personalization');
   },
   { flush: 'post' }
 );

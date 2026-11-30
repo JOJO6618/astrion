@@ -6,7 +6,6 @@ import UiSwitch from '@/components/ui/UiSwitch.vue';
 import UiIcon from '@/components/ui/UiIcon.vue';
 import HostPasswordSettings from './HostPasswordSettings.vue';
 import CrossPetSettings from './CrossPetSettings.vue';
-import PersonalizationSettings from './PersonalizationSettings.vue';
 import { t } from '@/locales';
 import { useCommandBlockingStore } from '@/stores/commandBlocking';
 import { desktopPlatform, isDesktopShell } from '@/utils/desktopPlatform';
@@ -268,7 +267,6 @@ onMounted(() => {
   <section class="stg-page">
     <HostPasswordSettings />
     <CrossPetSettings />
-    <PersonalizationSettings />
     <div class="stg-section-divider">
       <span class="stg-section-divider__label">{{ $t('settings.cardGeneralShortcuts') }}</span>
     </div>

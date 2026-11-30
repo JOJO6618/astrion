@@ -22,6 +22,7 @@ export type SettingsSection =
   | 'codex'
   // 系统
   | 'general'
+  | 'personalization'
   | 'chat'
   | 'quick-chat'
   | 'workspace'

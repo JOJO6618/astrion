@@ -1765,13 +1765,13 @@ const rootSlashMenuItems = computed<SlashMenuItem[]>(() => {
       label: t('input.personalSettings'),
       description: t('input.personalSettingsDesc'),
       action: () => {
-        const route = '/settings/general?focus=personalization';
+        const route = '/settings/personalization';
         const tabs = useConversationTabsStore();
         if (tabs.enabled) {
-          void tabs.openPage(`${route}&focus_request=${navigationId()}`).catch(() => {});
+          void tabs.openPage(`${route}?focus_request=${navigationId()}`).catch(() => {});
           return;
         }
-        window.location.assign(props.chatMode ? `${route}&from=chat` : route);
+        window.location.assign(props.chatMode ? `${route}?from=chat` : route);
       }
     },
     {
