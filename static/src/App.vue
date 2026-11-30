@@ -492,6 +492,7 @@
       <SandboxSetupDialog />
       <VersioningDialog
         :open="versioningDialogOpen"
+        :has-conversation="!!currentConversationId"
         :actors="versioningActors"
         :actor-id="versioningActorId"
         :list-loading="versioningListLoading"

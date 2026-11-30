@@ -134,12 +134,11 @@ export default {
 
   // ── VersioningDialog：版本管理 ──
   refresh: '刷新',
-  versioningActorLabel: '撤回对象',
+  versioningActorLabel: '回溯对象',
   versioningActorPlaceholder: '选择主智能体或子智能体',
   versioningMainActor: '主智能体',
   versioningEnabledLabel: '启用版本管理',
   versioningLoadingCheckpoints: '正在加载版本点…',
-  versioningBeforeInstruction: '回到这条指令之前',
   versioningWaitForIdle: '任务空闲后才能回溯。请在任务结束后刷新状态。',
   versioningRestoreResult: '回溯结果',
   versioningReportPath: '报告路径',
@@ -153,7 +152,7 @@ export default {
   filesCount: '{n} 文件',
   noCheckpoints: '暂无版本点',
   loadingDetail: '加载详情中...',
-  detailTitle: '版本点 #{seq}',
+  detailTitle: '版本点 {seq}',
   noDiffLines: '暂无可展示的文本变更行',
   diffTruncated: '内容过长，已截断展示',
   selectCheckpoint: '请选择一个版本点查看详情',
