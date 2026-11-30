@@ -1439,3 +1439,6 @@ fn chat_scope_requires_an_absolute_data_root() {
 
 #[path = "../2026-11-29_对话空闲提示/chat_compression.rs"]
 mod idle_notice;
+
+#[path = "../2026-11-30_Rust工作段速度/contract.rs"]
+mod work_speed;

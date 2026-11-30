@@ -40,6 +40,7 @@ fn completion(id: &str, name: &str, arguments: Value) -> Completion {
         message: json!({"role":"assistant", "tool_calls":[{"id":id,"type":"function","function":{"name":name,"arguments":arguments.to_string()}}]}),
         usage: None,
         responses_duration_ms: None,
+        chat_duration_ms: None,
     }
 }
 

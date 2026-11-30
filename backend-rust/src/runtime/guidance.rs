@@ -321,6 +321,7 @@ pub(super) fn finish(
     paused: bool,
     messages: Vec<Value>,
     ts: f64,
+    speed: Option<(&str, &Value)>,
 ) -> Result<Value, RuntimeError> {
     let has_queue = task.guidance_count != 0
         || task.guidance_inherited != 0
@@ -336,7 +337,7 @@ pub(super) fn finish(
     };
     let main_task = task.kind == "chat";
     if main_task || has_queue || !messages.is_empty() {
-        store.append_with_metadata(&task.workspace_id, &task.conversation_id, messages, ts, None, None, |meta| {
+        store.append_with_metadata(&task.workspace_id, &task.conversation_id, messages, ts, None, None, speed, |meta| {
             if main_task {
                 crate::conversation_idle::record_finish(meta, ts);
             }
@@ -409,7 +410,7 @@ pub(super) fn consume(
     let model = model_media(&durable, &store.data_dir, workspace, execution_root, &document);
     let messages = preceding.iter().chain(&durable).cloned().collect();
     let inherited = json!(inherited);
-    store.append_with_metadata(&task.workspace_id,&task.conversation_id,messages,ts,None,None,|meta| {
+    store.append_with_metadata(&task.workspace_id,&task.conversation_id,messages,ts,None,None,None,|meta| {
         meta[QUEUE]["guidance"]=inherited;
         super::file_attachments::merge(meta, grants);
     })?;

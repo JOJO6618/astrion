@@ -179,6 +179,7 @@ impl Assistant {
             message,
             usage,
             responses_duration_ms: None,
+            chat_duration_ms: None,
         })
     }
 

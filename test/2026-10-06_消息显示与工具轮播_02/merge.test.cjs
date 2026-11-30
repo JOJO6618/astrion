@@ -31,7 +31,7 @@ function functions(relative, names, bindings) {
 }
 const { mergeAssistantDisplayRuns } = load('static/src/components/chat/assistantDisplayRuns.ts');
 const { getLatestToolBatch } = load('static/src/components/chat/toolSummaryBatch.ts');
-const { getMessageVisibility } = load('static/src/utils/messageVisibility.ts');
+const { getMessageVisibility, messageStartsWork } = load('static/src/utils/messageVisibility.ts');
 const assistant = (id, actions, extra = {}) => ({ role: 'assistant', id, actions, ...extra });
 const tool = id => ({ id, type: 'tool', toolBatchId: id, tool: { name: id } });
 const user = source => ({ role: 'user', metadata: { message_source: source } });
@@ -39,21 +39,21 @@ function fixture(messages) {
   const props = { messages };
   const preference = { value: 'hidden' };
   const api = functions('static/src/components/chat/ChatArea.vue', [
-    'isMultiAgentMessage', 'isHiddenUserMessage', 'isEmptyAssistantMessage',
+    'isMultiAgentMessage', 'isHiddenUserMessage', 'isEmptyAssistantMessage', 'userHeaderSource',
     'filteredMessages', 'citationsForMessage', 'citationsFinalForMessage',
     'messageKeyCache', 'messageKeySeq', 'getMessageKey',
     'isStackable', 'isEmptyTextAction', 'splitActionGroups'
   ], {
     props, compactMessageDisplay: preference, computed, mergeAssistantDisplayRuns,
-    getMessageVisibility, isActionVisible: () => true, userMDebug: () => {},
+    getMessageVisibility, messageStartsWork, isActionVisible: () => true, userMDebug: () => {},
     collectedCitations: { value: [] }
   });
   return { api, preference, props };
 }
 
-test('hidden guidance and compression join both minimal and stacked steps', () => {
+test('hidden notifications and compression join both minimal and stacked steps', () => {
   const a = tool('a'); const b = tool('b'); const c = tool('c');
-  const originals = [user('user'), assistant('first', [a]), user('guidance'),
+  const originals = [user('user'), assistant('first', [a]), user('background_command'),
     assistant('second', [b]), user('compression'), assistant('third', [c])];
   const f = fixture(originals);
   const result = f.api.filteredMessages.value;
@@ -81,7 +81,7 @@ test('normal users and Team Leader communication retain message boundaries', () 
   const team = user('sub_agent');
   team.metadata.auto_message_type = 'multi_agent_output';
   team.metadata.visibility = 'chat';
-  for (const boundary of [user('user'), user('presend'), team]) {
+  for (const boundary of [user('user'), user('presend'), user('guidance'), team]) {
     const f = fixture([assistant('first', [tool('a')]), boundary, assistant('last', [tool('b')])]);
     assert.equal(f.api.filteredMessages.value.length, 3);
   }
@@ -89,7 +89,7 @@ test('normal users and Team Leader communication retain message boundaries', () 
 
 test('body text retains its position and separates tool groups after merging', () => {
   const text = { id: 'text', type: 'text', content: 'answer' };
-  const f = fixture([assistant('first', [tool('a'), text]), user('guidance'), assistant('last', [tool('b')])]);
+  const f = fixture([assistant('first', [tool('a'), text]), user('compression'), assistant('last', [tool('b')])]);
   const actions = f.api.filteredMessages.value[0].actions;
   const minimal = functions('static/src/components/chat/MinimalBlocks.vue', ['blockGroups'], {
     props: { actions }, computed
@@ -104,7 +104,7 @@ test('merged list identity is stable and streaming state follows latest source',
   const last = assistant('last', [tool('b')], { streaming: true, currentStreamingType: 'tool' });
   const f = fixture([first]);
   const key = f.api.getMessageKey(f.api.filteredMessages.value[0], 0);
-  f.props.messages.push(user('guidance'), last);
+  f.props.messages.push(user('compression'), last);
   let merged = f.api.filteredMessages.value[0];
   assert.equal(f.api.getMessageKey(merged, 0), key);
   assert.equal(merged.streaming, true);

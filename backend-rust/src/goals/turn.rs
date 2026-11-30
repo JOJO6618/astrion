@@ -173,7 +173,9 @@ impl Goals {
                         next.stopped_reason = None;
                         next.last_review_signature = signature;
                         next.no_progress_count = repeats;
-                        user = Some(user_message(format!("{CONTINUE_PREFIX}{message}"), "goal_review", true));
+                        let mut continuation = user_message(format!("{CONTINUE_PREFIX}{message}"), "goal_review", true);
+                        continuation["message_id"] = Value::String(format!("msg_{}", uuid::Uuid::new_v4().simple()));
+                        user = Some(continuation);
                     }
                 }
             }

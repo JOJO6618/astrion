@@ -18,6 +18,6 @@
 ## 工作段 tokens/s（2026-10-19）
 
 - Chat Completions 保持包含思考的完整输出口径；所有 Responses 改为 `(output_tokens − reasoning_tokens) / 正文与工具调用生成秒数`，缺推理明细或有效时长跳过、不回退。
-- 计时权威为 `utils/api_client/responses/speed.py` 的原始 SSE 区间并集，不使用整段摘要／完整参数缓冲后的到达时间；排除思考、首段等待、完成尾段和工具执行，并行工具不重复累计。
-- 速度独立样本经 `speed_sample` 传到 ContextManager 与账本；通用 `duration_ms`／`ttft_ms`、计费、累计 token 保留完整口径。段级按样本 token／时长加权，压缩续接与前端下发保持原有契约，历史不回算。
-- 完整事件边界与空样本约定见 `docs/conversation_api_costs.md`；新增回归在 `test/2026-10-19_Responses输出速度/`。
+- Rust 在 `backend-rust/src/responses/timing.rs` 按原始 SSE 区间取并集，排除思考、首段等待、完成尾段和工具执行。并行工具的重叠区间只计一次。Python 对应 `utils/api_client/responses/speed.py`。
+- `runtime/work_speed.rs` 共享段级计算。Agent 段结束后把速度写入锚点 user 消息，并在事务提交后通过 `token_update` 更新显示。压缩续接保留原锚点与样本。Chat 把速度随最终回复入库，使重新生成的各版本可各自恢复。通用 `duration_ms`／`ttft_ms`、计费及累计 token 继续使用完整口径。缺失的历史速度不补算。
+- 完整事件边界与空样本见 `docs/conversation_api_costs.md`。Rust 与前端回归在 `test/2026-11-30_Rust工作段速度/`，Python 参考测试在 `test/2026-10-19_Responses输出速度/`。

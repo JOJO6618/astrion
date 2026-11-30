@@ -795,9 +795,11 @@
                   name="assistant-actions"
                   :message="msg"
                   :token-speed="
-                    assistantTokenSpeedEnds.has(index)
-                      ? formatTokenSpeed(assistantTokenSpeedEnds.get(index))
-                      : null
+                    formatTokenSpeed(
+                      msg.metadata?.token_speed === undefined
+                        ? assistantTokenSpeedEnds.get(index)
+                        : msg.metadata.token_speed
+                    )
                   "
                   :copy="() => copyAssistantPlainText(msg, index)"
                   :copied="isTokenSpeedCopied(msg, index)"
@@ -1451,7 +1453,8 @@ const filteredMessages = computed(() => {
       return false;
     }
     if (isHiddenUserMessage(m)) {
-      return false;
+      // Keep hidden work anchors until assistant messages have been grouped.
+      return messageStartsWork(m);
     }
     if (isEmptyAssistantMessage(m)) {
       userMDebug('ChatArea.filteredMessages:drop-empty-assistant', {
@@ -1469,9 +1472,10 @@ const filteredMessages = computed(() => {
       dropped: source.length - result.length
     });
   }
-  return props.chatMode || compactMessageDisplay.value === 'hidden'
+  const grouped = props.chatMode || compactMessageDisplay.value === 'hidden'
     ? mergeAssistantDisplayRuns(result)
     : result;
+  return grouped.filter((message) => !isHiddenUserMessage(message));
 });
 const getFilteredMessagesSafe = () =>
   Array.isArray(filteredMessages.value) ? filteredMessages.value : [];
@@ -1518,26 +1522,32 @@ const editSummarySegmentEnds = computed<Map<number, any>>(() => {
   }
   return map;
 });
-// tokens/s 行：数据由后端在工作段真正结束时汇总写入锚 user 消息 metadata.token_speed，
-// 渲染在该段最后一条「有模型文字输出」的 assistant 消息末尾；段内最后不是模型文字则整行不显示。
+// 工作段边界来自原始消息，目标审核消息隐藏时也能找到各段最后一条可见回复。
 const assistantTokenSpeedEnds = computed<Map<number, any>>(() => {
   const map = new Map<number, any>();
-  const messages = getFilteredMessagesSafe();
-  for (let i = 0; i < messages.length; i += 1) {
-    const msg = messages[i];
-    if (!msg || msg.role !== 'user' || !messageStartsWork(msg)) continue;
-    const speed = msg.metadata?.token_speed;
-    if (!speed || !(Number(speed.avg_tps) > 0)) continue;
-    let lastTextAssistant = -1;
-    for (let j = i + 1; j < messages.length; j += 1) {
-      const next = messages[j];
-      if (next?.role === 'user' && messageStartsWork(next)) break;
-      if (next?.role === 'assistant' && extractAssistantPlainText(next)) lastTextAssistant = j;
+  const assistantIndexes = new Map<any, number>();
+  getFilteredMessagesSafe().forEach((message, index) => {
+    if (message?.role !== 'assistant') return;
+    for (const source of message.displaySourceMessages || [message]) {
+      assistantIndexes.set(source, index);
     }
-    if (lastTextAssistant >= 0) {
-      map.set(lastTextAssistant, speed);
+  });
+  let speed: any;
+  let lastTextAssistant: number | undefined;
+  for (const message of props.messages || []) {
+    if (message?.role === 'user' && messageStartsWork(message)) {
+      if (lastTextAssistant !== undefined) map.set(lastTextAssistant, speed);
+      speed = message.metadata?.token_speed;
+      lastTextAssistant = undefined;
+    } else if (
+      Number(speed?.avg_tps) > 0 &&
+      assistantIndexes.has(message) &&
+      extractAssistantPlainText(message)
+    ) {
+      lastTextAssistant = assistantIndexes.get(message);
     }
   }
+  if (lastTextAssistant !== undefined) map.set(lastTextAssistant, speed);
   return map;
 });
 const latestMessageIndex = computed(() => getFilteredMessagesSafe().length - 1);
@@ -3102,10 +3112,9 @@ function extractAssistantPlainText(msg: any): string {
   return typeof content === 'string' ? content.trim() : '';
 }
 
-/** tokens/s 展示值：保留一位小数，非法值返回空串（整行由 v-if 兜底）。 */
-function formatTokenSpeed(speed: any): string {
+function formatTokenSpeed(speed: any): string | null {
   const value = Number(speed?.avg_tps);
-  return Number.isFinite(value) && value > 0 ? value.toFixed(1) : '';
+  return Number.isFinite(value) && value > 0 ? value.toFixed(1) : null;
 }
 
 const quickNavItems = computed(() => {

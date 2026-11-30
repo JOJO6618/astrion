@@ -416,6 +416,7 @@ impl ChatMode {
         work: Option<&crate::runtime::thinking_auxiliary::ThinkingWork>,
     ) -> Outcome {
         use crate::model::{RoundBudget, StreamDelta};
+        use crate::runtime::work_speed;
 
         if let Err(error) = self
             .storage(|paths| tree::consume_network_notices(paths, conversation_id, turn_id, now()))
@@ -427,6 +428,7 @@ impl ChatMode {
             Err(error) => return Outcome::failed(error.message),
         };
         let tools = definitions();
+        let mut speed = work_speed::WorkSpeed::default();
         for round in 0..MAX_MODEL_ROUNDS {
             if round > 0 {
                 match self.storage(|paths| tree::consume_network_notices(paths, conversation_id, turn_id, now())) {
@@ -516,6 +518,13 @@ impl ChatMode {
                         }
                         let calls = validated_calls(&completion.message, &mut used_ids);
                         let mut stored = assistant_message(&completion.message, model.key(), &response_message_id);
+                        if let Ok(calls) = &calls {
+                            speed.record(work_speed::sample(&completion));
+                            if calls.is_empty() {
+                                // Regenerated branches share the prompt, so each final reply owns its speed.
+                                stored["metadata"]["token_speed"] = speed.summary(now()).unwrap_or(Value::Null);
+                            }
+                        }
                         if calls.is_err() {
                             // An invalid provider batch is never executed or replayed.
                             // Preserve the assistant prose and usage without storing calls
