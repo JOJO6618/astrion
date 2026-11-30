@@ -32,6 +32,12 @@ export default {
   compressionErrorTitle: '压缩对话异常',
   // TODO(common): 候选公共词
   sendFailedTitle: '发送失败',
+  firstMessageSending: '正在发送',
+  firstMessageUnresolved: '请先处理上方的首条消息，当前输入已保留。',
+  firstMessageUnconfirmed: '发送状态待确认',
+  dismissFailedMessage: '移除',
+  firstMessageSyncing: '正在同步对话',
+  firstMessageSyncFailed: '消息已发送，对话同步失败',
   createTaskFailedMessage: '创建任务失败，请重试',
   createNewConversationFailedMessage: '创建新对话失败，请重试',
 

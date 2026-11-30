@@ -38,30 +38,49 @@ export async function createOwnedMessageTask(
 ) {
   const owns = () => ownsConversationSession(host, session);
   if (!owns()) return null;
-  const response = await fetch('/api/tasks', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Astrion-Workspace-Id': session.workspaceId },
-    signal: session.controller.signal,
-    body: JSON.stringify({
+  const result = await postMessageTask(
+    session,
+    JSON.stringify({
       ...createTaskPayload(message, images, videos, conversationId, options),
       workspace_id: session.workspaceId,
       conversation_settings: options.conversation_settings ?? undefined
     })
-  });
-  const result = await response.json();
+  );
   if (!owns()) return null;
-  if (!response.ok || !result.success) {
-    throw new Error(result.error || result.message || t('appMessages.createTaskFailedMessage'));
-  }
   if (onAccepted) {
-    const input = onAccepted(result.data);
+    const input = onAccepted(result);
     optimisticUser = input.user;
     optimisticAssistant = input.assistant;
   }
-  if (optimisticAssistant?.role === 'assistant') optimisticAssistant.taskId = result.data.task_id;
+  attachMessageTask(host, session, result, optimisticUser, optimisticAssistant);
+  return result;
+}
+
+export class MessageRejectedError extends Error {}
+
+export async function postMessageTask(session, body: string) {
+  const response = await fetch('/api/tasks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Astrion-Workspace-Id': session.workspaceId },
+    signal: session.controller.signal,
+    body
+  });
+  const result = await response.json();
+  if (!response.ok || !result.success || !result.data?.task_id) {
+    const message = result.error || result.message || t('appMessages.createTaskFailedMessage');
+    if (result.success === false && response.status >= 400 && response.status < 500) {
+      throw new MessageRejectedError(message);
+    }
+    throw new Error(message);
+  }
+  return result.data;
+}
+
+export function attachMessageTask(host, session, task, optimisticUser, optimisticAssistant) {
+  if (optimisticAssistant?.role === 'assistant') optimisticAssistant.taskId = task.task_id;
   let inputBound = false;
-  useTaskStore().attachSnapshot(result.data, 0, (event: any) => {
-    if (!owns()) return;
+  useTaskStore().attachSnapshot(task, 0, (event: any) => {
+    if (!ownsConversationSession(host, session)) return;
     const data = event.data || {};
     const messageId = data.message_id ?? data.metadata?.message_id;
     if (
@@ -77,5 +96,4 @@ export async function createOwnedMessageTask(
     }
     host.handleTaskEvent(event);
   });
-  return result.data;
 }

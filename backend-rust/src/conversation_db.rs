@@ -27,6 +27,11 @@ fn private_connection(dir:&Path,filename:&str)->Inner<Connection>{
     Ok(conn)
 }
 pub struct Database { conn:Connection }
+pub(crate) struct FirstSubmissionReceipt<'a> {
+    pub id: uuid::Uuid,
+    pub fingerprint: &'a str,
+    pub task: &'a str,
+}
 type Fields = BTreeMap<(String,String),Value>;
 fn error(e:impl std::fmt::Display)->String {e.to_string()}
 pub const FILENAME:&str="conversations.sqlite3";
@@ -199,10 +204,24 @@ impl Database {
     pub fn delete(&mut self,id:&str)->Result<bool,String>{
         self.conn.execute("DELETE FROM conversations WHERE id=?",[id]).map(|n|n==1).map_err(error)
     }
-    pub fn save(&mut self,doc:&Value,summary:&Value)->Result<(),String>{self.write(doc,summary,false).map(|_|()).map_err(error)}
+    pub fn save(&mut self,doc:&Value,summary:&Value)->Result<(),String>{self.save_with_receipt(doc,summary,None)}
+    pub(crate) fn save_with_receipt(&mut self,doc:&Value,summary:&Value,receipt:Option<FirstSubmissionReceipt<'_>>)->Result<(),String>{
+        self.write(doc,summary,false,receipt).map(|_|()).map_err(error)
+    }
+    pub(crate) fn first_submission(&self,key:&str)->Result<Option<(String,String,String)>,String>{
+        let initialized: bool = self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='first_submissions')",
+            [], |row| row.get(0),
+        ).map_err(error)?;
+        if !initialized { return Ok(None); }
+        self.conn.query_row(
+            "SELECT fingerprint, conversation, task FROM first_submissions WHERE id=?",
+            [key], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        ).optional().map_err(error)
+    }
     /// Verify the full semantic round trip and publish the legacy tombstone atomically.
-    pub fn import(&mut self,doc:&Value,summary:&Value)->Result<bool,String>{self.write(doc,summary,true).map_err(error)}
-    fn write(&mut self,doc:&Value,summary:&Value,importing:bool)->Inner<bool>{
+    pub fn import(&mut self,doc:&Value,summary:&Value)->Result<bool,String>{self.write(doc,summary,true,None).map_err(error)}
+    fn write(&mut self,doc:&Value,summary:&Value,importing:bool,receipt:Option<FirstSubmissionReceipt<'_>>)->Inner<bool>{
         let id=doc["id"].as_str().filter(|id|!id.is_empty()).ok_or("Missing conversation identity")?;
         if !summary.is_object(){return Err("Invalid conversation summary".into());}
         let messages=doc["messages"].as_array().ok_or("Invalid message list")?;
@@ -215,6 +234,13 @@ impl Database {
         tx.execute("INSERT INTO conversations VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET summary=excluded.summary,message_count=excluded.message_count,tool_count=excluded.tool_count",
             params![id,summary.to_string(),messages.len(),calls])?;
         sync_header(&tx,id,doc)?;
+        if let Some(submission) = receipt {
+            tx.execute_batch("CREATE TABLE IF NOT EXISTS first_submissions (
+                id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, conversation TEXT NOT NULL
+                REFERENCES conversations(id) ON DELETE CASCADE, task TEXT NOT NULL)")?;
+            tx.execute("INSERT INTO first_submissions (id,fingerprint,conversation,task) VALUES(?,?,?,?)",
+                params![submission.id.to_string(),submission.fingerprint,id,submission.task])?;
+        }
         for (seq,msg) in messages.iter().enumerate(){write_message(&tx,id,seq,msg)?;}
         tx.execute("DELETE FROM messages WHERE conversation=? AND seq>=?",params![id,messages.len()])?;
         if importing {

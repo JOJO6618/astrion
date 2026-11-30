@@ -64,6 +64,7 @@ async fn idle_background_batch_enters_history_and_model_input_in_one_task() {
     let payload = json!({"conversation_id":id,"message":last["content"],"message_source":"background_command"});
     let model = ModelConfig::fixed("http://127.0.0.1:9/v1/chat/completions".into(), None, "fixture".into());
     let admission = TaskAdmission {
+        first_submission: None,
         exclusive_workspace: false,
         title: None,
         metadata: None,

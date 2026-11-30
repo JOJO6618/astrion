@@ -257,6 +257,7 @@ impl Runtime {
             "model_key":model.key(),"message_source":"background_command"});
         let tools = store.workspace_tools.get(&workspace.id).unwrap_or(&self.tools).clone();
         let admission = TaskAdmission { exclusive_workspace:false, title:None, metadata:None,
+            first_submission: None,
             new_conversation_id:None, user_message_metadata:Some(message["metadata"].clone()),
             tools:std::sync::Arc::new(tools) };
         let result = self.admit_goal_task_with_notice(&mut store, &workspace.id, &payload, &model,

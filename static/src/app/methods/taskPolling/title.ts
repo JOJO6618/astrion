@@ -27,11 +27,15 @@ export const titleMethods = {
     changed =
       useConversationStore().updateConversationTitle(normalizedConversationId, normalizedTitle) ||
       changed;
-    useConversationTabsStore().updateTitle(
-      normalizedConversationId,
-      normalizedTitle,
-      String(this.currentHostWorkspaceId || '')
-    );
+    // The task index already reads authoritative titles. Replaying it into desktop
+    // navigation used to queue one write per task on every poll in every view.
+    if (source !== 'task-index' && source !== 'snapshot') {
+      useConversationTabsStore().updateTitle(
+        normalizedConversationId,
+        normalizedTitle,
+        String(this.currentHostWorkspaceId || '')
+      );
+    }
 
     if (changed) {
       debugLog('[TaskPolling] 已同步生成后的对话标题:', {

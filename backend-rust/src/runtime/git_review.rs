@@ -51,6 +51,7 @@ impl Runtime {
             }),
             model,
             TaskAdmission {
+                first_submission: None,
                 exclusive_workspace: true,
                 title: Some(review.title),
                 metadata: Some(json!({

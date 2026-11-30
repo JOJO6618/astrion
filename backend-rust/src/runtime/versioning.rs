@@ -46,6 +46,7 @@ async fn toggle(
                 python_bool(&body["enabled"]),
                 body["tracking_mode"].as_str(),
                 None,
+                None,
             )
         },
     )
@@ -94,6 +95,7 @@ pub(in crate::runtime) fn set_enabled_on_create(
     store: &Store,
     workspace: &str,
     id: &str,
+    initial_document: Option<&Value>,
 ) -> Result<(), RuntimeError> {
     let defaults = crate::web_assets::personalization::versioning_defaults(&store.data_dir)
         .map_err(storage)?;
@@ -103,7 +105,7 @@ pub(in crate::runtime) fn set_enabled_on_create(
         } else {
             super::CONVERSATION_ONLY
         };
-        mutations::configure(store, workspace, id, true, Some(tracking), Some(defaults.full_backup))?;
+        mutations::configure(store, workspace, id, true, Some(tracking), Some(defaults.full_backup), initial_document)?;
     }
     Ok(())
 }

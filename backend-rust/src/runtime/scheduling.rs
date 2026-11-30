@@ -100,6 +100,7 @@ impl Runtime {
                 .unwrap_or(&self.tools)
                 .clone();
             let admission = TaskAdmission {
+                first_submission: None,
                 exclusive_workspace: false,
                 title: start.title,
                 metadata: Some(metadata),

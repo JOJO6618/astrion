@@ -48,6 +48,7 @@ pub(super) fn configure(
     enabled: bool,
     requested: Option<&str>,
     initial_full_backup: Option<bool>,
+    initial_document: Option<&Value>,
 ) -> Result<Value, RuntimeError> {
     let (header, _) = store.header(workspace, id)?;
     let document = LegacyDocument::from_value(header).map_err(legacy_error)?;
@@ -88,7 +89,13 @@ pub(super) fn configure(
         row["snapshot_file"] = json!("snapshots/0.json");
         row["rust_snapshot_version"] = json!(1);
         rows.push(row);
-        initial = Some(snapshot(store, workspace, current, -1, "initial", None)?);
+        let mut baseline = snapshot(store, workspace, initial_document.unwrap_or(current), -1, "initial", None)?;
+        if initial_document.is_some() {
+            // The revision refers to the atomic first-message commit, but checkpoint
+            // zero restores the empty prefix and the metadata from before admission.
+            baseline["rust_message_revision"]["count"] = json!(0);
+        }
+        initial = Some(baseline);
     }
     let (seq, tree) = latest(&rows);
     let timestamp = timestamp();
