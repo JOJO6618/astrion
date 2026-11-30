@@ -4,7 +4,7 @@ import UiModelSelect from '@/components/ui/UiModelSelect.vue';
 import { t } from '@/locales';
 
 defineOptions({ name: 'SubAgentsTab' });
-const ctx = inject<Record<string, any>>('personalizationDrawer')!;
+const ctx = inject<Record<string, any>>('personalizationContext')!;
 const {
   form,
   personalization,

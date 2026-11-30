@@ -10,20 +10,20 @@
 
 > 设计稿：`cache/settings-demo/index.html`（用户拍板的静态稿）；后端 API 契约：`docs/providers_api.md`。
 
-### 15.1 个人空间拆分：/settings 全屏设置页
+### 15.1 `/settings` 全屏设置页
 
-**机制一句话**：原个人空间抽屉（13 Tab）拆分——「个性化 + 账户」留在抽屉（PersonalizationDrawer，2 Tab），其余设置项迁到 `/settings` 全屏页（SettingsShell；2026-11-10 核对为 6 组 19 分区：账户［用量统计］、模型、系统［含 Chat 设置、浏览器］、智能体、界面、管理，以 NAV_GROUPS 为准）；路由沿用 workflows 已验证的手写 History API 分支（**不引 vue-router**）。
+设置由 `SettingsShell` 统一承载，分区以 `settingsNav.ts` 的 `NAV_GROUPS` 为准。个性化在「通用」独立卡片，累计 Token 在「账户 → 用量统计」。路由沿用手写 History API。
 
 **硬约束（改代码必须知道）**：
 
-1. **路由必须前后端双登记**（2026-09-24 踩坑：只登前端导致整页跳转 404）：后端 `server/auth.py` 页面路由组注册 `/settings` 与 `/settings/<path:section>` 返回 `index.html`（conv converter 只匹配时间戳格式 `\d{8}_\d{6}_\d{3}`，不会收容任意路径——`/workflows` 能通则是因为 `server/workflow_page.py` 专门注册过）；前端 `route.ts` 的 `isConversationIndependentRoute()` 登记 `settings` 与 `settings/*`，`bootstrapRoute` 独立路由分支写 `state.settingsRoute`（空串=不在设置视图）；进出都是整页跳转（`openSettingsPage` → `/settings`，`closeSettingsPage` → `/new`），**不做 SPA 内 pushState**——pinia store 每次重建，`activeSection` 永远从 `general` 开始（用户拍板默认落「通用」），不存在跨页会话记忆。
+1. **路由前后端双登记**。Rust `backend-rust/src/web_assets.rs` 注册 `/settings` 与 `/settings/{*section}`，前端 `route.ts` 将 `settings` 与 `settings/*` 登记为独立路由。网页进出整页跳转，桌面页签用 `conversationTabs.openPage()`。`activeSection` 默认 `general`。
 2. **挂载在 App.vue 的 Agent 加载门槛之前**：`<SettingsShell v-if="settingsRoute" @close="closeSettingsPage" />`；后续加载页和 Agent 内容用 `v-else-if`／`v-else` 互斥。组件在 `app/components.ts` 异步注册。SettingsShell 自己加载账号／偏好／分区数据，`lifecycle.mounted` 在设置路由只恢复桌面导航和必要监听，不启动 Agent 连接、工作区运行态或轮询。禁止以 `isConnected` 阻挡设置页挂载，否则跳过 Agent 初始化会造成永久加载（2026-10-26 已实测复现并修复）。
 3. **URL 深链**：`/settings/<section>` 由 SettingsShell onMounted 解析（先 `await fetchSessionStatus()` 确保管理员判定就绪），非法分区、或非管理员访问管理员分区时不生效回默认。
-4. **两宿主互斥**：SettingsShell 与 PersonalizationDrawer 都 `provide('personalizationDrawer')` 同一份 context（`usePersonalizationContext.ts`，124 键）且各自注册全局监听——**禁止同时可见**（路由层已天然互斥：抽屉只在非 settings 路由渲染，注意保持）。
+4. **个性化与共享上下文**。`SettingsShell` 独立提供 `personalizationContext` 给各分区。`GeneralTab` 内的 `PersonalizationSettings` 直接复用个性化 store。输入栏快捷入口使用 `/settings/general?focus=personalization`，设置内容就绪后定位并高亮区块。桌面快捷入口在请求中附带独立 `focus_request`，常驻设置页从自身页签快照接收并消费一次。
 5. **新增设置分区三处同步**：`settings/settingsNav.ts` 的 NAV_GROUPS + SECTION_TITLE_KEYS（新增设置行同时登记该文件的搜索索引）、SettingsShell 的 SECTION_COMPONENTS、stores/settings.ts 的 SettingsSection 类型；文案走 `settings` 命名空间（zh-CN 为源）。
 6. **管理员分区**：`SETTINGS_ADMIN_SECTIONS`（stores/settings.ts）= codex/admin/providers；导航过滤 + 运行时降级回退 general 由 SettingsShell 处理。
-7. **侧边栏个人入口**：用户名 + 上弹二级菜单（个人空间/个性化/设置/帮助-置灰），`ConversationSidebar.vue` emit `personal(tab?)` → `openPersonalPage(tab)` 透传 → `personalization.openDrawer(tab)`（'preferences'|'account'）。
-8. **自动保存统一走合并队列（2026-11-18）**：改完即存的设置一律用 `static/src/utils/saveQueue.ts`。停手 1s 保存，连续修改最长 3s 一次，每个窗口同时最多一个请求在途，在途期间的修改随后补发。个性化 store 的 `scheduleAutoSave(key)` 只登记当前视图实际修改的字段，同一批字段合并成一次 `POST /api/personalization`，由后端合并到最新设置，避免旧窗口覆盖其他窗口保存的值。主题、简略消息、个性化总开关和 Git 状态栏通过同一队列立即保存。输入框失焦、切换分区、关闭抽屉、离开设置页、页面隐藏或关闭时调用 `flushAutoSave()`（卸载使用 keepalive，请求体超 60 KB 退化为普通请求）。Chat 设置分区复用该队列。空态下 `app/methods/ui/model.ts` 改默认模型沿用需同步结果的单字段 POST。
+7. **侧栏底部菜单**。Agent、Chat 和 Electron 侧栏共用 `ConversationSidebar.vue`。桌面菜单包含设置、帮助、软件更新。网页菜单包含设置、帮助、退出登录。
+8. **自动保存统一走合并队列（2026-11-18）**：改完即存的设置一律用 `static/src/utils/saveQueue.ts`。停手 1s 保存，连续修改最长 3s 一次，每个窗口同时最多一个请求在途，在途期间的修改随后补发。个性化 store 的 `scheduleAutoSave(key)` 只登记当前视图实际修改的字段，同一批字段合并成一次 `POST /api/personalization`，由后端合并到最新设置，避免旧窗口覆盖其他窗口保存的值。主题、简略消息、个性化总开关和 Git 状态栏通过同一队列立即保存。输入框失焦、切换分区、离开设置页、页面隐藏或关闭时调用 `flushAutoSave()`（卸载使用 keepalive，请求体超 60 KB 退化为普通请求）。Chat 设置分区复用该队列。空态下 `app/methods/ui/model.ts` 改默认模型沿用需同步结果的单字段 POST。
 9. **业务接口限流与 host 模式（2026-11-18）**：`server/security.py` 的 `@rate_limited` 默认 `host_exempt=True`，host 模式（桌面端恒为 host）下认证后的业务接口全部放行；认证后仍属猜密码性质的接口须显式 `host_exempt=False`（现有：管理员二次验证）。登录前入口（登录、注册、Host 密码、未认证的 `/api/client_debug_log`）直接调用 `check_rate_limit`，任何模式都限流。Web 模式个性化保存限额为 60 次／分钟。`server/app_legacy.py` 中的旧限流副本已删除，只维护 `server/security.py` 一份。
 
 ### 15.2 提供商体系（opencode 式）

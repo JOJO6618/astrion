@@ -26,7 +26,6 @@
       @load-more="loadMore"
       @select-running-task="openRunningTask"
       @select-workspace-conversation="selectConversation"
-      @personal="openPersonalPage"
       @delete="deleteConversation"
       @duplicate="duplicateConversation"
       @switch-workspace="switchWorkspace"
@@ -41,7 +40,6 @@
       @open-git="openGit"
     />
   </div>
-  <PersonalizationDrawer />
   <ConfirmDialog />
   <ToastStack />
 </template>
@@ -50,12 +48,10 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { resourceMethods } from '@/app/methods/resources';
 import ConversationSidebar from '@/components/sidebar/ConversationSidebar.vue';
-import PersonalizationDrawer from '@/components/personalization/PersonalizationDrawer.vue';
 import ConfirmDialog from '@/components/shell/ConfirmDialog.vue';
 import ToastStack from '@/components/shell/ToastStack.vue';
 import { useDesktopUpdateStore } from '@/stores/desktopUpdate';
 import { SIDEBAR_COLLAPSED_STORAGE_KEY, useUiStore } from '@/stores/ui';
-import type { PersonalDrawerTab } from '@/stores/personalization';
 import { iconSrcStyle, type IconKey } from '@/utils/icons';
 import { desktopSidebarBridge, hasDesktopBrowserPanel } from './desktopSidebarBridge';
 import { useDesktopSidebarActions } from './useDesktopSidebarActions';
@@ -76,7 +72,6 @@ const bridge = desktopSidebarBridge();
 const data = useDesktopSidebarData();
 const {
   tabs,
-  personalization,
   taskIndex,
   chatMode,
   workspaceId,
@@ -137,9 +132,6 @@ function toggleSidebar() {
 function toggleBrowser() {
   if (browserState.value.enabled) bridge?.toggleBrowserPanel?.(tabs.activeKey);
 }
-function openPersonalPage(tab?: string) {
-  void personalization.openDrawer(tab as PersonalDrawerTab | undefined);
-}
 function selectConversation(target: { conversationId: string; workspaceId: string }) {
   void openConversation(target);
 }
@@ -153,7 +145,6 @@ const overlays = [
   '.workspace-actions-menu.open',
   '.conversation-actions-menu--fixed',
   '.ui-dialog-scrim',
-  '.personal-page-overlay',
   '.update-dialog-overlay'
 ].join(', ');
 function syncOverlay() {

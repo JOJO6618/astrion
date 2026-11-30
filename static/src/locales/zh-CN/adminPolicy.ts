@@ -41,7 +41,7 @@ export default {
   uiBlockSection: '前端禁用项',
   uiBlockCollapseWorkspace: '折叠工作区',
   uiBlockFileManager: '禁止文件管理器',
-  uiBlockPersonalSpace: '禁止个人空间',
+  uiBlockPersonalSpace: '禁止访问个性化设置',
   uiBlockUpload: '禁止上传',
   uiBlockConversationReview: '禁止对话引用',
   uiBlockToolToggle: '禁止工具禁用',

@@ -1,14 +1,5 @@
 <template>
-  <div
-    v-if="running"
-    class="tutorial-overlay"
-    aria-live="polite"
-    @wheel="handleWheel"
-    @touchstart="handleTouchStart"
-    @touchmove.prevent="handleTouchMove"
-    @touchend="handleTouchEnd"
-    @touchcancel="handleTouchEnd"
-  >
+  <div v-if="running" class="tutorial-overlay" aria-live="polite" @wheel.prevent @touchmove.prevent>
     <div class="tutorial-click-blocker" @click.stop></div>
     <div
       v-if="stepReady && maskVisible"
@@ -71,9 +62,6 @@
       <p v-else-if="isMustClick" class="tutorial-popover__hint">
         {{ $t('overlay.tutorialMustClickHint') }}
       </p>
-      <p v-if="showPersonalScrollHint" class="tutorial-popover__hint">
-        {{ $t('overlay.tutorialScrollHint') }}
-      </p>
 
       <footer class="tutorial-popover__actions">
         <button type="button" class="tutorial-btn" :disabled="nextDisabled" @click="goNext">
@@ -120,7 +108,6 @@ const resolvedPlacement = ref<TutorialPlacement>('center');
 const clickEffect = ref<{ x: number; y: number } | null>(null);
 let refreshTimer: number | null = null;
 let stepSettleTimer: number | null = null;
-let lastTouchY: number | null = null;
 const stepReady = ref(true);
 
 const isMustClick = computed(() => step.value?.mode === 'must_click');
@@ -128,17 +115,6 @@ const isLastStep = computed(() => step.value?.id === 'done');
 const isWaitingTarget = computed(() => Boolean(step.value?.target) && !targetRect.value);
 const maskVisible = computed(() => Boolean(targetRect.value));
 const nextDisabled = computed(() => isMustClick.value && !!targetRect.value);
-const isPersonalTutorialPhase = computed(() => {
-  const id = step.value?.id || '';
-  return (
-    id === 'personal-overview' ||
-    id === 'open-personal-space' ||
-    id === 'close-personal-space' ||
-    id.startsWith('tab-') ||
-    id.startsWith('page-')
-  );
-});
-const showPersonalScrollHint = computed(() => isPersonalTutorialPhase.value);
 const nextLabel = computed(() => {
   void currentLocale.value;
   if (isLastStep.value) return t('overlay.tutorialComplete');
@@ -398,63 +374,6 @@ const handleCaptureClick = (event: MouseEvent) => {
   window.setTimeout(() => tutorialStore.goNext(), 280);
 };
 
-const getPersonalScrollTarget = () => {
-  const pageCandidates = Array.from(
-    document.querySelectorAll('.personalization-content .personal-page')
-  ) as HTMLElement[];
-  const pageScrollable = pageCandidates.find((el) => el.scrollHeight - el.clientHeight > 2);
-  if (pageScrollable) return pageScrollable;
-  const content = document.querySelector('.personalization-content') as HTMLElement | null;
-  if (content && content.scrollHeight - content.clientHeight > 2) return content;
-  return (
-    (document.querySelector('[data-tutorial="personal-content-shell"]') as HTMLElement | null) ||
-    content
-  );
-};
-
-const handleWheel = (event: WheelEvent) => {
-  if (!isPersonalTutorialPhase.value) {
-    event.preventDefault();
-    return;
-  }
-  const scrollTarget = getPersonalScrollTarget();
-  if (!scrollTarget) {
-    event.preventDefault();
-    return;
-  }
-  scrollTarget.scrollBy({ top: event.deltaY, left: 0, behavior: 'auto' });
-  event.preventDefault();
-};
-
-const handleTouchStart = (event: TouchEvent) => {
-  if (!event.touches.length) return;
-  lastTouchY = event.touches[0].clientY;
-};
-
-const handleTouchMove = (event: TouchEvent) => {
-  if (!event.touches.length) return;
-  const currentY = event.touches[0].clientY;
-  const prevY = lastTouchY ?? currentY;
-  const deltaY = prevY - currentY;
-  lastTouchY = currentY;
-
-  if (!isPersonalTutorialPhase.value) {
-    event.preventDefault();
-    return;
-  }
-  const scrollTarget = getPersonalScrollTarget();
-  if (!scrollTarget) {
-    event.preventDefault();
-    return;
-  }
-  scrollTarget.scrollBy({ top: deltaY, left: 0, behavior: 'auto' });
-  event.preventDefault();
-};
-
-const handleTouchEnd = () => {
-  lastTouchY = null;
-};
-
 const playClickEffect = (targetEl: HTMLElement | null) => {
   if (!targetEl) return;
   const rect = targetEl.getBoundingClientRect();
@@ -464,14 +383,6 @@ const playClickEffect = (targetEl: HTMLElement | null) => {
   window.setTimeout(() => {
     clickEffect.value = null;
   }, 460);
-};
-
-const shouldScrollBeforeAutoClick = () => {
-  if (!step.value) return false;
-  const isTabStep = step.value.id.startsWith('tab-');
-  if (isTabStep) return true;
-  const isMobile = window.innerWidth <= 768;
-  return isMobile && step.value.id === 'mobile-menu-personal';
 };
 
 const triggerAutoClick = () => {
@@ -493,27 +404,8 @@ const triggerAutoClick = () => {
   if (!step.value?.autoClick || !step.value?.target) return false;
   const el = getCurrentTarget();
   if (!el) return false;
-  const shouldScroll = shouldScrollBeforeAutoClick();
-  if (shouldScroll) {
-    const isMobile = window.innerWidth <= 768;
-    el.scrollIntoView({
-      behavior: 'smooth',
-      block: isMobile ? 'nearest' : 'center',
-      inline: isMobile ? 'center' : 'nearest'
-    });
-  }
-  window.setTimeout(
-    () => {
-      playClickEffect(el);
-    },
-    shouldScroll ? 220 : 0
-  );
-  window.setTimeout(
-    () => {
-      (el as HTMLElement).click();
-    },
-    shouldScroll ? 640 : 420
-  );
+  playClickEffect(el);
+  window.setTimeout(() => el.click(), 420);
   return true;
 };
 

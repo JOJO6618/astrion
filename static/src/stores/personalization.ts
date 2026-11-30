@@ -21,10 +21,6 @@ const TONE_PRESET_KEYS = [
 
 export type BlockDisplayMode = 'traditional' | 'stacked' | 'minimal';
 export type CompactMessageDisplay = 'full' | 'brief' | 'hidden';
-/** 个人空间抽屉标签页（精简后只剩「个性化 / 账户」两个，其余迁入全屏设置页） */
-export type PersonalDrawerTab = 'preferences' | 'account';
-/** 个人空间默认落地标签页 */
-export const DEFAULT_PERSONAL_DRAWER_TAB: PersonalDrawerTab = 'preferences';
 type RunMode = 'fast' | 'thinking';
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 type PermissionMode = 'readonly' | 'approval' | 'auto_approval' | 'unrestricted';
@@ -206,16 +202,12 @@ interface ExperimentState {
 }
 
 interface PersonalizationState {
-  visible: boolean;
-  /** 抽屉当前标签页（openDrawer 可指定落地 tab） */
-  activeTab: PersonalDrawerTab;
   loading: boolean;
   saving: boolean;
   loaded: boolean;
   status: string;
   error: string;
   toggleUpdating: boolean;
-  overlayPressActive: boolean;
   form: PersonalForm;
   toolCategories: Array<{ id: string; label: string }>;
   toolLoadingRegistry: Array<{ key: string; tools: string[] }>;
@@ -535,15 +527,12 @@ const bindAutoSaveLifecycle = (queue: SaveQueue<AutoSaveOutcome>) => {
 
 export const usePersonalizationStore = defineStore('personalization', {
   state: (): PersonalizationState => ({
-    visible: false,
-    activeTab: DEFAULT_PERSONAL_DRAWER_TAB,
     loading: false,
     saving: false,
     loaded: false,
     status: '',
     error: '',
     toggleUpdating: false,
-    overlayPressActive: false,
     form: defaultForm(),
     toolCategories: [],
     toolLoadingRegistry: [],
@@ -560,52 +549,6 @@ export const usePersonalizationStore = defineStore('personalization', {
     }
   },
   actions: {
-    async openDrawer(tab?: PersonalDrawerTab) {
-      // 支持指定落地 tab（如 openDrawer('account')），默认回到第一个 tab
-      this.activeTab =
-        tab === 'preferences' || tab === 'account' ? tab : DEFAULT_PERSONAL_DRAWER_TAB;
-      this.visible = true;
-      // 每次打开都刷新数据，确保显示最新内容
-      if (!this.loading) {
-        await this.fetchPersonalization();
-      }
-    },
-    setActiveTab(tab: PersonalDrawerTab) {
-      this.activeTab = tab;
-    },
-    closeDrawer() {
-      this.visible = false;
-      this.overlayPressActive = false;
-      void this.flushAutoSave();
-    },
-    handleOverlayPressStart(event: Event) {
-      // 只有直接按在遮罩上才算有效按压；按在卡片内部（如输入框）时重置状态，
-      // 避免「按下遮罩→拖入卡片松开」遗留的卡死状态导致后续遮罩 mouseup 误关抽屉
-      if (event.target !== event.currentTarget) {
-        this.overlayPressActive = false;
-        return;
-      }
-      if (event.type === 'mousedown' && (event as MouseEvent).button !== 0) {
-        return;
-      }
-      this.overlayPressActive = true;
-    },
-    handleOverlayPressEnd(event: Event) {
-      // 按下与松开都发生在遮罩上才关闭；输入框内拖选文字、松开落在遮罩上时
-      // target 虽为遮罩，但按压并未起始于遮罩，不会关闭
-      const shouldClose = this.overlayPressActive && event.target === event.currentTarget;
-      this.overlayPressActive = false;
-      if (!shouldClose) {
-        return;
-      }
-      if (event.cancelable) {
-        event.preventDefault();
-      }
-      this.closeDrawer();
-    },
-    handleOverlayPressCancel() {
-      this.overlayPressActive = false;
-    },
     async fetchPersonalization() {
       this.loading = true;
       this.error = '';
@@ -1063,7 +1006,7 @@ export const usePersonalizationStore = defineStore('personalization', {
       }
       autoSaveQueue.schedule();
     },
-    /** 立即发出积压修改（关闭抽屉、即时生效的开关等）；无积压时返回 undefined */
+    /** 立即发出积压修改（切换设置分区、即时生效的开关等）；无积压时返回 undefined */
     flushAutoSave(): Promise<AutoSaveOutcome | undefined> {
       return autoSaveQueue ? autoSaveQueue.flush() : Promise.resolve(undefined);
     },
@@ -1352,22 +1295,6 @@ export const usePersonalizationStore = defineStore('personalization', {
       // 持久化到后端配置文件（即时保存，并入统一保存队列）
       this.scheduleAutoSave('compact_message_display');
       void this.flushAutoSave();
-    },
-    setCommunicationStyle(style: CommunicationStyle) {
-      this.form = {
-        ...this.form,
-        communication_style: style
-      };
-      this.clearFeedback();
-      this.scheduleAutoSave('communication_style');
-    },
-    setConversationContinuity(value: ConversationContinuity) {
-      this.form = {
-        ...this.form,
-        conversation_continuity: value
-      };
-      this.clearFeedback();
-      this.scheduleAutoSave('conversation_continuity');
     }
   }
 });

@@ -1,5 +1,4 @@
 // @ts-nocheck
-import { usePersonalizationStore } from '../../../stores/personalization';
 import { useTutorialStore, TUTORIAL_ENABLED } from '../../../stores/tutorial';
 
 export const tutorialMethods = {
@@ -28,8 +27,6 @@ export const tutorialMethods = {
     if (!ok) {
       return;
     }
-    const personalStore = usePersonalizationStore();
-    personalStore.closeDrawer();
     const tutorialStore = useTutorialStore();
     window.setTimeout(() => {
       tutorialStore.startTutorial();
