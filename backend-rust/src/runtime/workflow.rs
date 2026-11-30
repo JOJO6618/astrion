@@ -226,6 +226,7 @@ impl Runtime {
             .unwrap_or(&self.tools)
             .clone();
         TaskAdmission {
+            first_submission: None,
             exclusive_workspace: false,
             title: None,
             metadata: None,

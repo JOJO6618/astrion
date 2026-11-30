@@ -176,6 +176,7 @@ impl Runtime {
         let payload = json!({"conversation_id":parent.conversation_id,"message":text,"model_key":model.key(),"message_source":"sub_agent"});
         let tools = store.workspace_tools.get(&workspace.id).unwrap_or(&self.tools).clone();
         let admission = TaskAdmission { exclusive_workspace:false, title:None, metadata:None,
+            first_submission: None,
             new_conversation_id:None, user_message_metadata:Some(metadata), tools:Arc::new(tools) };
         let admitted = match self.admit_goal_task(&mut store, &workspace.id, &payload, &model, admission, Some(approval), Origin::Automatic) {
             Ok(task) => task,
