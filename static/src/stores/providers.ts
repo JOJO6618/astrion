@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { t } from '@/locales';
+import { codexSyncWarning } from '@/utils/codexModelSync';
 import { useModelStore } from './model';
 
 /**
@@ -252,7 +253,10 @@ export const useProvidersStore = defineStore('providers', {
         return {
           ok: true,
           modelsCount: typeof data.models_count === 'number' ? data.models_count : undefined,
-          modelsError: data.models_error || ''
+          modelsError:
+            entry.auth === 'codex_oauth' && (data.error || data.refreshed === false)
+              ? codexSyncWarning(data.fallback)
+              : data.models_error || ''
         };
       } catch (error: any) {
         return { ok: false, error: String(error?.message || error) };

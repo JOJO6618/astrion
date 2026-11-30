@@ -29,7 +29,10 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SETTINGS = '/api/codex/settings'
 PROXY_KEYS = ('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy')
-DEFAULT_VERSION = '0.153.4'
+# The Rust implementation moved its built-in floor to 0.172.0; the production
+# Python blueprint keeps its historical 0.153.4 baseline.
+RUST_DEFAULT_VERSION = '0.172.0'
+PYTHON_DEFAULT_VERSION = '0.153.4'
 _MISSING = object()
 OPENER = build_opener(ProxyHandler({}))
 
@@ -256,7 +259,7 @@ def run(binary: Path) -> None:
             document = stored(data)
             assert set(document) == set(UNKNOWN), document
             assert_unknown(document)
-            assert_get(base, browser, 'http://upper-http', DEFAULT_VERSION)
+            assert_get(base, browser, 'http://upper-http', RUST_DEFAULT_VERSION)
 
             reply = post_settings(base, browser, {
                 'proxy': 'file-from-rust', 'client_version': '9.9.9',
@@ -313,7 +316,7 @@ def run(binary: Path) -> None:
             reply = post_settings(python_base, {}, {'proxy': '', 'client_version': '   '})
             assert reply == {'success': True, 'proxy': None}, reply
             assert request(python_base, 'GET', SETTINGS)[0] == {
-                'success': True, 'proxy': None, 'client_version': DEFAULT_VERSION,
+                'success': True, 'proxy': None, 'client_version': PYTHON_DEFAULT_VERSION,
             }
             document = stored(data)
             assert set(document) == set(UNKNOWN), document
