@@ -140,7 +140,6 @@ export default {
   versioningMainActor: 'Main agent',
   versioningEnabledLabel: 'Enable versioning',
   versioningLoadingCheckpoints: 'Loading checkpoints…',
-  versioningBeforeInstruction: 'Restore to before this instruction',
   versioningWaitForIdle:
     'Restore is available when tasks are idle. Refresh after the tasks finish.',
   versioningRestoreResult: 'Restore results',
@@ -155,7 +154,7 @@ export default {
   filesCount: '{n} files',
   noCheckpoints: 'No version points',
   loadingDetail: 'Loading details...',
-  detailTitle: 'Checkpoint #{seq}',
+  detailTitle: 'Checkpoint {seq}',
   noDiffLines: 'No text changes to show',
   diffTruncated: 'Content too long, truncated',
   selectCheckpoint: 'Select a version point to view details',

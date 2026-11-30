@@ -24,12 +24,12 @@
 | --- | --- |
 | `GET` | `data.enabled`、`data.actors`（每项至少含 `id`、`name`）、`data.restore_available`。 |
 | `GET /checkpoints?actor_id=…` | 对象在 `data.items` 中的版本点列表。 |
-| `GET /checkpoints/{seq}?actor_id=…` | 该对象的单条版本点及文件变更详情，逐文件 `root` 标识实际执行根。 |
+| `GET /checkpoints/{seq}?actor_id=…` | 该对象的单条版本点及文件变更详情。新版逐文件 `root` 标识实际执行根，`worktree_root` 为历史工作树目录或 `null`。 |
 | `POST /restore` | 发送 `actor_id`、`seq`、`mode`、`tracking_mode`。成功时从 `data` 读取 `files`、`report_path`，主智能体复制时还读取新 `conversation_id`。失败时读取顶层 `error`，以及存在时的顶层 `files`、`report_path`。 |
 
 `files` 每项含 `path`、`status`，可含 `root` 和 `reason`。界面显示 `restored`、`unchanged`、`conflict`、`failed`、`pending` 对应文案，其他状态显示服务端原值。`reason` 和 `report_path` 可为 `null`。例如只回溯对话时，后端返回空文件列表与 `null` 报告路径。预检结合提交执行，由后端一次处理。
 
-前端先要求选择执行者，切换对象时清空上一个对象的版本点和详情，按视图和请求身份丢弃迟到结果。任务结束后可刷新恢复可用状态。回溯结果弹窗保留文件和报告信息，复制的新对话在结果关闭后打开。
+前端打开弹窗时默认选中主智能体并加载其版本点。切换对象时清空上一个对象的版本点和详情，按视图和请求身份丢弃迟到结果。详情文件行只显示 `worktree_root` 提供的工作树目录。任务结束后可刷新恢复可用状态。回溯结果弹窗保留文件和报告信息，复制的新对话在结果关闭后打开。
 
 ## 验证
 

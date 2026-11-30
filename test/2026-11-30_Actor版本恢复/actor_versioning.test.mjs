@@ -299,13 +299,17 @@ test('main and child keep their own instruction anchors when commands settle acr
   assert.notEqual(one.actor_anchor, two.actor_anchor);
   assertPaths(one.files, [[workspace, 'late.txt']]);
   assertPaths(two.files, [[mainRoot, 'collision.txt']]);
+  assert.equal(one.files[0].worktree_root, null);
+  assert.equal(two.files[0].worktree_root, mainRoot);
   assert.equal(await readFile(join(workspace, 'late.txt'), 'utf8'), 'late');
   const [childTwo, childOne] = await list(actor);
   assert.equal(childTwo.message, CHILD_TWO);
   assert.match(childOne.message, new RegExp(CHILD_ONE));
   assert.notEqual(childOne.actor_anchor, childTwo.actor_anchor);
-  assertPaths((await detail(actor, childOne.seq)).files, [[childRoot, 'child-first.txt']]);
+  const childOneDetail = await detail(actor, childOne.seq);
+  assertPaths(childOneDetail.files, [[childRoot, 'child-first.txt']]);
   assertPaths((await detail(actor, childTwo.seq)).files, [[childRoot, 'collision.txt']]);
+  assert.equal(childOneDetail.files[0].worktree_root, childRoot);
   const parentBefore = await parentInputs();
   assert.deepEqual(parentBefore.map(message => message.content), [MAIN_ONE, MAIN_TWO]);
 

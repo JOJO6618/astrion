@@ -155,7 +155,12 @@ pub(super) fn rows(
     if let Some(dir) = &record.directory
         && rows.iter().any(|row| row["actor_anchor"].is_string())
     {
-        super::actor_summary::decorate(dir, actor_id, &mut rows, seq.is_some()).map_err(storage)?;
+        let detail_workspace = seq.map(|_| {
+            crate::project_git::canonicalize(&workspace.path)
+                .unwrap_or_else(|_| workspace.path.clone())
+        });
+        super::actor_summary::decorate(dir, actor_id, &mut rows, detail_workspace.as_deref())
+            .map_err(storage)?;
     }
     for row in rows
         .iter_mut()

@@ -61,25 +61,29 @@ function fixture() {
     ...versioningMethods
   };
   const status = (available) => success({ enabled: true, actors, restore_available: available });
+  function open(available = true, checkpoint = { seq: 1 }) {
+    responses.push(status(available), success({ items: [checkpoint] }));
+    return host.openVersioningDialog();
+  }
   async function select(actorId, checkpoint = { seq: 1 }) {
-    responses.push(success({ items: [checkpoint] }), success({ seq: checkpoint.seq, files: [] }));
-    await host.selectVersioningActor(actorId);
+    if (actorId !== host.versioningActorId) {
+      responses.push(success({ items: [checkpoint] }));
+      await host.selectVersioningActor(actorId);
+    }
+    responses.push(success({ seq: checkpoint.seq, files: [] }));
     await host.selectVersioningCheckpoint(checkpoint.seq);
   }
-  return { host, requests, responses, confirms, navigations, refreshes, status, select };
+  return { host, requests, responses, confirms, navigations, refreshes, status, open, select };
 }
 
-test('requires an actor and ignores a checkpoint detail from an earlier actor', async () => {
+test('opens with the main actor and ignores a checkpoint detail from an earlier actor', async () => {
   const f = fixture();
-  f.responses.push(f.status(true));
-  await f.host.openVersioningDialog();
-  assert.equal(f.host.versioningActorId, '');
-  assert.deepEqual(
-    f.requests.map(({ url }) => url),
-    [base]
-  );
-  f.responses.push(success({ items: [{ seq: 1 }] }));
-  await f.host.selectVersioningActor('main');
+  const opening = f.open();
+  assert.equal(f.host.versioningActorId, 'main');
+  assert.equal(f.host.versioningActors[0].id, 'main');
+  await opening;
+  assert.deepEqual(f.requests.map(({ url }) => url), [base, `${base}/checkpoints?actor_id=main`]);
+  assert.equal(f.host.versioningCheckpoints[0].seq, 1);
   const oldDetail = deferred();
   f.responses.push(oldDetail.promise);
   const pending = f.host.selectVersioningCheckpoint(1);
@@ -94,12 +98,16 @@ test('requires an actor and ignores a checkpoint detail from an earlier actor', 
     `${base}/checkpoints?actor_id=instance%2Fwith%20id`,
     `${base}/checkpoints/1?actor_id=instance%2Fwith%20id`
   ]);
+  f.host.closeVersioningDialog();
+  await f.open();
+  assert.equal(f.host.versioningActorId, 'main');
+  assert.equal(f.host.versioningSelectedDetail, null);
+  assert.equal(f.requests.at(-1).url, `${base}/checkpoints?actor_id=main`);
 });
 
 test('blocks restore until the backend reports availability', async () => {
   const f = fixture();
-  f.responses.push(f.status(false));
-  await f.host.openVersioningDialog();
+  await f.open(false);
   await f.select('main');
   await f.host.confirmVersioningRestore();
   assert.equal(f.confirms.length, 0);
@@ -112,8 +120,7 @@ test('blocks restore until the backend reports availability', async () => {
 
 test('subagent overwrites its own checkpoint and preserves top-level conflict details', async () => {
   const f = fixture();
-  f.responses.push(f.status(true));
-  await f.host.openVersioningDialog();
+  await f.open();
   await f.select(child, { seq: 1, boundary: 'before' });
   f.host.versioningRestoreMode = 'copy';
   f.host.versioningTrackingMode = 'workspace_and_conversation';
@@ -147,8 +154,7 @@ test('subagent overwrites its own checkpoint and preserves top-level conflict de
 
 test('main copy accepts a legacy checkpoint and keeps the report visible before navigation', async () => {
   const f = fixture();
-  f.responses.push(f.status(true));
-  await f.host.openVersioningDialog();
+  await f.open(true, { seq: '1' });
   await f.select('main', { seq: '1' });
   f.host.versioningRestoreMode = 'copy';
   f.responses.push(success({ conversation_id: 'conv_copy', files: [], report_path: null }));
@@ -172,8 +178,7 @@ test('main copy accepts a legacy checkpoint and keeps the report visible before 
 
 test('overwrite refreshes the current conversation, subagents and sidebar with results still visible', async () => {
   const f = fixture();
-  f.responses.push(f.status(true));
-  await f.host.openVersioningDialog();
+  await f.open();
   await f.select(child);
   f.host.versioningTrackingMode = 'workspace_and_conversation';
   const files = [{ path: 'changed.js', status: 'restored', root: '/worktree', reason: null }];

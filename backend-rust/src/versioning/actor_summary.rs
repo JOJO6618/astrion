@@ -16,8 +16,9 @@ pub(super) fn decorate(
     session: &Dir,
     actor_id: &str,
     rows: &mut [Value],
-    detail: bool,
+    detail_workspace: Option<&Path>,
 ) -> io::Result<()> {
+    let detail = detail_workspace.is_some();
     let directory = actor::actor_dir(session, actor_id, false)?;
     let archive = directory
         .as_ref()
@@ -40,15 +41,24 @@ pub(super) fn decorate(
         let mut files = Vec::new();
         let mut insertions = 0;
         let mut deletions = 0;
-        let mut groups = BTreeMap::<(&Path, &str), Vec<Segment<'_>>>::new();
+        let mut groups = BTreeMap::<(&Path, &str), (Option<&Path>, Vec<Segment<'_>>)>::new();
         for edit in edits.get(anchor).into_iter().flatten() {
-            let segments = groups.entry((&edit.root, &edit.path)).or_default();
+            let (worktree_root, segments) = groups.entry((&edit.root, &edit.path)).or_default();
+            if let Some(workspace) = detail_workspace
+                && worktree_root.is_none()
+            {
+                *worktree_root = edit
+                    .checkout
+                    .as_ref()
+                    .and_then(|checkout| checkout.worktree_root())
+                    .filter(|root| !workspace.starts_with(root));
+            }
             match segments.last_mut() {
                 Some((_, after)) if **after == edit.before => *after = &edit.after,
                 _ => segments.push((&edit.before, &edit.after)),
             }
         }
-        for ((root, path), segments) in groups {
+        for ((root, path), (worktree_root, segments)) in groups {
             let segments: Vec<_> = segments.into_iter().filter(|(a, b)| a != b).collect();
             if segments.is_empty() {
                 continue;
@@ -91,7 +101,11 @@ pub(super) fn decorate(
             }
             insertions += added;
             deletions += removed;
-            files.push(json!({"path":path,"root":root,"status":status,"insertions":added,"deletions":removed,"patch_lines":patch,"patch_truncated":truncated}));
+            files.push(json!({
+                "path": path, "root": root, "worktree_root": worktree_root, "status": status,
+                "insertions": added, "deletions": removed, "patch_lines": patch,
+                "patch_truncated": truncated
+            }));
         }
         row["pending_files"] = json!(pending_files);
         row["insertions"] = json!(insertions);
