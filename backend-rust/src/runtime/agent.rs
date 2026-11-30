@@ -181,7 +181,7 @@ async fn run_inner(
         } else {
             Default::default()
         };
-        let calls = validated_calls(&completion.message, &mut used_ids, |name, arguments| {
+        let calls = validated_calls(&completion.message, &mut used_ids, deferred.as_ref(), &complete_schemas, |name, arguments| {
             if disabled.contains(name) { return Ok(false); }
             if let Some(run) = &goal
                 && runtime.goals.interaction_denied(run, name, arguments, false).map_err(|error| error.message)?
@@ -268,7 +268,7 @@ async fn run_inner(
         let tool_count = calls.len() as u64;
         let mut batch = Vec::with_capacity(calls.len() + 1);
         batch.push(completion.message);
-        let questions = calls.iter().filter(|call| !call.interaction_denied
+        let questions = calls.iter().filter(|call| call.error.is_none() && !call.interaction_denied
             && !disabled.contains(&call.name) && call.name == crate::interactions::ASK_USER
             && interaction_names.contains(&call.name)).collect::<Vec<_>>();
         for call in &questions {
@@ -285,7 +285,7 @@ async fn run_inner(
                 || (workflow && answer.is_none() && !crate::mcp::is_tool(&call.name)
                     && super::tool_categories::disabled_tool_names(&runtime.task_tool_categories(task_id)?.rows)
                         .any(|name| name == call.name));
-            let monitor = (workflow && !call.interaction_denied && !tool_disabled
+            let monitor = (workflow && call.error.is_none() && !call.interaction_denied && !tool_disabled
                 && matches!(call.name.as_str(), "read_file" | WRITE_NAME | EDIT_NAME))
                 .then(|| (Runtime::process_monitor_id(), call.arguments.clone()));
             if let Some((id, args)) = &monitor {
@@ -297,6 +297,8 @@ async fn run_inner(
             let mut read_state = None;
             let mut result = if tool_disabled {
                 json!({"success":false,"error_code":"tool_disabled","error":super::tool_categories::DISABLED_MESSAGE})
+            } else if let Some(error) = call.error {
+                error
             } else if call.interaction_denied {
                 json!({"success":false,"error_code":"goal_interaction_denied","error":INTERACTION_DENIED})
             } else if workflow && call.name == super::tool_loading::NAME {
@@ -608,11 +610,14 @@ struct ToolCall {
     name: String,
     arguments: Value,
     interaction_denied: bool,
+    error: Option<Value>,
 }
 
 fn validated_calls(
     message: &Value,
     used_ids: &mut HashSet<String>,
+    state: Option<&super::tool_loading::State>,
+    complete: &[Value],
     validate: impl Fn(&str, &Value) -> Result<bool, String>,
 ) -> Result<Vec<ToolCall>, String> {
     let Some(calls) = message["tool_calls"].as_array() else {
@@ -628,16 +633,26 @@ fn validated_calls(
             if used_ids.contains(id) || !batch_ids.insert(id.to_owned()) {
                 return Err(format!("Duplicate tool call ID: {id}"));
             }
-            let arguments =
-                serde_json::from_str(function["arguments"].as_str().unwrap_or_default())
-                    .map_err(|_| format!("Invalid {name} arguments"))?;
-            let interaction_denied = validate(name, &arguments)?;
-            Ok(ToolCall {
-                id: id.into(),
-                name: name.into(),
-                arguments,
-                interaction_denied,
-            })
+            let raw: Value = serde_json::from_str(function["arguments"].as_str().unwrap_or_default())
+                .map_err(|_| format!("Invalid {name} arguments"))?;
+            let wrapped = name == super::tool_loading::CALL;
+            let (target, arguments, error) = if wrapped {
+                let target = raw["tool_name"].as_str().filter(|s| !s.is_empty()).unwrap_or(name).to_owned();
+                match super::tool_loading::dispatch::resolve(state, complete, &target, &raw) {
+                    Ok(args) => (target, args, None),
+                    Err(error) => (target, super::tool_loading::dispatch::unpack(&raw).unwrap_or(raw), Some(error)),
+                }
+            } else {
+                (name.into(), raw, super::tool_loading::dispatch::direct_error(state, name))
+            };
+            let mut call = ToolCall { id: id.into(), name: target, arguments, interaction_denied: false, error };
+            if call.error.is_some() { return Ok(call); }
+            match validate(&call.name, &call.arguments) {
+                Ok(denied) => call.interaction_denied = denied,
+                Err(error) if wrapped => call.error = Some(super::tool_loading::failure(&error)),
+                Err(error) => return Err(error),
+            }
+            Ok(call)
         })
         .collect::<Result<Vec<ToolCall>, String>>()?;
     used_ids.extend(batch_ids);

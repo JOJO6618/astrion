@@ -478,10 +478,7 @@ impl Runtime {
                     .unwrap_or(0)
                     .saturating_add(1)
             );
-            if meta["tool_loading"].is_object() {
-                meta["tool_loading"]["pending"] = meta["tool_loading"]["deferred_set"].clone();
-                meta["tool_loading"]["loaded"] = json!([]);
-            }
+            super::tool_loading::promote(meta);
             system_prompt::invalidate_after_compression(meta.as_object_mut().unwrap());
             current["token_statistics"]["current_context_tokens"] = json!(0);
             current["token_statistics"]["cache_cold_start_pending"] = json!(true);

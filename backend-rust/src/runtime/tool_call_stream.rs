@@ -63,7 +63,13 @@ impl ToolCallStream {
             tool.id = delta.id.to_owned();
         }
         if !delta.name.is_empty() {
-            tool.name = delta.name.to_owned();
+            if delta.name == super::tool_loading::CALL {
+                if !tool.prepared {
+                    let Some(target) = super::tool_intent::complete_string_field(delta.arguments, "tool_name")
+                        .filter(|name| !name.is_empty()) else { return events; };
+                    tool.name = target;
+                }
+            } else { tool.name = delta.name.to_owned(); }
         }
         let (intent, complete) = if self.intent_enabled {
             detect_intent(delta.arguments)

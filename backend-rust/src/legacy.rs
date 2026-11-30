@@ -585,6 +585,7 @@ impl LegacyDocument {
 
 fn public_message(message: &Value) -> Value {
     let mut projected = public_history_message(message);
+    crate::runtime::tool_loading::project_calls_for_display(&mut projected);
     if let Some(metadata) = projected.get_mut("metadata").and_then(Value::as_object_mut) {
         metadata.shift_remove("responses_reasoning_items");
         metadata.shift_remove("_responses_connection");

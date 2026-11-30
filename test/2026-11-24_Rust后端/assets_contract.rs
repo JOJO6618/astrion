@@ -963,7 +963,7 @@ fn agent_creation_preferences_freeze_defaults_tool_loading_and_compression() {
         json!({"browser_tools_enabled":true,"git_worktree_enabled":true,
         "compress_limit_tokens":100_001,"compress_limit_source":"snapshot",
         "tool_loading":{"enabled":true,"deferred_set":["submit_schedule","create_skill"],
-        "initial_exposed":[],"loaded":[],"pending":["submit_schedule","create_skill"]}})
+        "promoted":[],"initial_exposed":[],"loaded":[],"pending":["submit_schedule","create_skill"]}})
     );
     fs::write(
         data.join("personalization.json"),

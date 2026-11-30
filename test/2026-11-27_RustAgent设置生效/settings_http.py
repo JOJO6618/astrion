@@ -38,14 +38,27 @@ class Provider(LocalServices):
         receipts = [json.loads(row['content']) for row in body['messages'] if row['role'] == 'tool']
         if user == 'Fixture three' and not receipts:
             return [call('load_tools', 'local-load', {
-                'tool_names': [STATUS, WORKTREE], 'intent': '加载测试工具',
+                'tool_names': [STATUS], 'intent': '加载测试工具',
             })]
         if user == 'Fixture three':
             receipt, = receipts
             assert receipt['success'] is True, receipt
-            assert receipt['loaded_now'] == [STATUS, WORKTREE], receipt
+            assert receipt['loaded_now'] == [STATUS], receipt
             for tool in receipt['tools']:
-                assert_declares_intent(tool['function']['parameters'])
+                assert 'intent' not in tool['function']['parameters']['properties']
+                assert 'intent' not in tool['function']['parameters'].get('required', [])
+        if user == 'After first compression' and not receipts:
+            return [call(STATUS, 'native-status', {'intent':'inspect agents'}),
+                    call('load_tools', 'second-load', {'tool_names':[WORKTREE], 'intent':'inspect worktree definition'})]
+        if user == 'After first compression':
+            assert receipts[-2]['success'] and receipts[-1]['loaded_now'] == [WORKTREE], receipts
+        if user == 'After second compression':
+            assert STATUS in schemas(body) and 'call_loaded_tool' not in schemas(body)
+            if not receipts:
+                return [call('call_loaded_tool', 'promoted-fallback', {
+                    'tool_name': STATUS, 'arguments': {}, 'intent': 'inspect agents',
+                })]
+            assert receipts[-1]['success'] and 'results' in receipts[-1], receipts
         return 'Model fixture completed'
 
 
@@ -128,7 +141,7 @@ def run():
                 assert CATALOG not in frozen and '## Git worktree' not in frozen
                 assert DISABLED in frozen and f'{STATUS}：已被设置禁用' in frozen
                 tool_map = schemas(a)
-                assert not {'load_tools', STATUS, WORKTREE} & tool_map.keys()
+                assert not {'load_tools', 'call_loaded_tool', STATUS, WORKTREE} & tool_map.keys()
                 assert {'search_skills', 'read_skill'} <= tool_map.keys()
                 assert '产出型任务，开始前先用 search_skills 检索' in frozen
                 assert 'intent' not in tool_map[READ]['properties']
@@ -159,9 +172,26 @@ def run():
                 assert STATUS in catalog and WORKTREE in catalog
                 assert '【道德准则：低】' in prompt and '【成人内容限制：低】' in prompt
                 tools = schemas(c)
-                assert tools[STATUS]['properties'] == tools[WORKTREE]['properties'] == {}
+                assert not {STATUS, WORKTREE} & tools.keys()
+                assert_declares_intent(tools['call_loaded_tool'])
                 assert_declares_intent(tools['load_tools'])
-                assert c['tools'] == d['tools'], 'Loading complete schemas changed the stub prefix'
+                assert c['tools'] == d['tools'], 'Loading complete schemas changed the tool prefix'
+                for phase, native in [('After first compression', {STATUS}), ('After second compression', {STATUS, WORKTREE})]:
+                    job = browser.api('POST', f'/api/conversations/{second}/compress' + URL_SUFFIX, status=202)
+                    assert wait_for_task(browser, job) == second
+                    send(browser, second, phase)
+                    rebuilt = provider.captures[-1]
+                    menu = schemas(rebuilt)
+                    assert native == {STATUS, WORKTREE} & menu.keys()
+                    assert ('call_loaded_tool' in menu) == (native == {STATUS})
+                    for name in native:
+                        assert_declares_intent(menu[name])
+                    prompt = rebuilt['messages'][0]['content']
+                    if native == {STATUS}:
+                        catalog = prompt.split(CATALOG, 1)[1].strip().split('\n\n', 1)[0]
+                        assert WORKTREE in catalog and STATUS not in catalog
+                    else:
+                        assert CATALOG not in prompt
                 assert not provider.errors, provider.errors
         finally:
             provider.shutdown()

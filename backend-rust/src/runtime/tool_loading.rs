@@ -1,19 +1,40 @@
 //! Deferred definitions remain in the checkpointed tool history.
-use std::collections::HashSet;
+pub(super) mod dispatch;
+pub(crate) use dispatch::project_calls_for_display;
+use std::{borrow::Cow, collections::HashSet};
 
 use serde_json::{Value, json};
+
+/// Read the business tool from a stored call without changing provider replay or review.
+pub(crate) fn target_name(call: &Value) -> Option<Cow<'_, str>> {
+    let function = &call["function"];
+    let name = function["name"].as_str()?;
+    if name != CALL {
+        return Some(Cow::Borrowed(name));
+    }
+    #[derive(serde::Deserialize)]
+    struct Target { tool_name: String }
+    let args = &function["arguments"];
+    if let Some(text) = args.as_str() {
+        return serde_json::from_str::<Target>(text).ok().map(|target| Cow::Owned(target.tool_name));
+    }
+    args["tool_name"].as_str().map(Cow::Borrowed)
+}
 
 use crate::{conversation_db::Database, web_assets::personalization::deferred_registry};
 
 use super::Runtime;
 
 pub(super) const NAME: &str = "load_tools";
+pub(crate) const CALL: &str = "call_loaded_tool";
 
 #[derive(Clone)]
 pub(super) struct State {
     deferred: Vec<String>,
     exposed: Vec<String>,
     loaded: Vec<String>,
+    // Absent in sessions whose frozen instructions still describe native stubs.
+    promoted: Option<Vec<String>>,
 }
 
 impl State {
@@ -27,31 +48,48 @@ impl State {
         let deferred: Vec<_> = names(&raw["deferred_set"]).into_iter()
             .filter(|name| supported.contains(name.as_str())).collect();
         let loaded = names(&raw["loaded"]).into_iter().filter(|name| deferred.contains(name)).collect();
-        Some(Self { deferred, loaded, exposed: names(&raw["initial_exposed"]) })
+        let promoted = raw["promoted"].as_array().map(|_| names(&raw["promoted"]).into_iter()
+            .filter(|name| deferred.contains(name)).collect());
+        Some(Self { deferred, loaded, promoted, exposed: names(&raw["initial_exposed"]) })
     }
 
     fn value(&self) -> Value {
-        let pending: Vec<_> = self.deferred.iter().filter(|name| !self.loaded.contains(name)).collect();
-        json!({"enabled":true,"deferred_set":self.deferred,"initial_exposed":self.exposed,"loaded":self.loaded,"pending":pending})
+        let pending: Vec<_> = self.deferred.iter().filter(|name| self.pending(name)).collect();
+        let mut raw = json!({"enabled":true,"deferred_set":self.deferred,"initial_exposed":self.exposed,"loaded":self.loaded,"pending":pending});
+        if let Some(promoted) = &self.promoted { raw["promoted"] = json!(promoted); }
+        raw
+    }
+
+    pub(super) fn indirect(&self, tool: &str) -> bool {
+        self.promoted.is_some() && self.hidden(tool)
+    }
+
+    fn hidden(&self, tool: &str) -> bool {
+        self.deferred.iter().any(|item| item == tool)
+            && !self.promoted.iter().flatten().any(|item| item == tool)
     }
 
     pub(super) fn pending(&self, tool: &str) -> bool {
-        self.deferred.iter().any(|name| name == tool) && !self.loaded.iter().any(|name| name == tool)
+        self.hidden(tool) && !self.loaded.iter().any(|name| name == tool)
     }
 
     fn available_in(&self, complete: &[Value]) -> bool {
-        complete.iter().filter_map(name).any(|tool| self.deferred.iter().any(|deferred| deferred == tool))
+        complete.iter().filter_map(name).any(|tool| self.hidden(tool))
     }
 
     pub(super) fn schemas(&self, complete: &[Value], intent_enabled: bool) -> Vec<Value> {
-        let mut schemas: Vec<_> = complete.iter().map(|spec| {
-            match name(spec) {
-                Some(tool) if self.deferred.iter().any(|item| item == tool) => stub(tool, spec),
-                _ => spec.clone(),
-            }
+        let mut schemas: Vec<_> = complete.iter().filter_map(|spec| match name(spec) {
+            Some(tool) if self.hidden(tool) => self.promoted.is_none().then(|| stub(tool, spec)),
+            _ => Some(spec.clone()),
         }).collect();
         if self.available_in(complete) {
             let mut loader = schema();
+            if self.promoted.is_some() {
+                loader["function"]["description"] = json!("按名加载工具的业务参数定义。加载后通过 call_loaded_tool 执行。");
+                let mut caller = call_schema();
+                super::tool_intent::configure_schema(&mut caller, intent_enabled);
+                schemas.push(caller);
+            }
             super::tool_intent::configure_schema(&mut loader, intent_enabled);
             schemas.push(loader);
         }
@@ -66,8 +104,8 @@ impl State {
             return failure("tool_names 需要包含非空的工具名称。");
         }
         let requested = names(raw);
-        if requested.iter().any(|tool| !self.deferred.contains(tool)) {
-            return failure("只能加载当前对话按需加载目录中的工具。");
+        if requested.iter().any(|tool| !self.hidden(tool)) {
+            return failure("只能加载当前按需目录中的工具；已列为原生的工具可以直接调用。");
         }
         let mut new = Vec::new();
         let mut old = Vec::new();
@@ -75,7 +113,9 @@ impl State {
         let mut definitions = Vec::new();
         for tool in &requested {
             if let Some(definition) = complete.iter().find(|spec| name(spec) == Some(tool)) {
-                definitions.push(definition.clone());
+                let mut definition = definition.clone();
+                if self.promoted.is_some() { super::tool_intent::configure_schema(&mut definition, false); }
+                definitions.push(definition);
                 if self.pending(tool) { new.push(tool.clone()); } else { old.push(tool.clone()); }
             } else {
                 unavailable.push(tool);
@@ -84,12 +124,13 @@ impl State {
         if definitions.is_empty() {
             return json!({"success":false,"error":"这些工具当前不可用。","unavailable":unavailable});
         }
-        if new.is_empty() {
-            return failure("请求的工具已加载。请直接调用目标工具。");
-        }
+        let usage = if self.promoted.is_some() {
+            "请调用 call_loaded_tool，将目标名称填入 tool_name，按对应 parameters 将业务参数对象填入 arguments。"
+        } else { "请直接调用目标工具。" };
+        if new.is_empty() { return failure(&format!("请求的工具已加载。{usage}")); }
         self.loaded.extend(new.iter().cloned());
         json!({"success":true,"tools":definitions,"loaded_now":new,"already_loaded":old,
-            "unavailable":unavailable,"message":"完整定义已返回。请直接调用目标工具。"})
+            "unavailable":unavailable,"message":format!("完整定义已返回。{usage}")})
     }
 }
 
@@ -108,6 +149,7 @@ impl Runtime {
             state.exposed = complete.iter().filter_map(name)
                 .filter(|name| !state.deferred.iter().any(|value| value == name)).map(str::to_owned).collect();
             state.exposed.push(NAME.into());
+            if state.promoted.is_some() { state.exposed.push(CALL.into()); }
             db.set_field(&id, "metadata", "tool_loading", &state.value())?;
         }
         Ok(Some(state))
@@ -139,7 +181,7 @@ pub(super) fn catalog(raw: &Value, available: &HashSet<String>) -> String {
     let Some(state) = State::parse(raw) else { return String::new(); };
     deferred_registry().iter().filter_map(|group| {
         let tools: Vec<_> = group["tools"].as_array()?.iter().filter_map(Value::as_str)
-            .filter(|name| available.contains(*name) && state.deferred.iter().any(|value| value == name)).collect();
+            .filter(|name| available.contains(*name) && state.hidden(name)).collect();
         if tools.is_empty() { return None; }
         let (label, hint) = match group["key"].as_str()? {
             "schedules" => ("定时任务", "管理定时 Agent 计划"),
@@ -186,6 +228,25 @@ fn schema() -> Value {
     }})
 }
 
+pub(super) fn promote(metadata: &mut Value) {
+    let Some(mut state) = State::parse(&metadata["tool_loading"]) else { return; };
+    let promoted = state.promoted.get_or_insert_with(Vec::new);
+    for tool in state.loaded.drain(..) {
+        if !promoted.contains(&tool) { promoted.push(tool); }
+    }
+    metadata["tool_loading"] = state.value();
+}
+
+fn call_schema() -> Value {
+    json!({"type":"function","function":{"name":CALL,"strict":false,
+        "description":"执行已加载的目录工具。一次调用对应一个目标。",
+        "parameters":{"type":"object","additionalProperties":false,"properties":{
+            "intent":{"type":"string","description":"用不超过15个字描述目标工具的实际操作，如‘新建工作树’，避免写‘调用enter_worktree工具’。"},
+            "tool_name":{"type":"string","description":"load_tools 返回的目标工具名"},
+            "arguments":{"type":"object","additionalProperties":true,"description":"按加载的定义直接填写 JSON 对象，保留嵌套值的类型。不要转成字符串、加代码围栏或重复填写 intent。"}
+        },"required":["tool_name","arguments"]}}})
+}
+
 fn stub(name: &str, schema: &Value) -> Value {
     let description = schema["function"]["description"].as_str().unwrap_or_default();
     let summary = description.split(['\n', '。']).next().unwrap_or_default().trim();
@@ -195,3 +256,7 @@ fn stub(name: &str, schema: &Value) -> Value {
         "parameters":{"type":"object","properties":{}}
     }})
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-01_渐进工具调用/dispatch.rs"]
+mod tests;

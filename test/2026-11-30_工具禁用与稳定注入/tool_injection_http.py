@@ -63,14 +63,14 @@ class Services(LocalServices):
             assert self.server.resume.wait(8), 'Timed out waiting for category settings'
             return [
                 call('read_file', 'disable-read', {'path': FILENAME}),
-                call('run_command', 'disable-command', {'command': 'echo fixture > unexpected.txt'}),
+                call('call_loaded_tool', 'disable-command', {'tool_name':'run_command', 'arguments':{'command':'echo fixture > unexpected.txt'}}),
                 call('sleep', 'disable-sleep', {'seconds': 0.01}),
                 call(STATUS, 'disable-stub', {}),
                 call('ask_user', 'disable-question', {'question': 'Fixture prompt'}),
                 call('todo_create', 'allowed-todo', {
                     'overview': 'Tool injection fixture', 'tasks': [{'title': 'Check tools'}],
                 }),
-                call(MCP_ALIAS, 'allowed-mcp', {}),
+                call('call_loaded_tool', 'allowed-mcp', {'tool_name':MCP_ALIAS, 'arguments':{}}),
             ]
         if message == REENABLE and 'enabled-read' not in receipts:
             return [call('read_file', 'enabled-read', {'path': FILENAME}),
@@ -139,8 +139,8 @@ def verify(browser: Browser, service: ThreadingHTTPServer, workspace: Path) -> N
     assert f'{STATUS}：已被设置禁用' in frozen.split(DISABLED, 1)[1]
     assert 'read_file：已被设置禁用' not in frozen
     assert STATUS in frozen.split(CATALOG, 1)[1].strip().split('\n\n', 1)[0]
-    assert schemas(before)[STATUS]['properties'] == {}
-    assert {'load_tools', 'read_file', 'run_command', 'sleep', 'ask_user', MCP_ALIAS} <= schemas(before).keys()
+    assert STATUS not in schemas(before)
+    assert {'load_tools', 'call_loaded_tool', 'read_file', 'run_command', 'sleep', 'ask_user', MCP_ALIAS} <= schemas(before).keys()
     assert json.dumps(after['tools']) == json.dumps(before['tools'])
     assert user_messages(after) == [TOGGLE]
     results = tool_results(after)
@@ -179,7 +179,7 @@ def verify(browser: Browser, service: ThreadingHTTPServer, workspace: Path) -> N
     assert omitted['messages'][0]['content'] == frozen
     assert user_messages(refreshed) == [TOGGLE, REENABLE, OMIT]
     expected = [tool for tool in before['tools']
-                if tool['function']['name'] not in names_to_omit | {'load_tools'}]
+                if tool['function']['name'] not in names_to_omit | {'load_tools','call_loaded_tool'}]
     assert omitted['tools'] == expected, schemas(omitted).keys()
     assert MCP_ADDED in schemas(refreshed)
     assert [tool for tool in refreshed['tools'] if tool['function']['name'] != MCP_ADDED] == expected
