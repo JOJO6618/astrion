@@ -81,6 +81,7 @@ export const syncMethods = {
     // 独立全屏路由（工作流编辑器等）下不恢复对话、不改写 URL
     if (this.isConversationIndependentRoute()) return;
     if (data && data.conversation_id) {
+      if (this.currentConversationId !== data.conversation_id) this.conversationTitleWaitUntil = 0;
       this.currentConversationId = data.conversation_id;
       if (data.title) {
         this.currentConversationTitle = data.title;

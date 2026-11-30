@@ -21,6 +21,7 @@ export function useChat(onTaskError: (data: Record<string, any>) => void, initia
   const openingId = ref(initialId);
   const openingFailed = ref(false);
   const sending = ref(false);
+  const createdOnSend = ref('');
   const model = ref('');
   const thinking = ref(true);
   const effort = ref<string | null>(null);
@@ -250,8 +251,10 @@ export function useChat(onTaskError: (data: Record<string, any>) => void, initia
       // Navigation during acceptance must not make the new task own this page.
       if (!owns(token)) return { ...result, ownsPage: false };
       viewingLeaf.value = null;
-      apply(await loadView(result.conversation_id), token);
+      const view = await loadView(result.conversation_id);
       if (owns(token)) {
+        if (!payload.conversation_id) createdOnSend.value = result.conversation_id;
+        apply(view, token);
         const url = `/chat/${result.conversation_id.replace(/^conv_/, '')}`;
         window.history.replaceState({}, '', url);
         schedule(token, true);
@@ -391,6 +394,7 @@ export function useChat(onTaskError: (data: Record<string, any>) => void, initia
     network,
     presentationId,
     cid,
+    createdOnSend,
     incompatibleId,
     path,
     messages,

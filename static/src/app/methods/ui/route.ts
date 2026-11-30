@@ -86,19 +86,13 @@ export const routeMethods = {
       return { success: false, error: String(error?.message || error) };
     }
     if (independent) return;
-    // 在路由解析期间抑制标题动画，避免预置"新对话"闪烁
-    this.suppressTitleTyping = true;
-    this.titleReady = false;
     this.currentConversationTitle = '';
-    this.titleTypingText = '';
+    this.conversationTitleWaitUntil = 0;
     if (!path || explicitNew) {
       this.currentConversationId = null;
       this.currentConversationTitle = t('common.newConversation');
       this.logMessageState('bootstrapRoute:clear-messages-for-new');
       this.messages = [];
-      this.titleReady = true;
-      this.suppressTitleTyping = false;
-      this.startTitleTyping(t('common.newConversation'), { animate: false });
       this.initialRouteResolved = true;
       this.refreshBlankHeroState();
       if (!owns()) return { success: false, superseded: true };
@@ -134,10 +128,6 @@ export const routeMethods = {
     this.initialRouteResolved = true;
     if (result.migrationRequired) return result;
     if (!result.success) return this.failConversationOpening(result.error);
-    this.currentConversationTitle = result.title || '';
-    this.titleReady = true;
-    this.suppressTitleTyping = false;
-    this.startTitleTyping(this.currentConversationTitle, { animate: false });
     this.fetchConversationTokenStatistics();
     this.updateCurrentContextTokens();
     await restoreRouteDraft(this, 'bootstrap-route:conversation');

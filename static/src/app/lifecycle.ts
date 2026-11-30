@@ -150,10 +150,6 @@ export function beforeUnmount() {
 
   // 移除拖拽上传监听
   this.teardownDragAndDrop();
-  if (this.titleTypingTimer) {
-    clearInterval(this.titleTypingTimer);
-    this.titleTypingTimer = null;
-  }
   const cleanup = this.destroyEasterEggEffect(true);
   if (cleanup && typeof cleanup.catch === 'function') {
     cleanup.catch(() => {});

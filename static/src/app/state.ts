@@ -102,12 +102,7 @@ export function dataState() {
     blankHeroExiting: false,
     blankWelcomeText: '',
     lastBlankConversationId: null,
-    // 对话标题打字效果
-    titleTypingText: '',
-    titleTypingTarget: '',
-    titleTypingTimer: null,
-    titleReady: false,
-    suppressTitleTyping: false,
+    conversationTitleWaitUntil: 0,
     headerMenuOpen: false,
     // 头部模型菜单里被折叠的提供商组 id 列表（会话内状态，不持久化）
     collapsedModelGroups: [],

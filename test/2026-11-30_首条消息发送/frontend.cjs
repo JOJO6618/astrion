@@ -13,10 +13,18 @@ test('task index and bootstrap titles update local lists without a navigation wr
       updateTitle: (...args) => commands.push(args)
     })}, '../auxiliaryOwnership':{}, '../conversation/session':{}
   });
-  const host = {isPlaceholderConversationTitle: () => false, currentHostWorkspaceId:'ws'};
-  for (const source of ['task-index', 'task-index', 'snapshot', 'task-event']) {
-    titleMethods.applyConversationTitleUpdate.call(host, 'conv_A', 'title', source);
-  }
+  const host = {
+    isPlaceholderConversationTitle: () => false, currentHostWorkspaceId: 'ws',
+    currentConversationId: 'conv_A', currentConversationTitle: 'first message',
+    conversationTitleWaitUntil: Date.now() + 60_000, $forceUpdate: noop
+  };
+  const apply = (title, source) => titleMethods.applyConversationTitleUpdate.call(host, 'conv_A', title, source);
+  apply('first message', 'task-index');
+  apply('first message', 'snapshot');
+  apply('title', 'task-event');
+  apply('first message', 'task-index');
+  assert.equal(host.conversationTitleWaitUntil, 0);
+  assert.equal(host.currentConversationTitle, 'title');
   assert.equal(lists.length, 4);
   assert.deepEqual(commands, [['conv_A','title','ws']]);
 });
@@ -66,8 +74,15 @@ function firstSend() {
     enterConversation: async () => ({success:true})
   };
   const session = sessions.beginConversationSession(host, '', 'ws');
-  const requests = [], binds = [], attachments = [];
-  const tabs = { bindConversation() { const p = deferred(); binds.push(p); return p.promise; } };
+  const requests = [], binds = [], attachments = [], titleUpdates = [];
+  const tabs = {
+    bindConversation(...args) {
+      const pending = deferred();
+      binds.push({ ...pending, args });
+      return pending.promise;
+    },
+    updateTitle(...args) { titleUpdates.push(args); }
+  };
   const tabStore = {useConversationTabsStore: () => tabs};
   const owner = {
     MessageRejectedError: class extends Error {},
@@ -93,7 +108,7 @@ function firstSend() {
     '../conversation/session':sessions
   });
   Object.assign(host, send.sendMethods);
-  return {host, session, sessions, requests, binds, attachments};
+  return {host, session, sessions, requests, binds, attachments, titleUpdates};
 }
 
 test('one bubble before any response, plus binding-only retry after task acceptance', async () => {
@@ -116,8 +131,12 @@ test('one bubble before any response, plus binding-only retry after task accepta
   assert.equal(await sent, true);
   assert.equal(bubble.deliveryState, 'sync-failed');
   const retry = bubble.retryDelivery();
+  assert.equal(f.binds[1].args[3], 'common.newConversation');
+  f.host.currentConversationTitle = 'Generated title';
+  f.host.conversationTitleWaitUntil = 0;
   f.binds[1].resolve({bound:true});
   await retry;
+  assert.deepEqual(f.titleUpdates, [['conv_A', 'Generated title', 'ws']]);
   assert.equal(f.host.inputMessage, 'next draft');
   assert.equal(f.requests.length, 1);
   assert.equal(f.attachments.length, 1);

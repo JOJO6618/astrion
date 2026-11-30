@@ -96,16 +96,12 @@ export const workspaceNavigationMethods = {
       !this.historyLoading &&
       workspaceId === String(this.currentHostWorkspaceId || '')
     ) {
-      this.suppressTitleTyping = false;
-      this.titleReady = true;
       return { success: true, skipped: true };
     }
     this.flushReasoningEffortSave?.();
     const draftSave = options.prepared ? Promise.resolve() : saveSourceDraft(this);
     const session = this.beginConversationView(id, workspaceId);
     const owns = () => ownsConversationSession(this, session);
-    this.suppressTitleTyping = true;
-    this.titleReady = false;
     this.hostWorkspaceSwitching = workspaceId !== String(this.currentHostWorkspaceId || '');
     try {
       // Storage/target draft can be read with explicit identity before selection.
@@ -132,8 +128,6 @@ export const workspaceNavigationMethods = {
           void this.loadConversationsList({ background: true, autoEnter: false });
         }
       } else if (!result?.migrationRequired) {
-        this.suppressTitleTyping = false;
-        this.titleReady = true;
         this.uiPushToast({
           title: t('appMessages.loadConversationFailedTitle'),
           message: result?.error || result?.message || t('appMessages.serverNotSuccessMessage'),
@@ -144,8 +138,6 @@ export const workspaceNavigationMethods = {
       return result;
     } catch (error) {
       if (!owns()) return { success: false, superseded: true };
-      this.suppressTitleTyping = false;
-      this.titleReady = true;
       this.uiPushToast({
         title: t('appMessages.loadConversationErrorTitle'),
         message: String(error?.message || error),
@@ -222,9 +214,7 @@ export const workspaceNavigationMethods = {
       this.messages = [];
       this.currentConversationId = null;
       this.currentConversationTitle = t('common.newConversation');
-      this.titleReady = true;
-      this.suppressTitleTyping = false;
-      this.startTitleTyping(this.currentConversationTitle, { animate: false });
+      this.conversationTitleWaitUntil = 0;
       this.applyNewConversationView(view);
       this.conversationHasImages = false;
       this.conversationHasVideos = false;
