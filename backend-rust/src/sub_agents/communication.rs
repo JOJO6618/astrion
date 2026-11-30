@@ -31,13 +31,14 @@ impl SubAgents {
             if live.questions.contains_key(&key) { return Err("question_id已被使用。".into()); }
             let from_name = super::string(from_record, "name").unwrap_or_default();
             let mut target = None;
+            let mut _dispatch = None;
             match tool {
                 protocol::ASK_MASTER => push_notice(&mut doc, parent, notice(NoticeType::AskMaster, from_name, None, &key, text))?,
                 protocol::ASK_OTHER => {
                     let name = protocol::name(&args["name"])?;
                     let id = find_name(&records, name).filter(|id| *id != from).ok_or("无法向该子智能体提问。")?;
                     let record = &mut doc["tasks"][id];
-                    self.check_resumable(&live, parent, id, record)?;
+                    _dispatch = Some(self.check_resumable(&live, parent, id, record)?);
                     let name = record["name"].as_str().unwrap_or_default();
                     let message = notice(NoticeType::AskOther, from_name, Some(name), &key, text);
                     queue(record, &format!("{message}\n\n请使用 answer_other_agent 回答，question_id 为 {key}。"), None)?
@@ -131,7 +132,7 @@ impl SubAgents {
     }
 }
 
-fn notice_queue<'a>(doc: &'a Value, parent: &Parent) -> Option<&'a Vec<Value>> {
+pub(super) fn notice_queue<'a>(doc: &'a Value, parent: &Parent) -> Option<&'a Vec<Value>> {
     let state = &doc["states"][&parent.conversation_id];
     if let Some(root) = state["rust_workspace_root"].as_str() {
         if !super::same_path(Path::new(root), &parent.root) { return None; }

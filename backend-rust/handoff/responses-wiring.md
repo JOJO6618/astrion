@@ -6,7 +6,9 @@
 
 自动检查点按用户消息 ID 查询序号，只从 SQLite 读取会话头部。快照保存标题、元数据和消息修订水位。正文延用现有消息表，只有后续覆盖或删除消息时才保留检查点所需的原始字节。事务仍先记录撤销日志并安装文件，再提交会话的 `versioning` 字段。恢复所选检查点时才根据修订水位重建消息数组，仍可读取旧 JSON 快照。
 
-版本回归 9 项通过，包括长消息前缀下的紧凑快照、历史改写后分叉、删除原会话后恢复分叉、未知字段保留、文件日志提交前后的回滚与前滚、旧浅备份和 Git 深版本。原有检查点索引与浅备份日志沿用文件格式。
+此前的版本回归覆盖了长消息前缀下的紧凑快照、历史改写后分叉、删除原会话后恢复分叉、未知字段保留、文件日志提交前后的回滚与前滚以及旧浅备份。原有检查点索引与浅备份日志沿用文件格式。
+
+深度文件备份及其设置已移除。旧浅备份检查点沿用既有的文件日志和对话快照。
 
 以下为此前交接记录。
 
@@ -16,13 +18,12 @@
 - [`mutations.rs`](../src/versioning/mutations.rs) 实现启用时生成 `seq=0`、禁用后保留历史、终态检查点去重、原位还原裁剪后续记录、复制还原保留源对话，并读取 Python 的 Windows／POSIX 快照路径。缺失快照时按旧 `message_index` 回退，恢复时保留当前冻结系统提示和执行根元数据。
 - [`shallow_write.rs`](../src/versioning/shallow_write.rs) 读取旧浅备份日志和二进制备份，支持写回、重建、删除以及相对路径和符号链接检查。
 - [`transaction.rs`](../src/versioning/transaction.rs) 先持久化恢复日志，再安装并校验记录和文件，以会话文档持久化为提交边界。恢复时根据会话指纹前滚或回滚。涉及工作区写入时登记工作区级待恢复标记，让同一工作区其他会话的任务入场也经过恢复。
-- [`deep.rs`](../src/versioning/deep.rs) 从旧隐藏 Git 对象库读取树和 blob，使用独立索引准备全量检查点和恢复，并把工作区文件改动纳入同一个事务。真实项目的 Git 索引与 refs 由独立路径保留。当前实现对符号链接、特殊 Git 条目和外部对象库返回明确错误。全量恢复的边界仍待实测。
 
 ### 验证证据
 
 - 已执行 Rust 格式化。已有测试编译最先遇到共享 `knowledge/migration/files.rs` 引用缺失夹具，后续重跑已越过该处。暂停后只读查看的最后日志停在 `runtime/process_resources.rs:406`，缺 `test/2026-11-26_Rust运行资源/process_resources.rs`，尚未执行版本测试。 [版本测试日志](../target-master/versioning-contract.log)
-- 更早的离线构建卡在 `zopfli`。主侧随后报告已解析 `zopfli 0.8.4` 和 `zip 2.6.1`，最新日志已进入 `astrion-headless` 测试编译阶段。`deep.rs` 的 Git 错误转换由主侧协调在 `GitError` 定义处统一处理，仍需整体验证确认。
-- 已写 7 个隔离测试，覆盖开关与终态检查点、活动任务互斥、旧浅备份二进制还原、旧全量会话复制、真实持久化写失败回滚、事务中断后前滚和回滚、路径与损坏备份拒绝，以及临时 Git 工作区的旧全量恢复。测试结果仍待取得。 [测试源码](../../test/2026-11-26_Rust版本恢复/versioning_contract.rs)
+- 更早的离线构建卡在 `zopfli`。主侧随后报告已解析 `zopfli 0.8.4` 和 `zip 2.6.1`，最新日志已进入 `astrion-headless` 测试编译阶段。
+- 隔离回归覆盖开关与终态检查点、活动任务互斥、旧浅备份二进制还原、旧对话快照复制、真实持久化写失败回滚、事务中断后前滚和回滚，以及路径与损坏备份拒绝。测试结果仍待取得。 [测试源码](../../test/2026-11-26_Rust版本恢复/versioning_contract.rs)
 
 ### 共享接线
 
@@ -35,9 +36,9 @@
 
 ### 恢复开发后的待验项
 
-1. 共享测试夹具齐备后，先跑 `cargo test --offline --target-dir backend-rust/target-master --manifest-path backend-rust/Cargo.toml --lib runtime::versioning`，根据结果核对版本模块和 Git 错误转换。
-2. 在隔离工作区验证旧全量树的覆盖与复制、忽略文件保留、实际 Git 索引保留、失败后重试、工作区作用域重绑、同时启动任务，以及普通工作区 Git 中符号链接和文件／目录路径冲突的明确结果。
-3. 确认旧浅备份保留历史的语义、恢复快照顺序、异常写入恢复与新启用配置一致，再验证 Host 登录、CSRF、Bearer 拒绝和实际任务工具钩子。现有 GET `supports_workspace_tracking` 仍为 `false`，需要结合全量验收确定何时公开该能力。
+1. 共享测试夹具齐备后，先跑 `cargo test --offline --target-dir backend-rust/target-master --manifest-path backend-rust/Cargo.toml --lib runtime::versioning`。
+2. 在隔离工作区验证失败后重试、工作区作用域重绑、同时启动任务，以及符号链接和文件／目录路径冲突的处理。
+3. 确认旧浅备份保留历史的语义、恢复快照顺序、异常写入恢复与新启用配置一致，再验证 Host 登录、CSRF、Bearer 拒绝和实际任务工具钩子。
 
 ## 此前确认的 Codex OAuth 交付
 

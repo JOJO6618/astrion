@@ -27,6 +27,7 @@ pub(in crate::runtime) fn workflow_schemas(
     runtime: &Runtime, mut worktree_schemas: Vec<Value>, can_write: bool,
 ) -> Vec<Value> {
     let mut schemas = runtime.workflow_tool_schemas();
+    let worktree_enabled = !worktree_schemas.is_empty();
     schemas.append(&mut worktree_schemas);
     schemas.extend(conversation_tools::definitions());
     schemas.push(crate::tools::easter_egg::definition());
@@ -39,7 +40,7 @@ pub(in crate::runtime) fn workflow_schemas(
             schemas.push(crate::web_assets::personalization::create_skill_definition());
         }
     }
-    schemas.extend(runtime.sub_agent_tool_schemas());
+    schemas.extend(runtime.sub_agent_tool_schemas(worktree_enabled));
     schemas.extend(crate::tools::web::definitions());
     if can_write {
         schemas.push(crate::tools::web::save_definition());

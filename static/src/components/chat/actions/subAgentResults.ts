@@ -11,7 +11,8 @@ import {
   param,
   pendingStatus,
   seconds,
-  summary
+  summary,
+  yesNo
 } from './toolResultHtml';
 
 const tools = new Set([
@@ -27,6 +28,12 @@ const ACCESS_LEVELS = ['working_dir_write', 'workspace_write', 'sandbox_write', 
 const INTELLIGENCE_LEVELS = ['same', 'high', 'medium', 'low'];
 
 const L = (key: string) => t(`toolResults.labels.${key}`);
+
+function worktreeMode(mode: unknown): string {
+  if (mode === 'follow') return t('input.worktreeFollowParent');
+  if (mode === 'independent') return t('input.worktreeIndependent');
+  return '';
+}
 
 function statusLabel(status: string): string {
   if (status === 'running') return t('common.running');
@@ -55,6 +62,9 @@ function renderStatusList(result: any, args: any): string {
       if (agent.working_dir) {
         entry += `<div class="sub-agent-status-detail">${escapeHtml(lv(L('workingDir'), agent.working_dir))}</div>`;
       }
+      if (agent.worktree?.directory && agent.worktree.directory !== agent.working_dir) {
+        entry += `<div class="sub-agent-status-detail">${escapeHtml(lv(L('worktreeDirectory'), agent.worktree.directory))}</div>`;
+      }
       const output = agent.error || agent.final_result;
       if (output) {
         entry += `<pre class="sub-agent-status-result${agent.error ? ' is-error' : ''}">${escapeHtml(String(output).replace(/\s+$/, ''))}</pre>`;
@@ -74,6 +84,8 @@ export function renderSubAgentResult(name: string, result: any, args: any): stri
   if (name === 'create_sub_agent') {
     const access = args.access_level || result.access_level;
     const intelligence = args.intelligence;
+    const worktree = args.worktree;
+    const mode = worktree?.action === 'create' ? 'independent' : worktree?.action;
     params = meta(
       agentName,
       param(L('summary'), args.summary),
@@ -84,6 +96,10 @@ export function renderSubAgentResult(name: string, result: any, args: any): stri
         ? param(L('accessLevel'), t(`toolResults.access.${access}`))
         : '',
       param(L('workingDir'), args.working_dir || result.working_dir),
+      param(L('operation'), worktreeMode(mode)),
+      param(L('branch'), worktree?.branch_name),
+      param(L('worktreeStart'), worktree?.start_ref),
+      param(L('worktreeCarry'), yesNo(worktree?.include_uncommitted)),
       param(L('timeout'), seconds(args.timeout_seconds)),
       param(L('task'), args.task, { block: true }),
       pendingStatus(result)
@@ -106,5 +122,10 @@ export function renderSubAgentResult(name: string, result: any, args: any): stri
   }
 
   const message = result.success && typeof result.message === 'string' ? result.message : '';
-  return params + summary(message);
+  return params + summary(
+    message,
+    name === 'create_sub_agent' && result.worktree?.directory && result.worktree.directory !== result.working_dir
+      ? lv(L('worktreeDirectory'), result.worktree.directory)
+      : ''
+  );
 }

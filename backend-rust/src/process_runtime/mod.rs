@@ -20,11 +20,11 @@ use std::{
 
 use serde_json::{Value, json};
 use uuid::Uuid;
-use crate::approval::ExecutionMode;
+use crate::{approval::ExecutionMode, runtime::versioning::ActorCapture};
 
 pub(crate) use policy::{Network, SandboxAccess, terminal_allowed};
 use policy::{HostPolicy, denied};
-use process::{Process, Status, now};
+use process::{Process, Settlement, Status, now};
 pub(crate) use tools::{Invocation, child_schemas, schemas, tools_category};
 
 const TERMINALS: usize = 3;
@@ -82,6 +82,7 @@ struct Terminal {
 
 struct Background {
     id: String,
+    cwd: PathBuf,
     command: String,
     timeout: Duration,
     process: Arc<Process>,
@@ -129,26 +130,36 @@ impl ProcessResources {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn start(&mut self, scope: Scope, call: Invocation) -> io::Result<Operation> {
-        self.start_scoped(scope, call, None, &[])
+        self.start_scoped(scope, call, None, &[], None, None)
     }
 
-    pub(crate) fn start_with_attachments(&mut self, scope: Scope, call: Invocation, attachments: &[FileMount]) -> io::Result<Operation> {
-        if attachments.is_empty() { return self.start(scope, call); }
-        if scope.owner.actor.is_some() { return Err(denied("Attachment access belongs to the main conversation")); }
-        self.start_scoped(scope, call, None, attachments)
+    pub(crate) fn start_with_attachments(
+        &mut self, scope: Scope, call: Invocation, attachments: &[FileMount], capture: Option<ActorCapture>,
+    ) -> io::Result<Operation> {
+        if !attachments.is_empty() && scope.owner.actor.is_some() {
+            return Err(denied("Attachment access belongs to the main conversation"));
+        }
+        self.start_scoped(scope, call, None, attachments, capture, None)
     }
 
-    pub(crate) fn start_child(&mut self, scope: Scope, call: Invocation, fixed_write_root: Option<&Path>) -> io::Result<Operation> {
+    pub(crate) fn start_child(
+        &mut self, scope: Scope, call: Invocation, fixed_write_root: Option<&Path>, capture: Option<ActorCapture>,
+        external_checkout: Option<&Path>,
+    ) -> io::Result<Operation> {
         if scope.owner.actor.is_none() || matches!(call, Invocation::Command { background: true, .. }
             | Invocation::Command { full_access: true, .. } | Invocation::Wait { .. } | Invocation::Sleep { .. })
         {
             return Err(denied("The requested process capability is not available for this child"));
         }
-        self.start_scoped(scope, call, fixed_write_root, &[])
+        self.start_scoped(scope, call, fixed_write_root, &[], capture, external_checkout)
     }
 
-    fn start_scoped(&mut self, scope: Scope, call: Invocation, fixed_write_root: Option<&Path>, attachments: &[FileMount]) -> io::Result<Operation> {
+    fn start_scoped(
+        &mut self, scope: Scope, call: Invocation, fixed_write_root: Option<&Path>, attachments: &[FileMount],
+        capture: Option<ActorCapture>, external_checkout: Option<&Path>,
+    ) -> io::Result<Operation> {
         if !self.available_mode(scope.mode) { return Err(denied("The selected Host execution environment is unavailable")); }
         let policy = self.policy.as_ref().expect("available process policy");
         if call.requires_terminal_panel() && !policy.terminal_allowed()? {
@@ -160,6 +171,7 @@ impl ProcessResources {
             return Err(denied("Required process approval is unavailable"));
         }
         let owner = scope.owner;
+        let process_workspace = external_checkout.unwrap_or(&owner.workspace);
         let records = self.conversations.entry(owner.clone()).or_default();
         records.foreground.retain(|process| process.state().status == Status::Running);
         // The shell cannot change its security profile. Close sessions whose
@@ -176,15 +188,32 @@ impl ProcessResources {
             records.reselect();
         }
         let operation = match call {
-            Invocation::Command { command, timeout, background, full_access } => {
+            Invocation::Command { command, timeout, background, full_access, modified_files } => {
                 if full_access && scope.mode != ExecutionMode::Direct {
                     return Err(denied("A full-access command requires its own execution grant"));
                 }
                 policy.validate_command(&command)?;
-                let plan = policy.command(&owner.workspace, &scope.execution_root, scope.access, scope.mode,
-                    Some(&command), fixed_write_root, owner.actor.is_none(), attachments)?;
-                let process = Process::spawn(plan, Some(timeout), false)?;
-                let row = Background { id: format!("cmd_{}", Uuid::new_v4().simple()), command, timeout,
+                let plan = policy.command(process_workspace, &scope.execution_root, scope.access, scope.mode,
+                    Some(&command), fixed_write_root, owner.actor.is_none(), attachments, &modified_files)?;
+                let settlement: Option<Settlement> = if modified_files.is_empty() {
+                    None
+                } else {
+                    let cwd = plan.get_current_dir().ok_or_else(|| io::Error::other("Missing process cwd"))?;
+                    capture.map(|capture| {
+                        #[cfg(target_os = "macos")]
+                        let read_check = policy::SeatbeltReadCheck::from_plan(&plan, cwd, &modified_files)?;
+                        #[cfg(target_os = "macos")]
+                        if let Some(check) = &read_check { check.check()?; }
+                        let pending = capture.begin(cwd, &modified_files)?;
+                        Ok::<Settlement, io::Error>(Box::new(move || {
+                            #[cfg(target_os = "macos")]
+                            if let Some(check) = &read_check { check.check()?; }
+                            pending.finish()
+                        }))
+                    }).transpose()?
+                };
+                let process = Process::spawn(plan, Some(timeout), false, settlement)?;
+                let row = Background { id: format!("cmd_{}", Uuid::new_v4().simple()), cwd: scope.execution_root.clone(), command, timeout,
                     process: process.clone(), consumed: false, suppress_notice: false };
                 let guard = CancelOnDrop(Some(process));
                 if background {
@@ -197,8 +226,8 @@ impl ProcessResources {
             Invocation::Open { name, cwd } => {
                 if records.terminals.contains_key(&name) { return Err(denied("Terminal session already exists")); }
                 if records.terminals.len() >= TERMINALS { return Err(denied("Maximum terminal session count reached")); }
-                let cwd = terminal_cwd(&owner.workspace, &scope.execution_root, &cwd)?;
-                let terminal = Terminal::start(policy, &owner.workspace, cwd, scope.access, scope.mode,
+                let cwd = terminal_cwd(process_workspace, &scope.execution_root, &cwd)?;
+                let terminal = Terminal::start(policy, process_workspace, cwd, scope.access, scope.mode,
                     fixed_write_root, owner.actor.is_none(), attachments)?;
                 let output = terminal_result("open", &name, &terminal);
                 records.terminals.insert(name.clone(), terminal);
@@ -219,7 +248,7 @@ impl ProcessResources {
                 previous.process.cancel();
                 previous.process.wait_blocking();
                 records.reselect();
-                let terminal = Terminal::start(policy, &owner.workspace, cwd, scope.access, scope.mode,
+                let terminal = Terminal::start(policy, process_workspace, cwd, scope.access, scope.mode,
                     fixed_write_root, owner.actor.is_none(), attachments)?;
                 let output = terminal_result("reset", &name, &terminal);
                 records.terminals.insert(name.clone(), terminal);
@@ -278,14 +307,48 @@ impl ProcessResources {
             if owner.workspace_id != workspace_id || owner.workspace != workspace || owner.conversation != conversation {
                 continue;
             }
-            background |= resources.background.iter().any(|row| row.process.state().status == Status::Running);
-            if terminal.is_none() {
+            background |= resources.background.iter().any(|row| row.cwd.starts_with(root) && row.process.state().status == Status::Running);
+            if terminal.is_none() && (owner.actor.is_none() || resources.terminal_scope.as_deref() == Some(root)) {
                 terminal = resources.terminals.iter()
                     .find(|(_, shell)| shell.cwd.starts_with(root) && shell.process.state().status == Status::Running)
                     .map(|(name, _)| name.clone());
             }
         }
         (background, terminal)
+    }
+
+    pub(crate) fn worktree_busy_for_other_actor(&self, root: &Path, actor: &str) -> bool {
+        self.conversations.iter().any(|(owner, resources)| {
+            owner.actor.as_deref() != Some(actor)
+                && (resources.background.iter().any(|row| row.cwd.starts_with(root)
+                    && row.process.state().status == Status::Running)
+                    || (owner.actor.is_none() || resources.terminal_scope.as_deref() == Some(root))
+                        && resources.terminals.values().any(|shell| shell.cwd.starts_with(root)
+                            && shell.process.state().status == Status::Running))
+        })
+    }
+
+    pub(crate) fn child_worktree_busy(&self, root: &Path, actor: &str) -> bool {
+        self.conversations.iter().any(|(owner, resources)| {
+            owner.actor.as_deref() == Some(actor)
+                && resources.terminals.values().any(|terminal| terminal.cwd.starts_with(root)
+                    && terminal.process.state().status == Status::Running)
+        })
+    }
+
+    pub(crate) fn versioning_busy(&self, workspace: &str, conversation: &str) -> bool {
+        self.versioning_processes_running(workspace, conversation)
+            || self.conversations.keys().any(|owner| {
+                owner.workspace_id == workspace && owner.conversation == conversation
+                    && owner.actor.is_none() && self.has_notices(owner)
+            })
+    }
+
+    pub(crate) fn versioning_processes_running(&self, workspace: &str, conversation: &str) -> bool {
+        self.conversations.iter().any(|(owner, resources)| {
+            owner.workspace_id == workspace && owner.conversation == conversation
+                && resources.processes().any(|process| process.state().status == Status::Running)
+        })
     }
 
     pub(crate) fn has_pending(&self, owner: &Owner) -> bool {
@@ -470,9 +533,9 @@ impl Resources {
 impl Terminal {
     fn start(policy: &HostPolicy, workspace: &Path, cwd: PathBuf, access: SandboxAccess, mode: ExecutionMode,
         fixed_write_root: Option<&Path>, include_memory: bool, attachments: &[FileMount]) -> io::Result<Self> {
-        let command = policy.command(workspace, &cwd, access, mode, None, fixed_write_root, include_memory, attachments)?;
+        let command = policy.command(workspace, &cwd, access, mode, None, fixed_write_root, include_memory, attachments, &[])?;
         let cmd = cfg!(windows) && mode == ExecutionMode::Direct;
-        Ok(Self { process: Process::spawn(command, None, cmd)?, cwd, access, mode })
+        Ok(Self { process: Process::spawn(command, None, cmd, None)?, cwd, access, mode })
     }
 
     fn shell(&self) -> &'static str {
@@ -522,7 +585,7 @@ fn background_missing() -> io::Error { io::Error::new(io::ErrorKind::NotFound, "
 
 impl Clone for Background {
     fn clone(&self) -> Self {
-        Self { id: self.id.clone(), command: self.command.clone(), timeout: self.timeout, process: self.process.clone(),
+        Self { id: self.id.clone(), cwd: self.cwd.clone(), command: self.command.clone(), timeout: self.timeout, process: self.process.clone(),
             consumed: self.consumed, suppress_notice: self.suppress_notice }
     }
 }
@@ -539,6 +602,7 @@ impl Background {
         if detail {
             data["message"] = json!(state.message);
             data["output"] = json!(state.output.text(0));
+            if let Some(error) = &state.versioning_error { data["versioning_error"] = json!(error); }
         }
         data
     }
@@ -553,6 +617,7 @@ impl Background {
             "elapsed_ms":((state.finished_at.unwrap_or_else(now)-state.created_at)*1000.0).max(0.0) as u64,
         });
         if let Some(message) = &state.message { result["message"] = json!(message); }
+        if let Some(error) = &state.versioning_error { result["versioning_error"] = json!(error); }
         if background {
             result["command_id"] = json!(self.id);
             result["run_in_background"] = json!(true);
@@ -571,7 +636,9 @@ impl PendingCancellation {
         if state.status == Status::Failed && state.message.as_deref().is_some_and(|value| value.starts_with("Process supervision failed")) {
             return Err(io::Error::other("Could not verify background process termination"));
         }
-        Ok(json!({"success":true,"data":{"command_id":self.0.id,"status":state.status.text()}}))
+        let mut data = json!({"command_id":self.0.id,"status":state.status.text()});
+        if let Some(error) = &state.versioning_error { data["versioning_error"] = json!(error); }
+        Ok(json!({"success":true,"data":data}))
     }
 }
 

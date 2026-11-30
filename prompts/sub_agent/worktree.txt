@@ -1,0 +1,1 @@
+你可以使用 enter_worktree 创建或进入独立工作树。创建时必须明确给出 branch_name、start_ref 和 include_uncommitted。起点与待复制的修改以当前 Git 工作树为准。使用 exit_worktree 恢复跟随父对话当前执行目录，并保留原独立树及修改。每次切换单独调用，在后续工具批次使用回执中的执行目录。

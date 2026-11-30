@@ -11,8 +11,9 @@ use crate::{
     tools::{media, read_file, web, write_file::{EDIT_NAME, WRITE_NAME}},
 };
 
-use super::{SubAgents, execution::{Parent, Stop, now}, protocol::{self, failed}, registry::Registry, scope::ChildScope};
+use super::{SubAgents, execution::{Parent, Stop, now}, history::{Checkpoint, is_work_id}, protocol::{self, failed}, registry::Registry, scope::ChildScope};
 
+#[derive(Clone)]
 pub(super) struct Context {
     pub(super) document: Value,
     pub(super) persisted_messages: usize,
@@ -42,7 +43,7 @@ impl Context {
             threshold:250_000, pending_answer_question: None, document })
     }
 
-    fn messages(&self) -> &[Value] { self.document["messages"].as_array().expect("validated child context") }
+    pub(super) fn messages(&self) -> &[Value] { self.document["messages"].as_array().expect("validated child context") }
 
     fn append(&mut self, message: Value) {
         self.document["messages"].as_array_mut().expect("validated child context").push(message);
@@ -58,22 +59,34 @@ impl Context {
 父对话分支：{branch}", directory.display())}));
     }
 
-    pub(super) fn append_work(&mut self, work: &Value) -> Result<(), String> {
+    pub(super) fn work_anchor(&self) -> Option<&str> {
+        self.document["rust_current_work_id"].as_str().filter(|id| is_work_id(id))
+    }
+
+    pub(super) fn append_work(&mut self, work: &Value, execution_root: &str) -> Result<Option<Checkpoint>, String> {
         let message = work["message"].as_str().ok_or("待处理的子智能体消息无效。")?;
         let id = work["rust_work_id"].as_str();
+        if id.is_some_and(|id| self.document["rust_applied_work"].as_array()
+            .is_some_and(|applied| applied.iter().any(|value| value == id))) {
+            return Ok(None);
+        }
+        let question = &work["rust_answer_question"];
+        let checkpoint = id.filter(|id| is_work_id(id) && question.is_null())
+            .map(|id| Checkpoint::capture(self, id, message, execution_root));
         let applied = &mut self.document["rust_applied_work"];
         if applied.is_null() { *applied = json!([]); }
         let applied = applied.as_array_mut().ok_or("原子智能体消息游标无效。")?;
         if let Some(id) = id {
-            if applied.iter().any(|value| value == id) { return Ok(()); }
             applied.push(json!(id));
+            if checkpoint.is_some() {
+                self.document["rust_current_work_id"] = json!(id);
+            }
         }
-        let question = &work["rust_answer_question"];
         if let (Some(id), Some(generation)) = (question["id"].as_str(), question["generation"].as_str()) {
             self.pending_answer_question = Some((id.into(), generation.into()));
         }
         self.append(json!({"role":"user","content":message}));
-        Ok(())
+        Ok(checkpoint)
     }
 
     pub(super) fn start(&mut self, round_id: u64) {
@@ -135,7 +148,7 @@ impl Context {
         for id in missing { self.tool_result(&id, json!({"success":false,"error":stop.tool_result()})); }
     }
 
-    fn tool_result(&mut self, id: &str, result: Value) {
+    pub(super) fn tool_result(&mut self, id: &str, result: Value) {
         let mut message = json!({"role":"tool","tool_call_id":id,"content":result.to_string()});
         media::annotate(&mut message, &result);
         self.append(message);
@@ -174,6 +187,11 @@ struct Worker<'a> {
 }
 
 impl Worker<'_> {
+    fn write_file(&self, scope: &ChildScope, context: &Context, id: &str, name: &str, args: Value) -> Result<Value, String> {
+        self.app.authorize_child_execution(self.parent, scope)?;
+        scope.write(&self.app.runtime, self.app.registry.data_dir(), context.work_anchor(), id, name, args, context.messages())
+    }
+
     fn web_enabled(&self) -> Result<bool, String> {
         let directory = self.app.registry.data_dir().join("conversations").join(&self.parent.workspace_id);
         let database = Database::open(&directory)?;
@@ -211,14 +229,16 @@ impl Worker<'_> {
         let mut budget = RoundBudget::new(context.document["stats"]["current_context_tokens"].as_u64());
         let mut rebound_scope = None;
         loop {
-            self.app.consume_guidance(self.parent, self.id, context)?;
             if let Some(updated) = self.app.child_worktree_at_safe_point(self.parent, self.id, context)? {
                 rebound_scope = Some(updated);
             }
             let scope = rebound_scope.as_ref().unwrap_or(self.scope);
             scope.check()?;
+            self.app.authorize_child_execution(self.parent, scope)?;
+            self.app.consume_guidance(self.parent, self.id, context)?;
             if self.timeout.is_some_and(|deadline| Instant::now() >= deadline) { return Ok(End::Timeout); }
             if stop.borrow().cancelled() { return Ok(End::Failed("子智能体已停止。".into())); }
+            self.app.consume_guidance(self.parent, self.id, context)?;
             let mcp_snapshot = tokio::select! {
                 biased;
                 _ = stop.changed() => return Ok(End::Failed("子智能体已停止。".into())),
@@ -227,6 +247,9 @@ impl Worker<'_> {
             let mut schemas = base_schemas.clone();
             schemas.extend_from_slice(mcp_snapshot.schemas());
             schemas.extend(self.app.process_tools(scope));
+            if scope.can_switch_worktree() {
+                schemas.extend(crate::worktree::tools::definitions(true));
+            }
             let opencode = self.model.is_opencode_endpoint();
             if opencode && context.document["external_session_id"].as_str().is_none_or(|id|id.trim().is_empty()) {
                 context.document["external_session_id"] = json!(uuid::Uuid::new_v4().simple().to_string());
@@ -324,27 +347,38 @@ impl Worker<'_> {
             if !content.is_empty() {
                 context.activity(&self.app.registry, json!({"subtype":"output","content":content,"is_final":false})).map_err(io_error)?;
             }
+            let mut switched_scope = None;
             for call in &calls {
                 if stop.borrow().cancelled() { return Ok(End::Failed("子智能体已停止。".into())); }
+                self.app.authorize_child_execution(self.parent, scope)?;
                 let Call { id, name, args } = call;
                 calling.open(id, name).map_err(io_error)?;
                 context.activity(&self.app.registry, json!({"tool":name,"id":id,"args":args,"status":"running"})).map_err(io_error)?;
+                let mut result_saved = false;
                 let result = match name.as_str() {
+                    name if crate::worktree::tools::supports(name) => {
+                        self.app.switch_child_worktree(self.parent, self.id, context, id, name, args).map(|(result, updated)| {
+                            result_saved = true;
+                            switched_scope = Some(updated);
+                            result
+                        })
+                    }
                     read_file::NAME if allowed_args(args) => {
                         context.add_stat("files_read");
                         scope.read(&self.app.runtime, args.clone())
                     }
                     WRITE_NAME | EDIT_NAME if allowed_args(args) => {
                         context.add_stat(if name == WRITE_NAME { "write_files" } else { "edit_files" });
-                        scope.write(id, name, args.clone(), context.messages())
+                        self.write_file(scope, context, id, name, args.clone())
                     }
                     media::READ => {
-                        match scope.path(&args["path"]) {
+                        match scope.file_path(&self.app.runtime, &args["path"]) {
                             Ok(path) => {
                                 let root = self.parent.root.clone();
+                                let execution = scope.execution_root().to_owned();
                                 let data = data.to_path_buf();
                                 let result = tokio::task::spawn_blocking(move || media::execute(
-                                    &data, &root, &root, &Value::Null, media::READ, &path, images, videos,
+                                    &data, &root, &execution, &Value::Null, media::READ, &path, images, videos,
                                 )).await.map_err(|error| error.to_string())?;
                                 Ok(result)
                             }
@@ -372,8 +406,15 @@ impl Worker<'_> {
                                 result = web::prepare_save(data, args) => result,
                             };
                             match save {
-                                Ok(save) => scope.write(id, WRITE_NAME, save.arguments.clone(), context.messages())
-                                    .map(|written| save.result(written)),
+                                Ok(save) => self.write_file(scope, context, id, WRITE_NAME, save.arguments.clone())
+                                    .map(|written| {
+                                        let warnings = ["versioning_error", "edit_history_error"]
+                                            .into_iter().filter_map(|key| written.get(key).cloned().map(|error| (key, error)))
+                                            .collect::<Vec<_>>();
+                                        let mut result = save.result(written);
+                                        for (key, warning) in warnings { result[key] = warning; }
+                                        result
+                                    }),
                                 Err(result) => Ok(result),
                             }
                         }
@@ -418,7 +459,7 @@ impl Worker<'_> {
                         tokio::select! {
                             biased;
                             _ = stop.changed() => return Ok(End::Failed("子智能体已停止。".into())),
-                            result = self.app.process_tool(scope, self.id, name, args, cancellation) => result,
+                            result = self.app.process_tool(scope, self.id, name, args, context.work_anchor(), cancellation) => result,
                         }
                     }
                     name if mcp_snapshot.allows(name) => {
@@ -430,12 +471,15 @@ impl Worker<'_> {
                     }
                     _ => Err("该工具或参数不属于子智能体的固定权限。".into()),
                 }.unwrap_or_else(failed);
-                context.tool_result(id, result.clone());
-                context.save(&self.app.registry).map_err(io_error)?;
+                if !result_saved {
+                    context.tool_result(id, result.clone());
+                    context.save(&self.app.registry).map_err(io_error)?;
+                }
                 context.activity(&self.app.registry, json!({"tool":name,"id":id,"args":args,"result":result,
                     "status":if result["success"] == false { "error" } else { "done" }})).map_err(io_error)?;
                 calling.opened.remove(id);
             }
+            if let Some(updated) = switched_scope { rebound_scope = Some(updated); }
         }
     }
 }

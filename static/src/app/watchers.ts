@@ -42,6 +42,7 @@ export const watchers = {
       // 键会互相覆盖（后者覆盖前者），原函数版 watcher 从未生效，导致
       // /new 页面残留上一对话的快捷窗口待办。逻辑合并到此处统一执行。
       if (newValue !== oldValue) {
+        if (this.versioningDialogOpen) this.closeVersioningDialog();
         // 同步到 conversationStore（QuickDock 等组件监听 store 侧的 id）
         useConversationStore().setCurrentConversationId(newValue || null);
         if (!newValue) {

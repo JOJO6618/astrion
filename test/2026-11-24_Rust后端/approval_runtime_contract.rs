@@ -112,9 +112,16 @@ impl Fixture {
             model_key: None,
             message_source: None,
         };
+        let mut store = self.runtime.store().unwrap();
+        // This fixture registers a synthetic task to exercise approvals without model admission.
+        store
+            .update_agent_metadata("ws", &id_conversation, |metadata| {
+                metadata["versioning"]["enabled"] = json!(false);
+            })
+            .unwrap();
         let mut task = Task::new(start, "ws", id_conversation, cancel);
         task.approval = Some(settings);
-        self.runtime.store().unwrap().tasks.insert(id.into(), task);
+        store.tasks.insert(id.into(), task);
     }
 
     async fn pending(&self, principal: &ApprovalPrincipal) -> Approval {

@@ -129,6 +129,22 @@ fn specifications(request: &RunRequest) -> io::Result<Vec<Source>> {
     Ok(sources)
 }
 
+/// Use the same mount precedence as the sandbox runner to check trackable writes.
+pub fn verify_declared_writes(request: &RunRequest, paths: &[String]) -> io::Result<()> {
+    if paths.is_empty() { return Ok(()); }
+    let mounts = specifications(request)?;
+    for path in paths {
+        let path = Path::new(&request.cwd).join(path);
+        let mount = mounts.iter().map(|source| &source.mount)
+            .filter(|mount| path.starts_with(&mount.target))
+            .max_by_key(|mount| Path::new(&mount.target).components().count());
+        if !mount.is_some_and(|mount| mount.writable) {
+            return Err(denied("A modified_files path is on a read-only sandbox mount"));
+        }
+    }
+    Ok(())
+}
+
 fn open_sources(
     identity: &Identity,
     request: &RunRequest,

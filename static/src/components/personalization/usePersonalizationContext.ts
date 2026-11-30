@@ -283,12 +283,6 @@ export function usePersonalizationContext(activeSection: Ref<SettingsSection>) {
     return found ? t(found.labelKey) : t('common.unset');
   });
 
-  const versioningBackupModeLabel = computed(() => {
-    void currentLocale.value;
-    if (form.value.versioning_backup_mode === 'full') return t('personalization.fullBackup');
-    return t('personalization.shallowBackup');
-  });
-
   const imageCompressionLabel = computed(() => {
     void currentLocale.value;
     const found = imageCompressionOptions.find(
@@ -453,10 +447,6 @@ export function usePersonalizationContext(activeSection: Ref<SettingsSection>) {
 
   const selectDefaultWorkMode = (value: WorkModeValue) => {
     personalization.setDefaultWorkMode(value);
-  };
-
-  const selectVersioningBackupMode = (value: 'shallow' | 'full') => {
-    personalization.setVersioningBackupMode(value);
   };
 
   const selectImageCompression = (value: (typeof imageCompressionOptions)[number]['id']) => {
@@ -776,7 +766,6 @@ export function usePersonalizationContext(activeSection: Ref<SettingsSection>) {
     selectImageCompression,
     selectLocaleOption,
     selectThemeOption,
-    selectVersioningBackupMode,
     skillsCatalog,
     stackedHideBorders,
     subAgentMaxInstances,
@@ -795,7 +784,6 @@ export function usePersonalizationContext(activeSection: Ref<SettingsSection>) {
     toolLoadingRegistry,
     updateReviewAgent,
     updateReviewAgentInt,
-    versioningBackupModeLabel,
     workModeLabel,
     runModeOptions,
     reasoningEffortOptions,
