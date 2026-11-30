@@ -152,15 +152,6 @@ impl Invocation {
     pub(crate) fn requires_terminal_panel(&self) -> bool {
         matches!(self, Self::Open { .. } | Self::Close { .. } | Self::Reset { .. } | Self::List | Self::Input { .. } | Self::Snapshot { .. })
     }
-
-    pub(crate) fn strict_key(&self) -> Option<&'static str> {
-        match self {
-            Self::Command { background:true, .. } => Some("skill_strict_run_command_background_enabled"),
-            Self::Command { background:false, .. } => Some("skill_strict_run_command_foreground_enabled"),
-            invocation if invocation.requires_terminal_panel() => Some("skill_strict_terminal_enabled"),
-            _ => None,
-        }
-    }
 }
 
 fn duration(value: &Value, max: f64) -> Result<Duration, &'static str> {

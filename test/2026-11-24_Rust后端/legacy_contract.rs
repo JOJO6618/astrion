@@ -638,3 +638,6 @@ fn media_uses_bound_roots_and_preserves_path_only_messages() {
     raw["messages"][0]["metadata"]["media_paths_only"] = json!(true);
     assert_eq!(project_history(&raw)[1]["content"], raw["messages"][0]["content"]);
 }
+
+#[path = "../2026-11-30_技能提醒移除/history.rs"]
+mod retired_skill_hint_history;

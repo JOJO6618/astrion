@@ -117,10 +117,12 @@ pub(crate) fn attach(document: &Value, history: &mut [Value], data: &Path, works
     let workspace_files = OnceCell::new();
     let compression = OnceCell::new();
     let aliases = &document["metadata"]["conversation_transfer"]["paths"];
+    // Match the Agent history projection before pairing source rows with their attachments.
     for (source, projected) in document["messages"]
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|message| !super::agent::is_retired_skill_hint(message))
         .zip(history)
     {
         if !matches!(

@@ -1,7 +1,6 @@
 mod agent;
 pub(crate) mod adaptive_context;
 mod admission_recovery;
-mod strict_guides;
 mod approval;
 mod approval_display;
 pub(crate) mod automatic_title;
@@ -44,7 +43,6 @@ pub(crate) mod thinking;
 pub(crate) mod thinking_auxiliary;
 mod tool_loading;
 mod tool_intent;
-mod skill_hints;
 pub(crate) mod tool_call_stream;
 mod knowledge_tools;
 mod schedule_tools;
@@ -817,12 +815,6 @@ impl Runtime {
             for skill in skill_messages {
                 model_input.push(json!({"role":"user","content":skill["content"]}));
                 durable.push(skill);
-            }
-            if tools.allows_workflow() && matches!(origin, Origin::User)
-                && let Some(hint) = skill_hints::for_message(&store.data_dir, message)
-            {
-                model_input.push(json!({"role":"system","content":hint["content"]}));
-                durable.push(hint);
             }
             if let Some(notice) = hidden_user_notice {
                 let model_notice = json!({"role":"user","content":notice});
