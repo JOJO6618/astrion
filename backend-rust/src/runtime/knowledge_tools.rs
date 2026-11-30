@@ -155,7 +155,7 @@ pub(super) fn checkpoint(batch: &[Value]) -> Option<&Value> {
             row["role"] == "tool"
                 && calls.iter().any(|call| {
                     call["id"] == row["tool_call_id"]
-                        && call["function"]["name"].as_str().is_some_and(is_managed)
+                        && super::tool_loading::target_name(call).as_deref().is_some_and(is_managed)
                 })
         })
         .find_map(|row| row["metadata"].get(FIELD).filter(|value| value.is_object()))
