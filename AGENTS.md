@@ -79,7 +79,7 @@
 
 运行态数据根默认为 `~/.astrion/astrion/`，可用 `ASTRION_DATA_ROOT` 覆盖。数据和日志沿用 `host/data/` 与 `host/logs/`。具体 `DATA_DIR` 与 `LOGS_DIR` 覆盖优先。桌面壳默认 `~/.astrion/astrion-desktop`（Windows `%USERPROFILE%\.astrion\astrion-desktop`），调试覆盖用 `ASTRION_DESKTOP_DATA_ROOT`，壳设置仍在 `~/.astrion/rundata_settings.json`。
 
-- **`config/*.json` 分两类**：程序能力类（`docker_risk_markers`/`skill_hints`/`command_blocking_recommended`）锚定源码树；部署级配置（`custom_models`/`host_workspaces`/`auto_approval`/`goal_review`/`host_sandbox_policy`）外置到 `DEPLOY_CONFIG_DIR`（走 `config.resolve_deploy_config`）。
+- **`config/*.json` 分两类**：程序能力类（`docker_risk_markers`/`command_blocking_recommended`）锚定源码树；部署级配置（`custom_models`/`host_workspaces`/`auto_approval`/`goal_review`/`host_sandbox_policy`）外置到 `DEPLOY_CONFIG_DIR`（走 `config.resolve_deploy_config`）。
 - 主仓从 Host 目录解析注册工作区。旧 Docker/Web 数据沿用原部署。配置要求旧模式或 `LINUX_SAFETY` 时，主仓在初始化运行数据前退出。API dump 默认关闭（`AGENT_API_DUMP_ENABLED`），轮转见 `utils/log_rotation.py`。
 - **私有项目常驻记忆**：存 `<DATA_DIR>/memory/<目录名>-<路径摘要>/MEMORY.md`，只在新建对话与压缩后全文加载。继续及恢复沿用冻结快照，免预读只适用于已注入文件，readonly/plan 守门继续生效。
 - **索引式项目记忆**：专题存入同目录的 `topics/`。启动时提示迁移，验证源和目标后保留说明。老对话冻结提示词不回写。完整契约见 `docs/workspace_memory.md`。

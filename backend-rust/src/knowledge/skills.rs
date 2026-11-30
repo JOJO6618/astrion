@@ -53,15 +53,6 @@ impl SkillSettings {
         }
     }
 
-    pub(crate) fn enabled_in_preferences(preferences: &Value, id: &str) -> bool {
-        let prefs = SkillPreferences {
-            agents_skills_scan_enabled: None,
-            enabled_skills: preferences["enabled_skills"].clone(),
-            skills_catalog_snapshot: preferences["skills_catalog_snapshot"].clone(),
-        };
-        Self::from_preferences(prefs).enabled(id)
-    }
-
     fn enabled(&self, id: &str) -> bool {
         self.enabled_ids.as_ref().is_none_or(|ids| ids.contains(id))
             || (!self.catalog_snapshot.is_empty() && !self.catalog_snapshot.contains(id))

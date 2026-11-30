@@ -124,12 +124,7 @@ interface PersonalForm {
   webpage_extract_provider: string;
   /** Jina Reader API 密钥（可选；为空=匿名限速调用） */
   jina_api_key: string;
-  skill_hints_enabled: boolean;
   require_read_before_edit: boolean;
-  skill_strict_terminal_enabled: boolean;
-  skill_strict_sub_agent_enabled: boolean;
-  skill_strict_run_command_foreground_enabled: boolean;
-  skill_strict_run_command_background_enabled: boolean;
   silent_tool_disable: boolean;
   enhanced_tool_display: boolean;
   compact_message_display: CompactMessageDisplay;
@@ -369,12 +364,7 @@ const defaultForm = (): PersonalForm => ({
   searxng_base_url: '',
   webpage_extract_provider: 'jina',
   jina_api_key: '',
-  skill_hints_enabled: false,
   require_read_before_edit: false,
-  skill_strict_terminal_enabled: false,
-  skill_strict_sub_agent_enabled: false,
-  skill_strict_run_command_foreground_enabled: false,
-  skill_strict_run_command_background_enabled: false,
   silent_tool_disable: false,
   enhanced_tool_display: true,
   compact_message_display: 'full',
@@ -701,14 +691,7 @@ export const usePersonalizationStore = defineStore('personalization', {
           ? String(data.webpage_extract_provider)
           : 'jina',
         jina_api_key: typeof data.jina_api_key === 'string' ? data.jina_api_key.trim() : '',
-        skill_hints_enabled: !!data.skill_hints_enabled,
         require_read_before_edit: data.require_read_before_edit === true,
-        skill_strict_terminal_enabled: !!data.skill_strict_terminal_enabled,
-        skill_strict_sub_agent_enabled: !!data.skill_strict_sub_agent_enabled,
-        skill_strict_run_command_foreground_enabled:
-          !!data.skill_strict_run_command_foreground_enabled,
-        skill_strict_run_command_background_enabled:
-          !!data.skill_strict_run_command_background_enabled,
         silent_tool_disable: !!data.silent_tool_disable,
         enhanced_tool_display: data.enhanced_tool_display !== false,
         compact_message_display:

@@ -19,6 +19,13 @@ STATUS = 'get_sub_agent_status'
 WORKTREE = 'enter_worktree'
 READ = 'read_file'
 HINT_MARKER = '[系统自动插入的提示信息] '
+RETIRED_SETTINGS = {
+    'skill_hints_enabled',
+    'skill_strict_terminal_enabled',
+    'skill_strict_sub_agent_enabled',
+    'skill_strict_run_command_foreground_enabled',
+    'skill_strict_run_command_background_enabled',
+}
 CATALOG = '## 本对话按需加载目录'
 DISABLED = '=== 工具可用性提醒 ==='
 URL_SUFFIX = '?workspace_id=default'
@@ -85,7 +92,9 @@ def run():
         env['ASTRION_RESOURCE_ROOT'] = str(ROOT)
         data = Path(env['DATA_DIR'])
         data.mkdir()
-        (data / 'personalization.json').write_text(json.dumps({'auto_generate_title': False}))
+        (data / 'personalization.json').write_text(json.dumps({
+            'auto_generate_title': False, **dict.fromkeys(RETIRED_SETTINGS, True),
+        }))
         provider.origin = f'http://127.0.0.1:{provider.server_port}'
         provider.captures, provider.errors = [], []
         config = Path(env['DEPLOY_CONFIG_DIR']) / 'custom_models.json'
@@ -98,9 +107,11 @@ def run():
         try:
             with model_catalog_host(binary, env, root / 'host.log') as listening:
                 browser = Browser(listening)
+                public = browser.api('GET', '/api/personalization' + URL_SUFFIX)
+                assert public['success'] and RETIRED_SETTINGS.isdisjoint(public['data']), public
                 preferences(browser, {
                     'enabled': True, 'morality_level': 'high', 'adult_content_restriction': 'low',
-                    'tool_intent_enabled': False, 'skill_hints_enabled': False,
+                    'tool_intent_enabled': False,
                     'silent_tool_disable': False, 'disabled_tool_categories': ['sub_agent'],
                     'tool_loading_enabled': True, 'tool_loading_deferred': [STATUS, WORKTREE],
                     'git_worktree_enabled': False,
@@ -118,17 +129,17 @@ def run():
                 assert DISABLED in frozen and f'{STATUS}：已被设置禁用' in frozen
                 tool_map = schemas(a)
                 assert not {'load_tools', STATUS, WORKTREE} & tool_map.keys()
+                assert {'search_skills', 'read_skill'} <= tool_map.keys()
+                assert '产出型任务，开始前先用 search_skills 检索' in frozen
                 assert 'intent' not in tool_map[READ]['properties']
                 assert all(HINT_MARKER not in row['content'] for row in a['messages'])
 
-                preferences(browser, {'tool_intent_enabled': True, 'skill_hints_enabled': True, 'morality_level': 'low'})
+                preferences(browser, {'tool_intent_enabled': True, 'morality_level': 'low'})
                 send(browser, first, 'TERMINAL / 终端 for fixture two')
                 b = provider.captures[-1]
                 assert b['messages'][0]['content'] == frozen
-                user_index = next(i for i, row in enumerate(b['messages']) if row['content'] == 'TERMINAL / 终端 for fixture two')
-                hint = b['messages'][user_index + 1]
-                assert hint['role'] == 'system' and hint['content'].startswith(HINT_MARKER)
-                assert hint['content'].count('terminal-guide') == 1, hint
+                assert b['messages'][-1]['content'] == 'TERMINAL / 终端 for fixture two'
+                assert all(HINT_MARKER not in row['content'] for row in b['messages'])
                 assert_declares_intent(schemas(b)[READ])
 
                 preferences(browser, {
@@ -153,7 +164,7 @@ def run():
         finally:
             provider.shutdown()
             thread.join()
-    print('Agent intent, keyword hints, frozen settings, worktree and tool catalogs verified end to end.')
+    print('Retired settings, Agent intent, frozen settings, worktree and skill tools verified end to end.')
 
 
 if __name__ == '__main__':
