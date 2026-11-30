@@ -157,6 +157,7 @@ async fn run_inner(
             }
             runtime.emit(task_id, "text_end", event)?;
         }
+        let speed = super::work_speed::sample(&completion);
         if settled && let Some(usage) = completion.usage {
             let runtime = runtime.clone();
             let id = task_id.to_owned();
@@ -168,7 +169,7 @@ async fn run_inner(
                 {
                     runtime.goals.record_usage(&goal, &request_id, tokens.total_tokens).map_err(|error| error.message)?;
                 }
-                runtime.record_usage(&id, &usage, Some(&model_key))
+                runtime.record_usage(&id, &usage, Some(&model_key), speed)
             })
                 .await
                 .map_err(|_| "Usage writer exited unexpectedly".to_owned())??;
@@ -577,7 +578,7 @@ async fn stream_completion(
     if let Some((usage, duration)) = crate::model::retry::discard_invalid(&mut completion, streamed_usage, |id| used_ids.contains(id))
         && bill.settle_success(usage.as_ref(), duration).await.map_err(|error| error.to_string())?
         && let Some(usage) = usage {
-        runtime.record_usage(task_id, &usage, Some(model.key()))?;
+        runtime.record_usage(task_id, &usage, Some(model.key()), Default::default())?;
         if let Some(goal) = runtime.task_goal(task_id)? && let Some(tokens) = crate::usage::normalize_usage(&usage) {
             runtime.goals.record_usage(&goal, bill.request_id(), tokens.total_tokens).map_err(|e| e.message)?;
         }

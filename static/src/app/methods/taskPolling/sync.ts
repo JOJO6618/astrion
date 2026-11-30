@@ -9,6 +9,10 @@ export const syncMethods = {
   },
   handleTokenUpdate(data: any) {
     if (data.conversation_id === this.currentConversationId) {
+      if ('token_speed' in data) {
+        if (Number(data.token_speed?.avg_tps) > 0) this.applyWorkTokenSpeed(data.token_speed);
+        if (!('cumulative_input_tokens' in data)) return;
+      }
       invalidateAuxiliaryRequest(useResourceStore(), 'token-statistics');
       this.currentConversationTokens.cumulative_input_tokens = data.cumulative_input_tokens || 0;
       this.currentConversationTokens.cumulative_output_tokens = data.cumulative_output_tokens || 0;
@@ -27,11 +31,6 @@ export const syncMethods = {
       // 自适应压缩阈值：分母 = 配置阈值 + 对话固定开销基线
       if (typeof data.context_baseline_tokens === 'number') {
         useResourceStore().setContextBaselineTokens(data.context_baseline_tokens);
-      }
-
-      // 工作段结束：本段 tokens/s 汇总挂到铺点 user 消息，就地渲染速度行
-      if (data?.token_speed && Number(data.token_speed.avg_tps) > 0) {
-        this.applyWorkTokenSpeed(data.token_speed);
       }
 
       this.$forceUpdate();
@@ -56,8 +55,7 @@ export const syncMethods = {
           break;
         }
       }
-    }
-    if (!target) {
+    } else {
       for (let i = this.messages.length - 1; i >= 0; i -= 1) {
         const msg = this.messages[i];
         if (msg?.role === 'user' && msg.metadata?.work_timer) {

@@ -26,17 +26,19 @@ USD = ((输入 - 缓存命中输入) × cost.input
 - 子智能体 `stats.token_usage` 新增 `cached_input` 累计字段；每次响应即时保存统计。两个恢复入口均继承统计，并用已提交账本修复统计文件写入前中断的记录。压缩后上下文清零，不清零历史用量和费用。
 - 旧对话、旧子统计没有当时价格／缓存明细，不补算。保留已有 token 基线，新增请求开始计价；无法计价的历史或请求标记「部分统计」。成功响应若不返回 `usage`，登记未计价，不伪装为零费用。
 
-## 工作段输出速度（2026-10-19）
+## 工作段输出速度
 
-速度只汇总主智能体的有效请求样本，段级取 `Σ样本输出 token / Σ样本生成秒数`，不对各轮速度做算术平均。压缩续接保留同一工作段样本，真正结束时才消费、写入锚点 user 消息 `metadata.token_speed` 并通过 `token_update` 下发；前端显示位置与完成逻辑不变。已有历史速度不回算。
+段级速度是 `Σ有效样本输出 token / Σ有效样本生成秒数`。工具轮和压缩续接沿用当前工作段。目标审核要求继续时结束上一段，再以本次续跑的 user 消息为新锚点。
 
-- **Chat Completions**：沿用完整输出 token（包含思考），计时从首个有内容增量至流结束，排除请求前置等待及工具执行。
+Agent 在工作段结束时将速度写入锚点 user 消息的 `metadata.token_speed`，事务提交后通过 `token_update` 发送带该消息 ID 的速度。前端在该段最后一条有模型正文的回复底部显示速度和复制按钮，刷新时读取已保存的速度。Chat 将速度写入对应版本的最终 assistant 消息，回复完成后的轮询与刷新均从该版本读取。旧 Chat 记录可沿用 user 消息上的速度。
+
+- **Chat Completions**：`backend-rust/src/chat.rs` 从首个正文、思考或工具增量计到流结束，使用包含思考的完整输出 token。
 - **所有 Responses（含 Codex OAuth 与普通 API Key）**：样本输出为 API 的 `output_tokens − output_tokens_details.reasoning_tokens`，只衡量正文与工具调用生成。思考 token 明细在 usage 归一化中可选保留，明确的 `0` 有效，缺失不能视作 `0`；缺失、非法、超过总输出或没有非思考输出均跳过样本。
-- **Responses 原始事件计时**：`utils/api_client/responses/speed.py` 在协议转换缓冲／yield 前观察 SSE。正文从首个非空 text delta 至对应 text/item done，函数调用从含工具名的 item added（或首个参数 delta）至 arguments/item done。多个区间取并集，避免并行工具重复计时；区间之间的思考与等待不计入。未单独发送 done 的网关在 completed 收尾已观测的区间；无有效正时长则跳过。
-- **采样与计费分离**：`apply_usage_statistics(..., speed_sample=None)` 沿用 Chat 旧口径；显式字典使用指定样本，空字典跳过、禁止回退。费用和累计 token 始终使用完整 usage。账本保留通用 `duration_ms`／`ttft_ms`，Responses 另存 `speed_sample={output_tokens,duration_ms}`，空对象表示没有有效速度样本；它不是费用的输出 token 字段。
-- **失败／重试**：失败轮不入样本，重试重新创建计时器并清空本轮 timing。原有请求 ID 防重继续生效。统计是客户端接收事件的速率，不代表提供商内部逐 token 计算速度。
+- **Responses 原始事件计时**：`backend-rust/src/responses/timing.rs` 在协议转换前观察 SSE。正文从首个非空 text delta 至对应 text/item done，函数调用从含工具名的 item added（或首个参数 delta）至 arguments/item done。多个区间取并集。未单独发送 done 的网关在 completed 收尾已观测的区间。无有效正时长则跳过。
+- **采样与计费**：`backend-rust/src/runtime/work_speed.rs` 共用有效样本的段级计算。费用和累计 token 始终使用完整 usage。账本保留通用 `duration_ms`／`ttft_ms`，Responses 另存 `speed_sample={output_tokens,duration_ms}`，空对象表示无有效样本。缺失的历史速度不补算。
+- **失败与重试**：每次模型请求独立计时。成功且未被丢弃的模型轮次进入段级样本。这里的速度按客户端收到事件的时刻计算。
 
-回归：`/opt/homebrew/bin/python3.11 -B -m unittest discover -s test/2026-10-19_Responses输出速度 -p 'test_*.py'`。用合成 SSE、虚拟时钟和临时账本验证，不调用真实模型或读取真实凭据。
+Rust 模拟流回归运行 `cargo test --locked --manifest-path backend-rust/Cargo.toml --lib work_speed`。前端回归运行 `node --test test/2026-11-30_Rust工作段速度/display.test.cjs`。原 Python 参考测试位于 `test/2026-10-19_Responses输出速度/`。
 
 ## 币种和汇率
 
