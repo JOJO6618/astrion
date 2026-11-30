@@ -34,6 +34,12 @@ export default {
   compressionErrorTitle: 'Compression error',
   // TODO(common): candidate common word
   sendFailedTitle: 'Send failed',
+  firstMessageSending: 'Sending',
+  firstMessageUnresolved: 'Resolve the first message above. Your current input is preserved.',
+  firstMessageUnconfirmed: 'Delivery unconfirmed',
+  dismissFailedMessage: 'Dismiss',
+  firstMessageSyncing: 'Syncing conversation',
+  firstMessageSyncFailed: 'Message sent. Conversation sync failed.',
   createTaskFailedMessage: 'Failed to create the task, please try again',
   createNewConversationFailedMessage: 'Failed to create a new conversation, please try again',
 
