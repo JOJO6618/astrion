@@ -87,7 +87,7 @@ pub(crate) fn model_messages<'a>(
         .flat_map(|row| row["tool_calls"].as_array().into_iter().flatten())
         .filter(|call| {
             matches!(
-                call["function"]["name"].as_str(),
+                crate::runtime::tool_loading::target_name(call).as_deref(),
                 Some(IMAGE | VIDEO | READ)
             )
         })

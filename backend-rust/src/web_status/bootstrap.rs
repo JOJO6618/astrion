@@ -124,14 +124,18 @@ fn live_display(activity: &Value) -> LiveDisplay {
     };
     let stream = &activity["stream"];
     let thinking = &activity["thinking_stream"];
-    let Some(start_idx) = thinking["start_idx"].as_u64().or_else(|| stream["start_idx"].as_u64()) else {
+    let tools = activity["tool_progress"]["tools"].as_array();
+    let first_tool = tools.and_then(|rows| rows.first());
+    let Some(start_idx) = thinking["start_idx"].as_u64().or_else(|| stream["start_idx"].as_u64())
+        .or_else(|| first_tool.and_then(|row| row["start_idx"].as_u64())) else {
         return output;
     };
     let timestamp = thinking["timestamp"].as_f64().or_else(|| stream["timestamp"].as_f64());
     let text = stream["content"].as_str().unwrap_or_default();
     let streaming_text = stream["streaming"] == true;
     let streaming_thinking = thinking["streaming"] == true;
-    let actions = crate::runtime::thinking::display_actions(activity);
+    let mut actions = crate::runtime::thinking::display_actions(activity);
+    actions.extend(tools.into_iter().flatten().cloned());
     output.messages.push(json!({
         "id": format!("{task_id}:{start_idx}:assistant"), "role": "assistant",
         "taskId": task_id, "timestamp": timestamp,

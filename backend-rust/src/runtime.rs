@@ -43,7 +43,7 @@ pub(crate) mod store;
 mod task_list;
 pub(crate) mod thinking;
 pub(crate) mod thinking_auxiliary;
-mod tool_loading;
+pub(crate) mod tool_loading;
 mod tool_intent;
 pub(crate) mod tool_call_stream;
 mod knowledge_tools;

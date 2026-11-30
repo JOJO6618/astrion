@@ -250,7 +250,7 @@ pub(crate) fn annotate(message: &mut Value, history: &[Value]) {
         .iter()
         .filter(|row| row["role"] == "assistant")
         .flat_map(|row| row["tool_calls"].as_array().into_iter().flatten())
-        .filter(|call| call["function"]["name"].as_str().is_some_and(supports))
+        .filter(|call| crate::runtime::tool_loading::target_name(call).as_deref().is_some_and(supports))
         .filter_map(|call| call["id"].as_str())
         .collect();
     let mut registry = HashMap::new();

@@ -101,7 +101,7 @@ pub(super) struct Task {
     api_request_pending: bool,
     stream: Option<LiveText>,
     thinking_stream: Option<LiveText>,
-    chat_progress: super::chat::ChatProgress,
+    pub(super) chat_progress: super::chat::ChatProgress,
     tool_batches: Vec<ring::digest::Digest>,
     monitor_execution_ids: HashMap<String, String>,
     pub cancel_requested: bool,
@@ -663,9 +663,9 @@ impl Task {
             .expect("validated tool batch");
         for (call, result) in calls.iter().zip(&messages[1..]) {
             let id = &call["id"];
-            let function = &call["function"];
+            let echo = super::tool_loading::target_name(call).as_deref() == Some("astrion_echo");
             let result = result["content"].as_str().unwrap_or_default();
-            let result = if function["name"] == "astrion_echo" {
+            let result = if echo {
                 json!(result)
             } else {
                 serde_json::from_str::<Value>(result).unwrap_or_else(|_| json!(result))
@@ -721,12 +721,8 @@ impl Task {
         if matches!(kind, "goal_progress" | "goal_completed" | "goal_stopped") {
             self.goal_progress = data.clone();
         }
-        if self.workspace_id.is_empty() {
-            self.chat_progress.apply(&self.start.id, kind, &data, self.next_offset, ts);
-            if kind == "tool_preparing" {
-                self.api_request_pending = false;
-            }
-        }
+        self.chat_progress.apply(&self.start.id, kind, &data, self.next_offset, ts);
+        if kind == "tool_preparing" { self.api_request_pending = false; }
         match kind {
             "api_request_start" => {
                 self.api_request_pending = true;
