@@ -59,7 +59,7 @@ def run():
         data = Path(env["DATA_DIR"])
         data.mkdir()
         (data / "personalization.json").write_text(json.dumps({
-            "auto_generate_title": False, "skill_strict_sub_agent_enabled": False,
+            "auto_generate_title": False,
         }))
         (Path(env["HOST_PROJECT_PATH"]) / "fixture.txt").write_text("first line\nsecond line\n")
         (Path(env["DEPLOY_CONFIG_DIR"]) / "custom_models.json").write_text(json.dumps({"models": [{
