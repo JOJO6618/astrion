@@ -3,7 +3,7 @@ import { useConversationTabsStore } from '../../../stores/conversationTabs';
 import { debugLog } from '../common';
 import { t } from '@/locales';
 import { useModelStore } from '../../../stores/model';
-import { usePersonalizationStore } from '../../../stores/personalization';
+import { sendFirstMessage } from './firstMessage';
 import { extractSkillRefsFromMessage } from './shared';
 import { usePreviewStore } from '../../../stores/preview';
 import { createOwnedMessageTask, ensureMessageSession } from './ownership';
@@ -173,148 +173,16 @@ export const sendMethods = {
         : extractSkillRefsFromMessage(message);
 
     const submittedDraft = !usePresetText ? this.captureComposerDraftSubmission() : null;
-    const wasBlank = this.isConversationBlank();
-    if (wasBlank) {
-      this.blankHeroExiting = true;
-      this.blankHeroActive = true;
-      setTimeout(() => {
-        if (!owns()) return;
-        this.blankHeroExiting = false;
-        this.blankHeroActive = false;
-      }, 320);
-    }
-
-    let targetConversationId = this.currentConversationId;
-    const creationTab = this.captureDesktopCreationTab?.();
-    let backupToastId = null;
-    if (!targetConversationId) {
-      try {
-        const personalizationStore = usePersonalizationStore();
-        const shouldShowBackupToast =
-          personalizationStore.form.versioning_enabled_by_default &&
-          personalizationStore.form.versioning_backup_mode === 'full';
-        if (shouldShowBackupToast) {
-          backupToastId = this.uiPushToast({
-            title: t('appMessages.initializingBackupTitle'),
-            message: t('appMessages.initializingBackupMessage'),
-            type: 'info',
-            duration: null,
-            closable: false
-          });
-          this.versioningInitializingBackupToastId = backupToastId;
-        }
-
-        // All new conversations use the shared resumable child runtime.
-        const createUrl = '/api/conversations';
-        const createBody = JSON.stringify({
-          workspace_id: session.workspaceId,
-          settings: newSettings
-        });
-        const createResp = await fetch(createUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Astrion-Workspace-Id': session.workspaceId
-          },
-          body: createBody,
-          signal: session.controller.signal
-        });
-        const createResult = await createResp.json().catch(() => ({}));
-        if (!owns()) return false;
-        if (!createResp.ok || !createResult?.success || !createResult?.conversation_id) {
-          throw new Error(
-            createResult?.message ||
-              createResult?.error ||
-              t('appMessages.createConversationFailed')
-          );
-        }
-        targetConversationId = createResult.conversation_id;
-        if (creationTab) {
-          const bound = await useConversationTabsStore().bindConversation(
-            creationTab.key,
-            creationTab.workspaceId,
-            targetConversationId,
-            t('common.newConversation')
-          );
-          if (!owns() || !bound?.bound) return false;
-        }
-        this.adoptComposerDraftConversation(targetConversationId);
-        session.conversationId = targetConversationId;
-        this.currentConversationId = targetConversationId;
-        this.currentConversationTitle = t('common.newConversation');
-        const newPlaceholder = {
-          id: targetConversationId,
-          title: t('common.newConversation'),
-          updated_at: new Date().toISOString(),
-          total_messages: 0,
-          total_tools: 0
-        };
-        try {
-          const { useConversationStore } = await import('../../../stores/conversation');
-          if (!owns()) return false;
-          const conversationStore = useConversationStore();
-
-          // 占位记录写入当前工作区列表。
-          const targetCache = conversationStore.conversationsCache;
-          targetCache.list.splice(
-            0,
-            targetCache.list.length,
-            newPlaceholder,
-            ...targetCache.list.filter((conv: any) => conv && conv.id !== targetConversationId)
-          );
-
-          // 同步当前工作区分组。
-          try {
-            const currentWorkspaceId = this.currentHostWorkspaceId;
-            if (currentWorkspaceId) {
-              conversationStore.ensureWorkspaceGroup(currentWorkspaceId);
-              const group = conversationStore.workspaceGroups.find(
-                (g: any) => g.workspaceId === currentWorkspaceId
-              );
-              if (group) {
-                const groupList = group.conversations;
-                if (groupList) {
-                  groupList.splice(
-                    0,
-                    groupList.length,
-                    newPlaceholder,
-                    ...groupList.filter((conv: any) => conv && conv.id !== targetConversationId)
-                  );
-                }
-                group.expanded = true;
-                group.visibleOffset = 0;
-                group.visibleLimit = 5;
-              }
-            }
-          } catch (_err) {
-            // ignore
-          }
-        } catch (_e) {
-          // ignore
-        }
-
-        const pathFragment = this.stripConversationPrefix(targetConversationId);
-        history.replaceState(
-          { conversationId: targetConversationId },
-          '',
-          `/${pathFragment}${creationTab ? `?workspace_id=${encodeURIComponent(creationTab.workspaceId)}` : ''}`
-        );
-
-        // The captured creation tab was bound above; no lookup of the current active tab here.
-      } catch (error) {
-        if (!owns()) return false;
-        this.uiPushToast({
-          title: t('appMessages.sendFailedTitle'),
-          message: error?.message || t('appMessages.createNewConversationFailedMessage'),
-          type: 'error'
-        });
-        return false;
-      } finally {
-        if (owns() && backupToastId) {
-          this.uiDismissToast(backupToastId);
-          this.versioningInitializingBackupToastId = null;
-        }
-      }
+    const targetConversationId = this.currentConversationId;
+    if (newSettings) {
+      return sendFirstMessage(this, session, submittedDraft, message, images, videos, {
+        conversation_settings: newSettings,
+        message_source: 'user',
+        goal_action: options?.goalAction,
+        goal_options: options?.goalOptions,
+        skill_refs: skillRefs,
+        files
+      });
     }
 
     if (!owns()) return false;
@@ -353,9 +221,9 @@ export const sendMethods = {
         videos,
         targetConversationId,
         {
-          model_key: newSettings?.model_key ?? this.currentModelKey,
-          run_mode: newSettings?.run_mode ?? this.runMode,
-          thinking_mode: newSettings?.thinking_mode ?? this.thinkingMode,
+          model_key: this.currentModelKey,
+          run_mode: this.runMode,
+          thinking_mode: this.thinkingMode,
           message_source: localMessageSource,
           goal_action: options?.goalAction,
           goal_options: options?.goalOptions,

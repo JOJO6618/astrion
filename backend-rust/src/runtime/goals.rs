@@ -241,6 +241,7 @@ impl Runtime {
             let payload = json!({"conversation_id":ticket.run.conversation_id,"message":ticket.message(),"message_source":"goal_recovery"});
             let metadata = json!({"source":"goal_recovery","message_source":"goal_recovery","visibility":"compact","starts_work":true});
             let admission = TaskAdmission {
+                first_submission: None,
                 exclusive_workspace: false, title: None, metadata: None, new_conversation_id: None,
                 user_message_metadata: Some(metadata), tools: Arc::new(tools),
             };

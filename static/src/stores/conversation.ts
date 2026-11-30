@@ -130,6 +130,20 @@ export const useConversationStore = defineStore('conversation', {
       }
       return changed;
     },
+    recordFirstMessage(workspaceId: string, row: ConversationSummary) {
+      this.ensureWorkspaceGroup(workspaceId);
+      const group = this.workspaceGroups.find((item) => item.workspaceId === workspaceId);
+      const lists = [this.getWorkspaceCache(workspaceId).list];
+      if (group) {
+        lists.push(group.conversations);
+        group.expanded = true;
+        group.visibleOffset = 0;
+        group.visibleLimit = 5;
+      }
+      for (const list of lists) {
+        if (!list.some((item) => item.id === row.id)) list.unshift(row);
+      }
+    },
     resetConversations() {
       /* Full reset retires all workspace caches, including pending requests. */
       for (const key of Object.keys(this.conversationsByWorkspace)) {

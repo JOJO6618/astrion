@@ -442,6 +442,13 @@ async fn create_task(
 ) -> Reply {
     run(StatusCode::ACCEPTED, move || {
         let mut body = body;
+        let submission = astrion_headless::runtime::FirstSubmission::from_request(&body, &principal)?;
+        let gate = submission.as_ref().map(|s| s.gate(&ws.id));
+        let _guard = gate.as_ref().map(|g| g.lock().unwrap_or_else(|e| e.into_inner()));
+        if let Some(request) = &submission
+            && let Some(response) = app.runtime.accepted_first_submission(&ws, request)? {
+            return Ok(response);
+        }
         let (metadata, binding, model) = if let Some(creation) = body.get("conversation_settings") {
             let Some(creation) = creation.as_object() else {
                 return Err(RuntimeError { status: 400, message: "Invalid conversation settings".into() });
@@ -462,7 +469,7 @@ async fn create_task(
         let settings = resolve_task_approval_settings(principal, &app.catalog)
             .map_err(|error| crate::web_conversations::creation_error(error, binding.clone()))?;
         app.runtime
-            .create_task_scoped(&ws, &body, model, settings, metadata)
+            .create_task_scoped_with_receipt(&ws, &body, model, settings, metadata, submission)
             .map_err(|error| crate::web_conversations::creation_error(error, binding))
     })
     .await

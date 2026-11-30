@@ -68,6 +68,7 @@ export function shellBridge(): ShellBridge | null {
 const SYNC_FAILURE_QUIET_MS = 20_000;
 
 const transports = new WeakMap<object, NavigationTransport>();
+const pendingTitles = new WeakMap<object, Map<string, { latest: string }>>();
 function transport(store: object) {
   if (!transports.has(store)) transports.set(store, new NavigationTransport());
   return transports.get(store)!;
@@ -431,14 +432,42 @@ export const useConversationTabsStore = defineStore('conversationTabs', {
       if (target) return this.showTab(target.key);
       return this.addNewTab();
     },
-    updateTitle(conversationId: string, title: string, workspaceId: string) {
+    async updateTitle(conversationId: string, title: string, workspaceId: string) {
       if (!this.enabled || !title) return;
-      // The authoritative index also enriches titles; this command keeps the persisted fallback fresh.
-      void this.command('title', {
-        conversation_id: conversationId,
-        workspace_id: workspaceId,
-        title
-      }).catch(() => {});
+      const id = conversationId.replace(/^conv_/, '');
+      const findTab = () =>
+        this.tabs.find(
+          (tab) =>
+            tab.kind === 'conv' &&
+            tab.workspaceId === workspaceId &&
+            tab.conversationId.replace(/^conv_/, '') === id
+        );
+      const tab = findTab();
+      if (!tab) return;
+      let pending = pendingTitles.get(this);
+      if (!pending) pendingTitles.set(this, (pending = new Map()));
+      const existing = pending.get(tab.key);
+      if (existing) {
+        existing.latest = title;
+        return;
+      }
+      if (tab.title === title) return;
+      const entry = { latest: title };
+      pending.set(tab.key, entry);
+      try {
+        do {
+          title = entry.latest;
+          await this.command('title', {
+            conversation_id: conversationId,
+            workspace_id: workspaceId,
+            title
+          });
+        } while (entry.latest !== title && findTab()?.key === tab.key);
+      } catch {
+        // The next authoritative navigation snapshot also includes the title.
+      } finally {
+        pending.delete(tab.key);
+      }
     }
   }
 });
