@@ -387,7 +387,7 @@ impl Runtime {
         let mut state = Vec::new();
         if !names.is_empty() {
             state.push(format!(
-                "- 已创建的子智能体名称：{}。继续工作请发送消息；名称不可重复创建。",
+                "- 可继续协作的子智能体：{}。发送消息即可继续协作。子智能体名称不可重复创建。",
                 names.join("、")
             ));
         }
