@@ -20,9 +20,6 @@ ASKER = "Your task is to ask the answerer."
 ANSWERER = "You are the answerer of this test."
 QUESTION = "What word did the fixture choose?"
 ANSWER = "The fixture chose indigo."
-GUIDE_ID = "sub-agent-guide"
-GUIDE = f".astrion/skills/{GUIDE_ID}/SKILL.md"
-MARKER = "This is the end of the installed fixture guide."
 
 
 def child(name, task):
@@ -88,23 +85,12 @@ class Model(LocalServices):
 
     def main(self, results):
         if not results:
-            calls = [call("get_sub_agent_status", "blocked", {})]
-        elif "partial" not in results:
-            assert not results["blocked"]["success"] and GUIDE in results["blocked"]["error"], results
-            calls = [
-                call("read_file", "partial", {"path": GUIDE, "type": "read", "start_line": 1, "end_line": 1}),
-                call("get_sub_agent_status", "still-blocked", {}),
-            ]
-        elif "guide" not in results:
-            assert results["partial"]["success"] and not results["still-blocked"]["success"], results
-            calls = [call("read_skill", "guide", {"skill_name": GUIDE_ID}),
+            calls = [call("get_sub_agent_status", "status", {}),
                      child("answerer", ANSWERER), child("asker", ASKER)]
-        else:
-            assert MARKER in results["guide"]["content"], results
-            assert all(results[key]["success"] for key in ("create-answerer", "create-asker")), results
-            self.delta({"content": "Delegated."}, "stop")
+            self.delta({"tool_calls": [{**tool, "index": i} for i, tool in enumerate(calls)]}, "tool_calls")
             return
-        self.delta({"tool_calls": [{**tool, "index":i} for i, tool in enumerate(calls)]}, "tool_calls")
+        assert all(results[key]["success"] for key in ("status", "create-answerer", "create-asker")), results
+        self.delta({"content": "Delegated."}, "stop")
 
 
 def wait_for(get, why):
@@ -143,9 +129,6 @@ def run():
         try:
             with model_catalog_host(binary.resolve(strict=True), env, root / "host.log") as address:
                 browser = Browser(address)
-                guide = model.workspace / GUIDE
-                guide.parent.mkdir(parents=True, exist_ok=True)
-                guide.write_text(f"---\nname: {GUIDE_ID}\n---\n{MARKER}\n", encoding="utf-8")
                 settings = {"model_key":"chat-local", "work_mode":"execute", "permission_mode":"approval",
                             "execution_mode":"sandbox", "run_mode":"fast", "network_permission":"restricted",
                             "reasoning_effort":None, "thinking_mode":False}
@@ -174,13 +157,13 @@ def run():
                 assert events[1]["args"]["question"] == QUESTION and events[2]["result"]["answer"] == ANSWER, events
                 assert wait_for_task(browser, accepted) == cid
                 document = stored_document(data / "conversations/default/conversations.sqlite3", cid)
-                assert document["metadata"]["skill_read_sub_agent_guide"] is True
+                assert "skill_read_sub_agent_guide" not in document["metadata"]
                 assert not model.errors, model.errors
         finally:
             model.check_calling.set()
             model.shutdown()
             thread.join()
-    print("Strict guide, child prompt, late-ID preparing/running/done and sibling answer fallback verified.")
+    print("Child tools ignore the retired setting. Child prompts, late-ID activity and sibling replies verified.")
 
 
 if __name__ == "__main__":

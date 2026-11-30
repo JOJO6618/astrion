@@ -7,9 +7,11 @@ ASTRION_HEADLESS_BIN=backend-rust/target/debug/astrion-headless \
   python3 -B test/2026-11-27_RustAgent设置生效/settings_http.py
 ```
 
+HTTP 回归会预填五个已下线的旧开关，确认设置 API 隐藏这些字段，并检查中英文关键词不会注入提醒。常规技能工具和产出型任务先检索技能的规则仍会传给模型。
+
 Rust 单元回归：
 - `preference_contract`：关闭意图保留准备事件；原生 schema 保留真参数和必填，MCP 远端定义不变。
-- `skill_hints::contract`：中英文大小写、同一规则重复命中、无命中。
+- `legacy::contract`：回放时跳过旧版技能提醒，保留手动技能、原始历史及媒体归属。
 - `legacy::media::image_compression`：三档等比缩放、PNG MIME、原图和无法解码的输入、源文件不改。
 - `system_prompt::contract` 与 `mode_notice::contract`：原有冻结及切换通知契约。
 

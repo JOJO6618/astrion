@@ -76,7 +76,7 @@ impl Runtime {
         let Some(category) = tools_category(name) else { return Ok(failure("Unknown process tool")) };
         let admitted_scope = {
             let store = self.store().map_err(|error| error.message)?;
-            match process_admission(&store, task_id, name, category, &invocation) {
+            match process_admission(&store, task_id, name, category) {
                 Ok(scope) => scope,
                 Err(error) => return Ok(failure(error)),
             }
@@ -123,7 +123,7 @@ impl Runtime {
         let name = name.to_owned();
         let started = tokio::task::spawn_blocking(move || {
             let mut store = runtime.store().map_err(|error| error.message)?;
-            let mut scope = process_admission(&store, &task_id, &name, category, &invocation)?;
+            let mut scope = process_admission(&store, &task_id, &name, category)?;
             if scope != admitted_scope {
                 return Err("Task process authority changed after approval".into());
             }
@@ -325,7 +325,7 @@ impl Runtime {
 }
 
 fn process_admission(
-    store: &Store, task_id: &str, name: &str, category: &str, invocation: &Invocation,
+    store: &Store, task_id: &str, name: &str, category: &str,
 ) -> Result<Scope, String> {
     let (scope, metadata) = live_scope(store, task_id)?;
     if !store.process_resources.available_mode(scope.mode) {
@@ -333,9 +333,6 @@ fn process_admission(
     }
     if !super::tool_categories::category_tools(&store.data_dir,category,&metadata)?.iter().any(|tool| tool == name) {
         return Err("Process tool is disabled by the current tool policy".into());
-    }
-    if let Some(key) = invocation.strict_key() {
-        super::strict_guides::enforce(&store.data_dir, key, &metadata)?;
     }
     Ok(scope)
 }
