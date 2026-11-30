@@ -32,6 +32,7 @@ export const computed = {
     'thinkingMode',
     'runMode',
     'reasoningEffort',
+    'ultraSelected',
     'chatgptFastMode',
     'chatgptFastModeSaving'
   ]),
@@ -138,17 +139,12 @@ export const computed = {
   supportsChatgptFastMode() {
     return !!useModelStore().currentModel?.supportsChatgptFastMode;
   },
-  // 顶部栏强度标签：与滑块同条件（思考模式 + 模型支持）；档位沿用滑块原文
-  // low/medium/high/xhigh/max，未设置（null）显示 default；
-  // 不满足条件返回空串，顶部栏只显示模型名
   headerEffortLabel() {
-    if (!this.showEffortSlider) {
-      return '';
-    }
-    const effort = String(this.reasoningEffort ?? '')
+    if (!this.showEffortSlider) return this.ultraSelected ? 'Ultra' : '';
+    const effort = String(this.reasoningEffort || 'default')
       .trim()
       .toLowerCase();
-    return effort || 'default';
+    return this.ultraSelected ? `${effort} · Ultra` : effort;
   },
   currentModelLabel() {
     const modelStore = useModelStore();

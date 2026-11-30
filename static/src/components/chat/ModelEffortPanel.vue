@@ -38,6 +38,8 @@ const props = defineProps<{
   setReasoning: (change: ReasoningChange) => unknown;
   isChatgptModel: boolean;
   supportsChatgptFastMode: boolean;
+  ultraSelected?: boolean;
+  toggleUltra?: () => void;
   chatgptFastMode: boolean;
   chatgptFastModeSaving?: boolean;
   toggleChatgptFastMode: () => void;
@@ -74,7 +76,9 @@ watch(
 );
 
 const stops = computed(() => reasoningStops(props.reasoning));
-const showSlider = computed(() => stops.value.length >= 2);
+const showSlider = computed(
+  () => stops.value.length >= 2 || (!!props.toggleUltra && stops.value.length === 1)
+);
 const currentStop = computed(() =>
   currentReasoningStop(props.reasoning, props.thinking, props.reasoningEffort, memory.value)
 );
@@ -215,7 +219,10 @@ onMounted(() => {
           :stops="stops"
           :model-value="currentStop"
           :dimmed="isDefault"
-          :disabled="reasoningLocked"
+          :disabled="reasoningLocked || stops.length < 2"
+          :ultra-available="!!toggleUltra && isConnected"
+          :ultra-selected="ultraSelected"
+          @toggle-ultra="toggleUltra?.()"
           @update:model-value="onStop"
         />
       </div>

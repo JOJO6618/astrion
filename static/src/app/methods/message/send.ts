@@ -49,6 +49,7 @@ export const sendMethods = {
     const presetText = typeof options?.presetText === 'string' ? options.presetText : null;
     const usePresetText = presetText !== null;
     const owns = () => ownsConversationSession(this, session);
+    const ultraSelected = this.ultraSelected === true;
     const newSettings = !this.currentConversationId ? captureNewConversationSettings(this) : null;
     if (
       options?.goalAction &&
@@ -177,6 +178,7 @@ export const sendMethods = {
     if (newSettings) {
       return sendFirstMessage(this, session, submittedDraft, message, images, videos, {
         conversation_settings: newSettings,
+        ultra_selected: ultraSelected,
         message_source: 'user',
         goal_action: options?.goalAction,
         goal_options: options?.goalOptions,
@@ -225,6 +227,7 @@ export const sendMethods = {
           run_mode: this.runMode,
           thinking_mode: this.thinkingMode,
           message_source: localMessageSource,
+          ultra_selected: ultraSelected,
           goal_action: options?.goalAction,
           goal_options: options?.goalOptions,
           skill_refs: skillRefs,

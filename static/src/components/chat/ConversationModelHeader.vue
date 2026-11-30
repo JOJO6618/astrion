@@ -73,6 +73,8 @@
           :supports-chatgpt-fast-mode="supportsChatgptFastMode"
           :chatgpt-fast-mode="chatgptFastMode"
           :chatgpt-fast-mode-saving="chatgptFastModeSaving"
+          :ultra-selected="ultraSelected"
+          :toggle-ultra="toggleUltra"
           :toggle-chatgpt-fast-mode="toggleChatgptFastMode"
         />
       </div>
@@ -113,6 +115,8 @@ const props = defineProps<{
   setReasoning: (change: ReasoningChange) => unknown;
   isChatgptModel: boolean;
   supportsChatgptFastMode: boolean;
+  ultraSelected?: boolean;
+  toggleUltra?: () => void;
   chatgptFastMode: boolean;
   chatgptFastModeSaving?: boolean;
   toggleChatgptFastMode: () => void;

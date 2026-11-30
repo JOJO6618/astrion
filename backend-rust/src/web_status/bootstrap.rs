@@ -40,6 +40,7 @@ pub(super) fn build(
         "run_mode": run, "thinking_mode": thinking.unwrap_or(run != "fast"),
         "reasoning_effort": reasoning_effort(&metadata["reasoning_effort"]),
         "model_key": metadata["model_key"].as_str(),
+        "ultra_selected": metadata["ultra_selected"] == true,
         "chatgpt_fast_mode": metadata["chatgpt_fast_mode"] == true,
         "git_worktree_enabled": uses_worktree,
         "git_worktree": if uses_worktree { &metadata["git_worktree"] } else { &Value::Null },

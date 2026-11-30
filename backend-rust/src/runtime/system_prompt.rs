@@ -205,6 +205,9 @@ fn build(metadata: &mut Map<String, Value>, input: Inputs<'_>) -> Result<String,
         _ => dynamic!("vision_text"),
     }.trim().into());
     parts.extend(sections::modes(modes));
+    if metadata.get("ultra_effective").and_then(Value::as_bool) == Some(true) {
+        parts.push(super::ultra::ENABLED.trim().to_owned());
+    }
     let browser_state = if !browser { "不可用" }
         else if metadata.get("browser_tools_enabled") == Some(&Value::Bool(true)) { "开启" } else { "关闭" };
     parts.push(render(dynamic!("features"), &[("preview_state", "可用"), ("browser_state", browser_state)]));

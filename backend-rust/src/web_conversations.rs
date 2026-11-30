@@ -30,6 +30,7 @@ pub fn router(app: Arc<Gateway>, navigation: Navigation, selection: Arc<astrion_
         .route("/api/conversations/{id}/compression_cancel", axum::routing::post(compression_cancel))
         .route("/api/todo-list", get(read_todo))
         .route("/api/tool-settings", get(get_tool_settings).post(set_tool_settings))
+        .route("/api/conversations/{id}/ultra", axum::routing::put(select_ultra))
         .route("/api/conversations/{id}", get(info))
         .route("/api/conversations/{id}/tokens", get(context_tokens))
         .route(
@@ -195,6 +196,21 @@ async fn list(
             .web_conversation_list(&ws.id, limit, offset, non_empty)
     })
     .await
+}
+
+#[derive(serde::Deserialize)]
+struct UltraSelection { ultra_selected: bool }
+
+async fn select_ultra(
+    State(app): State<Arc<Gateway>>,
+    Extension(ws): Extension<RegisteredWorkspace>,
+    Path(id): Path<String>,
+    Json(body): Json<UltraSelection>,
+) -> Reply {
+    run(StatusCode::OK, move || {
+        app.runtime.select_ultra(&ws.id, &id, body.ultra_selected)?;
+        Ok(json!({"success":true}))
+    }).await
 }
 
 async fn info(

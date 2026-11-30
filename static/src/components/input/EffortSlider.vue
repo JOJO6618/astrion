@@ -6,6 +6,8 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { t } from '@/locales';
+import UltraWrapLayer from './UltraWrapLayer.vue';
+import { UltraWrap } from './ultraWrap.js';
 import type { ReasoningStop } from '@/utils/reasoningStops';
 
 const props = withDefaults(
@@ -14,10 +16,15 @@ const props = withDefaults(
     modelValue: ReasoningStop;
     dimmed?: boolean;
     disabled?: boolean;
+    ultraAvailable?: boolean;
+    ultraSelected?: boolean;
   }>(),
   { dimmed: false, disabled: false }
 );
-const emit = defineEmits<{ (event: 'update:modelValue', value: ReasoningStop): void }>();
+const emit = defineEmits<{
+  (event: 'update:modelValue', value: ReasoningStop): void;
+  (event: 'toggleUltra'): void;
+}>();
 
 // 两端档位中心 inset；比圆钮半径(11)小 1px，圆钮在两端时盖住填充条端头
 const EDGE = 10;
@@ -39,7 +46,19 @@ const levelIndex = ref(Math.max(0, props.stops.indexOf(props.modelValue)));
 const activeLevel = ref(levelIndex.value);
 const dragging = ref(false);
 const liveDrag = ref(false);
+const zone = ref<HTMLElement | null>(null);
+const layer = ref<InstanceType<typeof UltraWrapLayer> | null>(null);
+let wrap: UltraWrap | null = null;
+let pointer: number | null = null;
+let downY = 0;
 let downX = 0;
+const axis = ref<'' | 'x' | 'y'>('');
+const armed = ref(false);
+const hint = computed(() =>
+  props.ultraSelected
+    ? t(armed.value ? 'quickdock.ultraReleaseExit' : 'quickdock.ultraPullExit')
+    : t(armed.value ? 'quickdock.ultraReleaseEnter' : 'quickdock.ultraPullEnter')
+);
 let animFrame = 0;
 // 圆钮/填充的视觉位置经 applyVisualX 直接写 DOM（transform + clip-path，
 // 合成器属性），拖动全程不经过 Vue 渲染，避免逐帧 reflow 卡顿
@@ -55,6 +74,12 @@ const valueLabel = computed(() =>
   props.dimmed ? t('quickdock.effortDefault') : stopLabel(props.stops[activeLevel.value])
 );
 
+const ultraColor = computed(() => {
+  const stop = props.stops[activeLevel.value];
+  if (stop === 'none') return 'var(--text-tertiary)';
+  if (stop === 'max') return 'var(--effort-max-pink)';
+  return `var(--effort-${stop === 'on' ? 'high' : stop})`;
+});
 const last = () => Math.max(1, props.stops.length - 1);
 const posRatio = (i: number) => i / last();
 const posPct = (i: number) => `calc(${EDGE}px + (100% - ${EDGE * 2}px) * ${posRatio(i)})`;
@@ -85,6 +110,7 @@ const reducedMotion = () =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
 const applyVisualX = (x: number) => {
+  wrap?.position(trackWidth.value, x);
   const measured = trackWidth.value > EDGE * 2;
   const expr = measured ? `${x}px` : posPct(levelIndex.value);
   if (knobRef.value) knobRef.value.style.transform = `translate(calc(${expr} - 50%), -50%)`;
@@ -141,11 +167,16 @@ const syncToLevel = (animate = false) => {
 const commitLevel = () => emit('update:modelValue', props.stops[levelIndex.value]);
 
 const onPointerDown = (e: PointerEvent) => {
-  if (props.disabled) return;
+  if ((props.disabled && !props.ultraAvailable) || pointer !== null || e.button !== 0) return;
+  pointer = e.pointerId;
+  downY = e.clientY;
+  axis.value = '';
+  armed.value = false;
   dragging.value = true;
   liveDrag.value = false;
   downX = e.clientX;
   trackRef.value?.setPointerCapture(e.pointerId);
+  if (props.ultraAvailable) return;
   const next = pxToLevel(clampEventX(e.clientX));
   // 点在当前档上不重复保存；置灰（默认推理）时任何档位都解除默认
   if (next !== levelIndex.value || props.dimmed) {
@@ -155,7 +186,21 @@ const onPointerDown = (e: PointerEvent) => {
   syncToLevel(true);
 };
 const onPointerMove = (e: PointerEvent) => {
-  if (!dragging.value) return;
+  if (e.pointerId !== pointer) return;
+  if (props.ultraAvailable) {
+    const dx = e.clientX - downX;
+    const dy = e.clientY - downY;
+    if (!axis.value && Math.hypot(dx, dy) >= 5)
+      axis.value = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
+    if (axis.value === 'y') {
+      const reached = dy >= 50;
+      if (armed.value !== reached) wrap?.onArm(reached);
+      armed.value = reached;
+      wrap?.onPull(Math.max(0, dy), Math.min(1, Math.max(0, dy / 50)), reached, dx);
+      return;
+    }
+    if (axis.value !== 'x' || props.disabled) return;
+  }
   if (!liveDrag.value && Math.abs(e.clientX - downX) > 3) liveDrag.value = true;
   if (!liveDrag.value) return;
   const x = clampEventX(e.clientX);
@@ -165,20 +210,32 @@ const onPointerMove = (e: PointerEvent) => {
   activeLevel.value = pxToLevel(x);
 };
 const onPointerUp = (e: PointerEvent) => {
-  if (!dragging.value) return;
+  if (e.pointerId !== pointer) return;
+  pointer = null;
   dragging.value = false;
-  if (liveDrag.value) {
-    liveDrag.value = false;
+  const released = e.type === 'pointerup';
+  if (axis.value === 'y') {
+    if (released && props.ultraAvailable && armed.value) emit('toggleUltra');
+    else wrap?.onCancel();
+  } else if (released && !props.disabled && (liveDrag.value || props.ultraAvailable)) {
     const next = pxToLevel(clampEventX(e.clientX));
-    if (next !== levelIndex.value) {
+    if (next !== levelIndex.value || props.dimmed) {
       levelIndex.value = next;
       commitLevel();
     }
   }
+  liveDrag.value = false;
+  axis.value = '';
+  armed.value = false;
   syncToLevel(true);
 };
 // 键盘：左右键逐档
 const onKeydown = (e: KeyboardEvent) => {
+  if (props.ultraAvailable && ['ArrowDown', 'Enter', ' '].includes(e.key)) {
+    e.preventDefault();
+    if (!e.repeat && pointer === null) emit('toggleUltra');
+    return;
+  }
   if (props.disabled) return;
   const delta = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
   if (!delta) return;
@@ -223,6 +280,22 @@ const measure = () => {
   trackWidth.value = trackRef.value?.clientWidth ?? 0;
   syncToLevel();
 };
+watch(
+  () => [props.ultraAvailable, layer.value?.svg] as const,
+  ([available, svg]) => {
+    wrap?.destroy();
+    wrap =
+      available && svg && zone.value && knobRef.value
+        ? new UltraWrap(zone.value, svg, knobRef.value, !!props.ultraSelected)
+        : null;
+    wrap?.position(trackWidth.value, visualX);
+  },
+  { flush: 'post' }
+);
+watch(
+  () => props.ultraSelected,
+  (value) => wrap?.onCommit(!!value)
+);
 onMounted(() => {
   measure();
   if (typeof ResizeObserver !== 'undefined' && trackRef.value) {
@@ -233,19 +306,28 @@ onMounted(() => {
 onBeforeUnmount(() => {
   cancelKnobAnim();
   observer?.disconnect();
+  wrap?.destroy();
 });
 </script>
 
 <template>
   <div
     class="effort-slider"
-    :class="{ 'is-dimmed': dimmed, 'is-disabled': disabled, 'live-drag': liveDrag }"
+    :style="ultraAvailable ? { '--ultra-color': ultraColor } : undefined"
+    :class="{
+      'is-dimmed': dimmed,
+      'is-disabled': disabled && !ultraAvailable,
+      'live-drag': liveDrag
+    }"
   >
     <!-- 顶部：静止 = 推理强度 + 当前档；拖动中 = 更高效 / 更智能 -->
     <div class="effort-header">
       <div class="header-state header-idle">
         <span class="header-title">{{ $t('quickdock.effortTitle') }}</span>
-        <span class="header-value">{{ valueLabel }}</span>
+        <span class="header-value"
+          ><span v-if="ultraAvailable && ultraSelected" class="ultra-chip">Ultra</span
+          >{{ valueLabel }}</span
+        >
       </div>
       <div class="header-state header-drag" aria-hidden="true">
         <span>{{ $t('quickdock.effortMoreEfficient') }}</span>
@@ -253,22 +335,24 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="slider-zone">
+    <div ref="zone" class="slider-zone">
       <div
         ref="trackRef"
         class="track"
         role="slider"
-        :tabindex="disabled ? -1 : 0"
+        :tabindex="disabled && !ultraAvailable ? -1 : 0"
         :aria-label="$t('quickdock.effortTitle')"
         :aria-valuemin="0"
         :aria-valuemax="stops.length - 1"
         :aria-valuenow="activeLevel"
-        :aria-valuetext="valueLabel"
-        :aria-disabled="disabled || undefined"
+        :aria-valuetext="ultraSelected ? `Ultra · ${valueLabel}` : valueLabel"
+        :aria-description="ultraAvailable ? hint : undefined"
+        :aria-disabled="(disabled && !ultraAvailable) || undefined"
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
         @pointercancel="onPointerUp"
+        @lostpointercapture="onPointerUp"
         @keydown="onKeydown"
       >
         <div ref="fillRef" class="fill-stack">
@@ -286,17 +370,26 @@ onBeforeUnmount(() => {
           :ref="(el) => setDotRef(el as Element | null, i)"
           :style="{ left: posPct(i) }"
         ></div>
+        <UltraWrapLayer
+          v-if="ultraAvailable"
+          ref="layer"
+          :stop="stops[activeLevel]"
+          :width="trackWidth"
+        />
         <div ref="knobRef" class="knob"></div>
       </div>
       <div class="level-labels" aria-hidden="true">
-        <span
-          v-for="(stop, i) in stops"
-          :key="`label-${stop}`"
-          class="level-label"
-          :class="{ active: i === activeLevel }"
-          :style="labelStyle(i)"
-          >{{ stopLabel(stop) }}</span
-        >
+        <span v-if="ultraAvailable && dragging && axis !== 'x'" class="ultra-hint">{{ hint }}</span>
+        <template v-else>
+          <span
+            v-for="(stop, i) in stops"
+            :key="`label-${stop}`"
+            class="level-label"
+            :class="{ active: i === activeLevel }"
+            :style="labelStyle(i)"
+            >{{ stopLabel(stop) }}</span
+          >
+        </template>
       </div>
     </div>
   </div>
@@ -536,6 +629,27 @@ onBeforeUnmount(() => {
   margin-top: 6px;
 }
 
+.ultra-hint {
+  display: block;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.ultra-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  margin-inline-end: 6px;
+  padding-inline: 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  background: color-mix(in srgb, var(--ultra-color) 15%, transparent);
+  color: color-mix(in srgb, var(--ultra-color) 60%, var(--text-primary));
+  font-weight: 600;
+}
+.level-labels {
+  translate: 0 var(--ultra-label-shift, 0px);
+}
 .level-label {
   position: absolute;
   font-size: 12px;

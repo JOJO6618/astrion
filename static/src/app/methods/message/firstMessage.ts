@@ -1,4 +1,5 @@
 import { t } from '@/locales';
+import { saveUltra } from '../ui/ultra';
 import { conversationTitleDeadline, firstMessageTitle } from '@/composables/useConversationTitle';
 import { useConversationTabsStore } from '../../../stores/conversationTabs';
 import { useConversationStore } from '../../../stores/conversation';
@@ -87,6 +88,7 @@ export async function sendFirstMessage(
         host.adoptComposerDraftConversation(id);
         session.conversationId = id;
         host.currentConversationId = id;
+        if (host.ultraSelected !== options.ultra_selected) saveUltra(host, options.ultra_selected);
         host.conversationTitleWaitUntil = conversationTitleDeadline(
           accepted.created_at ?? Date.now()
         );
