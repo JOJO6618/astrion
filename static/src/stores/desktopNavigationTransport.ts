@@ -82,6 +82,9 @@ export class NavigationTransport {
       }
       throw new NavigationError('Navigation request failed');
     };
+    // Title updates are independent of navigation. Their caller serializes and
+    // coalesces updates per tab. A cosmetic write must never hold a bind/open.
+    if (envelope.action === 'title') return run();
     const pending = this.tail.then(run, run);
     this.tail = pending.catch(() => {});
     return pending;

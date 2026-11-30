@@ -143,7 +143,46 @@
                     </div>
                   </div>
                   <div
-                    v-if="!isMultiAgentMessage(msg) && getMessageVisibility(msg) !== 'compact'"
+                    v-if="msg.deliveryState && typeof msg.retryDelivery === 'function'"
+                    class="user-bubble-delivery"
+                    role="status"
+                  >
+                    <template
+                      v-if="msg.deliveryState === 'sending' || msg.deliveryState === 'syncing'"
+                    >
+                      <span class="user-bubble-delivery-spinner" aria-hidden="true"></span>
+                      {{
+                        $t(
+                          msg.deliveryState === 'sending'
+                            ? 'appMessages.firstMessageSending'
+                            : 'appMessages.firstMessageSyncing'
+                        )
+                      }}
+                    </template>
+                    <template v-else>
+                      {{
+                        $t(
+                          msg.deliveryState === 'failed'
+                            ? 'appMessages.sendFailedTitle'
+                            : msg.deliveryState === 'unconfirmed'
+                              ? 'appMessages.firstMessageUnconfirmed'
+                              : 'appMessages.firstMessageSyncFailed'
+                        )
+                      }}
+                      <button type="button" @click.stop="msg.retryDelivery()">
+                        {{ $t('common.retry') }}
+                      </button>
+                      <button
+                        v-if="msg.deliveryState === 'failed'"
+                        type="button"
+                        @click.stop="msg.dismissFailedDelivery()"
+                      >
+                        {{ $t('appMessages.dismissFailedMessage') }}
+                      </button>
+                    </template>
+                  </div>
+                  <div
+                    v-else-if="!isMultiAgentMessage(msg) && getMessageVisibility(msg) !== 'compact'"
                     class="user-bubble-actions"
                   >
                     <slot name="user-actions" :message="msg">

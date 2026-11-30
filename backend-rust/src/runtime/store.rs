@@ -193,7 +193,7 @@ impl Store {
         Ok(store)
     }
 
-    fn workspace_dir(&self, workspace_id: &str) -> Result<PathBuf, RuntimeError> {
+    pub(super) fn workspace_dir(&self, workspace_id: &str) -> Result<PathBuf, RuntimeError> {
         validate_workspace(workspace_id)?;
         let root = self.data_dir.join("conversations");
         require_directory_if_present(&root)?;
@@ -313,6 +313,10 @@ impl Store {
     }
 
     pub fn persist(&self,workspace_id:&str,document:LegacyDocument,create:bool)->Result<(),RuntimeError>{
+        self.persist_with_receipt(workspace_id,document,create,None)
+    }
+
+    pub(super) fn persist_with_receipt(&self,workspace_id:&str,document:LegacyDocument,create:bool,receipt:Option<crate::conversation_db::FirstSubmissionReceipt<'_>>)->Result<(),RuntimeError>{
         let id=document.source_id();
         let path=self.conversation_path(workspace_id,id)?;
         let mut db=crate::conversation_db::Database::open(path.parent().unwrap()).map_err(RuntimeError::storage)?;
@@ -321,7 +325,7 @@ impl Store {
             return Err(RuntimeError::new(409,"不兼容的对话记录"));
         }
         if create==prior.is_some(){return Err(if create{RuntimeError::new(409,"Conversation already exists")}else{RuntimeError::session_not_found()});}
-        db.save(document.raw(),&index_row(document.raw(),prior.as_ref())).map_err(RuntimeError::storage)
+        db.save_with_receipt(document.raw(),&index_row(document.raw(),prior.as_ref()),receipt).map_err(RuntimeError::storage)
     }
 
     pub(super) fn delete_conversation(&self,workspace:&str,id:&str)->Result<(),RuntimeError>{

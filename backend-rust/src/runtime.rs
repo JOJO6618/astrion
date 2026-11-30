@@ -1,6 +1,8 @@
 mod agent;
 pub(crate) mod adaptive_context;
 mod admission_recovery;
+mod first_submission;
+pub use first_submission::FirstSubmission;
 mod approval;
 mod approval_display;
 pub(crate) mod automatic_title;
@@ -124,6 +126,7 @@ impl AgentTools for ToolSet {
 }
 
 struct TaskAdmission {
+    first_submission: Option<FirstSubmission>,
     exclusive_workspace: bool,
     title: Option<String>,
     metadata: Option<Value>,
@@ -530,7 +533,7 @@ impl Runtime {
         let mut response = json!({"success":true,"conversation_id":id});
         // The conversation is already durable. Report a backup failure alongside
         // its ID so clients do not retry creation and leave duplicate sessions.
-        if let Err(error) = versioning::set_enabled_on_create(store, workspace_id, &id) {
+        if let Err(error) = versioning::set_enabled_on_create(store, workspace_id, &id, None) {
             response["versioning_error"] = json!(error.message);
         }
         Ok(response)
@@ -546,16 +549,24 @@ impl Runtime {
         if matches!(payload["message_source"].as_str(), Some("git_review" | "workflow" | "schedule" | "goal_prompt" | "goal_review" | "goal_recovery" | "background_command" | "sub_agent")) {
             return Err(RuntimeError::bad_request("Reserved task message source"));
         }
-        self.create_regular_task(workspace_id, None, payload, model, None, None)
+        self.create_regular_task(workspace_id, None, payload, model, None, None, None)
     }
 
     pub fn create_task_scoped(
+        &self, workspace: &RegisteredWorkspace, payload: &Value, model: ModelConfig,
+        settings: TaskApprovalSettings, creation_metadata: Option<serde_json::Map<String, Value>>,
+    ) -> Result<Value, RuntimeError> {
+        self.create_task_scoped_with_receipt(workspace, payload, model, settings, creation_metadata, None)
+    }
+
+    pub fn create_task_scoped_with_receipt(
         &self,
         workspace: &RegisteredWorkspace,
         payload: &Value,
         model: ModelConfig,
         settings: TaskApprovalSettings,
         creation_metadata: Option<serde_json::Map<String, Value>>,
+        first_submission: Option<FirstSubmission>,
     ) -> Result<Value, RuntimeError> {
         if matches!(payload["message_source"].as_str(), Some("git_review" | "workflow" | "schedule" | "goal_prompt" | "goal_review" | "goal_recovery" | "background_command" | "sub_agent")) {
             return Err(RuntimeError::bad_request("Reserved task message source"));
@@ -563,19 +574,20 @@ impl Runtime {
         if creation_metadata.is_some() && !payload["conversation_id"].is_null() {
             return Err(RuntimeError::bad_request("Creation settings require a new conversation"));
         }
-        self.create_regular_task(&workspace.id, Some(&workspace.path), payload, model, Some(settings), creation_metadata.map(Value::Object))
+        self.create_regular_task(&workspace.id, Some(&workspace.path), payload, model, Some(settings), creation_metadata.map(Value::Object), first_submission)
     }
 
     fn create_regular_task(
         &self, workspace_id: &str, expected_workspace: Option<&Path>, payload: &Value, model: ModelConfig,
         approval: Option<TaskApprovalSettings>, creation_metadata: Option<Value>,
+        first_submission: Option<FirstSubmission>,
     ) -> Result<Value, RuntimeError> {
         let admitted = {
             let mut store = self.store()?;
             verify_workspace_binding(&store, workspace_id, expected_workspace)?;
             let tools = store.workspace_tools.get(workspace_id).unwrap_or(&self.tools).clone();
             self.admit_task(&mut store, workspace_id, payload, &model, TaskAdmission {
-                exclusive_workspace: false, title: None, metadata: creation_metadata,
+                first_submission, exclusive_workspace: false, title: None, metadata: creation_metadata,
                 new_conversation_id: None, user_message_metadata: None, tools: Arc::new(tools),
             }, approval)?
         };
@@ -697,6 +709,8 @@ impl Runtime {
                 .extend(metadata);
         }
         apply_turn_settings(&mut document["metadata"], payload)?;
+        // The /new page previously took checkpoint zero before admitting input.
+        let initial_document = admission.first_submission.as_ref().map(|_| document.clone());
         let fast = document["metadata"]["chatgpt_fast_mode"].as_bool().unwrap_or(false);
         if document["metadata"]["git_review"].is_object() && !admission.exclusive_workspace {
             return Err(RuntimeError::new(422, "Git review conversations require their fixed review tools"));
@@ -842,8 +856,11 @@ impl Runtime {
                 event
             });
             if create {
-                store.persist(workspace_id,document,true)?;
-                if let Err(error) = versioning::set_enabled_on_create(store, workspace_id, &conversation_id) {
+                let receipt = admission.first_submission.as_ref().map(|s| crate::conversation_db::FirstSubmissionReceipt {
+                    id: s.id, fingerprint: &s.fingerprint, task: &task_id,
+                });
+                store.persist_with_receipt(workspace_id,document,true,receipt)?;
+                if let Err(error) = versioning::set_enabled_on_create(store, workspace_id, &conversation_id, initial_document.as_ref()) {
                     task.emit("versioning_error",json!({"conversation_id":conversation_id,"error":error.message}));
                 }
             } else {
