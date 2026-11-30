@@ -318,8 +318,8 @@ export default {
   restoreCompressionDefaultsDesc: '把以上压缩参数恢复为默认值',
 
   // ── 工具与 Skills ──
-  silentToolDisableTitle: '静默禁用工具',
-  silentToolDisableDesc: '禁用工具时不通知模型',
+  omitDisabledToolsTitle: '禁用工具时不注入',
+  omitDisabledToolsDesc: '从发送给模型的工具列表中移除已禁用的内置工具，可能影响缓存命中。',
   toolIntentTitle: '工具意图提示',
   toolIntentDesc: '调用工具前先说明要做什么',
   readBeforeEditTitle: '编辑前必须先读取文件',

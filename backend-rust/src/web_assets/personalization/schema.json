@@ -67,7 +67,7 @@
     "shallow_compress_trigger_tool_calls_interval": null,
     "shallow_compress_keep_user_turn_tools": null,
     "deep_compress_trigger_tokens": null,
-    "silent_tool_disable": true,
+    "omit_disabled_tools": false,
     "enhanced_tool_display": true,
     "compact_message_display": "full",
     "block_display_mode": "minimal",

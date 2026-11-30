@@ -193,8 +193,7 @@ fn effective_categories(data: &Path, policy: &Value) -> Map<String, Value> {
         categories.insert(
             id.clone(),
             json!({"label": label, "tools": tools,
-                "default_enabled": value.get("default_enabled").is_none_or(store::truthy),
-                "silent_when_disabled": store::truthy(&value["silent_when_disabled"])
+                "default_enabled": value.get("default_enabled").is_none_or(store::truthy)
             }),
         );
     }
@@ -207,12 +206,8 @@ fn effective_categories(data: &Path, policy: &Value) -> Map<String, Value> {
         .into_iter()
         .filter(|(id, _)| id.starts_with("mcp_server__"))
     {
-        if let Some(override_) = categories.get(&id) {
-            for key in ["default_enabled", "silent_when_disabled"] {
-                if let Some(value) = override_.get(key) {
-                    category[key] = value.clone();
-                }
-            }
+        if let Some(enabled) = categories.get(&id).and_then(|row| row.get("default_enabled")) {
+            category["default_enabled"] = enabled.clone();
         }
         categories.insert(id, category);
     }
