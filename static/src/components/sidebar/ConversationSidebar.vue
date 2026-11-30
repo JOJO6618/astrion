@@ -149,33 +149,40 @@
             class="running-task-section"
           >
             <div class="running-task-section-title">{{ $t('sidebar.runningTasksTitle') }}</div>
-            <button
-              v-for="task in runningTaskItems"
-              :key="task.task_id"
-              type="button"
-              class="running-task-item"
-              :class="{ active: task.conversation_id === currentConversationId }"
-              @click="$emit('select-running-task', task)"
-            >
-              <span class="running-task-workspace">{{
-                task.workspace_label || task.workspace_id
-              }}</span>
-              <span class="running-task-main">
-                <span class="running-task-title">{{
-                  task.conversation_title || task.message || $t('sidebar.runningConversation')
+            <div v-for="task in runningTaskItems" :key="task.task_id" class="running-task-row">
+              <button
+                type="button"
+                class="running-task-item"
+                :class="{ active: task.conversation_id === currentConversationId }"
+                @click="$emit('select-running-task', task)"
+              >
+                <span class="running-task-workspace">{{
+                  task.workspace_label || task.workspace_id
                 }}</span>
-                <span
-                  v-if="isTaskActive(task)"
-                  class="conversation-running-loader running-task-state"
-                  :aria-label="$t('common.running')"
-                ></span>
-                <span
-                  v-else
-                  class="conversation-complete-check running-task-state"
-                  :aria-label="$t('sidebar.completed')"
-                ></span>
-              </span>
-            </button>
+                <span class="running-task-main">
+                  <span class="running-task-title">{{
+                    task.conversation_title || task.message || $t('sidebar.runningConversation')
+                  }}</span>
+                  <span
+                    v-if="!isTaskActive(task)"
+                    class="conversation-complete-check running-task-state"
+                    :aria-label="$t('sidebar.completed')"
+                  ></span>
+                </span>
+              </button>
+              <button
+                v-if="isTaskActive(task)"
+                type="button"
+                class="conversation-more-btn conversation-more-btn--running running-task-more-btn"
+                :aria-label="$t('common.moreActions')"
+                :aria-description="$t('common.running')"
+                :aria-expanded="openActionMenuId === task.conversation_id"
+                @click="toggleActionMenu(task.conversation_id, $event)"
+              >
+                <span class="conversation-running-loader" aria-hidden="true"></span>
+                <span class="conversation-more-icon" aria-hidden="true"></span>
+              </button>
+            </div>
           </div>
           <template v-if="isGroupByWorkspaceActive && !searchActive">
             <div class="workspace-groups" :class="{ 'switch-instant': workspaceSwitchInstant }">
@@ -352,19 +359,11 @@
                                 {{ $t('appMessages.storageMigration.pendingLabel') }}
                               </span>
                             </div>
-                            <div
-                              class="conversation-action-wrap"
-                              :class="{ 'menu-open': openActionMenuId === conv.id }"
-                              @click.stop
-                            >
+                            <div class="conversation-action-wrap" @click.stop>
                               <span
-                                v-if="isConversationActive(conv.id)"
-                                class="conversation-running-loader"
-                                :aria-label="$t('common.running')"
-                                :title="$t('common.running')"
-                              ></span>
-                              <span
-                                v-else-if="isConversationCompleted(conv.id)"
+                                v-if="
+                                  !isConversationActive(conv.id) && isConversationCompleted(conv.id)
+                                "
                                 class="conversation-complete-check"
                                 :aria-label="$t('sidebar.completed')"
                                 :title="$t('sidebar.completed')"
@@ -373,13 +372,23 @@
                                 v-else
                                 type="button"
                                 class="conversation-more-btn"
-                                :title="$t('common.moreActions')"
+                                :class="{
+                                  'conversation-more-btn--running': isConversationActive(conv.id)
+                                }"
                                 :aria-label="$t('common.moreActions')"
+                                :aria-description="
+                                  isConversationActive(conv.id) ? $t('common.running') : undefined
+                                "
                                 :data-action-trigger="conv.id"
                                 :aria-expanded="openActionMenuId === conv.id"
                                 @click="toggleActionMenu(conv.id, $event)"
                               >
-                                <span aria-hidden="true"></span>
+                                <span
+                                  v-if="isConversationActive(conv.id)"
+                                  class="conversation-running-loader"
+                                  aria-hidden="true"
+                                ></span>
+                                <span class="conversation-more-icon" aria-hidden="true"></span>
                               </button>
                               <Teleport to="body">
                                 <Transition name="conversation-actions" @enter="positionActionMenu">
@@ -529,19 +538,11 @@
                             {{ $t('appMessages.storageMigration.pendingLabel') }}
                           </span>
                         </div>
-                        <div
-                          class="conversation-action-wrap"
-                          :class="{ 'menu-open': openActionMenuId === conv.id }"
-                          @click.stop
-                        >
+                        <div class="conversation-action-wrap" @click.stop>
                           <span
-                            v-if="isConversationActive(conv.id)"
-                            class="conversation-running-loader"
-                            :aria-label="$t('common.running')"
-                            :title="$t('common.running')"
-                          ></span>
-                          <span
-                            v-else-if="isConversationCompleted(conv.id)"
+                            v-if="
+                              !isConversationActive(conv.id) && isConversationCompleted(conv.id)
+                            "
                             class="conversation-complete-check"
                             :aria-label="$t('sidebar.completed')"
                             :title="$t('sidebar.completed')"
@@ -550,13 +551,23 @@
                             v-else
                             type="button"
                             class="conversation-more-btn"
-                            :title="$t('common.moreActions')"
+                            :class="{
+                              'conversation-more-btn--running': isConversationActive(conv.id)
+                            }"
                             :aria-label="$t('common.moreActions')"
+                            :aria-description="
+                              isConversationActive(conv.id) ? $t('common.running') : undefined
+                            "
                             :data-action-trigger="conv.id"
                             :aria-expanded="openActionMenuId === conv.id"
                             @click="toggleActionMenu(conv.id, $event)"
                           >
-                            <span aria-hidden="true"></span>
+                            <span
+                              v-if="isConversationActive(conv.id)"
+                              class="conversation-running-loader"
+                              aria-hidden="true"
+                            ></span>
+                            <span class="conversation-more-icon" aria-hidden="true"></span>
                           </button>
                           <Teleport to="body">
                             <Transition name="conversation-actions" @enter="positionActionMenu">
@@ -691,19 +702,9 @@
                     {{ $t('appMessages.storageMigration.pendingLabel') }}
                   </span>
                 </div>
-                <div
-                  class="conversation-action-wrap"
-                  :class="{ 'menu-open': openActionMenuId === conv.id }"
-                  @click.stop
-                >
+                <div class="conversation-action-wrap" @click.stop>
                   <span
-                    v-if="isConversationActive(conv.id)"
-                    class="conversation-running-loader"
-                    :aria-label="$t('common.running')"
-                    :title="$t('common.running')"
-                  ></span>
-                  <span
-                    v-else-if="isConversationCompleted(conv.id)"
+                    v-if="!isConversationActive(conv.id) && isConversationCompleted(conv.id)"
                     class="conversation-complete-check"
                     :aria-label="$t('sidebar.completed')"
                     :title="$t('sidebar.completed')"
@@ -712,13 +713,21 @@
                     v-else
                     type="button"
                     class="conversation-more-btn"
-                    :title="$t('common.moreActions')"
+                    :class="{ 'conversation-more-btn--running': isConversationActive(conv.id) }"
                     :aria-label="$t('common.moreActions')"
+                    :aria-description="
+                      isConversationActive(conv.id) ? $t('common.running') : undefined
+                    "
                     :data-action-trigger="conv.id"
                     :aria-expanded="openActionMenuId === conv.id"
                     @click="toggleActionMenu(conv.id, $event)"
                   >
-                    <span aria-hidden="true"></span>
+                    <span
+                      v-if="isConversationActive(conv.id)"
+                      class="conversation-running-loader"
+                      aria-hidden="true"
+                    ></span>
+                    <span class="conversation-more-icon" aria-hidden="true"></span>
                   </button>
                   <Teleport to="body">
                     <Transition name="conversation-actions" @enter="positionActionMenu">
@@ -1029,6 +1038,16 @@
         </Teleport>
       </div>
     </div>
+    <UiMenu
+      :open="runningActionMenuOpen"
+      :anchor="actionMenuTrigger"
+      :items="[{ value: 'copy-id', label: $t('sidebar.copyId'), icon: 'hash' }]"
+      :label="$t('common.moreActions')"
+      actions
+      align-end
+      @select="copyConversationId(openActionMenuId)"
+      @close="closeRunningActionMenu"
+    />
     <ConversationTransferDialog
       ref="transferDialog"
       :chat-mode="chatMode"
@@ -1054,6 +1073,7 @@ import { useConversationTabsStore } from '@/stores/conversationTabs';
 import { iconSrcStyle } from '@/utils/icons';
 import { openExternal } from '@/utils/openExternal';
 import ModeSwitcher from '@/components/chat-mode/ModeSwitcher.vue';
+import UiMenu from '@/components/ui/UiMenu.vue';
 import WorkspaceSwitcher from './WorkspaceSwitcher.vue';
 import SoftwareUpdateDialog from './SoftwareUpdateDialog.vue';
 import ConversationTransferDialog from './ConversationTransferDialog.vue';
@@ -1298,7 +1318,7 @@ const toggleWorkspaceSwitcher = () => {
   workspaceSwitcherOpen.value = true;
 };
 const openActionMenuId = ref<string | null>(null);
-let actionMenuTrigger: HTMLElement | null = null;
+const actionMenuTrigger = ref<HTMLElement | null>(null);
 /* 切换工作区重排期间为 true：禁用子对话 FLIP 位移与分组展开折叠过渡，
    使分组头与子对话全部瞬间移动（不影响新建/复制/删除动画） */
 const workspaceSwitchInstant = ref(false);
@@ -1317,14 +1337,19 @@ watch(renameWorkspaceId, async (id) => {
 });
 
 const toggleActionMenu = (conversationId: string, event: MouseEvent) => {
-  actionMenuTrigger = event.currentTarget as HTMLElement;
+  actionMenuTrigger.value = event.currentTarget as HTMLElement;
   openActionMenuId.value = openActionMenuId.value === conversationId ? null : conversationId;
 };
 
+const closeRunningActionMenu = (restoreFocus: boolean) => {
+  openActionMenuId.value = null;
+  if (restoreFocus) actionMenuTrigger.value?.focus({ preventScroll: true });
+};
+
 const positionActionMenu = (element: Element) => {
-  if (!actionMenuTrigger) return;
+  if (!actionMenuTrigger.value) return;
   const menu = element as HTMLElement;
-  const rect = actionMenuTrigger.getBoundingClientRect();
+  const rect = actionMenuTrigger.value.getBoundingClientRect();
   const below = window.innerHeight - rect.bottom;
   const above = below < menu.offsetHeight + 6 && rect.top > below;
   menu.style.top = `${above ? Math.max(0, rect.top - menu.offsetHeight - 6) : rect.bottom + 6}px`;
@@ -1351,9 +1376,9 @@ const lockLeaveItemPosition = (el: Element) => {
 };
 
 const closeActionMenuOutside = (event: MouseEvent) => {
-  if (!openActionMenuId.value) return;
+  if (!openActionMenuId.value || runningActionMenuOpen.value) return;
   const target = event.target;
-  if (target instanceof Node && actionMenuTrigger?.contains(target)) return;
+  if (target instanceof Node && actionMenuTrigger.value?.contains(target)) return;
   if (target instanceof Element && target.closest('.conversation-actions-menu--fixed')) return;
   openActionMenuId.value = null;
 };
@@ -1588,6 +1613,19 @@ const isConversationActive = (conversationId: string) => {
   }
   return false;
 };
+
+const runningActionMenuOpen = computed(
+  () => openActionMenuId.value !== null && isConversationActive(openActionMenuId.value)
+);
+
+watch([openActionMenuId, runningActionMenuOpen], ([id, running], [previousId, wasRunning]) => {
+  if (id && id === previousId && running !== wasRunning) closeRunningActionMenu(false);
+});
+
+watch([collapsed, searchActive, isGroupByWorkspaceActive, () => props.currentWorkspaceId], () => {
+  if (runningActionMenuOpen.value) closeRunningActionMenu(false);
+});
+
 const isConversationCompleted = (conversationId: string) =>
   completedConversationIds.value.has(String(conversationId || ''));
 const isWorkspaceRunning = (workspaceId: string) =>
