@@ -19,8 +19,8 @@
 - 部署级配置文件（custom_models / host_workspaces / auto_approval / goal_review /
                host_sandbox_policy）
                从源码树 ``config/`` 复制到部署配置目录 ``~/.astrion/astrion/config/``，
-               同样先备份、不覆盖已存在目标。docker_risk_markers、skill_hints 属于
-               程序能力，保留源码树，不迁。
+               同样先备份、不覆盖已存在目标。docker_risk_markers 属于程序能力，
+               保留源码树，不迁。
 
 本脚本只做「复制 + 备份」，不删除任何源数据，确保完全可回滚。
 确认新目录工作正常后，可自行手动删除源码树内的旧目录。
@@ -61,8 +61,8 @@ def _migrate_targets() -> dict[str, Path]:
 
 
 # 部署级配置文件：源码树 config/<name> -> 部署配置目录 ~/.astrion/astrion/config/<name>。
-# 仅迁移部署者自定义类（含密钥/机器特定/可调策略）；docker_risk_markers、skill_hints
-# 属于程序能力，保留源码树，不迁。
+# 仅迁移部署者自定义类（含密钥/机器特定/可调策略）。
+# docker_risk_markers 属于程序能力，保留源码树。
 _DEPLOY_CONFIG_FILES = (
     "custom_models.json",
     "host_workspaces.json",

@@ -118,6 +118,17 @@ pub(super) fn is_compression_handoff(message: &Value) -> bool {
     message["role"] == "user" && message["metadata"]["message_source"] == "compression_handoff"
 }
 
+pub(super) fn is_retired_skill_hint(message: &Value) -> bool {
+    let metadata = &message["metadata"];
+    message["role"] == "system"
+        && ((metadata["visibility"] == "hidden" && metadata["message_source"] == "skill_hints")
+            // Python saved these system messages with a dedicated prefix and no source tag.
+            || (metadata["message_source"].is_null()
+                && message["content"].as_str().is_some_and(|text| {
+                    text.starts_with("[系统自动插入的提示信息] ")
+                })))
+}
+
 pub(super) fn model_history(document: &Value) -> Result<Vec<Value>, String> {
     let messages = document["messages"]
         .as_array()
@@ -144,6 +155,9 @@ pub(super) fn project_history(
     let mut seen_calls = HashSet::new();
     let mut pending_calls = HashSet::new();
     for (index, message) in messages.iter().enumerate() {
+        if !chat && is_retired_skill_hint(message) {
+            continue;
+        }
         if chat && !account_media && contains_media(message) {
             return Err(format!(
                 "Message {}: Media references require resolution in the original Chat account",

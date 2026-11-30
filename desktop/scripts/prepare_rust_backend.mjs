@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const catalogSeeds = [
-  'providers_catalog.json', 'modelsdev_snapshot.json', 'skill_hints.json',
+  'providers_catalog.json', 'modelsdev_snapshot.json',
   'host_sandbox_policy.json.example', 'command_blocking_recommended.json'
 ];
 const staticPayload = [
