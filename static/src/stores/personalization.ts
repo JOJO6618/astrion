@@ -27,7 +27,6 @@ type PermissionMode = 'readonly' | 'approval' | 'auto_approval' | 'unrestricted'
 export type WorkMode = 'plan' | 'ask' | 'execute';
 type CommunicationStyle = 'default' | 'human_like' | 'auto';
 type ConversationContinuity = 'low' | 'medium' | 'high';
-type VersioningBackupMode = 'shallow' | 'full';
 
 /** 与后端 DEFAULT_PERSONALIZATION_CONFIG['review_agents'] 保持一致 */
 const defaultReviewAgents = (): Record<ReviewAgentKey, ReviewAgentSetting> => ({
@@ -154,7 +153,6 @@ interface PersonalForm {
   default_permission_mode: PermissionMode;
   default_work_mode: WorkMode;
   versioning_enabled_by_default: boolean;
-  versioning_backup_mode: VersioningBackupMode;
   versioning_restore_mode: 'overwrite';
   default_model: string | null;
   /** 用户级模型可见性：模型选择器中隐藏的注册表模型 key 列表（每用户独立） */
@@ -390,7 +388,6 @@ const defaultForm = (): PersonalForm => ({
   default_permission_mode: 'approval',
   default_work_mode: 'plan',
   versioning_enabled_by_default: true,
-  versioning_backup_mode: 'shallow',
   versioning_restore_mode: 'overwrite',
   default_model: null,
   hidden_models: [],
@@ -711,7 +708,6 @@ export const usePersonalizationStore = defineStore('personalization', {
             ? data.default_work_mode
             : 'plan',
         versioning_enabled_by_default: data.versioning_enabled_by_default !== false,
-        versioning_backup_mode: data.versioning_backup_mode === 'full' ? 'full' : 'shallow',
         versioning_restore_mode: 'overwrite',
         default_model: typeof data.default_model === 'string' ? data.default_model : fallbackModel,
         hidden_models: Array.isArray(data.hidden_models)
@@ -1150,15 +1146,6 @@ export const usePersonalizationStore = defineStore('personalization', {
       };
       this.clearFeedback();
       this.scheduleAutoSave('versioning_restore_mode');
-    },
-    setVersioningBackupMode(mode: VersioningBackupMode) {
-      const target: VersioningBackupMode = mode === 'full' ? 'full' : 'shallow';
-      this.form = {
-        ...this.form,
-        versioning_backup_mode: target
-      };
-      this.clearFeedback();
-      this.scheduleAutoSave('versioning_backup_mode');
     },
     setDefaultModel(model: string | null) {
       const modelStore = useModelStore();

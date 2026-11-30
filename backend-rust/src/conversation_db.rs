@@ -100,6 +100,15 @@ impl Database {
             params![id, scope, key], |row| row.get::<_, String>(0)).optional().map_err(error)?
             .map(|raw| serde_json::from_str(&raw)).transpose().map_err(error)
     }
+    pub(crate) fn has_worktree_binding(&self, directory: &str) -> Result<bool, String> {
+        self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM fields AS tree JOIN fields AS enabled USING(conversation, scope)
+             WHERE tree.scope='metadata' AND tree.key='git_worktree' AND enabled.key='git_worktree_enabled'
+             AND enabled.value='true' AND json_extract(tree.value, '$.active')=1
+             AND json_extract(tree.value, '$.directory')=?1)",
+            [directory], |row| row.get(0),
+        ).map_err(error)
+    }
     pub fn summary(&self,id:&str)->Result<Option<Value>,String>{
         self.conn.query_row("SELECT summary FROM conversations WHERE id=?",[id],|r|r.get::<_,String>(0)).optional().map_err(error)?
         .map(|v|serde_json::from_str(&v)).transpose().map_err(error)

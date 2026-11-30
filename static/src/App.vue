@@ -490,29 +490,32 @@
         @minimize="minimizePlanApprovalDialog"
       />
       <SandboxSetupDialog />
-      <transition name="overlay-fade">
-        <VersioningDialog
-          v-if="versioningDialogOpen"
-          :host-mode="versioningHostMode"
-          :enabled="versioningEnabled"
-          :tracking-mode="versioningTrackingMode"
-          :loading="versioningLoading"
-          :items="versioningCheckpoints"
-          :selected-seq="versioningSelectedSeq"
-          :detail="versioningSelectedDetail"
-          :detail-loading="versioningDetailLoading"
-          :restoring="versioningRestoring"
-          :restore-mode="versioningRestoreMode"
-          :icon-style="iconStyle"
-          @close="versioningDialogOpen = false"
-          @refresh="refreshVersioningDialog"
-          @toggle-enabled="toggleConversationVersioning"
-          @select="selectVersioningCheckpoint"
-          @update:restore-mode="versioningRestoreMode = $event"
-          @update:tracking-mode="versioningTrackingMode = $event"
-          @confirm="confirmVersioningRestore"
-        />
-      </transition>
+      <VersioningDialog
+        :open="versioningDialogOpen"
+        :actors="versioningActors"
+        :actor-id="versioningActorId"
+        :list-loading="versioningListLoading"
+        :restore-available="versioningRestoreAvailable"
+        :result="versioningRestoreResult"
+        :enabled="versioningEnabled"
+        :tracking-mode="versioningTrackingMode"
+        :loading="versioningLoading"
+        :items="versioningCheckpoints"
+        :selected-seq="versioningSelectedSeq"
+        :detail="versioningSelectedDetail"
+        :detail-loading="versioningDetailLoading"
+        :restoring="versioningRestoring"
+        :restore-mode="versioningRestoreMode"
+        @close="closeVersioningDialog"
+        @close-result="closeVersioningRestoreResult"
+        @select-actor="selectVersioningActor"
+        @refresh="refreshVersioningDialog"
+        @toggle-enabled="toggleConversationVersioning"
+        @select="selectVersioningCheckpoint"
+        @update:restore-mode="versioningRestoreMode = $event"
+        @update:tracking-mode="versioningTrackingMode = $event"
+        @confirm="confirmVersioningRestore"
+      />
       <TutorialOverlay v-if="tutorialStore.running" />
       <NewUserTutorialPrompt
         :visible="tutorialPromptVisible"

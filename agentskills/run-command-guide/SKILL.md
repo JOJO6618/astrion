@@ -1,6 +1,6 @@
 ---
 name: run-command-guide
-description: run_command 工具使用指南。介绍前台与后台模式、后台模式处理长时间命令的标准流程（command_id + sleep(wait_runcommand_id)）、与 terminal 的边界、以及互斥参数约束。
+description: run_command 工具使用指南。介绍前台与后台模式、后台模式处理长时间命令的标准流程（command_id + sleep(wait_runcommand_id)）、文件改动声明、与 terminal 的边界、以及互斥参数约束。
 ---
 
 # run_command 使用指南
@@ -58,6 +58,14 @@ description: run_command 工具使用指南。介绍前台与后台模式、后�
 4. `sleep` 默认会验证该 `command_id` 是否属于当前对话；跨会话调用会报错。
 
 注意：即使你不调用 `sleep`，后台命令完成后也会有系统通知，只要收到消息就可以去交叉检查输出或 `sleep` 结果。
+
+## 声明命令修改的文件
+
+主、子智能体都应在 `run_command` 的 `modified_files` 中逐个填写命令可能创建、修改或删除的文件。移动或重命名一个文件时，填写源文件和目标文件。只读命令可省略。
+
+路径以命令启动时的工作目录为基准。若命令是 `cd docs && python3 format_one.py guide.md`，应声明 `modified_files=["docs/guide.md"]`。填写具体文件的相对路径，绝对路径、`..`、目录与链接会被拒绝。
+
+启用文件存档时，工具会在启动前捕获已声明的文件，在进程终止后结算实际改动。前台、后台、失败、取消和超时均使用同一流程。声明仍须遵循命令的文件访问权限和审批要求。命令内无法事先知道的文件不会从目录或命令文本推断。
 
 ## `sleep` 工具的互斥参数规则
 

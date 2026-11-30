@@ -1,6 +1,6 @@
 //! Net changes from successful native Agent workspace writes, not command diffs.
 
-mod diff;
+pub(crate) mod diff;
 
 use std::{
     collections::BTreeMap,

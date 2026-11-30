@@ -275,3 +275,97 @@ async fn native_command_approval_binds_single_operation() {
     assert_eq!(result["success"], true, "{result}");
     assert_eq!(fs::read_to_string(fixture.workspace.join("approved.txt")).unwrap(), "approved");
 }
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn declared_command_changes_settle_under_the_launch_actor_and_cwd() {
+    let fixture = Fixture::new();
+    let runtime = &fixture.runtime;
+    let conversation = fixture.admit("command-task", HOST,
+        json!({"default_work_mode":"execute","default_permission_mode":"unrestricted"}),
+        json!({"execution_mode":"direct"}));
+    let cwd = fixture.workspace.join("worktree");
+    fs::create_dir(&cwd).unwrap();
+    fs::write(cwd.join("one.txt"), "before").unwrap();
+    {
+        let mut store = runtime.store().unwrap();
+        let before = store.read("workspace", &conversation).unwrap().into_raw();
+        let task = store.tasks.get_mut("command-task").unwrap();
+        task.version_message_id = Some("first-instruction".into());
+        task.execution_root = Some(cwd.clone());
+        let anchor = crate::runtime::versioning::record_start(&store, &store.tasks["command-task"], &before, 0).unwrap();
+        store.tasks.get_mut("command-task").unwrap().actor_anchor = anchor;
+    }
+    let call = |id, args| runtime.execute_process_tool("command-task", id, "run_command", args, &[]);
+    let deploy = cwd.join("deployment");
+    runtime.configure_host_processes(&deploy).unwrap();
+    fs::write(deploy.join("host_sandbox_policy.json"), json!({
+        "macos_deny_read_paths":[cwd.join("private")],
+        "macos_deny_read_regexes":[r"/restricted-[^/]+\.txt$"],
+    }).to_string()).unwrap();
+    for declared in ["deployment/new.txt", "private/new.txt", "restricted-new.txt", "credentials.env", "./ one.txt"] {
+        let result = call("rejected", json!({
+            "command":"printf unexpected > rejected.txt", "timeout":5, "modified_files":[declared],
+        })).await;
+        assert!(result.is_err() || result.is_ok_and(|value| value["success"] != true), "{declared}");
+        assert!(!cwd.join("rejected.txt").exists(), "{declared}");
+    }
+    let result = call("fails", json!({
+        "command":"printf after > one.txt; printf accidental > undeclared.txt; exit 3",
+        "timeout":5, "modified_files":["one.txt"],
+    })).await.unwrap();
+    assert_eq!(result["status"], "failed", "{result}");
+    assert!(result["versioning_error"].is_null(), "{result}");
+    assert_eq!(fs::read_to_string(cwd.join("one.txt")).unwrap(), "after");
+    assert!(!fixture.workspace.join("one.txt").exists());
+
+    let result = call("timeout", json!({
+        "command":"printf partial > timeout.txt; exec /bin/sleep 20",
+        "timeout":1, "modified_files":["timeout.txt"],
+    })).await.unwrap();
+    assert_eq!(result["status"], "timeout", "{result}");
+    assert!(result["versioning_error"].is_null(), "{result}");
+    let result = call("background", json!({
+        "command":"printf partial > background.txt; exec /bin/sleep 20",
+        "timeout":25, "run_in_background":true, "modified_files":["background.txt"],
+    })).await.unwrap();
+    assert_eq!(result["status"], "running_background", "{result}");
+    let archive = |actor: &str| -> Value {
+        let file = fixture.root.join("data/save").join(&conversation).join("actors").join(actor).join("edits.json");
+        serde_json::from_slice(&fs::read(file).unwrap()).unwrap()
+    };
+    let before_exit = archive("main");
+    assert_eq!(before_exit["pending"].as_object().unwrap().len(), 1);
+    let cancellation = {
+        let mut store = runtime.store().unwrap();
+        let owner = live_owner(&store, "command-task").unwrap();
+        store.tasks.get_mut("command-task").unwrap().actor_anchor = Some("later-instruction".into());
+        store.tasks.get_mut("command-task").unwrap().execution_root = Some(fixture.workspace.clone());
+        store.process_resources.cancel_background(&owner, result["command_id"].as_str().unwrap()).unwrap()
+    };
+    let result = cancellation.finish().await.unwrap();
+    assert_eq!(result["data"]["status"], "cancelled", "{result}");
+    let settled = archive("main");
+    assert_eq!(settled["pending"], json!({}));
+    let edits = settled["edits"].as_array().unwrap();
+    assert_eq!(edits.iter().map(|edit| edit["path"].as_str().unwrap()).collect::<Vec<_>>(),
+        ["one.txt", "timeout.txt", "background.txt"]);
+    for edit in edits {
+        assert_eq!(edit["root"], json!(cwd));
+        assert_eq!(edit["anchor"], "first-instruction");
+    }
+
+    let child = Owner { user: HOST.into(), workspace_id: "workspace".into(), workspace: fixture.workspace.clone(),
+        conversation: conversation.clone(), actor: Some("child-archive".into()) };
+    let scope = Scope { owner: child, execution_root: cwd.clone(), access: SandboxAccess { write: true, network: Network::None },
+        mode: ExecutionMode::Direct, approval_required: false };
+    let invocation = Invocation::parse("run_command", &json!({
+        "command":"printf child > child.txt", "timeout":5, "modified_files":["child.txt"],
+    })).unwrap();
+    let result = runtime.start_child_process(scope, invocation, None, Some("child-instruction")).unwrap().finish().await.0;
+    assert_eq!(result["status"], "completed", "{result}");
+    let edits = archive("child-archive");
+    assert_eq!(edits["pending"], json!({}));
+    assert_eq!(edits["edits"][0]["anchor"], "child-instruction");
+    assert_eq!(edits["edits"][0]["root"], json!(cwd));
+}

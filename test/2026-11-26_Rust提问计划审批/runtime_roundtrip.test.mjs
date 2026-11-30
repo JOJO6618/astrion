@@ -384,25 +384,25 @@ test('authenticated Rust tasks batch questions, approve a plan, and run main and
         };
         try {
           settings.setDefaultPermissionMode('approval');
-          settings.setVersioningBackupMode('full');
+          settings.updateField({ key: 'show_git_status_bar', value: false });
           const saved = await settings.flushAutoSave();
           return saved?.ok ? postBodies : null;
         } finally {
           window.fetch = fetchOriginal;
         }
       })()`);
-      assert.deepEqual(writes, [{ default_permission_mode: 'approval', versioning_backup_mode: 'full' }]);
+      assert.deepEqual(writes, [{ default_permission_mode: 'approval', show_git_status_bar: false }]);
       const saved = (await api('/api/personalization')).data;
       assert.equal(saved.default_work_mode, 'execute');
       assert.equal(saved.default_permission_mode, 'approval');
-      assert.equal(saved.versioning_backup_mode, 'full');
+      assert.equal(saved.show_git_status_bar, false);
     } finally {
       await Promise.allSettled(views.map(view => view.close()));
     }
   }
   if ((app || testPolicies) && process.platform === 'darwin') {
     assert.equal((await api('/api/personalization', { method: 'POST',
-      body: { default_work_mode: 'execute', default_permission_mode: 'approval', versioning_backup_mode: 'shallow' } })).data.default_work_mode, 'execute');
+      body: { default_work_mode: 'execute', default_permission_mode: 'approval' } })).data.default_work_mode, 'execute');
     const command = await createTask(gateway, null, 'request command approval');
     await command.until('sandbox write approval', (poll) => poll.events.some((event) => event.type === 'tool_approval_required'));
     const dest = join(fixture.workspace, 'approved-command.txt');

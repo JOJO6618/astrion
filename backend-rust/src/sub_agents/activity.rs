@@ -37,7 +37,7 @@ pub(super) fn empty(offset: Option<u64>, before: Option<u64>) -> ActivityPage {
     }
 }
 
-fn complete_end(db: &Connection, id: &str) -> io::Result<u64> {
+pub(super) fn complete_end(db: &Connection, id: &str) -> io::Result<u64> {
     db.query_row(
         "SELECT COALESCE(MAX(end_offset),0) FROM child_activity WHERE task_id=?",
         [id],

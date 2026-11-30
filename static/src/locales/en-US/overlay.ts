@@ -2,7 +2,7 @@
 // Used by: static/src/components/overlay/* (13 dialogs / overlays)
 export default {
   // TODO(common): candidate common words — generic statuses/verbs that could be merged into common.ts:
-  //  stopInProgress/stopManually/stopFailed/uploading/sendFromLocal/refresh/switchOn/switchOff/complete/inProgress/calling
+  //  stopInProgress/stopManually/stopFailed/uploading/sendFromLocal/refresh/complete/inProgress/calling
   // ── Shared stop actions (BackgroundCommandDialog / SubAgentActivityDialog) ──
   stopInProgress: 'Stopping...',
   stopManually: 'Stop manually',
@@ -134,14 +134,28 @@ export default {
   submittingAnswer: 'Submitting...',
 
   // ── VersioningDialog ──
-  switchOn: 'On',
-  switchOff: 'Off',
   refresh: 'Refresh',
+  versioningActorLabel: 'Restore target',
+  versioningActorPlaceholder: 'Choose the main agent or a subagent',
+  versioningMainActor: 'Main agent',
+  versioningEnabledLabel: 'Enable versioning',
+  versioningLoadingCheckpoints: 'Loading checkpoints…',
+  versioningBeforeInstruction: 'Restore to before this instruction',
+  versioningWaitForIdle:
+    'Restore is available when tasks are idle. Refresh after the tasks finish.',
+  versioningRestoreResult: 'Restore results',
+  versioningReportPath: 'Report path',
+  versioningFileRoot: 'File root {root}',
+  versioningFileRestored: 'Restored',
+  versioningFileUnchanged: 'Unchanged',
+  versioningFileConflict: 'Conflict',
+  versioningFileFailed: 'Failed',
+  versioningFilePending: 'Pending',
   emptyMessage: '(Empty message)',
   filesCount: '{n} files',
   noCheckpoints: 'No version points',
   loadingDetail: 'Loading details...',
-  detailTitle: 'Commit details #{seq}',
+  detailTitle: 'Checkpoint #{seq}',
   noDiffLines: 'No text changes to show',
   diffTruncated: 'Content too long, truncated',
   selectCheckpoint: 'Select a version point to view details',

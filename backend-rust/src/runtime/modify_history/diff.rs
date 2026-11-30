@@ -17,12 +17,12 @@ impl Edit<'_> {
     fn changed(self) -> bool { !matches!(self, Self::Equal(_)) }
 }
 
-pub(super) struct Diff<'a> {
+pub(crate) struct Diff<'a> {
     edits: Vec<Edit<'a>>,
 }
 
 impl<'a> Diff<'a> {
-    pub(super) fn new(before: &'a str, after: &'a str) -> Self {
+    pub(crate) fn new(before: &'a str, after: &'a str) -> Self {
         let old: Vec<_> = before.split_inclusive('\n').collect();
         let new: Vec<_> = after.split_inclusive('\n').collect();
         let prefix = old.iter().zip(&new).take_while(|(a,b)| a == b).count();
@@ -71,7 +71,7 @@ impl<'a> Diff<'a> {
         (output, false)
     }
 
-    pub(super) fn patch(&self, path: &str, added: bool, out: &mut String) {
+    pub(crate) fn patch(&self, path: &str, added: bool, out: &mut String) {
         let old_path = git_path("a", path);
         let new_path = git_path("b", path);
         // Git suppresses a file header for equal text, but a newly created empty file still matters.

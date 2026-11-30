@@ -1,13 +1,12 @@
 // Run with a current astrion-headless binary and the CLI's installed development dependencies.
 import assert from 'node:assert/strict';
 import { seedDocument } from '../2026-11-27_Rust对话格式迁移/fixture.mjs';
-import { mkdir, readFile, readdir, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { startGatewayFixture } from './gateway_harness.mjs';
 
 const SHALLOW = 'conv_python_shallow';
-const DEEP = 'conv_python_deep';
 const DISABLED = 'conv_python_disabled';
 const TRACKING = 'conversation_only';
 const INITIAL_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
@@ -25,12 +24,8 @@ async function conversation(dataDir, workspaceId, id, versioning, kind = 'agent'
 }
 
 async function prepare({ dataDir, workspace }) {
-  for (const [id, enabled, mode, trackingMode] of [
-    [SHALLOW, true, 'shallow', TRACKING],
-    [DISABLED, false, 'shallow', TRACKING],
-    [DEEP, true, 'full', 'workspace_and_conversation'],
-  ]) {
-    await conversation(dataDir, 'default', id, { enabled, backup_mode: mode, tracking_mode: trackingMode });
+  for (const [id, enabled] of [[SHALLOW, true], [DISABLED, false]]) {
+    await conversation(dataDir, 'default', id, { enabled, backup_mode: 'shallow', tracking_mode: TRACKING });
     await mkdir(join(dataDir, 'save', id), { recursive: true });
   }
   await conversation(dataDir, 'default', 'conv_chat_fixture', { enabled: true }, 'chat');
@@ -73,12 +68,6 @@ async function prepare({ dataDir, workspace }) {
     { message_id: 'after', tracked_file_backups: { 'added.txt': after['added.txt'] } },
     { message_id: 'after', tracked_file_backups: after },
   ]));
-  const legacy = {
-    seq: 7, message: 'legacy', tree_hash: 'legacy-tree-hash', parent_tree_hash: 'legacy-parent',
-    tracking_mode: 'workspace_and_conversation', files_changed: 1, insertions: 2, deletions: 1,
-    files: [{ path: 'renamed.txt', old_path: 'before.txt', status: 'renamed', insertions: 2, deletions: 1 }],
-  };
-  await writeFile(join(dataDir, 'save', DEEP, 'inputs.jsonl'), jsonl([legacy]));
   await writeFile(join(dataDir, 'save', DISABLED, 'inputs.jsonl'), jsonl([initial]));
 }
 
@@ -108,13 +97,10 @@ async function browserSession(gateway) {
   return { cookie: cookie(login) };
 }
 
-test('Agent versioning reads Python shallow and legacy deep records with the correct Web authentication', { timeout: 30_000 }, async (t) => {
+test('Agent versioning reads Python shallow records with the correct Web authentication', { timeout: 30_000 }, async (t) => {
   const { gateway, dataDir } = await startGatewayFixture(t, { web: true, workspaceIds: ['default', 'other'], prepare });
   const browser = await browserSession(gateway);
   const bearer = { authorization: `Bearer ${await gateway.readToken()}` };
-  const deep = join(dataDir, 'save', DEEP);
-  const deepBefore = await readFile(join(deep, 'inputs.jsonl'), 'utf8');
-  const deepEntries = await readdir(deep);
   for (const path of [versionPath(SHALLOW), checkpointPath(SHALLOW), checkpointPath(SHALLOW, 2)]) {
     await api(gateway, path, 401);
     assert.equal(await api(gateway, path, 200, browser, 'HEAD'), '');
@@ -124,9 +110,10 @@ test('Agent versioning reads Python shallow and legacy deep records with the cor
   await api(gateway, checkpointPath(SHALLOW), 401, { ...browser, authorization: 'Bearer invalid' });
   const status = await api(gateway, versionPath(SHALLOW.slice(5)), 200, browser);
   assert.deepEqual(status, { success: true, data: {
-    conversation_id: SHALLOW, host_mode: true, supports_workspace_tracking: false,
+    conversation_id: SHALLOW, host_mode: true, supports_workspace_tracking: true,
     supports_conversation_only: true, enabled: true, mode: 'overwrite', tracking_mode: TRACKING,
     latest_seq: 2, latest_commit: INITIAL_TREE,
+    actors: [{ id: 'main', name: 'main' }], restore_available: true,
   } });
   const list = await api(gateway, checkpointPath(SHALLOW), 200, browser);
   assert.deepEqual(await api(gateway, checkpointPath(SHALLOW), 200, bearer), list);
@@ -165,18 +152,6 @@ test('Agent versioning reads Python shallow and legacy deep records with the cor
   await api(gateway, checkpointPath(SHALLOW), 404, { ...bearer, 'x-astrion-workspace-id': 'other' });
   await api(gateway, versionPath(SHALLOW), 404, { ...browser, 'x-astrion-workspace-id': 'other' });
 
-  const deepStatus = (await api(gateway, versionPath(DEEP), 200, browser)).data;
-  assert.equal(deepStatus.tracking_mode, 'workspace_and_conversation');
-  assert.equal(deepStatus.latest_commit, 'legacy-tree-hash');
-  assert.equal(deepStatus.supports_workspace_tracking, false);
-  const legacy = (await api(gateway, checkpointPath(DEEP, 7), 200, browser)).data;
-  assert.deepEqual(legacy.files, [{
-    path: 'renamed.txt', old_path: 'before.txt', status: 'renamed', insertions: 2, deletions: 1,
-    patch_lines: [], patch_truncated: false,
-  }]);
-  assert.equal(await readFile(join(deep, 'inputs.jsonl'), 'utf8'), deepBefore);
-  assert.deepEqual(await readdir(deep), deepEntries);
-
   const untrusted = 'conv_untrusted_versioning_refs';
   await conversation(dataDir, 'default', untrusted, { enabled: true });
   const untrustedDir = join(dataDir, 'save', untrusted);
@@ -200,7 +175,7 @@ test('Agent versioning reads Python shallow and legacy deep records with the cor
     await conversation(dataDir, 'default', linked, { enabled: true });
     const linkedDir = join(dataDir, 'save', linked);
     await mkdir(linkedDir);
-    await symlink(join(deep, 'inputs.jsonl'), join(linkedDir, 'inputs.jsonl'));
+    await symlink(join(dataDir, 'save', SHALLOW, 'inputs.jsonl'), join(linkedDir, 'inputs.jsonl'));
     const denied = await api(gateway, checkpointPath(linked), 500, bearer);
     assert.equal(denied.success, false);
     assert.equal(Object.hasOwn(denied, 'data'), false);

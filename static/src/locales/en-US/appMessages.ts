@@ -89,8 +89,6 @@ export default {
     'Videos and images must be sent separately; each message can contain only one media type',
   videoProcessingTitle: 'Video processing',
   videoProcessingMessage: 'Reading the video can take a while, please be patient',
-  initializingBackupTitle: 'Initializing backup',
-  initializingBackupMessage: 'Creating a full workspace snapshot, please wait...',
   createConversationFailed: 'Failed to create conversation',
   stopRequestedTitle: 'Stop requested',
   stopRequestedMessage:
@@ -139,7 +137,6 @@ export default {
   versioningOn: 'Enabled',
   versioningOff: 'Disabled',
   versioningSwitchFailed: 'Switch failed',
-  versioningDetailParseFailed: 'Failed to parse detail response',
   versioningLoadDetailFailed: 'Failed to load detail',
   versioningScopeConversationOnly: 'conversation only',
   versioningScopeConversationAndWorkspace: 'conversation and workspace',
@@ -147,10 +144,12 @@ export default {
   versioningModeOverwrite: 'overwrite the current conversation',
   versioningRestoreConfirmTitle: 'Confirm restore',
   versioningRestoreConfirmMessage:
-    'Restore {scope} to the state at input #{seq} and {mode}. Continue?',
+    'Restore {scope} for {actor} to the state at input #{seq} and {mode}. Continue?',
+  versioningRestoreBeforeConfirmMessage:
+    'Restore {scope} for {actor} to the state before instruction #{seq} and {mode}. Continue?',
+  versioningRestoreActorOverwrite: 'overwrite the subagent’s records',
   versioningRestoreConfirmText: 'Restore',
   versioningRestoreFailed: 'Restore failed',
-  versioningRestoreConversationTitle: 'Restored conversation',
   versioningRestoreCopyDone: 'Duplicated and restored to a new conversation',
   versioningRestoreDone: 'Restore complete'
 } as const;

@@ -49,3 +49,17 @@ fn narrow_wsl_child_can_write_only_its_fixed_directory() {
     assert!(!args.windows(3).any(|args| args == ["--bind", &external, &external]));
     assert!(args.windows(2).any(|args| args == ["--chdir", cwd]));
 }
+
+#[test]
+fn declarations_follow_the_same_wsl_mount_precedence() {
+    let workspace = "/mnt/e/project";
+    let fixed = "/mnt/e/project/worktree";
+    let extra = vec!["/mnt/e/project/readable".into()];
+    let access = SandboxAccess { write: true, network: Network::Restricted };
+    assert!(verify_declared_writes(workspace, access, &extra, &[], Some(fixed),
+        &[format!("{fixed}/file.txt")]).is_ok());
+    assert!(verify_declared_writes(workspace, access, &extra, &[], Some(fixed),
+        &[format!("{}/file.txt", extra[0])]).is_err());
+    assert!(verify_declared_writes(workspace, access, &extra, &[], None,
+        &[format!("{}/file.txt", extra[0])]).is_ok());
+}

@@ -46,10 +46,10 @@ pub(super) fn read(parent: &Dir, name: impl AsRef<Path>) -> io::Result<Option<Ve
     Ok(Some(bytes))
 }
 
-pub(super) fn lock(parent: &Dir) -> io::Result<std::fs::File> {
+fn lock_handle(parent: &Dir, name: &str) -> io::Result<std::fs::File> {
     let mut options = options();
     options.read(true).write(true).create(true);
-    let file = parent.open_with(".versioning.lock", &options)?;
+    let file = parent.open_with(name, &options)?;
     let info = file.metadata()?;
     if !info.is_file() || info.nlink() != 1 {
         return Err(io::Error::new(
@@ -57,8 +57,18 @@ pub(super) fn lock(parent: &Dir) -> io::Result<std::fs::File> {
             "Invalid versioning lock",
         ));
     }
-    let file = file.into_std();
+    Ok(file.into_std())
+}
+
+pub(super) fn lock(parent: &Dir) -> io::Result<std::fs::File> {
+    let file = lock_handle(parent, ".versioning.lock")?;
     fs2::FileExt::lock_exclusive(&file)?;
+    Ok(file)
+}
+
+pub(super) fn try_lock_file(parent: &Dir, name: &str) -> io::Result<std::fs::File> {
+    let file = lock_handle(parent, name)?;
+    fs2::FileExt::try_lock_exclusive(&file)?;
     Ok(file)
 }
 

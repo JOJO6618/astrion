@@ -93,7 +93,6 @@ function firstSend() {
   const first = compile('static/src/app/methods/message/firstMessage.ts', {
     '@/locales': locale, '../../../stores/conversationTabs': tabStore,
     '../../../stores/conversation': {useConversationStore: () => ({recordFirstMessage: noop})},
-    '../../../stores/personalization': {usePersonalizationStore: () => ({form:{}})},
     '../../../stores/taskPolling': compile('static/src/stores/taskPolling.ts', {
       '@/utils/hostFileAttachments': {hostFileAttachments: () => []}
     }), './ownership': owner, '../conversation/session': sessions

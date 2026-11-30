@@ -1,4 +1,4 @@
-use std::{path::PathBuf, time::Duration};
+use std::{collections::HashSet, path::{Component, Path, PathBuf}, time::Duration};
 
 use serde_json::{Value, json};
 
@@ -23,6 +23,8 @@ pub(crate) fn schemas() -> [Value; 5] {
     [
         schema(COMMAND, "Run a command in the bound Host workspace. Foreground commands have a 120 second limit, background commands a 3600 second limit. Background commands return within five seconds with a command ID when still running.",
             json!({"command":command,"timeout":seconds,"run_in_background":{"type":"boolean"},
+                "modified_files":{"type":"array","items":{"type":"string","minLength":1},
+                    "description":"Files the command may create, change, or delete. List each file as a relative path from the command's initial working directory, without absolute paths or parent traversal. Omit for read-only commands."},
                 "request_full_access":{"type":"boolean","description":"Request approval for this individual command outside the sandbox"},
                 "full_access_reason":{"type":"string","description":"Reason this single command needs full access"}}), &["command", "timeout"]),
         schema(SESSION, "Open, close, reset, or list persistent terminal sessions. Use the terminal for ordinary shell commands and avoid full TTY programs.",
@@ -62,7 +64,7 @@ fn schema(name: &str, description: &str, mut properties: Value, required: &[&str
 }
 
 pub(crate) enum Invocation {
-    Command { command: String, timeout: Duration, background: bool, full_access: bool },
+    Command { command: String, timeout: Duration, background: bool, full_access: bool, modified_files: Vec<String> },
     Open { name: String, cwd: PathBuf },
     Close { name: String },
     Reset { name: Option<String> },
@@ -77,7 +79,7 @@ impl Invocation {
     pub(crate) fn parse(name: &str, args: &Value) -> Result<Self, &'static str> {
         let object = args.as_object().ok_or("Expected a tool argument object")?;
         let allowed: &[&str] = match name {
-            COMMAND => &["command", "timeout", "run_in_background", "request_full_access", "full_access_reason"],
+            COMMAND => &["command", "timeout", "run_in_background", "request_full_access", "full_access_reason", "modified_files"],
             SESSION => &["action", "session_name", "working_dir"],
             INPUT => &["command", "session_name", "output_wait"],
             SNAPSHOT => &["session_name", "lines", "max_chars"],
@@ -105,7 +107,8 @@ impl Invocation {
                     _ => return Err("run_in_background must be a boolean"),
                 };
                 let timeout = duration(&args["timeout"], if background { 3600.0 } else { 120.0 })?;
-                Ok(Self::Command { command: input(&args["command"], false)?, timeout, background, full_access })
+                let modified_files = declared_paths(args.get("modified_files"))?;
+                Ok(Self::Command { command: input(&args["command"], false)?, timeout, background, full_access, modified_files })
             }
             SESSION => {
                 let session = session(&args["session_name"])?;
@@ -149,9 +152,48 @@ impl Invocation {
         }
     }
 
+    pub(crate) fn declares_writes(&self) -> bool {
+        matches!(self, Self::Command { modified_files, .. } if !modified_files.is_empty())
+    }
+
     pub(crate) fn requires_terminal_panel(&self) -> bool {
         matches!(self, Self::Open { .. } | Self::Close { .. } | Self::Reset { .. } | Self::List | Self::Input { .. } | Self::Snapshot { .. })
     }
+}
+
+fn declared_paths(value: Option<&Value>) -> Result<Vec<String>, &'static str> {
+    let Some(value) = value else { return Ok(Vec::new()); };
+    let values = value.as_array().ok_or("modified_files must be an array of relative file paths")?;
+    let invalid = "Each modified_files entry must name a file relative to the command's initial working directory";
+    let mut unique = HashSet::new();
+    let mut paths = Vec::with_capacity(values.len());
+    for value in values {
+        let path = value.as_str().ok_or(invalid)?;
+        // Reject native absolute paths and Windows drive/UNC prefixes on every
+        // platform. Forward slashes work in both POSIX and Windows declarations.
+        if path.trim().is_empty() || path.trim() != path || path.contains(['\0', ':'])
+            || path.starts_with(['/', '\\']) || path.ends_with('/') || (cfg!(windows) && path.ends_with('\\'))
+            || path.split(['/', '\\']).any(|part| part == "..")
+            || (cfg!(not(windows)) && path.contains('\\'))
+        {
+            return Err(invalid);
+        }
+        let mut components = Vec::new();
+        for part in Path::new(path).components() {
+            match part {
+                Component::CurDir => (),
+                Component::Normal(name) if !name.eq_ignore_ascii_case(".git") && !name.eq_ignore_ascii_case(".astrion") => {
+                    components.push(name.to_str().ok_or(invalid)?);
+                }
+                _ => return Err(invalid),
+            }
+        }
+        if components.is_empty() { return Err(invalid); }
+        let normalized = components.join("/");
+        if normalized.trim() != normalized { return Err(invalid); }
+        if unique.insert(normalized.clone()) { paths.push(normalized); }
+    }
+    Ok(paths)
 }
 
 fn duration(value: &Value, max: f64) -> Result<Duration, &'static str> {
@@ -172,5 +214,39 @@ fn session(value: &Value) -> Result<Option<String>, &'static str> {
         Value::String(name) if !name.trim().is_empty() && name.len() <= 128 && !name.contains(['/', '\\'])
             && !name.chars().any(char::is_control) => Ok(Some(name.clone())),
         _ => Err("Invalid terminal session name"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modified_files_is_optional_for_main_and_child_command() {
+        for schemas in [schemas().to_vec(), child_schemas()] {
+            let command = schemas.into_iter().find(|tool| tool["function"]["name"] == COMMAND).unwrap();
+            let parameters = &command["function"]["parameters"];
+            assert_eq!(parameters["required"], json!(["command", "timeout"]));
+            assert_eq!(parameters["properties"]["modified_files"]["items"]["type"], "string");
+            assert!(parameters["properties"].get("working_dir").is_none());
+        }
+        let invocation = Invocation::parse(COMMAND, &json!({"command":"pwd","timeout":1})).unwrap();
+        assert!(!invocation.declares_writes());
+    }
+
+    #[test]
+    fn modified_files_rejects_invalid_paths_and_normalizes_duplicates() {
+        for invalid in [json!(null), json!("out.txt"), json!([1]), json!([" "]),
+            json!(["/absolute"]), json!(["C:relative"]), json!(["C:/absolute"]), json!([r"\\server\file"]),
+            json!(["dir/../other"]), json!(["../outside"]), json!(["dir/"]), json!(["."]),
+            json!([".git/config"]), json!([".astrion/private"])]
+        {
+            assert!(Invocation::parse(COMMAND, &json!({"command":"pwd","timeout":1,"modified_files":invalid})).is_err(), "{invalid}");
+        }
+        let Invocation::Command { modified_files, .. } = Invocation::parse(COMMAND,
+            &json!({"command":"pwd","timeout":1,"modified_files":["./dir/file", "dir//file", "name with space"]})).unwrap() else {
+            panic!("expected command");
+        };
+        assert_eq!(modified_files, ["dir/file", "name with space"]);
     }
 }
