@@ -323,8 +323,9 @@ export default {
   restoreCompressionDefaultsDesc: 'Reset the compression parameters above',
 
   // ── Tools & Skills ──
-  silentToolDisableTitle: 'Silently disable tools',
-  silentToolDisableDesc: "Don't tell the model when tools are disabled",
+  omitDisabledToolsTitle: 'Omit disabled tools',
+  omitDisabledToolsDesc:
+    'Remove disabled built-in tools from model requests. This may reduce cache hits.',
   toolIntentTitle: 'Tool intent hints',
   toolIntentDesc: 'Briefly state the intent before calling a tool',
   readBeforeEditTitle: 'Require reading before editing',

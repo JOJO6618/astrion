@@ -15,7 +15,6 @@ pub(in crate::runtime) struct ToolMenu {
     pub(super) browser_names: HashSet<String>,
     pub(super) interaction_names: HashSet<String>,
     pub(super) process_names: HashSet<String>,
-    pub(super) disabled: HashSet<String>,
     pub(super) intent_enabled: bool,
     pub(super) mcp: Option<Arc<crate::mcp::Runtime>>,
     pub(super) mcp_snapshot: crate::mcp::ToolSnapshot,
@@ -113,8 +112,9 @@ pub(in crate::runtime) async fn for_round(
         .map(str::to_owned)
         .collect::<HashSet<_>>();
     round_schemas.extend(interaction_schemas);
-    let process_schemas = if workflow {
-        runtime.process_tool_schemas(task_id)?
+    let categories = workflow.then(|| runtime.task_tool_categories(task_id)).transpose()?;
+    let process_schemas = if let Some(categories) = &categories {
+        runtime.process_tool_schemas(task_id, &categories.rows)?
     } else {
         Vec::new()
     };
@@ -124,16 +124,12 @@ pub(in crate::runtime) async fn for_round(
         .map(str::to_owned)
         .collect::<HashSet<_>>();
     round_schemas.extend(process_schemas);
-    let disabled = if workflow {
-        runtime.disabled_task_tools(task_id)?
-    } else {
-        Default::default()
-    };
-    round_schemas.retain(|schema| {
-        !schema["function"]["name"]
-            .as_str()
-            .is_some_and(|name| disabled.contains(name))
-    });
+    if let Some(categories) = categories.filter(|categories| categories.omit_disabled) {
+        let disabled = super::super::tool_categories::disabled_tools(&categories.rows);
+        round_schemas.retain(|schema| {
+            !schema["function"]["name"].as_str().is_some_and(|name| disabled.contains(name))
+        });
+    }
     let intent_enabled = if workflow {
         let data_dir = runtime.store().map_err(|error| error.message)?.data_dir.clone();
         crate::web_assets::personalization::agent_tool_intent_enabled(&data_dir)
@@ -162,7 +158,6 @@ pub(in crate::runtime) async fn for_round(
         browser_names,
         interaction_names,
         process_names,
-        disabled,
         intent_enabled,
         mcp,
         mcp_snapshot,

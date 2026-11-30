@@ -97,8 +97,7 @@ impl Policy {
             let enabled = locked.unwrap_or_else(|| category.get("default_enabled").is_none_or(truthy) && !disabled.contains(&id.as_str()));
             let tools: Vec<_> = category["tools"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
             json!({"id": id, "label": category["label"].as_str().filter(|label| !label.is_empty()).unwrap_or(&id),
-                "tools": tools, "enabled": enabled, "locked": locked.is_some(), "locked_state": locked,
-                "silent_when_disabled": category["silent_when_disabled"] == true})
+                "tools": tools, "enabled": enabled, "locked": locked.is_some(), "locked_state": locked})
         }).collect()
     }
 }
@@ -106,9 +105,6 @@ impl Policy {
 pub(crate) fn default_admin_tool_categories(data: &Path) -> Object {
     let mut categories = schema().tool_categories.clone();
     categories.extend(mcp_servers(data));
-    for category in categories.values_mut().filter_map(Value::as_object_mut) {
-        category.entry("silent_when_disabled").or_insert(Value::Bool(false));
-    }
     categories
 }
 
