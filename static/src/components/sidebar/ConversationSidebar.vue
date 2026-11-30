@@ -890,16 +890,12 @@
 
       <SoftwareUpdateDialog v-if="desktopUpdateStore.isDesktop" />
 
-      <div
-        class="conversation-personal-entry"
-        :class="{ active: personalPageVisible || personalMenuOpen }"
-      >
+      <div class="conversation-personal-entry" :class="{ active: personalMenuOpen }">
         <button
           ref="personalEntryBtn"
           type="button"
-          class="sidebar-nav-row personal-page-btn"
-          data-tutorial="open-personal-space"
-          :title="sessionUsername || $t('sidebar.personalSpace')"
+          class="sidebar-nav-row sidebar-footer-menu-btn"
+          :title="sessionUsername || $t('sidebar.footerMenu')"
           :aria-expanded="personalMenuOpen"
           @click.stop="togglePersonalMenu"
         >
@@ -915,7 +911,7 @@
             <span v-if="desktopUpdateStore.updateAvailable" class="update-dot"></span>
           </span>
           <span class="sidebar-nav-label personal-label">{{
-            sessionUsername || $t('sidebar.personalSpace')
+            sessionUsername || $t('sidebar.footerMenu')
           }}</span>
           <span class="personal-menu-caret" aria-hidden="true">
             <svg viewBox="0 0 16 16" fill="none" width="12" height="12">
@@ -929,7 +925,7 @@
             </svg>
           </span>
         </button>
-        <!-- 二级菜单：个人空间 / 个性化 / 设置 / 帮助（置灰） / 退出登录。
+        <!-- 底部菜单使用 fixed 定位。
              Teleport 到 body + fixed 定位：侧边栏 collapsed 时自身 overflow: hidden
              会把 absolute 菜单裁成窄条，与 conversation-actions-menu--fixed 同方案 -->
         <Teleport to="body">
@@ -947,32 +943,6 @@
               }"
               @click.stop
             >
-              <button
-                type="button"
-                class="personal-menu-item"
-                role="menuitem"
-                @click="openPersonalSpacePage"
-              >
-                <span
-                  class="icon personal-menu-icon"
-                  :style="iconSrcStyle('user')"
-                  aria-hidden="true"
-                ></span>
-                <span class="personal-menu-label">{{ $t('sidebar.personalSpace') }}</span>
-              </button>
-              <button
-                type="button"
-                class="personal-menu-item"
-                role="menuitem"
-                @click="openPreferencesPage"
-              >
-                <span
-                  class="icon personal-menu-icon"
-                  :style="iconSrcStyle('userPen')"
-                  aria-hidden="true"
-                ></span>
-                <span class="personal-menu-label">{{ $t('sidebar.preferences') }}</span>
-              </button>
               <button
                 type="button"
                 class="personal-menu-item"
@@ -1019,20 +989,22 @@
                   :title="$t('update.newVersionBadge')"
                 ></span>
               </button>
-              <div class="personal-menu-divider" role="separator"></div>
-              <button
-                type="button"
-                class="personal-menu-item danger"
-                role="menuitem"
-                @click="handleLogout"
-              >
-                <span
-                  class="icon personal-menu-icon"
-                  :style="iconSrcStyle('logOut')"
-                  aria-hidden="true"
-                ></span>
-                <span class="personal-menu-label">{{ $t('personalization.logoutTitle') }}</span>
-              </button>
+              <template v-if="!desktopShell">
+                <div class="personal-menu-divider" role="separator"></div>
+                <button
+                  type="button"
+                  class="personal-menu-item danger"
+                  role="menuitem"
+                  @click="handleLogout"
+                >
+                  <span
+                    class="icon personal-menu-icon"
+                    :style="iconSrcStyle('logOut')"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="personal-menu-label">{{ $t('personalization.logoutTitle') }}</span>
+                </button>
+              </template>
             </div>
           </Transition>
         </Teleport>
@@ -1072,6 +1044,7 @@ import { useConversationTabsStore } from '@/stores/conversationTabs';
 // 导航与菜单图标直接用注册表（不依赖父级可选 prop iconStyle，任何宿主下都有图标）
 import { iconSrcStyle } from '@/utils/icons';
 import { openExternal } from '@/utils/openExternal';
+import { isDesktopShell } from '@/utils/desktopPlatform';
 import ModeSwitcher from '@/components/chat-mode/ModeSwitcher.vue';
 import UiMenu from '@/components/ui/UiMenu.vue';
 import WorkspaceSwitcher from './WorkspaceSwitcher.vue';
@@ -1146,7 +1119,6 @@ const emit = defineEmits<{
   (event: 'select-running-task', task: any): void;
   (event: 'load-more'): void;
   (event: 'search-more'): void;
-  (event: 'personal', tab?: string): void;
   (event: 'delete', id: string | { id: string; workspaceId: string }): void;
   (event: 'duplicate', id: string, workspaceId?: string): void;
   (event: 'switch-workspace', workspaceId: string): void;
@@ -1189,8 +1161,9 @@ const copyWorkspaceId = (workspaceId: unknown) => void copyIdentifier(workspaceI
 
 /** 桌面端软件更新（非桌面壳环境 isDesktop=false，入口不渲染、检查不发起） */
 const desktopUpdateStore = useDesktopUpdateStore();
+const desktopShell = isDesktopShell();
 
-// ── 个人入口：用户名按钮 + 二级菜单（个人空间/个性化/设置/帮助/退出登录） ──
+// ── 侧栏底部菜单 ──
 const personalMenuOpen = ref(false);
 const sessionUsername = ref('');
 const personalEntryBtn = ref<HTMLElement | null>(null);
@@ -1216,14 +1189,6 @@ function togglePersonalMenu() {
 function closePersonalMenu() {
   if (personalMenuOpen.value) personalMenuOpen.value = false;
 }
-function openPersonalSpacePage() {
-  closePersonalMenu();
-  emit('personal');
-}
-function openPreferencesPage() {
-  closePersonalMenu();
-  emit('personal', 'preferences');
-}
 function openSettingsPage() {
   closePersonalMenu();
   const tabs = useConversationTabsStore();
@@ -1235,7 +1200,6 @@ function openSettingsPage() {
 }
 function handleLogout() {
   closePersonalMenu();
-  // 与 AccountTab 原退出按钮同一入口（store 内含 POST /logout + GET 兜底），不 await
   personalizationStore.logout();
 }
 /** 软件更新（个人菜单项，仅桌面壳渲染）：关菜单开弹窗，弹窗打开即强制回源检查 */
@@ -1281,7 +1245,6 @@ const {
   // 与同名 prop 区分：此处为 store 中的当前对话 id，模板中裸用 currentConversationId 指 prop
   currentConversationId: storeCurrentConversationId
 } = storeToRefs(conversationStore);
-const { visible: personalPageVisible } = storeToRefs(personalizationStore);
 
 const iconStyle = (key: string) => (props.iconStyle ? props.iconStyle(key) : {});
 

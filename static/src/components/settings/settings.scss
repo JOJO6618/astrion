@@ -2,7 +2,6 @@
  * 全屏设置页样式（DESIGN.md §7 页面范式）。类名前缀 stg-。
  * - 壳层：左侧悬浮导航面板（返回 + 标题 + 搜索 + 导航）＋ 右侧平铺内容；只有导航与内容内部滚动。
  * - 分区行：不画横线，层级靠留白、字号字重；分组用小标题。
- * 个人空间抽屉仍使用 personalization/styles/settings-shared.css（settings-* 类），两者互不覆盖；
  * 设置页下拉统一使用 static/src/components/ui/ 下的公共组件。
  */
 

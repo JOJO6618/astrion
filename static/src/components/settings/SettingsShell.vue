@@ -27,6 +27,7 @@ import UiSearchField from '@/components/ui/UiSearchField.vue';
 import { isDesktopShell } from '@/utils/desktopPlatform';
 import { t } from '@/locales';
 import { usePersonalizationStore } from '@/stores/personalization';
+import { useConversationTabsStore } from '@/stores/conversationTabs';
 import { useSettingsStore, SETTINGS_ADMIN_SECTIONS } from '@/stores/settings';
 import type { SettingsSection } from '@/stores/settings';
 import { usePersonalizationContext } from '@/components/personalization/usePersonalizationContext';
@@ -54,13 +55,11 @@ const emit = defineEmits<{ (e: 'close'): void }>();
 
 const personalization = usePersonalizationStore();
 const settingsStore = useSettingsStore();
+const tabs = useConversationTabsStore();
 const { activeSection } = storeToRefs(settingsStore);
 const { loaded, loading, error, status } = storeToRefs(personalization);
 
-// 向设置页子树提供与个人空间抽屉同一份上下文（tabs 零改动复用）。
-// 设置页由 App.vue v-if 挂载，存在即可见，hostVisible 恒为 true。
-const hostVisible = ref(true);
-usePersonalizationContext({ activeTab: activeSection, hostVisible });
+usePersonalizationContext(activeSection);
 
 // ── 导航 ──
 const isAdmin = computed(() => settingsStore.isAdmin);
@@ -232,8 +231,30 @@ const onSearchKeydown = (event: KeyboardEvent) => {
   }
 };
 
+// 桌面设置页常驻，重复打开时从当前页签快照接收新的定位请求。
+const personalizationFocus = computed(() => {
+  const route = tabs.isSettingsView ? tabs.viewTab?.route : '';
+  const url = new URL(route || window.location.href, window.location.origin);
+  if (!/^\/settings\/general\/?$/.test(url.pathname)) return '';
+  if (url.searchParams.get('focus') !== 'personalization') return '';
+  return url.searchParams.get('focus_request') || 'personalization';
+});
+let handledPersonalizationFocus = '';
+watch(
+  [personalizationFocus, loaded, innerEl],
+  async ([request, ready, root]) => {
+    if (!request || request === handledPersonalizationFocus || !ready || !root) return;
+    handledPersonalizationFocus = request;
+    selectSection('general');
+    await nextTick();
+    if (personalizationFocus.value === request && activeSection.value === 'general') {
+      highlightRow(t('settings.cardGeneralPersonalization'));
+    }
+  },
+  { flush: 'post' }
+);
+
 onMounted(() => {
-  // 数据兜底：设置页可能是 personalization 数据的首个消费者（个人空间未打开过）
   if (!loaded.value && !loading.value) {
     void personalization.fetchPersonalization();
   }
@@ -241,6 +262,7 @@ onMounted(() => {
   // 非法分区、或管理员分区但当前会话非管理员时不生效（保持默认分区）。
   void (async () => {
     await settingsStore.fetchSessionStatus();
+    if (handledPersonalizationFocus) return;
     const match = window.location.pathname.match(/^\/settings\/([^/]+)\/?$/);
     if (!match) return;
     const target = match[1] as SettingsSection;

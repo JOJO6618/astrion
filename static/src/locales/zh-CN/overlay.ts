@@ -113,7 +113,6 @@ export default {
   tutorialFallbackTitle: '新手教程',
   tutorialWaitingTarget: '未找到目标元素，可稍后重试或跳过当前步骤。',
   tutorialMustClickHint: '请点击高亮目标继续。',
-  tutorialScrollHint: '提示：个人空间内容可上下滚动查看。',
   tutorialComplete: '完成',
   tutorialClickFirst: '请先点击高亮目标',
   tutorialNextSkip: '下一步（跳过）',

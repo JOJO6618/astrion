@@ -19,12 +19,14 @@ use origin::{OriginPolicy, single_header};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sessions::{
-    Authenticated, PasswordLimits, RotateError, SESSION_LIFETIME, Session, Sessions, new_secret,
+    Authenticated, CHALLENGE_LIFETIME, PasswordLimits, RotateError, Session, Sessions,
+    WEB_SESSION_LIFETIME, new_secret,
 };
 use std::io;
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::sync::Semaphore;
 
 const CSRF: HeaderName = HeaderName::from_static("x-csrf-token");
@@ -219,15 +221,20 @@ impl WebAuth {
         tokio::task::spawn_blocking(move || Credentials::load(&directory)).await?
     }
 
-    fn cookie(&self, id: Option<&str>, lifetime: u64) -> HeaderValue {
+    fn cookie(&self, id: Option<&str>, lifetime: Option<Duration>) -> HeaderValue {
         let secure = if self.0.config.secure_cookie {
             "; Secure"
         } else {
             ""
         };
         let value = id.map(|id| format!("r1.{id}")).unwrap_or_default();
+        let max_age = match (id, lifetime) {
+            (None, _) => "; Max-Age=0".to_owned(),
+            (Some(_), Some(duration)) => format!("; Max-Age={}", duration.as_secs()),
+            (Some(_), None) => String::new(),
+        };
         let cookie = format!(
-            "{}={value}; Path=/; Max-Age={lifetime}; HttpOnly; SameSite=Strict{secure}",
+            "{}={value}; Path=/{max_age}; HttpOnly; SameSite=Strict{secure}",
             self.0.cookie_name
         );
         HeaderValue::from_str(&cookie).expect("cookie is assembled from validated values")
@@ -499,7 +506,7 @@ async fn csrf_token(State(app): State<WebAuth>, req: Request) -> Response {
     let Ok((id, csrf)) = new_secret().and_then(|id| Ok((id, new_secret()?))) else {
         return unavailable();
     };
-    let cookie = app.cookie(Some(&id), 15 * 60);
+    let cookie = app.cookie(Some(&id), Some(CHALLENGE_LIFETIME));
     let response = json_response(StatusCode::OK, json!({"success": true, "token": csrf}));
     let source = app.0.origins.source(&req);
     if !app
@@ -581,13 +588,15 @@ async fn host_login(State(app): State<WebAuth>, req: Request) -> Response {
     let Ok((id, csrf)) = new_secret().and_then(|id| Ok((id, new_secret()?))) else {
         return unavailable();
     };
-    let cookie = app.cookie(Some(&id), SESSION_LIFETIME.as_secs());
+    let lifetime = (!app.0.config.desktop).then_some(WEB_SESSION_LIFETIME);
+    let cookie = app.cookie(Some(&id), lifetime);
     let rotated = app.0.sessions.lock().unwrap().rotate(
         &previous_id,
         &previous.csrf,
         id,
         csrf,
         authentication,
+        lifetime,
     );
     match rotated {
         Ok(()) => (
@@ -615,7 +624,7 @@ async fn logout(State(app): State<WebAuth>, req: Request) -> Response {
         json_response(StatusCode::OK, json!({"success": true}))
     };
     if prior.had_cookie {
-        ([(SET_COOKIE, app.cookie(None, 0))], response).into_response()
+        ([(SET_COOKIE, app.cookie(None, None))], response).into_response()
     } else {
         response
     }
@@ -680,7 +689,7 @@ async fn disable_password(State(app): State<WebAuth>, req: Request) -> Response 
     }
     app.0.sessions.lock().unwrap().remove(prior.id.as_deref());
     let response = json_response(StatusCode::OK, json!({"success": true, "enabled": false}));
-    ([(SET_COOKIE, app.cookie(None, 0))], response).into_response()
+    ([(SET_COOKIE, app.cookie(None, None))], response).into_response()
 }
 
 enum PasswordFailure {

@@ -56,7 +56,6 @@
           @search-more="loadMoreSearchResults"
           @select-running-task="openRunningWorkspaceTask"
           @load-more="loadMoreConversations"
-          @personal="openPersonalPage"
           @delete="deleteConversation"
           @duplicate="duplicateConversation"
           @switch-workspace="handleHostWorkspaceSwitch"
@@ -413,7 +412,6 @@
           </div>
         </transition>
       </div>
-      <PersonalizationDrawer />
       <PathAuthorizationDialog
         :open="pathAuthorizationDialogOpen"
         :value="pathAuthorizationDraft"
@@ -646,7 +644,6 @@
               @search-more="loadMoreSearchResults"
               @select-running-task="openRunningWorkspaceTask"
               @load-more="loadMoreConversations"
-              @personal="openPersonalPage"
               @delete="deleteConversation"
               @duplicate="duplicateConversation"
               @switch-workspace="handleHostWorkspaceSwitch"

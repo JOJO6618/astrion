@@ -179,7 +179,6 @@ const appOptions = {
       focusSetFiles: 'setFocusedFiles'
     }),
     ...mapActions(usePersonalizationStore, {
-      personalizationOpenDrawer: 'openDrawer',
       personalizationFetch: 'fetchPersonalization'
     })
   }
