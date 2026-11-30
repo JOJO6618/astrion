@@ -130,7 +130,7 @@ interface PersonalForm {
   skill_strict_sub_agent_enabled: boolean;
   skill_strict_run_command_foreground_enabled: boolean;
   skill_strict_run_command_background_enabled: boolean;
-  silent_tool_disable: boolean;
+  omit_disabled_tools: boolean;
   enhanced_tool_display: boolean;
   compact_message_display: CompactMessageDisplay;
   block_display_mode: BlockDisplayMode;
@@ -375,7 +375,7 @@ const defaultForm = (): PersonalForm => ({
   skill_strict_sub_agent_enabled: false,
   skill_strict_run_command_foreground_enabled: false,
   skill_strict_run_command_background_enabled: false,
-  silent_tool_disable: false,
+  omit_disabled_tools: false,
   enhanced_tool_display: true,
   compact_message_display: 'full',
   block_display_mode: loadCachedBlockDisplayMode(),
@@ -709,7 +709,7 @@ export const usePersonalizationStore = defineStore('personalization', {
           !!data.skill_strict_run_command_foreground_enabled,
         skill_strict_run_command_background_enabled:
           !!data.skill_strict_run_command_background_enabled,
-        silent_tool_disable: !!data.silent_tool_disable,
+        omit_disabled_tools: data.omit_disabled_tools === true,
         enhanced_tool_display: data.enhanced_tool_display !== false,
         compact_message_display:
           data.compact_message_display === 'brief' || data.compact_message_display === 'hidden'

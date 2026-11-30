@@ -234,10 +234,20 @@ impl Personalization {
     }
 }
 
-pub(crate) fn runtime_categories(data: &Path) -> io::Result<(Vec<Value>,bool)> {
+pub(crate) struct RuntimeToolCategories {
+    pub rows: Vec<Value>,
+    pub block_toggles: bool,
+    pub omit_disabled: bool,
+}
+
+pub(crate) fn runtime_categories(data: &Path) -> io::Result<RuntimeToolCategories> {
     let config = store::read_object(&data.join("personalization.json"))?.unwrap_or_default();
     let policy = Policy::load(data)?;
-    Ok((policy.tool_categories(data,&config),policy.blocks_tool_toggles()))
+    Ok(RuntimeToolCategories {
+        rows: policy.tool_categories(data, &config),
+        block_toggles: policy.blocks_tool_toggles(),
+        omit_disabled: config.get("omit_disabled_tools") == Some(&Value::Bool(true)),
+    })
 }
 
 

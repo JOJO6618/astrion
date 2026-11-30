@@ -101,7 +101,7 @@ def run():
                 preferences(browser, {
                     'enabled': True, 'morality_level': 'high', 'adult_content_restriction': 'low',
                     'tool_intent_enabled': False, 'skill_hints_enabled': False,
-                    'silent_tool_disable': False, 'disabled_tool_categories': ['sub_agent'],
+                    'omit_disabled_tools': True, 'disabled_tool_categories': ['sub_agent'],
                     'tool_loading_enabled': True, 'tool_loading_deferred': [STATUS, WORKTREE],
                     'git_worktree_enabled': False,
                 })
@@ -132,7 +132,7 @@ def run():
                 assert_declares_intent(schemas(b)[READ])
 
                 preferences(browser, {
-                    'git_worktree_enabled': True, 'silent_tool_disable': True,
+                    'git_worktree_enabled': True, 'omit_disabled_tools': False,
                     'disabled_tool_categories': [],
                 })
                 second = create(browser, work_mode='plan', permission_mode='readonly')
@@ -141,7 +141,9 @@ def run():
                 prompt = c['messages'][0]['content']
                 assert '运行模式：计划（plan）' in prompt and '权限模式：只读（readonly）' in prompt
                 assert '执行环境：受限执行（sandbox）' in prompt
-                assert CATALOG in prompt and '## Git worktree' in prompt and DISABLED not in prompt
+                assert CATALOG in prompt and '## Git worktree' in prompt
+                assert 'trigger_easter_egg：已被设置禁用' in prompt.split(DISABLED, 1)[1]
+                assert f'{STATUS}：已被设置禁用' not in prompt
                 catalog = prompt.split(CATALOG, 1)[1].strip().split('\n\n', 1)[0]
                 assert STATUS in catalog and WORKTREE in catalog
                 assert '【道德准则：低】' in prompt and '【成人内容限制：低】' in prompt

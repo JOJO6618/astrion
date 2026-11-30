@@ -88,7 +88,7 @@ async fn run_inner(
                 messages.push(json!({"role": "user", "content": notice["content"].clone()}));
             }
         }
-        let tool_menu::ToolMenu {complete_schemas, round_schemas, browser_names, interaction_names, process_names, disabled, intent_enabled, mcp, mcp_snapshot, mut deferred} =
+        let tool_menu::ToolMenu {complete_schemas, round_schemas, browser_names, interaction_names, process_names, intent_enabled, mcp, mcp_snapshot, mut deferred} =
             tool_menu::for_round(runtime, task_id, tools, &model).await?;
         let workflow_prompt = if workflow {
             messages.extend(runtime.drain_sub_agent_notices(task_id, None)?);
@@ -174,8 +174,14 @@ async fn run_inner(
                 .map_err(|_| "Usage writer exited unexpectedly".to_owned())??;
         }
 
+        // The user can change categories while the model is producing its calls.
+        let disabled = if workflow && completion.message["tool_calls"].as_array().is_some_and(|calls| !calls.is_empty()) {
+            super::tool_categories::disabled_tools(&runtime.task_tool_categories(task_id)?.rows)
+        } else {
+            Default::default()
+        };
         let calls = validated_calls(&completion.message, &mut used_ids, |name, arguments| {
-            if disabled.contains(name) { return Err(format!("Tool {name} is disabled")); }
+            if disabled.contains(name) { return Ok(false); }
             if let Some(run) = &goal
                 && runtime.goals.interaction_denied(run, name, arguments, false).map_err(|error| error.message)?
             {
@@ -262,7 +268,7 @@ async fn run_inner(
         let mut batch = Vec::with_capacity(calls.len() + 1);
         batch.push(completion.message);
         let questions = calls.iter().filter(|call| !call.interaction_denied
-            && call.name == crate::interactions::ASK_USER
+            && !disabled.contains(&call.name) && call.name == crate::interactions::ASK_USER
             && interaction_names.contains(&call.name)).collect::<Vec<_>>();
         for call in &questions {
             emit_tool_start(runtime, task_id, call, None)?;
@@ -274,7 +280,11 @@ async fn run_inner(
         let independent_tool = calls.len() == 1;
         for call in calls {
             let answer = answers.remove(&call.id);
-            let monitor = (workflow && !call.interaction_denied
+            let tool_disabled = disabled.contains(&call.name)
+                || (workflow && answer.is_none() && !crate::mcp::is_tool(&call.name)
+                    && super::tool_categories::disabled_tool_names(&runtime.task_tool_categories(task_id)?.rows)
+                        .any(|name| name == call.name));
+            let monitor = (workflow && !call.interaction_denied && !tool_disabled
                 && matches!(call.name.as_str(), "read_file" | WRITE_NAME | EDIT_NAME))
                 .then(|| (Runtime::process_monitor_id(), call.arguments.clone()));
             if let Some((id, args)) = &monitor {
@@ -284,7 +294,9 @@ async fn run_inner(
                 emit_tool_start(runtime, task_id, &call, monitor.as_ref().map(|(id, _)| id.as_str()))?;
             }
             let mut read_state = None;
-            let mut result = if call.interaction_denied {
+            let mut result = if tool_disabled {
+                json!({"success":false,"error_code":"tool_disabled","error":super::tool_categories::DISABLED_MESSAGE})
+            } else if call.interaction_denied {
                 json!({"success":false,"error_code":"goal_interaction_denied","error":INTERACTION_DENIED})
             } else if workflow && call.name == super::tool_loading::NAME {
                 deferred.as_mut().map(|state| state.load(&call.arguments, &complete_schemas))

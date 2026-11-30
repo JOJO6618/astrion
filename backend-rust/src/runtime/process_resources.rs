@@ -42,19 +42,21 @@ impl Runtime {
     }
 
     /// Called only by the normal main Agent, after selecting its fixed tools.
-    pub(super) fn process_tool_schemas(&self, task_id: &str) -> Result<Vec<Value>, String> {
+    pub(super) fn process_tool_schemas(&self, task_id: &str, categories: &[Value]) -> Result<Vec<Value>, String> {
         let store = self.store().map_err(|error| error.message)?;
-        let Ok((scope, metadata)) = live_scope(&store, task_id) else { return Ok(Vec::new()); };
+        let Ok((scope, _)) = live_scope(&store, task_id) else { return Ok(Vec::new()); };
         if !store.process_resources.available_mode(scope.mode) { return Ok(Vec::new()); }
-        let mut names = super::tool_categories::category_tools(&store.data_dir,"terminal_realtime",&metadata)?;
-        if !terminal_allowed(&store.data_dir).unwrap_or(false) {
-            names.retain(|name| name == "sleep");
-        }
-        names.extend(super::tool_categories::category_tools(&store.data_dir,"terminal_command",&metadata)?);
+        let allow_terminal = terminal_allowed(&store.data_dir).unwrap_or(false);
+        let names: std::collections::HashSet<_> = categories.iter()
+            .filter(|row| row["id"] == "terminal_realtime" || row["id"] == "terminal_command")
+            .flat_map(|row| super::tool_categories::category_tool_names(row).filter(|name| {
+                row["id"] == "terminal_command" || allow_terminal || *name == "sleep"
+            }))
+            .collect();
         let full_access = scope.mode == ExecutionMode::Sandbox && (scope.approval_required || scope.access.write)
             && store.process_resources.available_mode(ExecutionMode::Direct);
         Ok(process_runtime::schemas().into_iter().filter(|tool| {
-            tool["function"]["name"].as_str().is_some_and(|name| names.iter().any(|enabled| enabled == name))
+            tool["function"]["name"].as_str().is_some_and(|name| names.contains(name))
         }).map(|mut tool| {
             if !full_access && tool["function"]["name"] == "run_command"
                 && let Some(properties) = tool["function"]["parameters"]["properties"].as_object_mut()
@@ -331,8 +333,13 @@ fn process_admission(
     if !store.process_resources.available_mode(scope.mode) {
         return Err("The selected Host execution environment is unavailable".into());
     }
-    if !super::tool_categories::category_tools(&store.data_dir,category,&metadata)?.iter().any(|tool| tool == name) {
-        return Err("Process tool is disabled by the current tool policy".into());
+    let categories = super::tool_categories::effective_categories(
+        &store.data_dir, &metadata["runtime_tool_category_overrides"],
+    )?;
+    if !categories.rows.iter().any(|row| row["id"] == category && row["enabled"] == true
+        && super::tool_categories::category_tool_names(row).any(|tool| tool == name))
+    {
+        return Err(super::tool_categories::DISABLED_MESSAGE.into());
     }
     if let Some(key) = invocation.strict_key() {
         super::strict_guides::enforce(&store.data_dir, key, &metadata)?;
