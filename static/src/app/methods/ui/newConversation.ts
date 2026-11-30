@@ -46,6 +46,7 @@ export const newConversationMethods = {
     this.runMode = settings.run_mode;
     this.thinkingMode = settings.thinking_mode;
     this.reasoningEffort = settings.reasoning_effort;
+    this.ultraSelected = false;
     this.chatgptFastMode = settings.chatgpt_fast_mode === true;
     this.chatgptFastModeSaving = false;
     this.currentWorkMode = settings.work_mode;

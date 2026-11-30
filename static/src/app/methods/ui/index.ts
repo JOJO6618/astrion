@@ -25,7 +25,10 @@ import { newConversationMethods } from './newConversation';
 import { chatgptFastModeMethods } from './chatgptFastMode';
 import { narrowLayoutMethods } from './narrowLayout';
 
+import { ultraMethods } from './ultra';
+
 export const uiMethods = {
+  ...ultraMethods,
   ...narrowLayoutMethods,
   ...chatgptFastModeMethods,
   ...newConversationMethods,

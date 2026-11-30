@@ -26,6 +26,7 @@ pub mod host_policy;
 mod host_modes;
 pub(crate) mod modify_history;
 mod mode_notice;
+mod ultra;
 mod host_policy_setup;
 mod navigation;
 mod mcp;
@@ -771,9 +772,19 @@ impl Runtime {
                 settings.apply_conversation_modes(&document["metadata"]);
             }
             task.approval = approval;
+            let user_input = matches!(origin, Origin::User) && tools.allows_workflow();
+            let first_input = user_input && ultra::first_input(&document);
+            if first_input {
+                ultra::admit(&mut document, payload)?;
+            }
             system_prompt::freeze(self, store, workspace_id, &mut document, model, system_prompt::ToolContext {
                 writer: tools.writer().is_some(), workflow: tools.allows_workflow(), approval: task.approval.as_ref(),
             })?;
+            // A manual compression can leave the system unfrozen. Rebuild it with the
+            // previous effective state before applying the newly submitted selection.
+            let ultra_notice = if user_input && !first_input {
+                ultra::admit(&mut document, payload)?
+            } else { None };
             // 空闲期切换的模式在下一条消息前补发一次；新对话在这里静默对齐基线。
             let mode_notices = document["metadata"].as_object_mut()
                 .map(|metadata| {
@@ -834,6 +845,10 @@ impl Runtime {
             let input_index = prior_count + durable.len();
             durable.extend(submitted);
             let mut model_input = model_input;
+            if let Some(notice) = ultra_notice {
+                model_input.push(json!({"role":"user","content":notice["content"]}));
+                durable.push(notice);
+            }
             for skill in skill_messages {
                 model_input.push(json!({"role":"user","content":skill["content"]}));
                 durable.push(skill);

@@ -85,6 +85,12 @@ async fn enqueue(
         if !state.is_object() {
             state = json!({"pending":[],"guidance":[],"paused":false});
         }
+        let selected = match super::ultra::selection(&payload)? {
+            Some(snapshot) => snapshot,
+            None => db.field(&task.conversation_id, "metadata", "ultra_selected")
+                .map_err(RuntimeError::storage)?.and_then(|v| v.as_bool()).unwrap_or(false),
+        };
+        item["ultra_selected"] = json!(selected);
         let queued = ensure_array(&mut state["guidance"]);
         queued.push(item);
         let count = task.guidance_count + 1;
@@ -362,6 +368,7 @@ impl Consumed {
         if let Some(anchor) = self.actor_anchor { task.actor_anchor = Some(anchor); }
         for message in self.durable {
             let metadata = &message["metadata"];
+            if metadata["source"] == "ultra_mode" { continue; }
             let mut event = metadata.as_object().expect("guidance metadata").clone();
             event.insert("metadata".into(), metadata.clone());
             for key in ["message_id", "content"] {
@@ -397,6 +404,7 @@ pub(super) fn consume(
             RuntimeError::storage("Guidance queue changed while the task was running")
         })?;
     let grants = super::file_attachments::queued(store, workspace, &task.conversation_id, accepted)?;
+    let mut effective = document["metadata"]["ultra_effective"] == true;
     for item in accepted {
         let text = item
             .as_str()
@@ -408,11 +416,17 @@ pub(super) fn consume(
         }
         let user = runtime_message("guidance", text, "chat");
         durable.extend(attachment_messages(&mut media, user, item)?);
+        if let Some(selected) = item["ultra_selected"].as_bool()
+            && let Some(notice) = super::ultra::apply(&mut effective, selected)
+        {
+            durable.push(notice);
+        }
     }
     let model = model_media(&durable, &store.data_dir, workspace, execution_root, &document);
     let messages = preceding.iter().chain(&durable).cloned().collect();
     let inherited = json!(inherited);
     store.append_with_metadata(&task.workspace_id,&task.conversation_id,messages,ts,None,None,None,|meta| {
+        meta["ultra_effective"] = json!(effective);
         meta[QUEUE]["guidance"]=inherited;
         super::file_attachments::merge(meta, grants);
     })?;

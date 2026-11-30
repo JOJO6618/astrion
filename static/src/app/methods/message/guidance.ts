@@ -35,6 +35,7 @@ export const guidanceMethods = {
         },
         body: JSON.stringify({
           message: text,
+          ultra_selected: this.ultraSelected === true,
           images,
           videos,
           files,

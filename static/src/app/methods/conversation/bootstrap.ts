@@ -203,6 +203,7 @@ export const bootstrapMethods = {
         this.networkPermissionEnabled = meta.network_permission_enabled;
       this.reasoningEffort =
         typeof meta.reasoning_effort === 'string' ? meta.reasoning_effort : null;
+      this.ultraSelected = meta.ultra_selected === true;
       this.chatgptFastMode = meta.chatgpt_fast_mode === true;
       this.chatgptFastModeSaving = false;
       this.currentConversationId = normalizedId;

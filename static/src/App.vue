@@ -125,6 +125,8 @@
               :supports-chatgpt-fast-mode="supportsChatgptFastMode"
               :chatgpt-fast-mode="chatgptFastMode"
               :chatgpt-fast-mode-saving="chatgptFastModeSaving"
+              :ultra-selected="ultraSelected"
+              :toggle-ultra="toggleUltra"
               :toggle-chatgpt-fast-mode="toggleChatgptFastMode"
               v-model:model-menu-search-query="modelMenuSearchQuery"
             />
@@ -612,6 +614,8 @@
               :supports-chatgpt-fast-mode="supportsChatgptFastMode"
               :chatgpt-fast-mode="chatgptFastMode"
               :chatgpt-fast-mode-saving="chatgptFastModeSaving"
+              :ultra-selected="ultraSelected"
+              :toggle-ultra="toggleUltra"
               :toggle-chatgpt-fast-mode="toggleChatgptFastMode"
             />
           </div>

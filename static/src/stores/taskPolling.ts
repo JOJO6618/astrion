@@ -16,6 +16,7 @@ export interface CreateTaskOptions {
   model_key?: string | null;
   run_mode?: 'fast' | 'thinking' | null;
   thinking_mode?: boolean | null;
+  ultra_selected?: boolean;
   message_source?: string | null;
   queued_message_id?: string | null;
   goal_mode?: boolean | null;
@@ -41,6 +42,7 @@ export function createTaskPayload(
     model_key: options.model_key ?? undefined,
     run_mode: options.run_mode ?? undefined,
     thinking_mode: typeof options.thinking_mode === 'boolean' ? options.thinking_mode : undefined,
+    ultra_selected: options.ultra_selected,
     message_source: options.message_source ?? undefined,
     queued_message_id: options.queued_message_id ?? undefined,
     goal_action: options.goal_action,

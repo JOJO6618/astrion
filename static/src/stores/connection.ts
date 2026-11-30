@@ -9,6 +9,7 @@ interface ConnectionState {
   thinkingMode: boolean;
   runMode: 'fast' | 'thinking';
   reasoningEffort: ReasoningEffort | null;
+  ultraSelected: boolean;
   chatgptFastMode: boolean;
   chatgptFastModeSaving: boolean;
 }
@@ -22,6 +23,7 @@ export const useConnectionStore = defineStore('connection', {
     thinkingMode: true,
     runMode: 'thinking',
     reasoningEffort: null,
+    ultraSelected: false,
     chatgptFastMode: false,
     chatgptFastModeSaving: false
   }),
