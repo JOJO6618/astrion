@@ -174,8 +174,6 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     [`${P}omitDisabledToolsTitle`, `${P}omitDisabledToolsDesc`],
     [`${P}toolIntentTitle`, `${P}toolIntentDesc`],
     [`${P}readBeforeEditTitle`, `${P}readBeforeEditDesc`],
-    [`${P}skillHintsTitle`, `${P}skillHintsDesc`],
-    `${P}strictSkillTitle`,
     `${P}availableSkillsTitle`,
     `${P}disabledToolCategoriesTitle`,
     [`${P}toolLoadingTitle`, `${P}toolLoadingDesc`]
