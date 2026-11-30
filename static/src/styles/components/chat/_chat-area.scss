@@ -1119,6 +1119,50 @@
   user-select: none;
 }
 
+.user-bubble-delivery {
+  display: flex;
+  align-self: flex-end;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+
+  button {
+    height: 22px;
+    padding: 0 3px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+}
+
+.user-bubble-delivery-spinner {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--border-default);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: user-delivery-spin 800ms linear infinite;
+}
+
+@keyframes user-delivery-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-bubble-delivery-spinner {
+    animation: none;
+  }
+}
+
 /* 主智能体 tokens/s：常驻在工作段最后一条模型文字下方（左侧复制按钮、右侧速度值） */
 .assistant-token-speed {
   display: flex;

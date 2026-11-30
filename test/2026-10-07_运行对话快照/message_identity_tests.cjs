@@ -22,6 +22,7 @@ function fixture() {
     '../../../stores/personalization': {}, '@/components/input/approvalModel': {}
   }).approvalMethods;
   const tools = compile(`${base}taskPolling/tool.ts`, {
+    '../../../utils/theme': { applyThemeKey: noop },
     './approvals': { approvalMethods: approvals },
     '../common': { debugLog: noop }, '../auxiliaryOwnership': { invalidateAuxiliaryRequest: noop },
     '../../../stores/personalization': { usePersonalizationStore: () => ({ form: {} }) },
@@ -51,7 +52,9 @@ function fixture() {
     chatAddUserMessage: 'addUserMessage' };
   for (const [alias, key] of Object.entries(methods)) host[alias] = chat[key].bind(chat);
   const requests = [], attachments = [];
-  const payload = compile('static/src/stores/taskPolling.ts');
+  const payload = compile('static/src/stores/taskPolling.ts', {
+    '@/utils/hostFileAttachments': compile('static/src/utils/hostFileAttachments.ts')
+  });
   const send = compile(`${base}message/ownership.ts`, {
     '../common': { debugLog: noop, goalModeDebugLog: noop }, '@/locales': locale,
     '../../../stores/model': {}, '../../../stores/personalization': {}, './shared': {},

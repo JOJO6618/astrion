@@ -37,6 +37,8 @@ Rust 后端的唯一标签写者在 `backend-rust/src/navigation/`（`model.rs` 
 | title / deleted / relocated | title 客户端可发；deleted 仅服务端删除钩子，客户端发送 400；relocated 仅服务端，对 detached 标签同样生效 |
 | focus | `{key}` 只写内存「最近聚焦标签」，不落盘、不增 revision、不写 receipt |
 
+任务列表和对话快照读取的标题只更新本地显示。桌面标题写入仅面向已打开且标题有变化的标签，同一标签有更新在途时只保留最新标题。标题同步独立于 `bind`、`open` 等导航命令；结构性命令继续按发起顺序执行。
+
 错误码：409 `navigation_superseded`（标签已关、detached 不可 activate/reorder、renderer 不匹配、attach 缺失标签、已删除对话）；400（非法页面、detach 非对话标签、git 无工作区）；400 `no_workspace`（零工作区）。GET 仅存储损坏时 503。
 
 CrossPet 聚焦：create/open/workspace/activate/page/focus/detach/dock/close 之后按「最近聚焦标签（仍存在）否则 active」上报。Electron 比较相邻已提交快照，检测对话标签关闭和重开，并交由浏览器回收模块处理。
