@@ -6,9 +6,11 @@
  * 前端每轮结束后重拉模型注册表，让模型选择器即时反映新上线的模型。
  *
  * 非管理员调用会被后端 403 拒绝：静默忽略刷新，但仍拉一次模型列表（拿管理员
- * 那边刷新过的结果）。任何失败都不打扰用户，下一轮再试。
+ * 那边刷新过的结果）。已连接订阅的同步失败会显示一次提示。
  */
 import { useModelStore } from '@/stores/model';
+import { useUiStore } from '@/stores/ui';
+import { codexSyncWarning } from '@/utils/codexModelSync';
 
 const INTERVAL_MS = 60 * 60 * 1000;
 /** 首屏初始化先跑完再触发，避免和状态/对话请求抢带宽 */
@@ -37,6 +39,15 @@ async function refreshOnce(): Promise<void> {
   try {
     const resp = await fetch('/api/providers/refresh-all', { method: 'POST' }).catch(() => null);
     const data = resp ? await resp.json().catch(() => null) : null;
+    if (Array.isArray(data?.results)) {
+      const failures = data.results.filter(
+        (row: { kind: string; success: boolean }) => row.kind === 'codex' && !row.success
+      );
+      if (failures.length) {
+        const reason = failures.length === 1 ? failures[0].fallback : undefined;
+        useUiStore().pushToast({ message: codexSyncWarning(reason), type: 'warning' });
+      }
+    }
     if (data && data.reason === 'in_progress' && retryTimer === null) {
       // 别的视图正在刷新：等它完成后再同步一次注册表
       retryTimer = window.setTimeout(() => {
