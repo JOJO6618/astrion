@@ -5,7 +5,7 @@ import { workspaceScopedFetch as fetch } from '@/app/methods/workspaceRequestSco
 
 defineOptions({ name: 'BrowserTab' });
 
-const ctx = inject<Record<string, any>>('personalizationDrawer')!;
+const ctx = inject<Record<string, any>>('personalizationContext')!;
 const { form, personalization } = ctx;
 
 interface AllowedSite {

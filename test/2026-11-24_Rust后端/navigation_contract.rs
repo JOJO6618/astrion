@@ -538,10 +538,12 @@ async fn pages_focus_close_and_server_hooks_keep_keys_and_placement() {
         .command("page", json!({"page":"/settings/models"}))
         .await;
     let key = settings["result"]["key"].as_str().unwrap();
+    let personalization_route = "/settings/general?focus=personalization&focus_request=repeat";
     let updated = site
-        .command("page", json!({"page":"/settings/general"}))
+        .command("page", json!({"page": personalization_route}))
         .await;
     assert_eq!(updated["result"]["key"], key);
+    assert_eq!(tab(&updated["state"], key)["route"], personalization_route);
     assert_eq!(tab(&updated["state"], key)["opener_key"], "a");
     assert!(
         tab(&updated["state"], key)

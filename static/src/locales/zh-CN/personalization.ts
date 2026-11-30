@@ -1,53 +1,37 @@
 // 文案命名空间：personalization（zh-CN 源语言）
 // 规范见 doc/frontend/i18n_spec.md。由迁移任务填充，en-US 同名文件必须保持 key 完全一致（tsc 强制）。
-// 使用方：static/src/components/personalization/PersonalizationDrawer.vue
+// 用于设置页及共用的偏好设置。
 export default {
   gitWorktreeTitle: 'Git worktree 启用',
   gitWorktreeDesc: '让新对话在独立的工作树和分支上修改代码',
-  // ── 个人空间抽屉：框架 ──
-  closePersonalSpaceAriaLabel: '关闭个人空间',
-  tabAriaLabel: '个人空间分组切换',
   loadingPersonalization: '正在加载个性化配置...',
-
-  // ── 标签页 ──
-  tabGeneral: '常规',
-  tabPreferences: '个性化',
-  tabAccount: '账户',
-  tabModel: '模型与思考',
-  tabCodex: 'Codex',
-  tabAppearance: '外观与显示',
-  tabWorkspace: '工作区与权限',
-  tabContext: '上下文',
-  tabTools: '工具与 Skills',
-  tabFiles: '文件与图片',
-  tabVoice: '语音模型',
-  tabSubAgents: '子智能体',
-  tabReviewAgents: '审核智能体',
-  tabAdmin: '管理员',
 
   // ── 常规 ──
   autoTitleTitle: '自动生成对话标题',
   autoTitleDesc: '根据对话内容自动为对话起标题',
-  tutorialTitle: '新手教程',
-  tutorialDesc: '通过高亮与说明窗了解主要功能入口和常用设置',
-  tutorialButton: '开始教程',
   logoutTitle: '退出登录',
-  logoutDesc: '结束当前账号会话',
 
   // ── 个性化 ──
   preferencesTitle: '启用个性化提示',
-  preferencesDesc: '开启后才会注入您的偏好',
+  preferencesDesc: '让智能体在对话中使用下方的偏好设置',
   selfIdentifyTitle: 'AI 智能体自称',
-  selfIdentifyPlaceholder: '如：小秘、助理小A',
+  selfIdentifyDesc: '智能体介绍自己时使用的名称',
+  selfIdentifyPlaceholder: '输入智能体自称',
   userNameTitle: '用户称呼',
-  userNamePlaceholder: '如：Jojo、老师',
+  userNameDesc: '智能体与你交流时使用的称呼',
+  userNamePlaceholder: '输入你希望使用的称呼',
   professionTitle: '职业',
-  professionPlaceholder: '如：产品经理、设计师',
+  professionDesc: '帮助智能体结合你的工作背景回答',
+  professionPlaceholder: '输入你的职业或角色',
   toneTitle: '交流语气',
-  tonePlaceholder: '请选择或输入语气',
+  toneDesc: '影响智能体回复时的用语和表达',
+  tonePlaceholder: '输入你偏好的语气',
+  tonePresetTitle: '语气预设',
+  tonePresetDesc: '选择预设后会填入交流语气',
+  tonePresetPlaceholder: '选择预设',
   considerationsTitle: '回答时必须考虑的信息',
   considerationsDesc: '每次回答前都会参考这些背景信息',
-  considerationsPlaceholder: '例如：用户家有一只泰迪犬，棕色，公狗，2014年开始养的...',
+  considerationsPlaceholder: '填写回答时应考虑的背景或要求',
   hideBlockBordersTitle: '隐藏块间边线',
   hideBlockBordersDesc: '堆叠显示时去掉块与块之间的分隔线',
   minimalExpandHeightTitle: '限制展开高度',
@@ -424,22 +408,8 @@ export default {
   image540pDesc: '最长边不超过 540p 等比缩放',
 
   // ── 数据管理 ──
-  usageEyebrow: '对话用量',
-  usageTitle: '用量统计',
-  usageDesc: '累计统计所有对话的输入/输出 Token、对话数量、用户消息与工具调用',
-  usageInputLabel: '累计输入',
-  usageOutputLabel: '累计输出',
-  usageConversationsLabel: '总对话数',
-  usageMessagesLabel: '用户消息数',
-  usageToolsLabel: '工具调用次数',
   usageSyncing: '正在同步最新统计...',
-  usageUpdated: '最近更新：{time}',
-  usageRefreshing: '刷新中...',
   usageRefresh: '刷新数据',
-  usageOpenStats: '查看用量统计',
-  usageNeverRefreshed: '尚未刷新',
-  usageUnknownTime: '时间未知',
-  usageFetchFailed: '获取用量统计失败',
 
   // ── 子智能体 ──
   subAgentMaxInstancesTitle: '允许同时存在的子智能体数量',
@@ -540,7 +510,7 @@ export default {
 
   // ── 新手体验引导（ExperienceOnboarding） ──
   expTitle: '第一次使用？选择适合您的模式',
-  expSubtitle: '速度、联网与工具范围各不相同，随时可在个人空间切换',
+  expSubtitle: '各模式的速度、联网能力和工具范围不同',
   expConfirmStart: '确认并开始',
   expModeFastBadge: '极速',
   expModeFastTitle: '快速回答',

@@ -772,6 +772,8 @@ import StatusAvatar from '@/components/avatar/StatusAvatar.vue';
 import SubscriptionQuotaCard from '@/components/token/SubscriptionQuotaCard.vue';
 import { useSubscriptionQuota } from '@/components/token/useSubscriptionQuota';
 import type { ModelOption } from '@/stores/model';
+import { useConversationTabsStore } from '@/stores/conversationTabs';
+import { navigationId } from '@/stores/desktopNavigationTransport';
 import { useInputStore } from '@/stores/input';
 import { usePersonalizationStore } from '@/stores/personalization';
 import { useResourceStore } from '@/stores/resource';
@@ -1763,7 +1765,13 @@ const rootSlashMenuItems = computed<SlashMenuItem[]>(() => {
       label: t('input.personalSettings'),
       description: t('input.personalSettingsDesc'),
       action: () => {
-        void personalizationStore.openDrawer();
+        const route = '/settings/general?focus=personalization';
+        const tabs = useConversationTabsStore();
+        if (tabs.enabled) {
+          void tabs.openPage(`${route}&focus_request=${navigationId()}`).catch(() => {});
+          return;
+        }
+        window.location.assign(props.chatMode ? `${route}&from=chat` : route);
       }
     },
     {

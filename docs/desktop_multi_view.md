@@ -202,7 +202,7 @@
 
 - 设置／工作流／Git 页面在自己的视图中加载，不挂 Agent 运行态（沿用设置页独立挂载规则）。
 - 页面内「返回」按钮 = `activate(opener_key)`（不关闭页面标签）；opener 已不存在时回右侧相邻标签。
-- 页面内部子路由切换（如设置分区）就地 History API，不发命令；`route` 只在 `page` 命令时更新，用于恢复。
+- 设置页内部切分区直接更新当前分区。`route` 由 `page` 命令更新，用于恢复页面及向常驻设置页传递输入栏的个性化定位请求。
 
 ### 5.4 独立窗口布局
 
@@ -287,7 +287,6 @@
 
 已知缺口：
 - 「未带工作区头的请求」排查：`/api` fetch 与原生资源 URL 已覆盖；已核：前端无 WebSocket/EventSource。
-- 设置页内部跳转（如用量统计）就地 `location.assign`，页面标签 `route` 不随之更新；非设置页视图（如对话中的个人空间抽屉）改发 `page` 命令。
 - 拖出指针越出窗口后的 pointer capture 行为、Windows 实机、多显示器未验证；拖拽 UI 无自动化测试。
 - 任务轮询降频的 tick 门控只有纯函数与定时器层测试，隐藏 `WebContentsView` 的真实节流已在 P0 实测（默认 webPreferences 下 `visibilityState` 为 hidden、定时器约 1Hz，见 `test/2026-11-14_桌面多视图/p0_electron/README.md`）；降频门控本身只有单测。
 - 批量轮询接口（P3）、独立页面视图内存上限、冷加载性能数据未做。

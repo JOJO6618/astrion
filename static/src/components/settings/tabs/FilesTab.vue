@@ -6,10 +6,10 @@ import { t } from '@/locales';
 defineOptions({ name: 'FilesTab' });
 
 /**
- * 共享上下文由 usePersonalizationContext（PersonalizationDrawer / SettingsShell 各自 provide 同一份）注入。
+ * 共享上下文由 SettingsShell 提供。
  * 解构出的名称与主文件 script 顶层绑定一致，模板可直接引用。
  */
-const ctx = inject<Record<string, any>>('personalizationDrawer')!;
+const ctx = inject<Record<string, any>>('personalizationContext')!;
 const { form, imageCompressionOptions, selectImageCompression } = ctx;
 const imageCompressionItems = computed(() =>
   imageCompressionOptions.map((option: any) => ({
@@ -21,7 +21,7 @@ const imageCompressionItems = computed(() =>
 </script>
 
 <template>
-  <section class="stg-page" data-tutorial="personal-page-image">
+  <section class="stg-page">
     <div class="stg-card">
       <div class="stg-select-row">
         <span class="stg-row-copy"

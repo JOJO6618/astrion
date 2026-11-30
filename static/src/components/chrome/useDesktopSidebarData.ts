@@ -343,7 +343,7 @@ export function useDesktopSidebarData() {
       if (Date.now() - lastCatalogRefresh >= 30_000) {
         void refreshCatalog();
         void refreshVisibleLists();
-        if (!personalization.visible) void personalization.fetchPersonalization();
+        void personalization.fetchPersonalization();
       }
     }, 5000);
   });
@@ -359,7 +359,6 @@ export function useDesktopSidebarData() {
   return {
     list,
     tabs,
-    personalization,
     taskIndex,
     defaultWorkspace,
     chatMode,

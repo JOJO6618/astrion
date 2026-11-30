@@ -54,8 +54,7 @@ export default {
   searchExhausted: '已全部搜索',
   renameTitle: '重命名{kind}',
   renamePlaceholder: '请输入名称',
-  personalSpace: '个人空间',
-  preferences: '个性化',
+  footerMenu: '菜单',
   help: '帮助',
 
   // ── WorkspaceSwitcher：工作区/项目切换浮层 ──

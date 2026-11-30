@@ -10,9 +10,9 @@ defineOptions({ name: 'SearchTab' });
 
 /**
  * 网络搜索设置分区：搜索引擎选择 + 各家密钥 + 网页提取方式选择 + 网页直提白名单。
- * 共享上下文由 usePersonalizationContext（PersonalizationDrawer / SettingsShell 各自 provide 同一份）注入。
+ * 共享上下文由 SettingsShell 提供。
  */
-const ctx = inject<Record<string, any>>('personalizationDrawer')!;
+const ctx = inject<Record<string, any>>('personalizationContext')!;
 const { form, personalization } = ctx;
 
 const settingsStore = useSettingsStore();

@@ -14,6 +14,7 @@
 - **散列格式**：Rust 使用 scrypt，参数为 n=32768、r=8、p=1、64 字节，沿用 Werkzeug 的格式和随机盐。原有密码可继续校验。
 - **网页认证**：`backend-rust/src/web_auth/` 实现 `/host-login` 和设置页的关闭操作。nonce 与 generation 共同校验，密码状态变更撤销旧会话。启用后拒绝普通账户登录或注册，关闭后恢复现有回环访问限制。
 - **桌面豁免**：以壳启动后端时注入的 `ASTRION_DESKTOP_VERSION` 判断，不能相信网页 JS、HTTP 头或 query 标记。Electron/Tauri 明确设置 `TERMINAL_SANDBOX_MODE=host`、`WEB_SERVER_HOST=127.0.0.1`、`ASTRION_IGNORE_DOTENV=1`；桌面不读取或应用 Host 密码配置，不显示密码管理。
+- **会话时限**。桌面后端确认登录后，会话保存在进程内，Cookie 省略 `Max-Age` 和 `Expires`。应用重启后由启动预登录建立新会话。普通 Host 网页的会话和 Cookie 保留 12 小时，认证前挑战保留 15 分钟。
 - **本机 Bearer 独立**：`gateway_auth` 只注入请求内身份，不发行浏览器 nonce/Cookie。有效凭证只能在支持该装饰器的路由豁免 CSRF；无效 Bearer 不回退 Cookie。`security` after_request 清理临时 session 并阻止持久化，full/headless 共用；API v1 保留自己的认证。
 - **运行任务保持**：密码变更不走 logout、不清理终端/任务，不取消正在运行的工作。新网页请求需按当前密码版本认证。
 - **隔离回归**：`python3 -B test/2026-10-08_Host密码保护/run_regressions.py`，临时数据目录与合成凭证，禁读真实 `.env` 和密码/token；不启动服务。前端视觉、真实桌面启动及 Windows 文件锁行为仍需对应环境验收。

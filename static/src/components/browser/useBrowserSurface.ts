@@ -21,7 +21,6 @@ const floatingSelector = [
   '.citation-popover',
   '.cost-popover',
   '.quick-menu',
-  '.settings-floating-menu',
   '.ws-menu-floating',
   '.conversation-actions-menu--fixed',
   '.workspace-actions-menu',

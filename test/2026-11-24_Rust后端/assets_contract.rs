@@ -587,7 +587,21 @@ async fn browser_auth_and_personalization_persist_language_and_split_settings() 
     let global = fixture.directory.join("bundled");
     let private = fixture.directory.join("private");
     fs::create_dir_all(&data).unwrap();
-    fs::write(data.join("personalization.json"), br#"{"theme":"dark","tavily_api_key":"synthetic-legacy-key","sub_agent_model":"legacy-low"}"#).unwrap();
+    fs::write(
+        data.join("personalization.json"),
+        serde_json::to_vec(&json!({
+            "theme": "dark",
+            "tavily_api_key": "synthetic-legacy-key",
+            "sub_agent_model": "legacy-low",
+            "self_identify": "Saved assistant",
+            "user_name": "Saved user",
+            "profession": "Saved role",
+            "tone": "Saved tone",
+            "considerations": "Saved context"
+        }))
+        .unwrap(),
+    )
+    .unwrap();
     fs::create_dir_all(global.join("test-skill")).unwrap();
     fs::create_dir_all(private.join("test-skill")).unwrap();
     fs::write(
@@ -677,6 +691,11 @@ async fn browser_auth_and_personalization_persist_language_and_split_settings() 
     let initial: Value = initial.json().await.unwrap();
     assert_eq!(initial["data"]["ui_locale"], "zh-CN");
     assert_eq!(initial["data"]["theme"], "dark");
+    assert_eq!(initial["data"]["self_identify"], "Saved assistant");
+    assert_eq!(initial["data"]["user_name"], "Saved user");
+    assert_eq!(initial["data"]["profession"], "Saved role");
+    assert_eq!(initial["data"]["tone"], "Saved tone");
+    assert_eq!(initial["data"]["considerations"], "Saved context");
     assert_eq!(initial["data"]["sub_agent_model_low"], "legacy-low");
     assert_eq!(initial["data"]["tavily_api_key"], "synthetic-legacy-key");
     assert_eq!(initial["skills_catalog"][0]["label"], "Private");
@@ -728,6 +747,9 @@ async fn browser_auth_and_personalization_persist_language_and_split_settings() 
     };
     let personal = payload("personalization.json");
     assert_eq!(personal["ui_locale"], "en-US");
+    for field in ["self_identify", "user_name", "profession", "tone"] {
+        assert_eq!(personal[field], initial["data"][field]);
+    }
     assert!(personal.get("unknown_field").is_none());
     assert!(personal.get("tavily_api_key").is_none());
     assert!(personal.get("search_provider").is_none());
@@ -774,7 +796,7 @@ async fn browser_auth_and_personalization_persist_language_and_split_settings() 
     assert_eq!(blocked.status(), StatusCode::FORBIDDEN);
     assert_eq!(
         blocked.json::<Value>().await.unwrap()["error"],
-        "Personal space has been disabled by the admin"
+        "Personalization settings have been disabled by the administrator"
     );
     assert_eq!(
         write(json!({"ui_locale":"zh-CN"}))

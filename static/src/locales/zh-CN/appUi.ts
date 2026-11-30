@@ -51,7 +51,6 @@ export default {
   setDefaultProjectFailed: '设置默认项目失败',
 
   // ── 计划审批/用户问答（dialog.ts） ──
-  policyBlockedPersonalSpace: '个人空间已被管理员禁用',
   policyBlockedReview: '对话引用已被管理员禁用',
   submitPlanDecisionFailed: '提交计划决策失败',
   planApproved: '计划已批准',

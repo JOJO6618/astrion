@@ -114,7 +114,6 @@ export default {
   tutorialFallbackTitle: 'Tutorial',
   tutorialWaitingTarget: 'Target element not found. Retry later or skip this step.',
   tutorialMustClickHint: 'Click the highlighted target to continue.',
-  tutorialScrollHint: 'Tip: personal space content is scrollable.',
   tutorialComplete: 'Finish',
   tutorialClickFirst: 'Click the highlighted target first',
   tutorialNextSkip: 'Next (skip)',
