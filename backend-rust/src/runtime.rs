@@ -59,6 +59,7 @@ pub mod versioning;
 mod web_conversations;
 pub mod web_messages;
 mod web_snapshot;
+pub(crate) mod work_speed;
 mod workflow;
 mod worktree;
 
@@ -845,6 +846,9 @@ impl Runtime {
                 .map(|title| (title.to_owned(), message.to_owned()));
             let input = &document.raw()["messages"][input_index];
             task.version_message_id = input["message_id"].as_str().map(str::to_owned);
+            if input["metadata"]["starts_work"] != false {
+                task.work_speed_message_id = task.version_message_id.clone();
+            }
             let input_event = message_metadata.is_some().then(|| {
                 let mut event = user_message_event(message, input["metadata"].clone());
                 event["is_task_input"] = json!(true);
@@ -1105,9 +1109,12 @@ impl Runtime {
         Ok((!restricted).then(|| store.data_dir.clone()))
     }
 
-    fn record_usage(&self, id: &str, usage: &Value, request_model: Option<&str>) -> Result<(), String> {
+    fn record_usage(
+        &self, id: &str, usage: &Value, request_model: Option<&str>, speed: crate::usage::SpeedSample,
+    ) -> Result<(), String> {
         let mut store = self.store().map_err(|error| error.message)?;
         let task = writable_task(&mut store, id)?;
+        task.work_speed.record(speed);
         let workspace_id = task.workspace_id.clone();
         let conversation_id = task.conversation_id.clone();
         let (header, _) = store.header(&workspace_id, &conversation_id).map_err(|error| error.message)?;
@@ -1115,7 +1122,7 @@ impl Runtime {
         if stats.record(usage) {
             let stamp = now();
             let mut baseline = 0;
-            store.append_with_metadata(&workspace_id, &conversation_id, Vec::new(), stamp, Some(&stats), None, |metadata| {
+            store.append_with_metadata(&workspace_id, &conversation_id, Vec::new(), stamp, Some(&stats), None, None, |metadata| {
                 if let Some(model) = request_model {
                     adaptive_context::record(metadata, usage, model, stamp);
                 }

@@ -467,8 +467,8 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **子恢复**：`modules/sub_agent/usage.py` 统一归一化、保存 `token_usage.cached_input`、继承累计统计；压缩只清上下文、**不清历史累计**。
 - **币种**：`display_currency` = USD/CNY（默认 USD），**人民币只转换显示、不改账本**；`modules/exchange_rates.py` 每 UTC 日后台更新汇率，失败保留缓存，**无首次缓存不虚构汇率**。
 - **等待态**：头像 `api_request_start` 优先于上次工具意图与残留流式状态；响应开始或任务终结清除，停止后不重显。
-- **工作段 tokens/s**：Chat Completions 用 `output / 首个有内容增量至流结束耗时`；**Responses 只统计正文＋工具调用**（分子 `output_tokens − reasoning_tokens`，耗时由 `utils/api_client/responses/speed.py` 在原始 SSE 层按增量区间取并集，排除思考/首段等待/尾段/工具执行），缺推理明细或有效计时则跳过样本，**不得回退到含思考口径**。费用与累计 token 始终用完整 usage；Responses 另存 `speed_sample`（空对象=跳过）。段级 = `Σ样本输出 / Σ样本耗时`，段结束时写锚点 user 消息 `metadata.token_speed` 并随 `token_update` 下发（前端只本地标记 work_timer、**不重载历史**），在有文字的 assistant 下方渲染「复制按钮 + x.x tokens/s」。回归 `test/2026-10-19_Responses输出速度/`。
-- **压缩续接即同一工作段**：深压缩续接**不得**提前 `finalize_user_work_timer()`，递归必须传 `work_anchor_message_id` 继承原锚点（编辑摘要、work_timer、tokens/s 共用同一锚点）。见项目记忆 `work_segment_anchor_and_tokens_speed`。
+- **工作段 tokens/s**：Chat Completions 用完整输出，从首个正文、思考或工具增量计到流结束。Responses 用 `output_tokens − reasoning_tokens` 除以正文和工具调用的原始 SSE 时间区间并集，缺推理明细或正时长则跳过。计费与累计 token 使用完整 usage，Responses 账本独立保存 `speed_sample`。段级取 `Σ样本输出 / Σ样本耗时`。Agent 段结束时把 `metadata.token_speed` 原子写入锚点 user 消息，再发 `token_update` 供前端在最后一条有正文的回复下展示复制和速度。Chat 将速度随各版本最终回复保存。详见 `docs/conversation_api_costs.md`。
+- **压缩续接即同一工作段**：Rust 保留当前任务的速度累加器与原锚点。Python 深压缩续接**不得**提前 `finalize_user_work_timer()`，递归传 `work_anchor_message_id` 继承编辑摘要、work_timer 和 tokens/s 的原锚点。见项目记忆 `work_segment_anchor_and_tokens_speed`。
 
 ## 23) 项目 Git 记录与自动评审
 
