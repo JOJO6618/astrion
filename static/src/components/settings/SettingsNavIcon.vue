@@ -20,6 +20,7 @@ const ICON_FILES: Record<string, string> = {
   'model-pref': 'brain-cog',
   codex: 'codex',
   general: 'settings',
+  personalization: 'user-pen',
   chat: 'message-circle-more',
   'quick-chat': 'zap',
   workspace: 'folder-open',
