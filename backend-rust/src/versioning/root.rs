@@ -137,6 +137,13 @@ struct GitCheckout {
 }
 
 impl Checkout {
+    pub(in crate::runtime::versioning) fn worktree_root(&self) -> Option<&Path> {
+        let git = self.git.as_ref()?;
+        // Git places linked checkout metadata in <common-dir>/worktrees/<id>.
+        let linked_admin = git.admin.parent()?.file_name()? == "worktrees";
+        (linked_admin && !git.admin.starts_with(&git.directory)).then_some(git.directory.as_path())
+    }
+
     pub fn capture(root: &Path, path: &str) -> io::Result<Self> {
         validate_path(path, true)?;
         let mut existing = root.to_owned();

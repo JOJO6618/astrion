@@ -14,8 +14,28 @@
           :options="actorOptions"
           :label="$t('overlay.versioningActorLabel')"
           :placeholder="$t('overlay.versioningActorPlaceholder')"
-          :disabled="loading || restoring || !actors.length"
+          :disabled="!hasConversation || loading || restoring || !actors.length"
           @update:model-value="$emit('select-actor', $event)"
+        />
+      </div>
+      <div v-if="hasConversation && actorId === 'main'" class="ui-dialog-field">
+        <span class="ui-dialog-label">{{ $t('overlay.restoreModeLabel') }}</span>
+        <UiSelect
+          :model-value="restoreMode"
+          :options="modeOptions"
+          :label="$t('overlay.restoreModeLabel')"
+          :disabled="restoring || restoreAvailable === null"
+          @update:model-value="$emit('update:restore-mode', $event)"
+        />
+      </div>
+      <div v-if="hasConversation && actorId" class="ui-dialog-field">
+        <span class="ui-dialog-label">{{ $t('overlay.restoreScope') }}</span>
+        <UiSelect
+          :model-value="trackingMode"
+          :options="scopeOptions"
+          :label="$t('overlay.restoreScope')"
+          :disabled="restoring || restoreAvailable === null"
+          @update:model-value="$emit('update:tracking-mode', $event)"
         />
       </div>
       <div class="ui-dialog-switch-row">
@@ -27,11 +47,16 @@
           @toggle="$emit('toggle-enabled', !enabled)"
         />
       </div>
+      <p v-if="enabled && restoreAvailable === false" class="ui-dialog-note" role="status">
+        {{ $t('overlay.versioningWaitForIdle') }}
+      </p>
     </div>
 
-    <div v-if="actorId" class="versioning-body">
+    <div v-if="hasConversation && actorId" class="versioning-body">
       <aside class="checkpoint-list scroll-area">
-        <div v-if="listLoading" class="empty">{{ $t('overlay.versioningLoadingCheckpoints') }}</div>
+        <div v-if="(loading || listLoading) && !items.length" class="empty">
+          {{ $t('overlay.versioningLoadingCheckpoints') }}
+        </div>
         <div v-else-if="!items.length" class="empty">{{ $t('overlay.noCheckpoints') }}</div>
         <button
           v-for="item in orderedItems"
@@ -43,22 +68,17 @@
           :disabled="loading || restoring"
           @click="$emit('select', item.seq)"
         >
-          <div class="row checkpoint-meta">
-            <span class="seq">#{{ item.seq }}</span>
+          <div class="checkpoint-meta">
+            <span class="seq">{{ item.seq }}</span>
             <time v-if="item.timestamp" :datetime="item.timestamp">{{
               formatTime(item.timestamp)
             }}</time>
           </div>
           <div class="preview">{{ item.message_preview || $t('overlay.emptyMessage') }}</div>
-          <div class="row checkpoint-meta">
-            <span v-if="item.boundary === 'before'">{{
-              $t('overlay.versioningBeforeInstruction')
-            }}</span>
-            <span class="stats">
-              <span class="plus">+{{ item.insertions || 0 }}</span>
-              <span class="minus">-{{ item.deletions || 0 }}</span>
-              <span>{{ $t('overlay.filesCount', { n: item.files_changed || 0 }) }}</span>
-            </span>
+          <div class="stats">
+            <span class="plus">+{{ item.insertions || 0 }}</span>
+            <span class="minus">-{{ item.deletions || 0 }}</span>
+            <span>{{ $t('overlay.filesCount', { n: item.files_changed || 0 }) }}</span>
           </div>
         </button>
       </aside>
@@ -66,30 +86,26 @@
       <section class="checkpoint-detail scroll-area">
         <div v-if="detailLoading" class="empty">{{ $t('overlay.loadingDetail') }}</div>
         <template v-else-if="detail">
-          <h3>{{ $t('overlay.detailTitle', { seq: detail.seq }) }}</h3>
-          <p
-            v-if="selectedCheckpoint?.boundary === 'before' || detail.boundary === 'before'"
-            class="ui-dialog-note"
-          >
-            {{ $t('overlay.versioningBeforeInstruction') }}
-          </p>
-          <div class="stats">
-            <span class="plus">+{{ detail.insertions || 0 }}</span>
-            <span class="minus">-{{ detail.deletions || 0 }}</span>
-            <span>{{ $t('overlay.filesCount', { n: detail.files_changed || 0 }) }}</span>
+          <div class="checkpoint-detail-header">
+            <h3>{{ $t('overlay.detailTitle', { seq: detail.seq }) }}</h3>
+            <div class="stats">
+              <span class="plus">+{{ detail.insertions || 0 }}</span>
+              <span class="minus">-{{ detail.deletions || 0 }}</span>
+              <span>{{ $t('overlay.filesCount', { n: detail.files_changed || 0 }) }}</span>
+            </div>
           </div>
           <template v-for="(file, idx) in detail.files || []" :key="idx">
             <button
               type="button"
               class="file-row"
-              :class="{ 'has-root': file.root }"
+              :class="{ 'has-worktree': file.worktree_root }"
               :aria-expanded="expandedFile === idx"
               @click="expandedFile = expandedFile === idx ? null : idx"
             >
               <span class="diff-status">{{ statusLabel(file.status) }}</span>
               <span class="checkpoint-file-location">
                 <span class="file-path">{{ file.path }}</span>
-                <span v-if="file.root" class="file-root">{{ file.root }}</span>
+                <span v-if="file.worktree_root" class="file-root">{{ file.worktree_root }}</span>
               </span>
               <span class="stats">
                 <span class="plus">+{{ file.insertions || 0 }}</span>
@@ -97,10 +113,6 @@
               </span>
             </button>
             <div v-if="expandedFile === idx" class="tool-result-diff scroll-area versioning-diff">
-              <div v-if="file.root" class="ui-dialog-note expanded-file-location">
-                <code>{{ file.path }}</code>
-                <span>{{ $t('overlay.versioningFileRoot', { root: file.root }) }}</span>
-              </div>
               <div v-if="!(file.patch_lines || []).length" class="empty">
                 {{ $t('overlay.noDiffLines') }}
               </div>
@@ -129,33 +141,11 @@
       </section>
     </div>
 
-    <div v-if="actorId" class="restore-options">
-      <div class="ui-dialog-field">
-        <span class="ui-dialog-label">{{ $t('overlay.restoreScope') }}</span>
-        <UiSelect
-          :model-value="trackingMode"
-          :options="scopeOptions"
-          :label="$t('overlay.restoreScope')"
-          :disabled="restoring"
-          @update:model-value="$emit('update:tracking-mode', $event)"
-        />
-      </div>
-      <div v-if="actorId === 'main'" class="ui-dialog-field">
-        <span class="ui-dialog-label">{{ $t('overlay.restoreModeLabel') }}</span>
-        <UiSelect
-          :model-value="restoreMode"
-          :options="modeOptions"
-          :label="$t('overlay.restoreModeLabel')"
-          :disabled="restoring"
-          @update:model-value="$emit('update:restore-mode', $event)"
-        />
-      </div>
-    </div>
-    <p v-if="enabled && restoreAvailable === false" class="ui-dialog-note" role="status">
-      {{ $t('overlay.versioningWaitForIdle') }}
-    </p>
     <template #actions>
-      <UiDialogButton :disabled="loading || restoring" @click="$emit('refresh')">
+      <UiDialogButton
+        :disabled="!hasConversation || loading || restoring"
+        @click="$emit('refresh')"
+      >
         {{ $t('overlay.refresh') }}
       </UiDialogButton>
       <UiDialogButton
@@ -215,7 +205,6 @@ import type { VersioningActor, VersioningRestoreResult } from '@/app/methods/ver
 
 type Checkpoint = {
   seq: number | string;
-  boundary?: string;
   timestamp?: string;
   message_preview?: string;
   insertions?: number;
@@ -226,7 +215,7 @@ type CheckpointDetail = Checkpoint & {
   files?: {
     path: string;
     status: string;
-    root?: string;
+    worktree_root?: string | null;
     insertions?: number;
     deletions?: number;
     patch_lines?: { type: string; content?: string }[];
@@ -236,6 +225,7 @@ type CheckpointDetail = Checkpoint & {
 
 const props = defineProps<{
   open: boolean;
+  hasConversation: boolean;
   enabled: boolean;
   loading: boolean;
   listLoading: boolean;
@@ -281,9 +271,6 @@ const modeOptions = computed(() => [
   { value: 'copy', label: t('overlay.modeCopy') }
 ]);
 const orderedItems = computed(() => [...props.items].sort((a, b) => Number(a.seq) - Number(b.seq)));
-const selectedCheckpoint = computed(() =>
-  props.items.find((item) => Number(item.seq) === props.selectedSeq)
-);
 const expandedFile = ref<number | null>(null);
 watch(
   () => props.detail,
@@ -327,28 +314,24 @@ function restoreStatusLabel(status: string) {
 </script>
 
 <style scoped>
-.versioning-controls,
-.restore-options {
+.versioning-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: 12px 20px;
 }
 
-.versioning-controls {
-  justify-content: space-between;
-}
-
 .versioning-controls .ui-dialog-switch-row {
-  max-width: max-content;
+  margin-inline-start: auto;
   gap: 8px;
-  padding: 0;
   min-height: 40px;
-  background: transparent;
 }
 
-.versioning-controls :deep(.ui-select-trigger),
-.restore-options :deep(.ui-select-trigger) {
+.versioning-controls .ui-dialog-note {
+  flex-basis: 100%;
+}
+
+.versioning-controls :deep(.ui-select-trigger) {
   height: 40px;
   max-width: 100%;
   border-radius: 10px;
@@ -359,7 +342,7 @@ function restoreStatusLabel(status: string) {
   display: grid;
   grid-template-columns: minmax(0, 290px) minmax(0, 1fr);
   gap: 20px;
-  height: min(340px, 42dvh);
+  height: min(428px, 54dvh);
 }
 
 .scroll-area {
@@ -389,7 +372,7 @@ function restoreStatusLabel(status: string) {
 }
 
 .checkpoint-item {
-  flex: 0 0 76px;
+  flex: 0 0 68px;
   display: grid;
   align-content: center;
   gap: 4px;
@@ -415,15 +398,14 @@ function restoreStatusLabel(status: string) {
   outline-offset: -2px;
 }
 
-.row,
+.checkpoint-meta,
 .stats {
   display: flex;
-  justify-content: space-between;
   gap: 8px;
 }
 
-.stats {
-  justify-content: flex-start;
+.checkpoint-meta {
+  justify-content: space-between;
 }
 
 .checkpoint-meta,
@@ -456,8 +438,16 @@ function restoreStatusLabel(status: string) {
   color: var(--state-danger);
 }
 
-.checkpoint-detail h3 {
-  margin: 0 0 8px;
+.checkpoint-detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+
+.checkpoint-detail-header h3 {
+  margin: 0;
   font-size: 14px;
   font-weight: 600;
 }
@@ -470,12 +460,11 @@ function restoreStatusLabel(status: string) {
   gap: 8px;
 }
 
-.file-row.has-root {
+.file-row.has-worktree {
   height: 44px;
 }
 
-.checkpoint-file-location,
-.expanded-file-location {
+.checkpoint-file-location {
   display: flex;
   flex-direction: column;
   overflow-wrap: anywhere;
