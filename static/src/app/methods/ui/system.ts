@@ -24,47 +24,6 @@ export const systemMethods = {
   appendSystemAction(content) {
     this.addSystemMessage(content);
   },
-  startTitleTyping(title: string, options: { animate?: boolean } = {}) {
-    if (this.titleTypingTimer) {
-      clearInterval(this.titleTypingTimer);
-      this.titleTypingTimer = null;
-    }
-    const target = (title || '').trim();
-    const animate = options.animate ?? true;
-    if (!animate) {
-      this.titleTypingTarget = target;
-      this.titleTypingText = target;
-      return;
-    }
-    const previous = (this.titleTypingText || '').trim();
-    if (previous === target) {
-      this.titleTypingTarget = target;
-      this.titleTypingText = target;
-      return;
-    }
-    this.titleTypingTarget = target;
-    this.titleTypingText = previous;
-
-    const frames: string[] = [];
-    for (let i = previous.length; i >= 0; i--) {
-      frames.push(previous.slice(0, i));
-    }
-    for (let j = 1; j <= target.length; j++) {
-      frames.push(target.slice(0, j));
-    }
-
-    let index = 0;
-    this.titleTypingTimer = window.setInterval(() => {
-      if (index >= frames.length) {
-        clearInterval(this.titleTypingTimer!);
-        this.titleTypingTimer = null;
-        this.titleTypingText = target;
-        return;
-      }
-      this.titleTypingText = frames[index];
-      index += 1;
-    }, 32);
-  },
   isConversationBlank() {
     if (!Array.isArray(this.messages) || !this.messages.length) return true;
     return !this.messages.some((msg) => msg && (msg.role === 'user' || msg.role === 'assistant'));

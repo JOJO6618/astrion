@@ -8,6 +8,7 @@ use super::{Runtime, RuntimeError, Status, iso_time, now, public_document};
 /// Durable messages and the current live projection captured at one runtime cursor.
 pub struct WebConversationSnapshot {
     pub document: Value,
+    pub title_pending: bool,
     pub activity: Option<Value>,
     pub goal_progress: Option<Value>,
     pub compression: Value,
@@ -66,6 +67,7 @@ impl Runtime {
         super::thinking::decorate(path.parent().expect("conversation parent"), conversation_id, &mut document);
         Ok(WebConversationSnapshot {
             document,
+            title_pending: store.pending_titles.contains(&(workspace_id.to_owned(), conversation_id.to_owned())),
             activity,
             goal_progress,
             compression,
