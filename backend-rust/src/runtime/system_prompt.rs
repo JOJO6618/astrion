@@ -75,8 +75,9 @@ pub(super) fn freeze(
         }
         let (catalog, disabled) = if tools.workflow {
             let overrides = &settings["runtime_tool_category_overrides"];
-            let (blocked, notice) = super::tool_categories::prompt_states(&store.data_dir, overrides)
+            let categories = super::tool_categories::effective_categories(&store.data_dir, overrides)
                 .map_err(RuntimeError::storage)?;
+            let blocked = super::tool_categories::disabled_tools(&categories.rows);
             let mut available: HashSet<_> = super::agent::tool_menu::workflow_schemas(
                 runtime, super::worktree::schemas(&settings), can_write,
             ).iter().filter_map(|tool| tool["function"]["name"].as_str().map(str::to_owned)).collect();
@@ -85,14 +86,11 @@ pub(super) fn freeze(
             {
                 available.insert(crate::mcp::LIST_TOOL.into());
             }
-            available.retain(|tool| !blocked.contains(tool));
+            if categories.omit_disabled {
+                available.retain(|tool| !blocked.contains(tool));
+            }
             let catalog = super::tool_loading::catalog(&settings["tool_loading"], &available);
-            let disabled = if preferences["silent_tool_disable"] == false {
-                sections::disabled_tools(&notice)
-            } else {
-                None
-            };
-            (catalog, disabled)
+            (catalog, sections::disabled_tools(&blocked))
         } else {
             (String::new(), None)
         };

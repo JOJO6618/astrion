@@ -171,7 +171,7 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     [`${P}webDirectExtractTitle`, `${P}webDirectExtractDesc`]
   ]),
   ...entries('tools', [
-    [`${P}silentToolDisableTitle`, `${P}silentToolDisableDesc`],
+    [`${P}omitDisabledToolsTitle`, `${P}omitDisabledToolsDesc`],
     [`${P}toolIntentTitle`, `${P}toolIntentDesc`],
     [`${P}readBeforeEditTitle`, `${P}readBeforeEditDesc`],
     [`${P}skillHintsTitle`, `${P}skillHintsDesc`],

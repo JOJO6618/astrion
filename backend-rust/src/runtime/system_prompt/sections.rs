@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
 use jiff::{Timestamp, civil::DateTime, tz::TimeZone};
 use serde_json::{Map, Value};
@@ -144,11 +144,11 @@ pub(super) fn worktree(metadata: &Map<String, Value>, root: &Path) -> Option<Str
     ]))
 }
 
-pub(super) fn disabled_tools(names: &[String]) -> Option<String> {
+pub(super) fn disabled_tools(names: &BTreeSet<String>) -> Option<String> {
     if names.is_empty() {
         return None;
     }
-    let mut text = String::from("=== 工具可用性提醒 ===");
+    let mut text = String::from("=== 工具可用性提醒 ===\n以下是本次系统提示词生成时的禁用状态。用户可在对话期间调整工具开关。");
     for name in names {
         text.push_str(&format!("\n{name}：已被设置禁用"));
     }

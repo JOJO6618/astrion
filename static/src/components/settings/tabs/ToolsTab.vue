@@ -15,8 +15,7 @@ const {
   skillsCatalog,
   toggleCategory,
   toolCategories: allToolCategories,
-  toolLoadingRegistry,
-  wsDescKey
+  toolLoadingRegistry
 } = ctx;
 
 const toolCategories = computed(() =>
@@ -90,20 +89,23 @@ const toggleDeferredCategory = (cat: { tools: string[] }, checked: boolean) => {
         />
         <UiSwitch decorative :checked="form.require_read_before_edit" />
       </label>
-      <label class="stg-toggle-row"
-        ><span class="stg-row-copy"
-          ><span class="stg-row-title">{{ $t('personalization.silentToolDisableTitle') }}</span
-          ><span class="stg-row-desc">{{ $t('personalization.silentToolDisableDesc') }}</span></span
-        ><input
+      <label class="stg-toggle-row">
+        <span class="stg-row-copy">
+          <span class="stg-row-title">{{ $t('personalization.omitDisabledToolsTitle') }}</span>
+          <span class="stg-row-desc">{{ $t('personalization.omitDisabledToolsDesc') }}</span>
+        </span>
+        <input
           type="checkbox"
-          :checked="form.silent_tool_disable"
+          :checked="form.omit_disabled_tools"
           @change="
             personalization.updateField({
-              key: 'silent_tool_disable',
+              key: 'omit_disabled_tools',
               value: $event.target.checked
             })
-          " /><UiSwitch decorative :checked="form.silent_tool_disable"
-      /></label>
+          "
+        />
+        <UiSwitch decorative :checked="form.omit_disabled_tools" />
+      </label>
       <label class="stg-toggle-row"
         ><span class="stg-row-copy"
           ><span class="stg-row-title">{{ $t('personalization.toolIntentTitle') }}</span
