@@ -345,10 +345,27 @@ function restoreStatusLabel(status: string) {
   height: min(428px, 54dvh);
 }
 
+/* 与 UiDialog 内容区同口径：4px 细条 + border-strong 滑块。
+   一旦改用 webkit 伪元素，Chromium 就不再走 macOS overlay 滚动条，
+   滚动条会实际占位，不再压住右侧的选项内容；gutter 稳定避免出现/消失时抖动 */
 .scroll-area {
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+
+.scroll-area::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.scroll-area::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 2px;
+}
+
+.scroll-area::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .checkpoint-list {
