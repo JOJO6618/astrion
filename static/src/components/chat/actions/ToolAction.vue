@@ -377,22 +377,17 @@ function renderToolResult(): string {
 /* 列表型结果（搜索、记忆、对话、工作流、加载的工具）：扁平条目 + 分隔线 */
 .search-result-item {
   padding: 8px 0;
-  border-top: 1px solid var(--border-default);
   min-width: 0;
 }
 
-.search-result-item:first-child {
-  padding-top: 0;
-  border-top: none;
-}
-
-.search-result-item:last-child {
-  padding-bottom: 0;
+.search-result-item + .search-result-item {
+  border-top: 1px solid var(--border-default);
 }
 
 .search-result-title {
   font-weight: 600;
   font-size: 13px;
+  line-height: 1.6;
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
