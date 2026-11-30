@@ -13,6 +13,9 @@ use uuid::Uuid;
 use crate::web_auth::{WebAuth, WebAuthConfig};
 use crate::conversation_db::Database;
 
+#[path = "../2026-11-30_压缩子智能体名单/summary.rs"]
+mod compression_summary;
+
 const LIST: &str = "/api/sub_agents";
 const TOKEN: &str = "test-gateway-token";
 
