@@ -21,7 +21,6 @@
         @search="search"
         @search-submit="search"
         @select-workspace-conversation="navigate($event.conversationId)"
-        @personal="openPersonalPage"
         @delete="deleteConversation(typeof $event === 'string' ? $event : $event.id)"
         @duplicate="duplicateConversation"
       />
@@ -297,7 +296,6 @@
       </main>
     </div>
     <ImageLightbox />
-    <PersonalizationDrawer />
     <transition name="mobile-panel-overlay">
       <div
         v-if="isMobile && mobileOpen"
@@ -320,7 +318,6 @@
             @create="navigate('')"
             @search="search"
             @search-submit="search"
-            @personal="openPersonalPage"
             @select-workspace-conversation="navigate($event.conversationId)"
             @delete="deleteConversation(typeof $event === 'string' ? $event : $event.id)"
             @duplicate="duplicateConversation"
@@ -343,8 +340,6 @@ import InputComposer from '@/components/input/InputComposer.vue';
 import ConversationModelHeader from '@/components/chat/ConversationModelHeader.vue';
 import StatusAvatar from '@/components/avatar/StatusAvatar.vue';
 import ImageLightbox from '@/components/overlay/ImageLightbox.vue';
-import PersonalizationDrawer from '@/components/personalization/PersonalizationDrawer.vue';
-import type { PersonalDrawerTab } from '@/stores/personalization';
 import {
   setupShowImageObserver,
   teardownShowImageObserver,
@@ -459,10 +454,6 @@ const iconStyle = (key: string) => iconSrcStyle(key in ICONS ? (key as IconKey) 
 const noop = () => {};
 const emptyMarkdown = () => '';
 const unavailableDownload = async () => {};
-function openPersonalPage(tab?: PersonalDrawerTab) {
-  mobileOpen.value = false;
-  void run(() => personalization.openDrawer(tab));
-}
 function getToolStatusText(tool: any) {
   return baseGetToolStatusText(tool, {
     intentEnabled: personalization.form.tool_intent_enabled ?? true

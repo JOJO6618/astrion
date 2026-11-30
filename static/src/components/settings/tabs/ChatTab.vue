@@ -77,7 +77,7 @@ import UiSelect from '@/components/ui/UiSelect.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
 import { t } from '@/locales';
 
-const ctx = inject<Record<string, any>>('personalizationDrawer')!;
+const ctx = inject<Record<string, any>>('personalizationContext')!;
 const settings = ref<ChatDefaults | null>(null);
 const models = ref<ModelGroupOption[]>([]);
 const busy = ref(false);

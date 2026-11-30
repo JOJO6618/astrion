@@ -5,9 +5,9 @@ import { defineStore } from 'pinia';
  *
  * 说明：
  * - 设置页壳组件为 static/src/components/settings/SettingsShell.vue（由 App.vue 挂载，接线不在本文件）。
- * - isAdmin / isHostMode 判定逻辑与原 PersonalizationDrawer.vue 保持一致：
+ * - isAdmin / isHostMode 由会话状态决定：
  *   配额角色（usageQuota.role）或会话角色（/api/session-status）任一为 admin 即视为管理员。
- * - 会话状态只拉取一次（sessionStatusLoaded 去重），与个人空间抽屉共享同一份判定结果。
+ * - 会话状态只拉取一次（sessionStatusLoaded 去重）。
  */
 
 /** 设置页分区 ID（与 SettingsShell 左导航一致） */

@@ -48,6 +48,7 @@ pub(crate) fn write_config(data: &Path, generation: &str, enabled: bool) {
 
 struct Site {
     app: tokio::task::JoinHandle<()>,
+    auth: WebAuth,
     client: Client,
     address: SocketAddr,
     authority: String,
@@ -127,11 +128,19 @@ impl Site {
             .unwrap();
         Self {
             app,
+            auth,
             client,
             address,
             authority,
             origin,
         }
+    }
+
+    fn session(&self, cookie: &str) -> Session {
+        let mut headers = HeaderMap::new();
+        headers.insert(COOKIE, HeaderValue::from_str(cookie).unwrap());
+        let (_, id) = session_cookie(&headers, &self.auth.0.cookie_name);
+        self.auth.0.sessions.lock().unwrap().get(&id.unwrap()).unwrap()
     }
 
     fn request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
@@ -324,6 +333,9 @@ async fn loopback_login_rotates_and_logout_revokes() {
         assert!(set_cookie.contains(attribute));
     }
     let session = issued_cookie(&response);
+    let now = std::time::Instant::now();
+    assert!(!site.session(&session).is_expired(now));
+    assert!(site.session(&session).is_expired(now + WEB_SESSION_LIFETIME));
     assert_eq!(
         response.json::<Value>().await.unwrap()["workspace_required"],
         false
@@ -692,7 +704,13 @@ async fn only_launcher_config_grants_desktop_exemption_and_old_cookies_require_l
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
+    let set_cookie = response.headers()[SET_COOKIE].to_str().unwrap();
+    assert!(!set_cookie.contains("Max-Age"));
+    assert!(!set_cookie.contains("Expires"));
+    assert!(set_cookie.contains("HttpOnly; SameSite=Strict"));
     let cookie = issued_cookie(&response);
+    let tomorrow = std::time::Instant::now() + WEB_SESSION_LIFETIME * 2;
+    assert!(!desktop.session(&cookie).is_expired(tomorrow));
     assert_eq!(desktop.snapshot(&cookie).await["logged_in"], true);
     let status: Value = desktop
         .request(Method::GET, "/api/host-password")

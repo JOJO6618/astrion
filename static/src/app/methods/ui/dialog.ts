@@ -8,13 +8,6 @@ import { t } from '@/locales';
 import { normalizeApproval } from '@/components/input/approvalModel';
 
 export const dialogMethods = {
-  openPersonalPage(tab) {
-    if (this.isPolicyBlocked('block_personal_space', t('appUi.policyBlockedPersonalSpace'))) {
-      return;
-    }
-    // tab 可选：'preferences' 时抽屉直接定位到个性化页（侧边栏二级菜单入口）
-    this.personalizationOpenDrawer(tab);
-  },
   minimizeUserQuestionDialog() {
     if (!Array.isArray(this.pendingUserQuestions) || !this.pendingUserQuestions.length) {
       return;

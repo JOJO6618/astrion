@@ -9,9 +9,6 @@ import InputComposer from '../components/input/InputComposer.vue';
 import AppShell from '../components/shell/AppShell.vue';
 import StatusAvatar from '../components/avatar/StatusAvatar.vue';
 
-const PersonalizationDrawer = defineAsyncComponent(
-  () => import('../components/personalization/PersonalizationDrawer.vue')
-);
 const ConversationReviewDialog = defineAsyncComponent(
   () => import('../components/overlay/ConversationReviewDialog.vue')
 );
@@ -59,7 +56,6 @@ export const appComponents = {
   GitChangesPanel,
   TerminalPanel,
   TokenDrawer,
-  PersonalizationDrawer,
   QuickMenu,
   InputComposer,
   AppShell,

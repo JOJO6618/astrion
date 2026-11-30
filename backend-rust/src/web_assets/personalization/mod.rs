@@ -413,8 +413,8 @@ impl HostPreferences {
         if policy.blocks_personalization() {
             let message = localized(
                 english(data),
-                "个人空间已被管理员禁用",
-                "Personal space has been disabled by the admin",
+                "个性化设置已被管理员禁用",
+                "Personalization settings have been disabled by the administrator",
             );
             return Ok(reply(
                 StatusCode::FORBIDDEN,
