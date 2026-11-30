@@ -1,4 +1,5 @@
 import { t } from '@/locales';
+import { conversationTitleDeadline, firstMessageTitle } from '@/composables/useConversationTitle';
 import { useConversationTabsStore } from '../../../stores/conversationTabs';
 import { useConversationStore } from '../../../stores/conversation';
 import { usePersonalizationStore } from '../../../stores/personalization';
@@ -101,13 +102,19 @@ export async function sendFirstMessage(
         host.adoptComposerDraftConversation(id);
         session.conversationId = id;
         host.currentConversationId = id;
-        host.currentConversationTitle = t('common.newConversation');
+        host.conversationTitleWaitUntil = conversationTitleDeadline(
+          accepted.created_at ?? Date.now()
+        );
+        host.currentConversationTitle = firstMessageTitle(message);
         useConversationStore().recordFirstMessage(session.workspaceId, {
           id,
-          title: host.currentConversationTitle,
+          title: t('common.newConversation'),
           updated_at: new Date().toISOString(),
           total_messages: 1
         });
+        if (!accepted.replayed) {
+          host.scheduleGeneratedTitleRefresh?.('first-message', { conversationId: id });
+        }
         const suffix = tab ? `?workspace_id=${encodeURIComponent(tab.workspaceId)}` : '';
         history.replaceState(
           { conversationId: id },
@@ -132,7 +139,9 @@ export async function sendFirstMessage(
           tab.key,
           tab.workspaceId,
           id,
-          t('common.newConversation')
+          host.conversationTitleWaitUntil
+            ? t('common.newConversation')
+            : host.currentConversationTitle
         );
         if (!owns()) return false;
         if (!result?.bound) throw new Error(t('appMessages.firstMessageSyncFailed'));
@@ -148,6 +157,13 @@ export async function sendFirstMessage(
         if (!owns()) return false;
         if (!result?.success)
           throw new Error(result?.error || t('appMessages.firstMessageSyncFailed'));
+      }
+      if (tab && !host.conversationTitleWaitUntil) {
+        void useConversationTabsStore().updateTitle(
+          id,
+          host.currentConversationTitle,
+          tab.workspaceId
+        );
       }
       if (images.length) host.conversationHasImages = true;
       if (videos.length) host.conversationHasVideos = true;

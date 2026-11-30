@@ -9,16 +9,22 @@ export const titleMethods = {
   applyConversationTitleUpdate(conversationId: string, title: string, source = 'unknown') {
     const normalizedTitle = String(title || '').trim();
     const normalizedConversationId = String(conversationId || '').trim();
-    if (!normalizedConversationId || this.isPlaceholderConversationTitle(normalizedTitle)) {
+    const confirmed = source !== 'task-index' && source !== 'snapshot';
+    if (
+      !normalizedConversationId ||
+      !normalizedTitle ||
+      (!confirmed && this.isPlaceholderConversationTitle(normalizedTitle))
+    ) {
       return false;
     }
 
     let changed = false;
-    if (normalizedConversationId === this.currentConversationId) {
+    if (confirmed && normalizedConversationId === this.currentConversationId) {
+      if (this.conversationTitleWaitUntil) {
+        this.conversationTitleWaitUntil = 0;
+        changed = true;
+      }
       if (this.currentConversationTitle !== normalizedTitle) {
-        // 确保 watcher 能从“新对话”切到真实标题并播放现有标题打字动画。
-        this.suppressTitleTyping = false;
-        this.titleReady = true;
         this.currentConversationTitle = normalizedTitle;
         changed = true;
       }
@@ -29,7 +35,7 @@ export const titleMethods = {
       changed;
     // The task index already reads authoritative titles. Replaying it into desktop
     // navigation used to queue one write per task on every poll in every view.
-    if (source !== 'task-index' && source !== 'snapshot') {
+    if (confirmed) {
       useConversationTabsStore().updateTitle(
         normalizedConversationId,
         normalizedTitle,
@@ -127,7 +133,7 @@ export const titleMethods = {
       }
       const normalizedTitle = String(data.title || '').trim();
       const titleLocked = Boolean(data.title_locked || data.metadata?.title_locked);
-      if (this.isPlaceholderConversationTitle(normalizedTitle) || !titleLocked) {
+      if (!normalizedTitle || !titleLocked) {
         return data.title_pending === false;
       }
       this.applyConversationTitleUpdate(normalizedConversationId, normalizedTitle, source);

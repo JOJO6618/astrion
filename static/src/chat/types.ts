@@ -25,6 +25,7 @@ export interface ChatTurn {
 export interface ChatDocument {
   id: string;
   title: string;
+  created_at?: string | number;
   messages: ChatMessage[];
   token_statistics?: Record<string, any>;
   metadata: Record<string, any> & {

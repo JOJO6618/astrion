@@ -102,8 +102,11 @@
               :is-connected="isConnected && !migration.blockedAgent"
               :current-model-label="currentModelLabel"
               :header-effort-label="headerEffortLabel"
-              :title-typing-text="titleTypingText"
+              :conversation-identity="
+                currentConversationId ? `${currentHostWorkspaceId}:${currentConversationId}` : ''
+              "
               :current-conversation-title="currentConversationTitle"
+              :title-wait-until="currentConversationId ? conversationTitleWaitUntil : 0"
               :filtered-grouped-model-options="filteredGroupedModelOptions"
               :is-model-group-collapsed="isModelGroupCollapsed"
               :toggle-model-group="toggleModelGroup"
@@ -553,12 +556,14 @@
               }}</span>
             </span>
           </button>
-          <div
-            class="mobile-topbar-title"
-            :title="currentConversationTitle || $t('overlay.unnamedConversation')"
-          >
-            {{ currentConversationTitle || $t('overlay.unnamedConversation') }}
-          </div>
+          <ConversationTitle
+            mobile
+            :identity="
+              currentConversationId ? `${currentHostWorkspaceId}:${currentConversationId}` : ''
+            "
+            :title="currentConversationTitle"
+            :wait-until="currentConversationId ? conversationTitleWaitUntil : 0"
+          />
           <button
             type="button"
             class="mobile-panel-fab mobile-topbar-quickdock"
@@ -710,6 +715,7 @@
 import { defineAsyncComponent, onBeforeUnmount, onMounted } from 'vue';
 import appOptions from './app';
 import ConversationModelHeader from './components/chat/ConversationModelHeader.vue';
+import ConversationTitle from './components/chat/ConversationTitle.vue';
 import ModelEffortPanel from './components/chat/ModelEffortPanel.vue';
 import ImageLightbox from './components/overlay/ImageLightbox.vue';
 import ProjectMemoryMigrationDialog from './components/overlay/ProjectMemoryMigrationDialog.vue';

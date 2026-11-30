@@ -2,6 +2,7 @@
 import { debugLog } from '../common';
 import { parseSystemNoticeLabel } from '../ui/shared';
 import { displayMessageTime } from './display';
+import { conversationTitleDeadline } from '@/composables/useConversationTitle';
 import { prepareGeneratingLabels } from '@/utils/generatingLabel';
 import { useTaskStore } from '../../../stores/task';
 import { useQuickDockStore } from '../../../stores/quickDock';
@@ -103,6 +104,7 @@ export const bootstrapMethods = {
     }
     const request = {};
     const submissionVersion = session.submissionVersion;
+    const titleWaitAtRequest = this.conversationTitleWaitUntil;
     snapshotRequests.set(this, request);
     const ownsRequest = () =>
       ownsConversationSession(this, session) && snapshotRequests.get(this) === request;
@@ -132,9 +134,7 @@ export const bootstrapMethods = {
         this.messages = [];
         this.currentConversationId = null;
         this.currentConversationTitle = '';
-        this.titleTypingText = '';
-        this.titleReady = true;
-        this.suppressTitleTyping = false;
+        this.conversationTitleWaitUntil = 0;
         migration.blockedAgent = { id: conversationId, workspaceId: session.workspaceId };
         if (urlMode === 'push') {
           history.pushState(
@@ -216,11 +216,16 @@ export const bootstrapMethods = {
         messages.length && messages[messages.length - 1].role === 'assistant'
           ? messages.length - 1
           : -1;
-      this.currentConversationTitle = meta.title || '';
-      this.titleReady = true;
-      this.suppressTitleTyping = false;
-      this.startTitleTyping?.(this.currentConversationTitle, { animate: false });
-      this.applyConversationTitleUpdate?.(normalizedId, meta.title || '', 'snapshot');
+      const titleConfirmedSinceRequest =
+        preserveInteraction && titleWaitAtRequest && !this.conversationTitleWaitUntil;
+      if (meta.title_locked || !titleConfirmedSinceRequest) {
+        this.conversationTitleWaitUntil =
+          meta.title_locked === false && meta.messages_count > 0
+            ? conversationTitleDeadline(meta.created_at)
+            : 0;
+        this.currentConversationTitle = meta.title || '';
+        this.applyConversationTitleUpdate?.(normalizedId, meta.title || '', 'snapshot');
+      }
       this.hydrateRuntimeDisplay(display, data.running || {}, preserveInteraction);
       useWorkflowStore().setWorkflow(null, false);
       // The prepared draft is already bound. Recover in this commit, before retiring the request.
@@ -268,7 +273,7 @@ export const bootstrapMethods = {
         });
       }
       this.startRunningStateReconcile();
-      if (this.isPlaceholderConversationTitle?.(meta.title || '')) {
+      if (meta.title_pending || this.isPlaceholderConversationTitle?.(meta.title || '')) {
         this.scheduleGeneratedTitleRefresh?.('snapshot', { conversationId: normalizedId });
       }
       // Scroll and auxiliary panels never hold up the snapshot or live subscription.
