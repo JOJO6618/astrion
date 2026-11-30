@@ -5,7 +5,7 @@ pub(crate) mod sse;
 #[path = "../../test/2026-11-24_Rust后端/chat_stream.rs"]
 mod tests;
 
-use std::{sync::Mutex, time::Duration};
+use std::{sync::Mutex, time::{Duration, Instant}};
 
 use futures_util::StreamExt;
 use reqwest::{
@@ -24,6 +24,8 @@ pub struct Completion {
     /// Union of raw Responses text/function output intervals. None when no
     /// valid Responses speed sample exists or the protocol is Chat Completions.
     pub responses_duration_ms: Option<u64>,
+    /// Chat Completions only, from the first content, reasoning or tool delta.
+    pub chat_duration_ms: Option<u64>,
 }
 
 pub(crate) enum StreamDelta<'a> {
@@ -133,6 +135,7 @@ pub(crate) async fn complete_with_updates(
     let response = post_sse(endpoint, api_key, &body, "Chat Completions", headers).await?;
     let mut decoder = Decoder::default();
     let mut assistant = Assistant::default();
+    let mut first_output = None;
     let mut on_event = |event: &str, data: &str| {
         if event == "error" {
             return Err(format!(
@@ -145,11 +148,22 @@ pub(crate) async fn complete_with_updates(
         }
         let value = serde_json::from_str(data)
             .map_err(|error| format!("invalid Chat Completions SSE chunk: {error}"))?;
-        assistant.push_value(value, &mut on_delta)?;
+        assistant.push_value(value, &mut |delta| {
+            if matches!(delta, StreamDelta::Text(_) | StreamDelta::Thinking(_) | StreamDelta::ToolCall(_)) {
+                first_output.get_or_insert_with(Instant::now);
+            }
+            on_delta(delta);
+        })?;
         Ok(false)
     };
     let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
+    loop {
+        let Some(chunk) = stream.next().await else {
+            if decoder.finish(on_event)? || assistant.has_finish_reason() {
+                break;
+            }
+            return Err("Chat Completions stream ended before [DONE] or a successful finish reason".into());
+        };
         let chunk = chunk.map_err(|error| {
             format!(
                 "Chat Completions stream read failed: {}",
@@ -157,13 +171,13 @@ pub(crate) async fn complete_with_updates(
             )
         })?;
         if decoder.push(&chunk, &mut on_event)? {
-            return assistant.finish();
+            break;
         }
     }
-    if decoder.finish(on_event)? || assistant.has_finish_reason() {
-        return assistant.finish();
-    }
-    Err("Chat Completions stream ended before [DONE] or a successful finish reason".into())
+    let chat_duration_ms = first_output.and_then(|start| u64::try_from(start.elapsed().as_millis()).ok());
+    let mut completion = assistant.finish()?;
+    completion.chat_duration_ms = chat_duration_ms;
+    Ok(completion)
 }
 
 pub(crate) async fn post_sse(

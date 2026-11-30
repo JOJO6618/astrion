@@ -350,7 +350,7 @@ impl Runtime {
     }
 }
 
-fn responses_speed(usage: Option<&Value>, output: u64, duration_ms: Option<u64>) -> SpeedSample {
+pub(super) fn responses_speed(usage: Option<&Value>, output: u64, duration_ms: Option<u64>) -> SpeedSample {
     let Some(duration_ms) = duration_ms.filter(|ms| *ms > 0) else {
         return SpeedSample::default();
     };
