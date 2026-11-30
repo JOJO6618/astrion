@@ -90,8 +90,10 @@ pub(crate) struct Create<'a> {
 pub(super) fn storage(error: impl std::fmt::Display) -> String { format!("子智能体存储不可用：{error}") }
 
 const SYSTEM_TEMPLATE: &str = include_str!("../../../prompts/sub_agent/system.txt");
+const LEGACY_ENVIRONMENT: &str = "\n\n{execution_env_section}\n\n# 当前环境\n\n- 工作区路径: {workspace_path}\n- 系统: {system_info}\n- 当前时间: {current_time}\n\n现在开始执行任务。\n";
+const CHILD_DETAILS: &str = "\n\n你的名称：";
 
-fn system_base(root: &Path, access: Access, created_at: f64) -> String {
+fn render_environment(template: &str, root: &Path, access: Access, created_at: f64) -> String {
     let direct = matches!(access, Access::Full);
     let (environment, shell) = match (std::env::consts::OS, direct) {
         ("windows", true) => ("Windows 宿主机直接执行", "Windows cmd（dir、type、findstr）"),
@@ -104,20 +106,23 @@ fn system_base(root: &Path, access: Access, created_at: f64) -> String {
     let time = Timestamp::from_second(created_at.floor() as i64)
         .unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(TimeZone::system())
         .strftime("%Y-%m-%d %H:%M:%S %:z").to_string();
-    SYSTEM_TEMPLATE.replace("{execution_env_section}", &section)
+    template.replace("{execution_env_section}", &section)
         .replace("{system_info}", &system)
         .replace("{current_time}", &time)
         .replace("{workspace_path}", &root.display().to_string())
 }
 
 fn repair_legacy_template(context: &mut Context, root: &Path, record: &Value) {
+    if !record["rust_owner"].is_string() { return; }
     let prompt = &mut context.document["messages"][0]["content"];
-    // Only replace the exact unrendered Rust template, not imported Python
-    // prompts or dynamically saved memory, directory and later worktree notices.
-    let Some(suffix) = prompt.as_str().and_then(|text| text.strip_prefix(SYSTEM_TEMPLATE)) else { return; };
+    let Some((template, details)) = prompt.as_str().and_then(|text| text.split_once(CHILD_DETAILS))
+        else { return; };
+    // Keep the saved instructions and appendices when filling the legacy environment fields.
+    let Some(instructions) = template.strip_suffix(LEGACY_ENVIRONMENT) else { return; };
     let (Ok(access), Some(created_at)) = (Access::parse(&record["access_level"]), record["created_at"].as_f64())
         else { return; };
-    *prompt = json!(system_base(root, access, created_at) + suffix);
+    let environment = render_environment(LEGACY_ENVIRONMENT, root, access, created_at);
+    *prompt = json!(format!("{instructions}{environment}{CHILD_DETAILS}{details}"));
     context.rewrite_history = true;
 }
 
@@ -175,8 +180,9 @@ impl SubAgents {
         let task_id = message_id("sub");
         let access = args["access_level"].clone();
         let time = now();
-        let prompt = format!("{}\n\n你的名称：{name}\n默认工作目录：{}\n当前执行目录：{}\n\n[固定执行权限]\n{}。主智能体后续切换权限或执行环境不会改变你的档位。",
-            system_base(&parent.root, fixed_access, time), working.display(), execution.display(), access.as_str().unwrap_or_default());
+        let base = render_environment(SYSTEM_TEMPLATE, &parent.root, fixed_access, time);
+        let prompt = format!("{base}{CHILD_DETAILS}{name}\n默认工作目录：{}\n当前执行目录：{}\n\n[固定执行权限]\n{}。主智能体后续切换权限或执行环境不会改变你的档位。",
+            working.display(), execution.display(), access.as_str().unwrap_or_default());
         let user = format!("任务：{summary}\n\n{task}\n\n默认工作目录：{}", working.display());
         let prompt = super::compression::refresh_memory(&prompt,&parent.root,self.registry.data_dir()).map_err(storage)?;
         let worktree_revision = self.parent_worktree(parent)?["revision"].as_u64().unwrap_or_default();
