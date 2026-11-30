@@ -63,9 +63,17 @@ impl SubAgents {
         self
     }
 
-    pub(crate) fn names_for_summary(&self, workspace:&RegisteredWorkspace, parent:&str) -> Result<Vec<String>,String> {
-        let records=self.records(workspace,parent).map_err(|error|error.to_string())?;
-        Ok(records.values().filter_map(|record|record.get("name")?.as_str().map(str::to_owned)).collect())
+    pub(crate) fn names_for_summary(
+        &self,
+        workspace: &RegisteredWorkspace,
+        parent: &str,
+    ) -> Result<Vec<String>, String> {
+        let records = self.records(workspace, parent).map_err(|error| error.to_string())?;
+        Ok(records
+            .values()
+            .filter(|record| string(record, "status") != Some("terminated"))
+            .filter_map(|record| string(record, "name").map(str::to_owned))
+            .collect())
     }
 
     /// Report only live children owned by the registered workspace and conversation.
