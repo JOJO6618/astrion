@@ -324,8 +324,8 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 1. **对话文件是唯一权威**：`metadata.tool_loading` 创建时快照一次（所有新主对话统一，无类型例外）；执行链路**禁止**为此读 personalization／Flask session。
 2. **老对话无字段 = 未启用**：读侧一律 `get_tool_loading_state()` 防御性解析，**不做迁移**；字段损坏同样按未启用。
-3. **tools 数组对话级稳定**：deferred 工具替换为 stub 而非剔除（纯 tool result 塞定义曾导致反复 load 死循环）；stub 只由完整定义决定、与加载状态无关，数组每轮逐字节一致；**禁止**把 loaded 工具追加回数组。
-4. **prompt 目录进完整 system 冻结快照**（主 Agent key=`frozen_system_prompt`；旧 `frozen_tool_loading_prompt` 仅供一次性迁移），不随 loaded 变化。
+3. **tools 数组稳定**：deferred 工具常驻 stub，**禁止**把 loaded 工具追加回数组。Rust 主 Agent 的内置类别开关默认仅改变执行许可，定义和顺序保持稳定。显式开启「禁用工具时不注入」才从请求移除禁用的内置定义。MCP 由独立配置和发现缓存组装，刷新可更新请求列表。
+4. **prompt 目录进完整 system 冻结快照**（主 Agent key=`frozen_system_prompt`；旧 `frozen_tool_loading_prompt` 仅供一次性迁移），不随 loaded 变化。内置禁用清单也只在首次冻结或压缩重建时写入原段落，类别切换不发 `user` 通知，被禁用的调用单独回填失败结果。
 5. **压缩必须重置**：深/浅/手动压缩三处钩子统一 `reset_state_after_compression`（loaded 清空、pending 回满）。
 6. **守门**：`tools_execution.py` 分发链前置，`deferred_set − loaded` 的工具被调用返回引导错误；`load_tools` 本身在 `_READONLY_ALLOWED_TOOLS` 中。
 7. **`load_tools` 的 formatter 必须保留完整 JSON 定义**（`agent_context.py::_format_load_tools`），只做摘要会让历史重建后模型失去参数结构。
