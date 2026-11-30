@@ -4,6 +4,8 @@ export default {
   worktreeSwitch: 'Switch worktree',
   worktreeTarget: 'Working environment',
   worktreeMain: 'Main checkout',
+  worktreeFollowParent: 'Follow the parent worktree',
+  worktreeIndependent: 'Independent worktree',
   worktreeCreate: 'Create a worktree',
   worktreeBranch: 'New branch name',
   worktreeStart: 'Starting branch or revision',

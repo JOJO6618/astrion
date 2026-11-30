@@ -1,4 +1,4 @@
-use std::{collections::HashMap, io, ops::{Deref, DerefMut}, path::{Path, PathBuf}, sync::{Arc, Mutex, MutexGuard}, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{collections::{HashMap, HashSet}, io, ops::{Deref, DerefMut}, path::{Path, PathBuf}, sync::{Arc, Mutex, MutexGuard}, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 use serde_json::{Map, Value, json};
 use jiff::{Timestamp, tz::TimeZone};
@@ -6,15 +6,16 @@ use tokio::{runtime::Handle, sync::{oneshot, watch}, time::Instant};
 
 use crate::{catalog::CatalogSource, runtime::ModelConfig, workspace_catalog::RegisteredWorkspace};
 
-use super::{Record, Records, SubAgents, normalize_conversation, owns_path, running, string,
+use super::{Record, Records, SubAgents, history::{Checkpoint, remember_report}, normalize_conversation, owns_path, running, string,
     protocol::{self, NoticeType, message_id, notice},
-    registry::mutation_guard, scope::{Access, ChildScope, ParentAccess, identity, working_directory},
+    history_gate::{ActorGate, ActorLease}, registry::mutation_guard, scope::{Access, ChildScope, ParentAccess, identity, working_directory},
     worker::{self, Context},
 };
 
 #[derive(Default)]
 pub(super) struct Execution {
     state: Mutex<Live>,
+    pub(super) actor_gate: ActorGate,
     pub(super) catalog: Option<CatalogSource>,
     pub(super) fixed_model: Option<ModelConfig>,
 }
@@ -22,6 +23,8 @@ pub(super) struct Execution {
 #[derive(Default)]
 pub(super) struct Live {
     pub(super) workers: HashMap<String, watch::Sender<Stop>>,
+    pub(super) retiring_worktrees: HashSet<String>,
+    worker_leases: HashMap<String, ActorLease>,
     models: HashMap<String, ModelConfig>,
     pub(super) questions: HashMap<String, Question>,
     pub(super) mcp_clients: HashMap<String, Arc<crate::mcp::Runtime>>,
@@ -84,6 +87,8 @@ pub(crate) struct Create<'a> {
     pub owner: &'a str,
     pub execution_root: Option<&'a Path>,
     pub reasoning_effort: Option<&'a str>,
+    pub metadata: &'a Value,
+    pub authorize_worktree: &'a dyn Fn(&Path, bool) -> Result<(), String>,
     pub args: &'a Value,
 }
 
@@ -138,7 +143,7 @@ impl SubAgents {
     }
 
     pub(crate) fn create(&self, parent: &Parent, request: Create<'_>) -> Result<Value, String> {
-        let Create { model, access, owner, execution_root, reasoning_effort, args } = request;
+        let Create { model, access, owner, execution_root, reasoning_effort, metadata, authorize_worktree, args } = request;
         let name = protocol::name(&args["name"])?;
         let summary = protocol::text(args, "summary")?;
         let task = protocol::text(args, "task")?;
@@ -146,6 +151,7 @@ impl SubAgents {
         let deadline = protocol::timeout(args)?;
         let fixed_access = Access::parse(&args["access_level"])?;
         fixed_access.check_parent(access)?;
+        let requested_tree = super::worktree::Request::parse(&args["worktree"], metadata, fixed_access, access)?;
         let prefs = self.preferences()?;
         let model = match intelligence {
             "same" => model.clone(),
@@ -170,37 +176,45 @@ impl SubAgents {
         let agent_id = doc["tasks"].as_object().into_iter().flat_map(Map::values)
             .filter_map(|value| value["agent_id"].as_u64()).max().unwrap_or_default().checked_add(1)
             .ok_or("无法分配子智能体编号。")?;
-        let working = working_directory(&parent.root, execution_root, &args["working_dir"], agent_id).map_err(storage)?;
-        let execution = execution_root.unwrap_or(&working);
+        let working_base = if args["worktree"].is_null() {
+            execution_root.filter(|root| root.starts_with(&parent.root))
+        } else { None };
         let task_id = message_id("sub");
-        let access = args["access_level"].clone();
-        let time = now();
-        let prompt = format!("{}\n\n你的名称：{name}\n默认工作目录：{}\n当前执行目录：{}\n\n[固定执行权限]\n{}。主智能体后续切换权限或执行环境不会改变你的档位。",
-            system_base(&parent.root, fixed_access, time), working.display(), execution.display(), access.as_str().unwrap_or_default());
-        let user = format!("任务：{summary}\n\n{task}\n\n默认工作目录：{}", working.display());
-        let prompt = super::compression::refresh_memory(&prompt,&parent.root,self.registry.data_dir()).map_err(storage)?;
-        let worktree_revision = self.parent_worktree(parent)?["revision"].as_u64().unwrap_or_default();
-        let mut record = json!({"task_id":task_id,"agent_id":agent_id,"name":name,"display_name":name,
-            "summary":summary,"task":task,"conversation_id":parent.conversation_id,
-            "access_level":access,"workspace_root":parent.root,"working_dir":working,"execution_root":execution_root,
-            "worktree_revision":worktree_revision,
-            "rust_scope_identity":identity(&parent.root, &working, execution).map_err(storage)?,"rust_owner":owner,
-            "model_key":model.key(),"intelligence":intelligence,"reasoning_effort":reasoning_effort,"thinking_mode":"thinking",
-            "cost_tracking_version":1,
-            "status":"idle","round_id":0,"created_at":time,"updated_at":time,"pending_work":[],"work_paused":false,
-            "compress_threshold_tokens":prefs["sub_agent_compress_threshold_tokens"].as_u64().unwrap_or(250_000)});
-        ChildScope::bind(object(&record)?, &parent.workspace_id, &parent.root, self.registry.data_dir())?;
-        queue(&mut record, &user, deadline)?;
-        let mut context = Context::new(&record, &prompt);
-        doc["tasks"][&task_id] = record;
-        sync_instance(&mut doc, &parent.conversation_id, &task_id)?;
-        self.registry.store_with_context(&doc, Some(&mut context)).map_err(storage)?;
-        live.models.insert(task_id.clone(), model);
-        self.launch_locked(&mut live, &mut doc, parent, &task_id)?;
-        let mut result = protocol::public_record(object(&doc["tasks"][&task_id])?);
-        result["success"] = json!(true);
-        result["message"] = json!(format!("子智能体「{name}」已在后台开始工作，结束本轮后会自动通知。"));
-        Ok(result)
+        let dispatch = self.execution.actor_gate.work(parent, &task_id)?;
+        let (binding, execution_root, created) = requested_tree.prepare(parent, metadata, execution_root, authorize_worktree)?;
+        let result = (|| {
+            let working = working_directory(&parent.root, working_base, &args["working_dir"], agent_id).map_err(storage)?;
+            let execution = execution_root.as_deref().unwrap_or(&working);
+            let access = args["access_level"].clone();
+            let time = now();
+            let prompt = format!("{}\n\n你的名称：{name}\n默认工作目录：{}\n当前执行目录：{}\n\n[固定执行权限]\n{}。主智能体后续切换权限或执行环境不会改变你的档位。",
+                system_base(&parent.root, fixed_access, time), working.display(), execution.display(), access.as_str().unwrap_or_default());
+            let user = format!("任务：{summary}\n\n{task}\n\n默认工作目录：{}", working.display());
+            let prompt = super::worktree::initial_prompt(prompt, binding.as_ref());
+            let prompt = super::compression::refresh_memory(&prompt,&parent.root,self.registry.data_dir()).map_err(storage)?;
+            let worktree_revision = super::worktree::revision(metadata);
+            let mut record = json!({"task_id":task_id,"agent_id":agent_id,"name":name,"display_name":name,
+                "summary":summary,"task":task,"conversation_id":parent.conversation_id,
+                "access_level":access,"workspace_root":parent.root,"working_dir":working,"execution_root":execution_root,
+                "worktree_revision":worktree_revision,
+                "rust_scope_identity":identity(&parent.root, &working, execution).map_err(storage)?,"rust_owner":owner,
+                "model_key":model.key(),"intelligence":intelligence,"reasoning_effort":reasoning_effort,"thinking_mode":"thinking",
+                "cost_tracking_version":1,
+                "status":"idle","round_id":0,"created_at":time,"updated_at":time,"pending_work":[],"work_paused":false,
+                "compress_threshold_tokens":prefs["sub_agent_compress_threshold_tokens"].as_u64().unwrap_or(250_000)});
+            if let Some(binding) = binding { record["rust_worktree"] = binding; }
+            ChildScope::bind(object(&record)?, &parent.workspace_id, &parent.root, self.registry.data_dir())?;
+            queue(&mut record, &user, deadline)?;
+            let context = Context::new(&record, &prompt);
+            doc["tasks"][&task_id] = record;
+            sync_instance(&mut doc, &parent.conversation_id, &task_id)?;
+            self.launch_with_context(&mut live, &mut doc, parent, &task_id, Some((context, model, dispatch)))?;
+            let mut result = protocol::public_record(object(&doc["tasks"][&task_id])?);
+            result["success"] = json!(true);
+            result["message"] = json!(format!("子智能体「{name}」已在后台开始工作，结束本轮后会自动通知。"));
+            Ok(result)
+        })();
+        result.map_err(|error| super::worktree::failed_creation(parent, created.as_ref(), error))
     }
 
     pub(crate) fn status(&self, parent: &Parent, arguments: &Value) -> Result<Value, String> {
@@ -241,7 +255,7 @@ impl SubAgents {
         let id = find_name(&records, name).ok_or_else(|| format!("当前对话不存在子智能体「{name}」。"))?;
         let record = &mut doc["tasks"][id];
         let canonical_name = record["name"].clone();
-        self.check_resumable(&live, parent, id, record)?;
+        let _dispatch = self.check_resumable(&live, parent, id, record)?;
         queue(record, text, budget)?;
         self.registry.store(&doc).map_err(storage)?;
         self.launch_locked(&mut live, &mut doc, parent, id)?;
@@ -279,6 +293,7 @@ impl SubAgents {
     }
 
     fn stop_locked(&self, live: &mut Live, doc: &mut Value, parent: &Parent, id: &str, stop: Stop) -> Result<Value, String> {
+        let _stop = self.execution.actor_gate.work(parent, id)?;
         let record = doc["tasks"].get(id).and_then(Value::as_object)
             .filter(|record| record_belongs(record, parent)).ok_or("子智能体任务不存在。")?;
         let name = string(record, "name").unwrap_or_default().to_owned();
@@ -304,13 +319,23 @@ impl SubAgents {
         } else if active.is_none() {
             row["status"] = json!("idle");
             row["end_reason"] = json!("stopped");
-            if stop == Stop::User { push_stop_notice(doc, parent, &name)?; }
+            if stop == Stop::User {
+                let report = message_id("msg");
+                let anchor = row["rust_current_work_id"].as_str().map(str::to_owned);
+                remember_report(row, anchor.as_deref(), &report);
+                push_stop_notice(doc, parent, &name, &report)?;
+            }
         }
         sync_instance(doc, &parent.conversation_id, id)?;
         self.registry.store(doc).map_err(storage)?;
         if let Some(worker) = active { worker.send_replace(stop); }
         if stop == Stop::Terminate {
-            if active.is_none() { self.retire_child_processes(parent, id); }
+            if active.is_none() {
+                if doc["tasks"][id]["rust_worktree"]["mode"] == "independent" && Handle::try_current().is_ok() {
+                    live.retiring_worktrees.insert(id.into());
+                }
+                self.retire_child_processes(parent, id);
+            }
             live.models.remove(id);
             if let Some(manager) = live.mcp_clients.remove(id)
                 && let Ok(handle) = Handle::try_current()
@@ -344,7 +369,18 @@ impl SubAgents {
     }
 
     pub(super) fn launch_locked(&self, live: &mut Live, doc: &mut Value, parent: &Parent, id: &str) -> Result<(), String> {
-        if live.shutting_down || live.workers.contains_key(id) { return Ok(()); }
+        self.launch_with_context(live, doc, parent, id, None)
+    }
+
+    fn launch_with_context(&self, live: &mut Live, doc: &mut Value, parent: &Parent, id: &str,
+        initial: Option<(Context, ModelConfig, ActorLease)>) -> Result<(), String> {
+        if live.shutting_down || live.workers.contains_key(id) {
+            if let Some((mut context, model, _)) = initial {
+                self.registry.store_with_context(doc, Some(&mut context)).map_err(storage)?;
+                live.models.insert(id.into(), model);
+            }
+            return Ok(());
+        }
         let record = doc["tasks"][id].clone();
         let fields = object(&record)?;
         if record["status"] == "terminated" { return Ok(()); }
@@ -352,7 +388,11 @@ impl SubAgents {
         let start = record["work_paused"] != true && queued;
         let interrupted = running(fields);
         if !start && !interrupted { return Ok(()); }
-        let mut context = Context::load(&self.registry, id)?;
+        let (mut context, lease, initial_model) = if let Some((context, model, lease)) = initial {
+            (context, lease, Some(model))
+        } else {
+            (Context::load(&self.registry, id)?, self.execution.actor_gate.work(parent, id)?, None)
+        };
         context.threshold = record["compress_threshold_tokens"].as_u64().filter(|v| *v > 0).unwrap_or(250_000);
         if interrupted { context.complete_missing(Stop::Terminate); }
         if !start {
@@ -370,12 +410,17 @@ impl SubAgents {
             None => ChildScope::bind(fields, &parent.workspace_id, &parent.root, self.registry.data_dir())?,
         };
         repair_legacy_template(&mut context, &parent.root, &record);
-        let model = self.model(live, id, &record)?.with_session(id, false);
-        let timeout = consume_work(&mut doc["tasks"][id], &mut context, true)?;
+        let model = match &initial_model {
+            Some(model) => model.clone(),
+            None => self.model(live, id, &record)?,
+        }.with_session(id, false);
+        let (timeout, checkpoints) = consume_work(&mut doc["tasks"][id], &mut context, true)?;
         sync_instance(doc, &parent.conversation_id, id)?;
-        self.registry.store_with_context(doc, Some(&mut context)).map_err(storage)?;
+        self.registry.store_consumed_work(doc, &mut context, parent, &checkpoints).map_err(storage)?;
+        if let Some(model) = initial_model { live.models.insert(id.into(), model); }
         let (sender, receiver) = watch::channel(Stop::Continue);
         live.workers.insert(id.into(), sender);
+        live.worker_leases.insert(id.into(), lease);
         let app = self.clone();
         let id = id.to_owned();
         let parent = parent.clone();
@@ -383,7 +428,8 @@ impl SubAgents {
         Ok(())
     }
 
-    pub(super) fn check_resumable(&self, live: &Live, parent: &Parent, id: &str, record: &Value) -> Result<(), String> {
+    pub(super) fn check_resumable(&self, live: &Live, parent: &Parent, id: &str, record: &Value) -> Result<ActorLease, String> {
+        let lease = self.execution.actor_gate.work(parent, id)?;
         if record["status"] == "terminated" { return Err("该子智能体已终结，不能继续激活。".into()); }
         if !live.workers.contains_key(id) {
             let mut context = Context::load(&self.registry, id)?;
@@ -392,7 +438,7 @@ impl SubAgents {
             }
             self.model(live, id, record)?;
         }
-        Ok(())
+        Ok(lease)
     }
 
     fn model(&self, live: &Live, id: &str, record: &Value) -> Result<ModelConfig, String> {
@@ -418,66 +464,18 @@ impl SubAgents {
         }
     }
 
-    fn parent_worktree(&self, parent: &Parent) -> Result<Value, String> {
-        let directory = self.registry.data_dir().join("conversations").join(&parent.workspace_id);
-        if !directory.join(crate::conversation_db::FILENAME).is_file() {
-            return Ok(Value::Null);
-        }
-        crate::conversation_db::Database::open(&directory)?
-            .field(&parent.conversation_id, "metadata", "git_worktree")
-            .map(Option::unwrap_or_default)
-    }
-
-    fn apply_parent_worktree(
-        &self, parent: &Parent, record: &mut Value, context: &mut Context,
-    ) -> Result<Option<ChildScope>, String> {
-        let state = self.parent_worktree(parent)?;
-        let Some(revision) = state["revision"].as_u64().filter(|revision| {
-            *revision > record["worktree_revision"].as_u64().unwrap_or_default()
-        }) else { return Ok(None); };
-        let destination = state["directory"].as_str().map(Path::new).ok_or("父对话工作树缺少执行目录。")?;
-        let inside = destination.starts_with(&parent.root);
-        let verified = if inside && destination != parent.root {
-            crate::worktree::Worktree::new(&parent.root).and_then(|service| service.inspect(destination))
-                .map_err(|error| error.to_string())?.directory
-        } else {
-            parent.root.clone()
-        };
-        let working = record["working_dir"].as_str().map(Path::new).ok_or("子智能体工作目录无效。")?;
-        let binding = identity(&parent.root, working, &verified).map_err(storage)?;
-        let mut updated = record.clone();
-        updated["execution_root"] = json!(verified);
-        updated["rust_scope_identity"] = binding;
-        updated["worktree_revision"] = json!(revision);
-        let scope = ChildScope::bind(object(&updated)?, &parent.workspace_id, &parent.root, self.registry.data_dir())?;
-        let branch = state["branch"].as_str().unwrap_or_default();
-        context.append_worktree(&verified, branch, revision, inside);
-        *record = updated;
-        Ok(Some(scope))
-    }
-
-    pub(super) fn child_worktree_at_safe_point(&self, parent: &Parent, id: &str, context: &mut Context)
-        -> Result<Option<ChildScope>, String>
-    {
-        let live = self.lock()?;
-        if live.workers.get(id).is_none_or(|worker| worker.borrow().cancelled()) { return Ok(None); }
-        let mut doc = self.registry.document().map_err(storage)?;
-        let Some(scope) = self.apply_parent_worktree(parent, &mut doc["tasks"][id], context)? else {
-            return Ok(None);
-        };
-        sync_instance(&mut doc, &parent.conversation_id, id)?;
-        self.registry.store_with_context(&doc, Some(context)).map_err(storage)?;
-        Ok(Some(scope))
-    }
-
     pub(super) fn consume_guidance(&self, parent: &Parent, id: &str, context: &mut Context) -> Result<(), String> {
-        let _live = self.lock()?;
+        let live = self.lock()?;
+        if live.workers.get(id).is_none_or(|worker| worker.borrow().cancelled()) { return Ok(()); }
         let mut doc = self.registry.document().map_err(storage)?;
         let record = &mut doc["tasks"][id];
         if record["work_paused"] == true || !record["pending_work"].as_array().is_some_and(|queue| !queue.is_empty()) { return Ok(()); }
-        consume_work(record, context, false)?;
+        let mut next = context.clone();
+        let (_, checkpoints) = consume_work(record, &mut next, false)?;
         sync_instance(&mut doc, &parent.conversation_id, id)?;
-        self.registry.store_with_context(&doc, Some(context)).map_err(storage)
+        self.registry.store_consumed_work(&doc, &mut next, parent, &checkpoints).map_err(storage)?;
+        *context = next;
+        Ok(())
     }
 
     pub(super) fn finish(&self, parent: &Parent, id: &str, context: &mut Context, result: worker::End) -> Result<(), String> {
@@ -523,9 +521,15 @@ impl SubAgents {
         if let Some(text) = content.as_deref() {
             record["final_result"] = json!(text);
             if notify && !text.trim().is_empty() {
-                push_notice(&mut doc, parent, notice(NoticeType::Output, &name, None, &message_id("msg"), text.trim()))?;
+                let report = message_id("msg");
+                remember_report(record, context.work_anchor(), &report);
+                push_notice(&mut doc, parent, notice(NoticeType::Output, &name, None, &report, text.trim()))?;
             }
-        } else if notify { push_stop_notice(&mut doc, parent, &name)?; }
+        } else if notify {
+            let report = message_id("msg");
+            remember_report(record, context.work_anchor(), &report);
+            push_stop_notice(&mut doc, parent, &name, &report)?;
+        }
         sync_instance(&mut doc, &parent.conversation_id, id)?;
         self.registry.store_checkpoint(
             &doc, Some(context), output.as_ref().map(|(event, output)| (event, output)),
@@ -536,6 +540,7 @@ impl SubAgents {
             let _ = question.answer.send(text);
         }
         live.workers.remove(id);
+        let _completed_lease = live.worker_leases.remove(id);
         live.questions.retain(|_, question| question.child != id && (!terminated || question.target.as_deref() != Some(id)));
         if !terminated { self.launch_locked(&mut live, &mut doc, parent, id)?; }
         Ok(())
@@ -544,12 +549,13 @@ impl SubAgents {
     pub(super) fn fail_worker(&self, id: &str) {
         if let Ok(mut live) = self.lock() {
             live.workers.remove(id);
+            live.worker_leases.remove(id);
             live.questions.retain(|_, question| question.child != id);
         }
     }
 }
 
-fn object(value: &Value) -> Result<&Record, String> { value.as_object().ok_or_else(|| "无效的子智能体状态。".into()) }
+pub(super) fn object(value: &Value) -> Result<&Record, String> { value.as_object().ok_or_else(|| "无效的子智能体状态。".into()) }
 
 pub(super) fn matching(doc: &Value, parent: &Parent) -> Records {
     doc["tasks"].as_object().into_iter().flat_map(|tasks| tasks.iter()).filter_map(|(id, value)| {
@@ -558,7 +564,7 @@ pub(super) fn matching(doc: &Value, parent: &Parent) -> Records {
     }).collect()
 }
 
-fn record_belongs(record: &Record, parent: &Parent) -> bool {
+pub(super) fn record_belongs(record: &Record, parent: &Parent) -> bool {
     owns_path(record, &parent.root) && string(record, "conversation_id").and_then(normalize_conversation).as_deref() == Some(&parent.conversation_id)
 }
 
@@ -575,7 +581,7 @@ pub(super) fn queue<'a>(record: &'a mut Value, message: &str, timeout: Option<u6
     Ok(pending.last_mut().expect("queued child work"))
 }
 
-fn consume_work(record: &mut Value, context: &mut Context, new_round: bool) -> Result<Option<Instant>, String> {
+pub(super) fn consume_work(record: &mut Value, context: &mut Context, new_round: bool) -> Result<(Option<Instant>, Vec<Checkpoint>), String> {
     let work = std::mem::replace(&mut record["pending_work"], json!([]));
     let work = work.as_array().ok_or("无效的待处理子智能体消息。")?;
     let mut deadline = None;
@@ -589,14 +595,18 @@ fn consume_work(record: &mut Value, context: &mut Context, new_round: bool) -> R
         context.start(id);
         deadline = timeout.and_then(|seconds| Instant::now().checked_add(Duration::from_secs(seconds)));
     }
+    let root = record["execution_root"].as_str().or_else(|| record["working_dir"].as_str())
+        .ok_or("子智能体执行目录无效。")?;
+    let mut checkpoints = Vec::new();
     for entry in work {
-        context.append_work(entry)?;
+        checkpoints.extend(context.append_work(entry, root)?);
     }
+    record["rust_current_work_id"] = json!(context.work_anchor());
     record["updated_at"] = json!(now());
-    Ok(deadline)
+    Ok((deadline, checkpoints))
 }
 
-fn sync_instance(doc: &mut Value, parent: &str, id: &str) -> Result<(), String> {
+pub(super) fn sync_instance(doc: &mut Value, parent: &str, id: &str) -> Result<(), String> {
     let record = &doc["tasks"][id];
     let row = json!({"agent_id":record["agent_id"],"display_name":record["name"],"task_id":id,
         "status":record["status"],"summary":record["summary"],"created_at":record["created_at"],
@@ -613,8 +623,8 @@ fn sync_instance(doc: &mut Value, parent: &str, id: &str) -> Result<(), String> 
     Ok(())
 }
 
-fn push_stop_notice(doc: &mut Value, parent: &Parent, name: &str) -> Result<(), String> {
-    push_notice(doc, parent, notice(NoticeType::Stopped, name, None, &message_id("msg"), &format!("[子智能体 {name} 本轮已停止]")))
+fn push_stop_notice(doc: &mut Value, parent: &Parent, name: &str, report: &str) -> Result<(), String> {
+    push_notice(doc, parent, notice(NoticeType::Stopped, name, None, report, &format!("[子智能体 {name} 本轮已停止]")))
 }
 
 pub(super) fn push_notice(doc: &mut Value, parent: &Parent, text: String) -> Result<(), String> {

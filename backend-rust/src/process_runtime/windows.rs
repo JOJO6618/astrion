@@ -68,14 +68,14 @@ pub(crate) fn virtual_machine_platform_ready() -> bool {
 
 pub(super) fn command(
     workspace: &Path, cwd: &Path, access: SandboxAccess, script: &str, reads: Vec<String>, writes: Vec<String>,
-    fixed_write_root: Option<&Path>, attachments: &[FileMount],
+    fixed_write_root: Option<&Path>, attachments: &[FileMount], declared_paths: &[String],
 ) -> io::Result<Command> {
-    command_argv(workspace,cwd,access,&["/bin/bash","--noprofile","--norc","-c",script],reads,writes,fixed_write_root,attachments)
+    command_argv(workspace,cwd,access,&["/bin/bash","--noprofile","--norc","-c",script],reads,writes,fixed_write_root,attachments,declared_paths)
 }
 
 fn command_argv(
     workspace: &Path, cwd: &Path, access: SandboxAccess, argv: &[&str], reads: Vec<String>, writes: Vec<String>,
-    fixed_write_root: Option<&Path>, attachments: &[FileMount],
+    fixed_write_root: Option<&Path>, attachments: &[FileMount], declared_paths: &[String],
 ) -> io::Result<Command> {
     let wsl = system_program("wsl.exe").ok_or_else(|| denied("WSL is not installed"))?;
     let distro = distro()?;
@@ -85,8 +85,13 @@ fn command_argv(
     let map = |path: &Path| windows_plan::wsl_path(path.to_str().ok_or_else(|| denied("WSL path must be UTF-8"))?);
     let map_list = |list: Vec<String>| list.iter().map(|path| windows_plan::wsl_path(path)).collect::<io::Result<Vec<_>>>();
     let fixed_write_root = fixed_write_root.map(map).transpose()?;
-    let args = windows_plan::sandbox_argv(&distro, &map(workspace)?, &map(cwd)?, access, argv,
-        &map_list(reads)?, &map_list(writes)?, fixed_write_root.as_deref());
+    let reads = map_list(reads)?;
+    let writes = map_list(writes)?;
+    let workspace = map(workspace)?;
+    let mapped_paths = declared_paths.iter().map(|path| map(&cwd.join(path))).collect::<io::Result<Vec<_>>>()?;
+    windows_plan::verify_declared_writes(&workspace, access, &reads, &writes, fixed_write_root.as_deref(), &mapped_paths)?;
+    let args = windows_plan::sandbox_argv(&distro, &workspace, &map(cwd)?, access, argv,
+        &reads, &writes, fixed_write_root.as_deref());
     let mut command = Command::new(wsl);
     if attachments.is_empty() {
         command.args(args);

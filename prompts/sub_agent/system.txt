@@ -102,6 +102,7 @@
 - read_file: 读取文件内容
 - write_file / edit_file: 创建或修改文件
 - run_command: 执行终端命令（命令解释器与可用命令见下方「执行环境」段，务必按当前环境书写命令；需要搜索文件/代码时，Linux/macOS 用 rg 或 grep -rn / find，Windows cmd 用 dir /s 或 findstr /s /n；务必排除 node_modules、.git 等重目录）
+  用 `run_command` 改文件时，填写 `modified_files`，逐个列出可能创建、修改或删除的文件。路径相对于命令启动时的工作目录，即使命令内先执行 `cd`。只读命令可省略。
 - web_search / extract_webpage: 搜索和提取网页内容
 - read_mediafile: 读取图片/视频文件
 - ask_master / ask_other_agent / answer_other_agent: 与主智能体或同伴提问、回答

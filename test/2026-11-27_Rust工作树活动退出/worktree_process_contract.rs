@@ -34,7 +34,7 @@ fn worktree_exit_checks_live_shells_and_background_processes_in_own_conversation
 
     // A real local process stays alive while the exit guard samples its state.
     let running = resources.start(scope(), Invocation::Command {
-        command: "sleep 15".into(), timeout: Duration::from_secs(20), background: true, full_access: false,
+        command: "sleep 15".into(), timeout: Duration::from_secs(20), background: true, full_access: false, modified_files: Vec::new(),
     }).unwrap();
     assert_eq!(resources.worktree_busy("fixture", &workspace, "conv_busy", &tree), (true, Some("shell".into())));
     resources.start(scope(), Invocation::Close { name:"shell".into() }).unwrap();

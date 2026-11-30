@@ -13,8 +13,8 @@ pub(super) const ASK_MASTER: &str = "ask_master";
 pub(super) const ASK_OTHER: &str = "ask_other_agent";
 pub(super) const ANSWER_OTHER: &str = "answer_other_agent";
 
-pub(crate) fn main_schemas() -> Vec<Value> {
-    vec![
+pub(crate) fn main_schemas(worktree_enabled: bool) -> Vec<Value> {
+    let mut schemas = vec![
         tool(CREATE, "创建具名子智能体，在后台开始工作。完成后保留为 idle，可发送消息复用。", &[
             ("name", Spec::String, true), ("summary", Spec::String, true), ("task", Spec::String, true),
             ("intelligence", Spec::Choice(&["same", "high", "medium", "low"]), true),
@@ -28,7 +28,15 @@ pub(crate) fn main_schemas() -> Vec<Value> {
         tool(STOP, "取消具名子智能体的当前轮次，保留原上下文，等待后续消息。", &[("name", Spec::String, true)]),
         tool(TERMINATE, "永久终结具名子智能体，禁止再次激活。", &[("name", Spec::String, true)]),
         tool(ANSWER, "按 question_id 回复子智能体交给主智能体的问题。", &[("question_id", Spec::String, true), ("answer", Spec::String, true)]),
-    ]
+    ];
+    if worktree_enabled {
+        schemas[0]["function"]["parameters"]["properties"]["worktree"] = json!({
+            "description":"省略时跟随父对话；创建独立工作树需要工作区写入或完全访问权限。",
+            "anyOf":[{"type":"object","properties":{"action":{"type":"string","enum":["follow"]}},
+                "required":["action"],"additionalProperties":false},crate::worktree::tools::create_target()]
+        });
+    }
+    schemas
 }
 
 pub(super) fn child_schemas() -> Vec<Value> {
@@ -94,9 +102,14 @@ pub(super) fn timeout(args: &Value) -> Result<Option<u64>, String> {
 }
 
 pub(super) fn public_record(record: &Record) -> Value {
-    Value::Object(["status", "summary", "created_at", "updated_at", "model_key", "intelligence",
+    let mut public = Value::Object(["status", "summary", "created_at", "updated_at", "model_key", "intelligence",
         "access_level", "round_id", "end_reason", "final_result", "name", "working_dir"]
-        .into_iter().map(|key| (key.into(), record.get(key).cloned().unwrap_or_default())).collect())
+        .into_iter().map(|key| (key.into(), record.get(key).cloned().unwrap_or_default())).collect());
+    if let Some(worktree) = record.get("rust_worktree") {
+        public["worktree"] = json!({"mode":worktree["mode"],"branch":worktree["branch"],
+            "directory":record["execution_root"].as_str().or_else(|| string(record, "working_dir"))});
+    }
+    public
 }
 
 pub(super) fn record_name(record: &Value) -> Option<&str> {
@@ -149,7 +162,7 @@ pub(crate) fn notice_metadata(content: &str, timestamp: &str) -> Value {
         "visibility":"chat","starts_work":false,"timestamp":timestamp})
 }
 
-fn notice_id(content: &str) -> Option<&str> {
+pub(super) fn notice_id(content: &str) -> Option<&str> {
     let id = content.lines().nth(1)?.strip_prefix("id:")?.trim();
     (!id.is_empty() && id.len() <= 180 && super::safe_id(id)).then_some(id)
 }

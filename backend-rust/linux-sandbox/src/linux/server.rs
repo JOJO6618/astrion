@@ -222,6 +222,7 @@ fn run_job(
 ) -> io::Result<()> {
     let pinned = pin_sources(&peer.identity, request)?;
     if cancelled(connection, peer)? {
+        reply_cancelled(connection, true);
         return Ok(());
     }
     let mut job = Job::new(config)?;
@@ -244,6 +245,7 @@ fn run_job(
         });
     }
     if cancelled(connection, peer)? {
+        reply_cancelled(connection, true);
         return Ok(());
     }
     job.launcher = Some(command.spawn()?);
@@ -262,9 +264,10 @@ fn run_job(
                 .code()
                 .unwrap_or_else(|| -status.signal().unwrap_or(1));
             drop(job);
-            return connection.send(&json!({"exitcode": code}), &[]);
+            return connection.send(&json!({"exitcode": code, "cleanup_confirmed": started}), &[]);
         }
         if stopping() {
+            reply_cancelled(connection, job.stop());
             return Ok(());
         }
         if !started && Instant::now() >= deadline {
@@ -287,6 +290,7 @@ fn run_job(
         ];
         poll(&mut wait, 100)?;
         if wait[0].revents != 0 || wait[1].revents != 0 || stopping() {
+            reply_cancelled(connection, job.stop());
             return Ok(());
         }
         if wait[2].revents == 0 {
@@ -298,6 +302,7 @@ fn run_job(
                 return Err(denied("Unit runner did not confirm its filters"));
             }
             if cancelled(connection, peer)? {
+                reply_cancelled(connection, job.stop());
                 return Ok(());
             }
             socket.send(&json!({"execute": true}), &[])?;
@@ -358,19 +363,23 @@ impl<'a> Job<'a> {
     }
 }
 
-impl Drop for Job<'_> {
-    fn drop(&mut self) {
+fn reply_cancelled(connection: &PacketSocket, confirmed: bool) {
+    let _ = connection.send(&json!({"exitcode": 143, "cleanup_confirmed": confirmed}), &[]);
+}
+
+impl Job<'_> {
+    fn stop(&mut self) -> bool {
         let _ = fs::remove_file(&self.lease);
-        if let Some(launcher) = self.launcher.as_mut() {
+        if let Some(mut launcher) = self.launcher.take() {
             let name = format!("{}.service", self.name);
             let mut command = privileged_command(&self.config.systemctl);
             command
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null());
-            if !wait_timeout(command.args(["stop", &name]), Duration::from_secs(6))
-                .is_ok_and(|status| status.success())
-            {
+            let confirmed = wait_timeout(command.args(["stop", &name]), Duration::from_secs(6))
+                .is_ok_and(|status| status.success());
+            if !confirmed {
                 let mut kill = privileged_command(&self.config.systemctl);
                 kill.stdin(Stdio::null())
                     .stdout(Stdio::null())
@@ -383,7 +392,15 @@ impl Drop for Job<'_> {
             if launcher.try_wait().is_ok_and(|status| status.is_none()) {
                 reap_child(launcher.id() as i32);
             }
+            return confirmed;
         }
+        true
+    }
+}
+
+impl Drop for Job<'_> {
+    fn drop(&mut self) {
+        self.stop();
         if let Err(error) = fs::remove_dir_all(&self.directory) {
             eprintln!("Linux sandbox cleanup for {} failed: {error}", SERVICE_NAME);
         }

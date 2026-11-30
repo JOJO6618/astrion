@@ -91,7 +91,7 @@ async fn crosspet_runtime_observes_pending_command_until_delivery_after_main_sto
         },
         Invocation::Command {
             command: "while [ ! -f finish-fixture ]; do /bin/sleep 0.02; done".into(),
-            timeout: Duration::from_secs(10), background: true, full_access: false,
+            timeout: Duration::from_secs(10), background: true, full_access: false, modified_files: Vec::new(),
         },
     ).unwrap();
     assert_eq!(observe().background, Some(true));

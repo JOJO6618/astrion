@@ -181,7 +181,6 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     [`${P}agentsSkillsScanTitle`, `${P}agentsSkillsScanDesc`],
     [`${P}modifyHistoryTitle`, `${P}modifyHistoryDesc`],
     `${P}versioningByDefaultTitle`,
-    `${P}backupModeTitle`,
     [`${P}gitWorktreeTitle`, `${P}gitWorktreeDesc`]
   ]),
   ...entries('search', [

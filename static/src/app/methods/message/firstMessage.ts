@@ -2,7 +2,6 @@ import { t } from '@/locales';
 import { conversationTitleDeadline, firstMessageTitle } from '@/composables/useConversationTitle';
 import { useConversationTabsStore } from '../../../stores/conversationTabs';
 import { useConversationStore } from '../../../stores/conversation';
-import { usePersonalizationStore } from '../../../stores/personalization';
 import { createTaskPayload } from '../../../stores/taskPolling';
 import { attachMessageTask, MessageRejectedError, postMessageTask } from './ownership';
 import {
@@ -80,22 +79,8 @@ export async function sendFirstMessage(
 
   const attempt = async () => {
     bubble.deliveryState = accepted ? 'syncing' : 'sending';
-    let backupToast = null;
     try {
-      if (!accepted) {
-        const form = usePersonalizationStore().form;
-        if (form.versioning_enabled_by_default && form.versioning_backup_mode === 'full') {
-          backupToast = host.uiPushToast({
-            title: t('appMessages.initializingBackupTitle'),
-            message: t('appMessages.initializingBackupMessage'),
-            type: 'info',
-            duration: null,
-            closable: false
-          });
-          host.versioningInitializingBackupToastId = backupToast;
-        }
-        accepted = await postMessageTask(session, body);
-      }
+      if (!accepted) accepted = await postMessageTask(session, body);
       if (!owns()) return false;
       const id = accepted.conversation_id;
       if (!session.conversationId) {
@@ -190,12 +175,6 @@ export async function sendFirstMessage(
         type: 'error'
       });
       return !!accepted;
-    } finally {
-      if (backupToast != null) {
-        host.uiDismissToast(backupToast);
-        if (host.versioningInitializingBackupToastId === backupToast)
-          host.versioningInitializingBackupToastId = null;
-      }
     }
   };
 

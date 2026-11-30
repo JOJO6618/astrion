@@ -1,40 +1,20 @@
-use std::path::{Path, PathBuf};
+use std::{path::{Path, PathBuf}, sync::MutexGuard};
 
 use serde_json::{Value, json};
 
-use crate::{workspace_catalog::RegisteredWorkspace, worktree::{Target, Worktree}};
+use crate::{sub_agents::Parent, workspace_catalog::RegisteredWorkspace, worktree::{Target, Worktree}};
 
 use super::{
     LegacyDocument, Runtime, RuntimeError, approval::task_scope, legacy_error, writable_task,
     store::{Status, Store, validate_workspace},
 };
 
-pub(super) const ENTER: &str = "enter_worktree";
-pub(super) const EXIT: &str = "exit_worktree";
-
-pub(super) fn supports(name: &str) -> bool { matches!(name, ENTER | EXIT) }
-
-fn definitions() -> [Value; 2] {
-    let intent = json!({"type":"string","description":"用不超过 15 个字说明操作目的。"});
-    let create = json!({"type":"object","properties":{
-        "action":{"type":"string","enum":["create"]},"branch_name":{"type":"string"},
-        "start_ref":{"type":"string"},"include_uncommitted":{"type":"boolean"}},
-        "required":["action","branch_name","start_ref","include_uncommitted"],"additionalProperties":false});
-    let enter = json!({"type":"object","properties":{"action":{"type":"string","enum":["enter"]},
-        "branch_name":{"type":"string"},"directory":{"type":"string"}},
-        "required":["action"],"additionalProperties":false});
-    [
-        json!({"type":"function","function":{"name":ENTER,"description":"创建并进入工作树，或进入已注册工作树。请在单独的工具批次调用。",
-            "parameters":{"type":"object","properties":{"intent":intent,"target":{"anyOf":[create,enter]}},
-            "required":["intent","target"],"additionalProperties":false}}}),
-        json!({"type":"function","function":{"name":EXIT,"description":"返回工作区主目录，保留工作树与修改。请在单独的工具批次调用。",
-            "parameters":{"type":"object","properties":{"intent":intent},"required":["intent"],"additionalProperties":false}}}),
-    ]
-}
+pub(super) use crate::worktree::tools::{ENTER, supports};
+use crate::worktree::tools::definitions;
 
 pub(super) fn schemas(metadata: &Value) -> Vec<Value> {
     if metadata["git_worktree_enabled"] == true {
-        Vec::from(definitions())
+        Vec::from(definitions(false))
     } else {
         Vec::new()
     }
@@ -104,6 +84,7 @@ impl Runtime {
         {
             return Err(RuntimeError::bad_request("工作树目录不在当前路径授权范围内。"));
         }
+        if binding.active { self.require_free_worktree(&binding.directory)?; }
         let saved = &meta["git_worktree"];
         if saved["directory"] == json!(binding.directory) && saved["branch"] == binding.branch {
             return Ok((json!({"success":true,"state":saved}), None));
@@ -211,6 +192,7 @@ impl Runtime {
                 worktree.main_binding().map_err(invalid)?
             }
         };
+        if binding.active { self.require_free_worktree(&binding.directory)?; }
         let saved = &meta["git_worktree"];
         if saved["directory"] == json!(binding.directory) && saved["branch"] == binding.branch {
             return Ok(json!({"success":true,"state":saved,"warnings":[]}));
@@ -252,7 +234,7 @@ impl Runtime {
         let mut reasons = Vec::new();
         if let Some(children) = &self.sub_agents {
             let bound = RegisteredWorkspace { id: workspace_id.into(), path: workspace.to_owned(), label: String::new() };
-            if children.has_running_for_bound(&bound, conversation).map_err(RuntimeError::storage)? {
+            if children.follows_running_worktree(&bound, conversation, source).map_err(RuntimeError::storage)? {
                 reasons.push("还有子智能体在运行".to_owned());
             }
         }
@@ -267,6 +249,31 @@ impl Runtime {
         Err(RuntimeError::new(409, format!(
             "当前执行目录仍有进行中的工作，暂不能退出：{}。", reasons.join("；")
         )))
+    }
+
+    pub(super) fn require_free_worktree(&self, directory: &Path) -> Result<(), RuntimeError> {
+        if let Some(children) = &self.sub_agents
+            && children.occupies_worktree(directory).map_err(RuntimeError::storage)?
+        {
+            return Err(RuntimeError::new(409, "目标工作树已被独立子智能体占用。"));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn with_child_worktree_change<T>(
+        &self, parent: &Parent, change: impl FnOnce(&ChildWorktreeGate<'_>) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let store = self.store().map_err(|error| error.message)?;
+        super::verify_workspace_binding(&store, &parent.workspace_id, Some(&parent.root)).map_err(|error| error.message)?;
+        change(&ChildWorktreeGate { store })
+    }
+
+    pub(crate) fn authorize_child_external_file(
+        &self, workspace_id: &str, workspace: &Path, path: &Path, direct: bool,
+    ) -> Result<(), String> {
+        let store = self.store().map_err(|error| error.message)?;
+        super::verify_workspace_binding(&store, workspace_id, Some(workspace)).map_err(|error| error.message)?;
+        authorize_child(&store, workspace, path, direct)
     }
 
     /// The runtime workspace remains the identity for storage and knowledge.
@@ -284,6 +291,52 @@ impl Runtime {
             .and_then(|worktree| worktree.execution_root(metadata))
             .map_err(invalid)?;
         Ok((actual != root).then_some(actual))
+    }
+}
+
+pub(crate) struct ChildWorktreeGate<'a> {
+    store: MutexGuard<'a, Store>,
+}
+
+impl ChildWorktreeGate<'_> {
+    pub(crate) fn authorize(&self, workspace: &Path, directory: &Path, direct: bool) -> Result<(), String> {
+        authorize_child(&self.store, workspace, directory, direct)
+    }
+
+    pub(crate) fn require_unoccupied(&self, directory: &Path, actor: &str) -> Result<(), String> {
+        if self.store.workspaces.values().any(|root| root == directory)
+            || self.store.tasks.values().any(|task| task.status == Status::Running
+                && task.execution_root.as_deref() == Some(directory))
+        {
+            return Err("目标工作树正在作为主智能体的执行目录。".into());
+        }
+        for workspace_id in self.store.workspaces.keys() {
+            let path = self.store.workspace_dir(workspace_id).map_err(|error| error.message)?;
+            if path.join(crate::conversation_db::FILENAME).is_file()
+                && crate::conversation_db::Database::open(&path)?.has_worktree_binding(&directory.to_string_lossy())?
+            {
+                return Err("目标工作树已被主对话绑定。".into());
+            }
+        }
+        if self.store.process_resources.worktree_busy_for_other_actor(directory, actor) {
+            return Err("目标工作树还有活动进程。".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn require_actor_idle(&self, actor: &str, directory: &Path) -> Result<(), String> {
+        if self.store.process_resources.child_worktree_busy(directory, actor) {
+            return Err(format!("子智能体当前目录 {} 仍有活动终端，请先关闭终端。", directory.display()));
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn authorize_child(store: &Store, workspace: &Path, directory: &Path, direct: bool) -> Result<(), String> {
+    if super::host_policy::scheduled_worktree_authorized(store, workspace, directory, direct).map_err(|error| error.message)? {
+        Ok(())
+    } else {
+        Err("目标工作树不在子智能体当前可读写路径授权范围内。".into())
     }
 }
 

@@ -11,8 +11,9 @@ use windows_sys::Win32::{
     System::{
         Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next},
         JobObjects::{AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-            JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-            SetInformationJobObject, TerminateJobObject},
+            JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+            JobObjectBasicAccountingInformation, JobObjectExtendedLimitInformation,
+            QueryInformationJobObject, SetInformationJobObject, TerminateJobObject},
         Pipes::PeekNamedPipe,
         Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED, OpenThread, ResumeThread, THREAD_SUSPEND_RESUME},
     },
@@ -21,13 +22,19 @@ use windows_sys::Win32::{
 const POLL: Duration = Duration::from_millis(15);
 
 pub(super) fn spawn(command: Command, timeout: Option<Duration>, shared: Arc<Shared>, input: bool) -> io::Result<()> {
+    let delegated = is_wsl_client(&command);
     let (ready, wait) = std::sync::mpsc::sync_channel(0);
     std::thread::Builder::new().name("astrion-host-process".into()).spawn(move || {
         let (mut child, job) = match start(command, input) {
             Ok(result) => result,
             Err(error) => { let _ = ready.send(Err(error)); return; }
         };
-        if ready.send(Ok(())).is_err() { let _ = terminate(&job, &mut child); return; }
+        if ready.send(Ok(())).is_err() {
+            let code = terminate(&job, &mut child);
+            let confirmed = !delegated && code.is_ok();
+            shared.finish(Ok(Status::Cancelled), code, &[], &[], confirmed);
+            return;
+        }
         let launched = Instant::now();
         let mut stdout = child.stdout.take();
         let mut stderr = child.stderr.take();
@@ -53,28 +60,9 @@ pub(super) fn spawn(command: Command, timeout: Option<Duration>, shared: Arc<Sha
             let _state = shared.wake.wait_timeout(state, POLL).unwrap_or_else(|error| error.into_inner());
         };
         let code = terminate(&job, &mut child);
-        let (status, message) = match (&finish, &code) {
-            (_, Err(error)) | (Err(error), _) => (Status::Failed, Some(format!("Process supervision failed: {error}"))),
-            (Ok(Status::Completed), Ok(0)) => (Status::Completed, None),
-            (Ok(Status::Completed), Ok(code)) => (Status::Failed, Some(format!("Command exited with return code {code}"))),
-            (Ok(Status::Timeout), _) => (Status::Timeout, Some("Command timed out".into())),
-            (Ok(Status::Cancelled), _) => (Status::Cancelled, Some("Command cancelled".into())),
-            (Ok(status), _) => (*status, None),
-        };
         let (out, err) = (read(&mut stdout), read(&mut stderr));
-        let mut state = shared.state();
-        if !(out.is_empty() && err.is_empty()) { state.read_output(&out, &err); }
-        let unfinished = std::mem::take(&mut state.marker_tail);
-        state.output.push(&unfinished);
-        state.marker = None;
-        state.flush_stderr();
-        state.input.clear();
-        state.status = status;
-        state.message = message;
-        state.return_code = code.ok();
-        state.updated_at = now();
-        state.finished_at = Some(state.updated_at);
-        shared.changed();
+        let confirmed = code.is_ok() && (!delegated || matches!(finish, Ok(Status::Completed)));
+        shared.finish(finish, code, &out, &err, confirmed);
     })?;
     wait.recv().map_err(io::Error::other)?
 }
@@ -135,7 +123,21 @@ fn terminate(job: &OwnedHandle, child: &mut Child) -> io::Result<i32> {
         let _ = child.wait();
         return Err(error);
     }
-    child.wait()?.code().ok_or_else(|| io::Error::other("The Windows process returned no exit code"))
+    let status = child.wait()?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        if unsafe { QueryInformationJobObject(job.as_raw_handle(), JobObjectBasicAccountingInformation,
+            (&mut info as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(), size_of_val(&info) as u32,
+            std::ptr::null_mut()) } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        if info.ActiveProcesses == 0 { break; }
+        if Instant::now() >= deadline { return Err(io::Error::other("The Windows job did not stop")); }
+        std::thread::sleep(POLL);
+    }
+    status.code().ok_or_else(|| io::Error::other("The Windows process returned no exit code"))
 }
 
 fn read<R: Read + AsRawHandle>(pipe: &mut Option<R>) -> Vec<u8> {
