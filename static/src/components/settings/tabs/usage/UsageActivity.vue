@@ -493,6 +493,9 @@ watch(
   grid-template-columns: 24px auto;
   column-gap: 6px;
   width: max-content;
+  /* Keep the cell outline inside the scrollable area at the top and end. */
+  padding-block-start: 3px;
+  padding-inline-end: 3px;
 }
 
 .usage-heat-days {
