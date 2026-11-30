@@ -170,8 +170,8 @@ impl Lifecycle {
         let mut state = flow.state.lock().await;
         if let Stage::Committed(registration) = &state.stage {
             state.stage = Stage::Completed(registration.clone());
-            state.models_refresh_failed =
-                result.result.get("refreshed") != Some(&Value::Bool(true));
+            state.models_refresh_failed = result.error().is_some();
+            state.models_fallback = result.result.get("fallback").and_then(Value::as_str).map(str::to_owned);
         }
     }
 
@@ -314,6 +314,7 @@ struct FlowState {
     stage: Stage,
     user_code: Option<String>,
     models_refresh_failed: bool,
+    models_fallback: Option<String>,
 }
 
 impl FlowState {
@@ -333,6 +334,7 @@ impl FlowState {
         let mut payload = json!({
             "status": status, "error": error, "flow_mode": mode.label(),
             "models_refresh_failed": self.models_refresh_failed,
+            "models_fallback": self.models_fallback,
             "account_id": registration.and_then(|value| value.account_id.as_deref()),
             "connection_id": registration.map(|value| &value.connection.id),
             "account_hash": registration.map(|value| &value.hash),
@@ -374,6 +376,7 @@ impl Flow {
                 stage: Stage::Pending(phase),
                 user_code: None,
                 models_refresh_failed: false,
+                models_fallback: None,
             }),
         }
     }

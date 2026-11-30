@@ -150,9 +150,11 @@ ChatGPT 订阅连接行额外带 `account_hash`，`auth="codex_oauth"`。
 重新拉取该连接（一个 Key）的模型。响应 `{ success, models_count, provider, models_error? }`；连接不存在 404 / 拉取失败 success=false（旧模型列表保留）。
 
 > 注：ChatGPT 订阅连接（`auth=codex_oauth`）的刷新走
-> `POST /api/codex/models/refresh?account_id=<connection_id>`（见 server/codex_auth.py），
-> 响应同样携带 `models_count`（含 ETag 304 路径，取当前缓存原始总数），
-> 前端「提供商」分区统一按 `models_count` 展示「已刷新，共 N 个模型」。
+> `POST /api/codex/models/refresh?account_id=<connection_id>` 由 Rust `providers/codex_oauth.rs` 处理。`models_count` 含隐藏模型，304 时取该账号缓存总数。最新目录同步成功时显示刷新数量。
+>
+> npm 版本发现和同版本目录 GET 遇到暂时性网络错误、408、429 或 5xx 时各最多重试两次。同步失败后保留该账号上次成功写入的目录及时间戳，返回 `refreshed=false, fallback=cache`。无目录的账号才尝试备用版本。备用目录写入成功时返回 `refreshed=true, fallback=bootstrap`，仍带最新目录同步的 `error`。两种情形均提示「无法同步最新模型」。无可用目录时返回 `fallback=empty`。
+>
+> 随版本发布核对 npm 的 `@openai/codex/latest`，用该版本实测订阅模型接口后更新 `DEFAULT_CLIENT_VERSION`。首次同步采用的备用版本至少为此值。
 
 ### POST /api/providers/refresh-all
 

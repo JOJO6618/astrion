@@ -33,7 +33,7 @@ const {
   deviceStarting,
   exchanging,
   refreshingModels,
-  modelsRefreshFailed,
+  modelsSyncWarning,
   errorText,
   userCode,
   verificationUri,
@@ -72,8 +72,8 @@ const {
 
     <template v-if="completed">
       <p class="provider-form-note">{{ $t('settings.codexConnectSuccess') }}</p>
-      <div v-if="modelsRefreshFailed" class="provider-form-error">
-        {{ $t('settings.codexModelsRefreshFailed') }}
+      <div v-if="modelsSyncWarning" class="provider-form-error">
+        {{ modelsSyncWarning }}
       </div>
       <div class="provider-form-actions">
         <button type="button" class="provider-form-btn primary" @click="emit('close')">

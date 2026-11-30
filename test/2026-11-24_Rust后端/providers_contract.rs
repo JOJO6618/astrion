@@ -28,6 +28,9 @@ use uuid::Uuid;
 use super::{ProviderConfig, codex_router, router};
 use crate::web_auth::BrowserSession;
 
+#[path = "../2026-11-30_模型目录同步/codex_catalog_sync.rs"]
+mod catalog_sync;
+
 const SECRET: &str = "sk-fixture-provider-secret-0123456789";
 
 struct Fixture {
@@ -2031,7 +2034,11 @@ async fn refresh_all_appends_ready_codex_accounts_and_reports_each_failure() {
         json!("old-model"),
         "failed account keeps its previous model list"
     );
-    assert_eq!(codex.model_requests.lock().unwrap().len(), 2);
+    assert_eq!(
+        codex.model_requests.lock().unwrap().len(),
+        4,
+        "legacy succeeds with the npm version; the failed account retries it three times"
+    );
 }
 
 async fn inject_test_session(

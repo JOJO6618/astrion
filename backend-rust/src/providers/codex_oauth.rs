@@ -43,9 +43,11 @@ const TOKEN_URL: &str = "https://auth.openai.com/oauth/token";
 const NPM_LATEST_URL: &str = "https://registry.npmjs.org/@openai%2fcodex/latest";
 const USAGE_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
 pub(super) const OAUTH_CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
-const DEFAULT_CLIENT_VERSION: &str = "0.153.4";
+// Recheck @openai/codex/latest and its model directory when cutting a release.
+const DEFAULT_CLIENT_VERSION: &str = "0.172.0";
 const REFRESH_SKEW_SECONDS: i64 = 300;
 
+mod catalog;
 mod settings;
 
 const MODELS_TIMEOUT: Duration = Duration::from_secs(30);
@@ -190,8 +192,7 @@ impl CodexResponsesAuthorization {
         headers.insert("originator", HeaderValue::from_static("codex_cli_rs"));
         headers.insert(
             "session_id",
-            HeaderValue::from_str(session_id)
-                .map_err(|error| format!("request_error: {error}"))?,
+            HeaderValue::from_str(session_id).map_err(|error| format!("request_error: {error}"))?,
         );
         headers.insert(
             AUTHORIZATION,
@@ -477,7 +478,10 @@ pub(super) fn router(config: ProviderConfig) -> Router {
     let state = Providers::new(config);
     Router::new()
         .route("/api/codex/accounts", get(accounts_endpoint))
-        .route("/api/codex/settings", get(settings::get_settings).post(settings::save_settings))
+        .route(
+            "/api/codex/settings",
+            get(settings::get_settings).post(settings::save_settings),
+        )
         .route("/api/codex/models/refresh", post(refresh_endpoint))
         .route_layer(middleware::from_fn(require_admin_session))
         .with_state(state)
@@ -589,15 +593,9 @@ async fn refresh_account_locked(config: &CodexConfig, account_id: &str) -> Outco
         Err(error) => return fallback(cache_path, result, error),
     };
     let cache = read_object(&cache_path);
-    let cached_version = cache["client_version"].as_str();
-    let global_version = settings::version(&read_object(&config.data_dir.join("codex_models.json")));
-    let discovered = discover_version(config).await;
-    let mut candidates = Vec::new();
-    for version in discovered.iter().chain(std::iter::once(&global_version)) {
-        if !version.is_empty() && !candidates.contains(version) {
-            candidates.push(version.clone());
-        }
-    }
+    let has_cache = cache["models"]
+        .as_array()
+        .is_some_and(|models| !models.is_empty());
     let headers = match request_headers(&credential, &access) {
         Ok(headers) => headers,
         Err(error) => return fallback(cache_path, result, error),
@@ -606,62 +604,74 @@ async fn refresh_account_locked(config: &CodexConfig, account_id: &str) -> Outco
         Ok(client) => client,
         Err(error) => return fallback(cache_path, result, error),
     };
-    let mut last_error = "models_request_failed".to_owned();
-    for version in candidates {
-        let mut request = client
-            .get(&config.models_url)
-            .query(&[("client_version", version.as_str())])
-            .timeout(MODELS_TIMEOUT)
-            .headers(headers.clone());
-        let matches_cache = Some(version.as_str()) == cached_version;
-        if matches_cache
-            && let Some(etag) = cache["etag"].as_str().filter(|etag| !etag.is_empty())
-        {
-            request = request.header(reqwest::header::IF_NONE_MATCH, etag);
+    let discovery = catalog::discover(config, &client).await;
+    let mut last_error = String::new();
+    let latest = match discovery {
+        Ok(version) => Some(version),
+        Err(error) if has_cache => return fallback(cache_path, result, error),
+        Err(error) => {
+            last_error = error;
+            None
         }
-        let response = match request.send().await {
-            Ok(response) => response,
+    };
+    let global_version =
+        settings::version(&read_object(&config.data_dir.join("codex_models.json")));
+    let bootstrap = catalog::bootstrap_version(&global_version);
+    let spare = (!has_cache && latest.as_deref() != Some(bootstrap)).then_some(bootstrap);
+    for version in latest.as_deref().into_iter().chain(spare) {
+        let is_latest = latest.as_deref() == Some(version);
+        let etag = cache["etag"].as_str().filter(|s| {
+            !s.is_empty() && has_cache && cache["client_version"].as_str() == Some(version)
+        });
+        let reply = catalog::get(|| {
+            let request = client
+                .get(&config.models_url)
+                .query(&[("client_version", version)])
+                .timeout(MODELS_TIMEOUT)
+                .headers(headers.clone());
+            match etag {
+                Some(tag) => request.header(reqwest::header::IF_NONE_MATCH, tag),
+                None => request,
+            }
+        })
+        .await;
+        let (body, etag) = match reply {
             Err(error) => {
-                last_error = error.to_string();
+                // Another client version cannot resolve authorization or a rate limit.
+                if matches!(
+                    error.as_str(),
+                    "http_401" | "http_403" | "http_429" | "http_503"
+                ) {
+                    return fallback(cache_path, result, error);
+                }
+                last_error = error;
                 continue;
             }
-        };
-        if response.status() == reqwest::StatusCode::NOT_MODIFIED && matches_cache {
-            let mut current = read_object(&cache_path);
-            if let Some(current) = current.as_object_mut() {
-                current.insert("fetched_at".into(), json!(now_iso()));
-                current.insert("source".into(), json!("online"));
-            }
-            if let Err(error) = write_private_json(&cache_path, &current).await {
-                return fallback(cache_path, result, error);
-            }
-            result.insert("refreshed".into(), json!(true));
-            result.insert("not_modified".into(), json!(true));
-            let count = current["models"].as_array().map(Vec::len).unwrap_or(0);
-            result.insert("count".into(), json!(count));
-            result.insert("client_version".into(), json!(version));
-            result.insert("version_source".into(), json!("cache"));
-            return Outcome {
-                result,
-                count: Some(count),
-                total_models: count,
-            };
-        }
-        if response.status() != reqwest::StatusCode::OK {
-            last_error = format!("http_{}", response.status().as_u16());
-            continue;
-        }
-        let etag = response
-            .headers()
-            .get(reqwest::header::ETAG)
-            .and_then(|value| value.to_str().ok())
-            .filter(|value| !value.is_empty())
-            .map(str::to_owned);
-        let body: Value = match response.json().await {
-            Ok(body) => body,
-            Err(error) => {
-                last_error = format!("bad_json: {error}");
+            Ok(catalog::Reply::Json(body, tag)) => (body, tag),
+            Ok(catalog::Reply::NotModified) if etag.is_none() => {
+                last_error = "unexpected_304".into();
                 continue;
+            }
+            Ok(catalog::Reply::NotModified) => {
+                let mut current = read_object(&cache_path);
+                if let Some(current) = current.as_object_mut() {
+                    current.insert("fetched_at".into(), json!(now_iso()));
+                    current.insert("source".into(), json!("online"));
+                }
+                if let Err(error) = write_private_json(&cache_path, &current).await {
+                    return fallback(cache_path, result, error);
+                }
+                result.insert("refreshed".into(), json!(true));
+                result.insert("not_modified".into(), json!(true));
+                let count = current["models"].as_array().map(Vec::len).unwrap_or(0);
+                result.insert("count".into(), json!(count));
+                result.insert("client_version".into(), json!(version));
+                result.insert("version_source".into(), json!("cache"));
+                return Outcome {
+                    result,
+                    count: Some(count),
+                    total_models: count,
+                };
             }
         };
         let models = body["models"].as_array().cloned().unwrap_or_default();
@@ -691,27 +701,18 @@ async fn refresh_account_locked(config: &CodexConfig, account_id: &str) -> Outco
         result.insert("client_version".into(), json!(version));
         result.insert(
             "version_source".into(),
-            json!(if discovered.as_deref() == Some(version.as_str()) {
-                "npm_latest"
-            } else {
-                "cache"
-            }),
+            json!(if is_latest { "npm_latest" } else { "bootstrap" }),
         );
-        if version != global_version {
-            result.insert("version_fallback".into(), json!(false));
+        result.insert("version_fallback".into(), json!(!is_latest));
+        if !is_latest {
+            result.insert("fallback".into(), json!("bootstrap"));
+            result.insert("error".into(), json!(last_error));
         }
         return Outcome {
             result,
             count: Some(count),
             total_models: count,
         };
-    }
-    result.insert("error".into(), json!(last_error));
-    if discovered
-        .as_deref()
-        .is_some_and(|version| version != global_version)
-    {
-        result.insert("version_fallback".into(), json!(true));
     }
     fallback(cache_path, result, last_error)
 }
@@ -747,11 +748,10 @@ pub(super) async fn oauth_client_with_connect_timeout(
         return Ok(client.clone());
     }
     let data_dir = config.data_dir().to_owned();
-    let config_file = tokio::task::spawn_blocking(move || {
-        read_object(&data_dir.join("codex_models.json"))
-    })
-    .await
-    .map_err(|error| format!("proxy_read_error: {error}"))?;
+    let config_file =
+        tokio::task::spawn_blocking(move || read_object(&data_dir.join("codex_models.json")))
+            .await
+            .map_err(|error| format!("proxy_read_error: {error}"))?;
     // 显式配置低于环境变量、高于系统代理；三者都为空时直连。
     let configured = settings::configured_proxy(&config_file);
     let proxy = crate::net::resolve(configured.as_deref());
@@ -936,29 +936,6 @@ fn token_is_fresh(token: &str) -> bool {
     }
 }
 
-async fn discover_version(config: &CodexConfig) -> Option<String> {
-    if config.npm_latest_url.is_empty() {
-        return None;
-    }
-    let client = oauth_client(config).await.ok()?;
-    let response = client
-        .get(&config.npm_latest_url)
-        .timeout(VERSION_TIMEOUT)
-        .header(reqwest::header::ACCEPT, "application/json")
-        .send()
-        .await
-        .ok()?;
-    if response.status() != reqwest::StatusCode::OK {
-        return None;
-    }
-    let version = response.json::<Value>().await.ok()?["version"]
-        .as_str()
-        .map(str::trim)
-        .filter(|version| valid_version(version))?
-        .to_owned();
-    Some(version)
-}
-
 fn valid_version(version: &str) -> bool {
     if version.is_empty() || version.len() > 64 {
         return false;
@@ -1052,6 +1029,7 @@ pub(super) async fn refresh_ready_accounts(config: &CodexConfig) -> Vec<Value> {
             "id": account.id,
             "success": error.is_empty(),
             "models_count": outcome.count,
+            "fallback": outcome.result.get("fallback"),
             "error": error,
         }));
     }
