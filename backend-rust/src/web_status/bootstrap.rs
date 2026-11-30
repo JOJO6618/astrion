@@ -11,7 +11,7 @@ pub(super) fn build(
     snapshot: WebConversationSnapshot,
 ) -> Value {
     let WebConversationSnapshot {
-        mut document, activity, goal_progress, compression, pending_user_questions,
+        mut document, title_pending, activity, goal_progress, compression, pending_user_questions,
         pending_plan_approvals, pending_tool_approvals, resolved_tool_approval_ids, approval_review_records,
         has_running_background_commands, has_running_multi_agent,
     } = snapshot;
@@ -34,6 +34,9 @@ pub(super) fn build(
     let uses_worktree = metadata["git_worktree_enabled"] == true;
     let mut meta = json!({
         "title": document["title"].as_str().unwrap_or("未知对话"),
+        "title_locked": metadata["title_locked"] == true,
+        "title_pending": title_pending,
+        "created_at": document["created_at"],
         "run_mode": run, "thinking_mode": thinking.unwrap_or(run != "fast"),
         "reasoning_effort": reasoning_effort(&metadata["reasoning_effort"]),
         "model_key": metadata["model_key"].as_str(),

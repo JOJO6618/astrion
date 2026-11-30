@@ -417,6 +417,9 @@ async fn conversation_bootstrap_projects_disk_data_and_workspace_scope() {
     assert!(!result.to_string().contains("synthetic-private-policy"));
     let data = &result["data"];
     assert_eq!(data["messages"].as_array().unwrap().len(), 2);
+    assert_eq!(data["meta"]["title_locked"], true);
+    assert_eq!(data["meta"]["title_pending"], false);
+    assert_eq!(data["meta"]["created_at"], "2024-09-05T11:22:33.019");
     assert_eq!(data["meta"]["run_mode"], "thinking");
     assert_eq!(
         data["meta"]["pending_runtime_modes"]["permission_mode"],
