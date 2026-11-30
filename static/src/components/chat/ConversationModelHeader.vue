@@ -35,16 +35,13 @@
       </svg>
     </button>
 
-    <div
-      v-if="mobile"
-      class="mobile-topbar-title"
-      :title="currentConversationTitle || $t('overlay.unnamedConversation')"
-    >
-      {{ currentConversationTitle || $t('overlay.unnamedConversation') }}
-    </div>
-    <span v-else class="conversation-ribbon__text">{{
-      titleTypingText || currentConversationTitle
-    }}</span>
+    <ConversationTitle
+      :mobile="mobile"
+      :identity="conversationIdentity"
+      :title="currentConversationTitle"
+      :wait-until="titleWaitUntil"
+      :animate-on-creation="animateTitleOnCreation"
+    />
 
     <transition name="header-menu">
       <div
@@ -88,14 +85,17 @@ import { computed } from 'vue';
 import type { ReasoningEffort } from '@/stores/personalization';
 import type { ReasoningCapability, ReasoningChange } from '@/utils/reasoningStops';
 import ModelEffortPanel from './ModelEffortPanel.vue';
+import ConversationTitle from './ConversationTitle.vue';
 const props = defineProps<{
   mobile?: boolean;
   headerMenuOpen: boolean;
   isConnected: boolean;
   currentModelLabel: string;
   headerEffortLabel: string;
-  titleTypingText?: string;
+  conversationIdentity: string;
   currentConversationTitle: string;
+  titleWaitUntil: number;
+  animateTitleOnCreation?: boolean;
   modelMenuSearchQuery: string;
   filteredGroupedModelOptions: any[];
   isModelGroupCollapsed: (id: string) => boolean;

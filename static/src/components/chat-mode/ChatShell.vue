@@ -51,7 +51,10 @@
                     .toLowerCase() || 'default'
                 : ''
             "
-            :current-conversation-title="title"
+            :conversation-identity="chat.cid"
+            :current-conversation-title="headerTitle"
+            :title-wait-until="titleWaitUntil"
+            :animate-title-on-creation="animateTitleOnCreation"
             v-model:model-menu-search-query="modelMenuSearchQuery"
             :filtered-grouped-model-options="groups"
             :is-model-group-collapsed="(id) => collapsedGroups.has(id)"
@@ -417,7 +420,9 @@ const {
   isMobile,
   messages,
   avatarStatus,
-  title,
+  headerTitle,
+  titleWaitUntil,
+  animateTitleOnCreation,
   modelOptions,
   currentModel,
   groups,

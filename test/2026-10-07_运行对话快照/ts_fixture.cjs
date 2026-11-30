@@ -20,6 +20,9 @@ function compile(file, imports = {}, globals = {}) {
     Date, console: { log: noop, warn: noop, error: noop },
     require: (key) => {
       if (Object.hasOwn(imports, key)) return imports[key];
+      if (key === '@/composables/useConversationTitle') {
+        return compile('static/src/composables/useConversationTitle.ts', { vue: require('vue') });
+      }
       if (['@/utils/generatingLabel', '@/utils/taskErrorToast'].includes(key)) {
         return compile(`static/src/utils/${key.split('/').pop()}.ts`, { '@/locales': imports['@/locales'] || locale }, globals);
       }

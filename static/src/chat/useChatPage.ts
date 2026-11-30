@@ -3,9 +3,10 @@ import { t } from '@/locales';
 import { useChat } from './useChat';
 import { useChatDraft } from './useChatDraft';
 import { command, operationId, uploadMedia } from './api';
-import type { ChatMessage } from './types';
+import { textOf, type ChatMessage } from './types';
 import { visibleHandoffs } from './handoff';
 import { toDisplayMessages } from './display';
+import { conversationTitleDeadline, firstMessageTitle } from '@/composables/useConversationTitle';
 import { resolveAvatarStatus } from '@/utils/avatarStatus';
 import { taskErrorToast } from '@/utils/taskErrorToast';
 import { useConversationTabsStore } from '@/stores/conversationTabs';
@@ -71,6 +72,26 @@ export function useChatPage() {
     })
   );
   const title = computed(() => chat.document?.title || '');
+  const titleLocked = computed(() => chat.document?.metadata.title_locked === true);
+  const titleDeadline = computed(() => conversationTitleDeadline(chat.document?.created_at));
+  const titleWaitUntil = computed(() => {
+    // Chat saves a default label until automatic naming or a manual rename.
+    const placeholder =
+      !title.value || title.value === '\u65b0\u5bf9\u8bdd' || title.value === 'New Chat';
+    return !titleLocked.value && placeholder ? titleDeadline.value : 0;
+  });
+  const headerTitle = computed(() => {
+    if (!titleWaitUntil.value) return title.value;
+    const first = chat.document?.messages.find((message) => message.role === 'user');
+    return (first && firstMessageTitle(textOf(first))) || t('common.newConversation');
+  });
+  const animateTitleOnCreation = computed(
+    () =>
+      !!chat.cid &&
+      chat.createdOnSend === chat.cid &&
+      titleLocked.value &&
+      titleDeadline.value > Date.now()
+  );
   const modelOptions = computed(() =>
     models.visibleModels.map((model) => ({
       ...model,
@@ -198,10 +219,20 @@ export function useChatPage() {
     await run(async () => {
       const result = await chat.send(text, [...draft.media]);
       if (!result) return;
-      if (!oldCid && tabs.enabled && tabKey)
-        await tabs.bindConversation(tabKey, '', result.conversation_id, '');
-      if (!result.ownsPage || draft.identity !== owner || chat.cid !== result.conversation_id)
-        return;
+      const owns = () =>
+        alive && result.ownsPage && draft.identity === owner && chat.cid === result.conversation_id;
+      if (!oldCid && tabs.enabled && tabKey) {
+        const bound = await tabs.bindConversation(
+          tabKey,
+          '',
+          result.conversation_id,
+          owns() && titleLocked.value ? title.value : ''
+        );
+        if (bound?.bound && owns() && titleLocked.value) {
+          void tabs.updateTitle(result.conversation_id, title.value, '');
+        }
+      }
+      if (!owns()) return;
       if (draft.text === text && JSON.stringify(draft.media) === media) draft.clear();
       if (!oldCid) await draft.open(chat.settings?.username || '', chat.cid);
     });
@@ -299,10 +330,10 @@ export function useChatPage() {
       editing.value = null;
     }
   );
-  watch(title, (value) => {
+  watch([() => chat.cid, title, titleLocked], ([id, value, locked]) => {
     conversations.currentConversationTitle = value;
-    if (chat.cid && chat.document?.metadata.title_locked === true) {
-      tabs.updateTitle(chat.cid, value, '');
+    if (id && locked) {
+      void tabs.updateTitle(id, value, '');
     }
   });
   watch(
@@ -383,7 +414,9 @@ export function useChatPage() {
     isMobile,
     messages,
     avatarStatus,
-    title,
+    headerTitle,
+    titleWaitUntil,
+    animateTitleOnCreation,
     modelOptions,
     currentModel,
     groups,
