@@ -14,7 +14,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use super::super::{Status, store::Task};
 use super::{
     Reply, Runtime, RuntimeError, Store, error_reply, files, mutations, normalize_id,
-    open_data_directory, python_bool, shallow_write, storage, transaction, verify_record_owner,
+    open_data_directory, python_bool, storage, transaction, verify_record_owner,
     verify_workspace_binding,
 };
 use crate::workspace_catalog::RegisteredWorkspace;
@@ -39,15 +39,7 @@ async fn toggle(
         id,
         payload,
         |store, workspace, id, body| {
-            mutations::configure(
-                store,
-                workspace,
-                id,
-                python_bool(&body["enabled"]),
-                body["tracking_mode"].as_str(),
-                None,
-                None,
-            )
+            mutations::configure(store, workspace, id, python_bool(&body["enabled"]), None)
         },
     )
     .await
@@ -59,7 +51,17 @@ async fn restore(
     Path(id): Path<String>,
     payload: Result<Json<Value>, JsonRejection>,
 ) -> Reply {
-    mutate(runtime, workspace, id, payload, mutations::restore).await
+    let Ok(Json(body)) = payload else { return error_reply(RuntimeError::bad_request("Expected a JSON object")); };
+    if !body.is_object() { return error_reply(RuntimeError::bad_request("Expected a JSON object")); }
+    match tokio::task::spawn_blocking(move || super::actor_routes::restore(&runtime,&workspace,&id,&body)).await {
+        Ok(Ok(data)) => (StatusCode::OK, Json(json!({"success": true, "data": data}))),
+        Ok(Err(failure)) => {
+            let (code,Json(mut result))=error_reply(failure.error);
+            if let Some(report)=failure.report {result["report_path"]=json!(report.report_path);result["files"]=json!(report.files);}
+            (code,Json(result))
+        }
+        Err(_) => error_reply(RuntimeError::storage("Versioning restore interrupted")),
+    }
 }
 
 async fn mutate(
@@ -79,7 +81,7 @@ async fn mutate(
         let store = runtime.store()?;
         let id = normalize_id(&id);
         verify_workspace_binding(&store, &workspace.id, Some(&workspace.path))?;
-        recover_pending(&store, &workspace.id, &id)?;
+        super::actor_routes::recover(&runtime,&store,&workspace.id,&id)?;
         require_idle(&store, &workspace.id, Some(&id))?;
         operation(&store, &workspace.id, &id, &body)
     })
@@ -97,24 +99,44 @@ pub(in crate::runtime) fn set_enabled_on_create(
     id: &str,
     initial_document: Option<&Value>,
 ) -> Result<(), RuntimeError> {
-    let defaults = crate::web_assets::personalization::versioning_defaults(&store.data_dir)
-        .map_err(storage)?;
-    if defaults.enabled {
-        let tracking = if defaults.full_backup {
-            super::WORKSPACE_AND_CONVERSATION
-        } else {
-            super::CONVERSATION_ONLY
-        };
-        mutations::configure(store, workspace, id, true, Some(tracking), Some(defaults.full_backup), initial_document)?;
+    if crate::web_assets::personalization::versioning_enabled_by_default(&store.data_dir)
+        .map_err(storage)?
+    {
+        mutations::configure(store, workspace, id, true, initial_document)?;
     }
     Ok(())
 }
 
+type RecoveryAuthorization<'a> = dyn Fn(&str, Option<&str>, &FilePath, &str) -> Result<(), RuntimeError> + 'a;
+type ChildCommitState<'a> = dyn Fn(&str, &str, &str) -> Result<bool, RuntimeError> + 'a;
+
 /// Run before reading a session for Agent admission, while holding the Store lock.
+#[cfg(test)]
 pub(in crate::runtime) fn recover_pending(
     store: &Store,
     workspace: &str,
     id: &str,
+) -> Result<(), RuntimeError> {
+    recover_pending_inner(store, workspace, id, None)
+}
+
+/// The callbacks bind the recovered source and actor to their current permissions,
+/// historical execution roots, and child archive while the Store lock is held.
+pub(in crate::runtime) fn recover_pending_authorized(
+    store: &Store,
+    workspace: &str,
+    id: &str,
+    authorize: impl Fn(&str, Option<&str>, &FilePath, &str) -> Result<(), RuntimeError>,
+    child_applied: impl Fn(&str, &str, &str) -> Result<bool, RuntimeError>,
+) -> Result<(), RuntimeError> {
+    recover_pending_inner(store, workspace, id, Some((&authorize, &child_applied)))
+}
+
+fn recover_pending_inner(
+    store: &Store,
+    workspace: &str,
+    id: &str,
+    checks: Option<(&RecoveryAuthorization<'_>, &ChildCommitState<'_>)>,
 ) -> Result<(), RuntimeError> {
     store.conversation_path(workspace, id)?;
     let data = open_data_directory(&store.data_dir).map_err(storage)?;
@@ -122,14 +144,14 @@ pub(in crate::runtime) fn recover_pending(
         return Ok(());
     };
     if let Some(source) = transaction::pending_workspace(&records, workspace)? {
-        if !recover_source(store, &data, &records, workspace, &source)? {
+        if !recover_source(store, &data, &records, workspace, &source, checks)? {
             transaction::clear_workspace(&records, workspace)?;
         }
         if source == id {
             return Ok(());
         }
     }
-    recover_source(store, &data, &records, workspace, id).map(|_| ())
+    recover_source(store, &data, &records, workspace, id, checks).map(|_| ())
 }
 
 fn recover_source(
@@ -138,28 +160,40 @@ fn recover_source(
     records: &cap_std::fs::Dir,
     workspace: &str,
     id: &str,
+    checks: Option<(&RecoveryAuthorization<'_>, &ChildCommitState<'_>)>,
 ) -> Result<bool, RuntimeError> {
     store.conversation_path(workspace, id)?;
     let Some(marker) = files::child(records, id, false).map_err(storage)? else {
         return Ok(false);
     };
+    if transaction::pending(&marker)?.is_none() {
+        return Ok(false);
+    }
+    verify_record_owner(store, data, workspace, id)?;
+    let _lock = files::lock(&marker).map_err(storage)?;
     let Some(journal) = transaction::pending(&marker)? else {
         return Ok(false);
     };
-    verify_record_owner(store, data, workspace, id)?;
-    let _lock = files::lock(&marker).map_err(storage)?;
-    require_idle(
-        store,
-        workspace,
-        if journal.affects_workspace() {
-            None
-        } else {
-            Some(id)
-        },
-    )?;
+    require_idle(store, workspace, if journal.affects_workspace() { None } else { Some(id) })?;
     let (header, _) = store.header(workspace, id)?;
-    let root = execution_root(store, workspace, &header)?;
-    transaction::recover(store, &marker, records, workspace, id, &root, journal)?;
+    verify_workspace_binding(store, workspace, None)?;
+    let bound = &store.workspaces[workspace];
+    super::super::goals::verify_conversation_root(bound, &header)?;
+    let root = if checks.is_none() || journal.legacy_execution_root().is_some() {
+        execution_root(store, workspace, &header)?
+    } else {
+        bound.clone()
+    };
+    if let Some((authorize, child_applied)) = checks {
+        let actor = journal.actor_id().map(str::to_owned);
+        transaction::recover_authorized(
+            store, &marker, records, workspace, id, &root, journal,
+            |root, path| authorize(id, actor.as_deref(), root, path),
+            |actor, token| child_applied(id, actor, token),
+        )?;
+    } else {
+        transaction::recover(store, &marker, records, workspace, id, &root, journal)?;
+    }
     Ok(true)
 }
 
@@ -195,83 +229,62 @@ pub(super) fn execution_root(
     )
 }
 
-/// Take the pre-edit backup only for an authorized write in an enabled shallow Agent task.
-pub(in crate::runtime) fn track_edit(
+/// Capture the pre-admission message prefix before any work from this input can run.
+pub(in crate::runtime) fn record_start(
     store: &Store,
-    task_id: &str,
-    raw_path: &str,
-) -> Result<(), RuntimeError> {
-    let task = store
-        .tasks
-        .get(task_id)
-        .ok_or_else(RuntimeError::task_not_found)?;
-    if task.status != Status::Running || !eligible(task) || is_runtime_path(raw_path) {
-        return Ok(());
+    task: &Task,
+    before: &Value,
+    prior_count: usize,
+) -> Result<Option<String>, RuntimeError> {
+    if !eligible(task) {
+        return inherit_anchor(store, task);
     }
-    let path = store.conversation_path(&task.workspace_id, &task.conversation_id)?;
-    let db = crate::conversation_db::Database::open(path.parent().unwrap()).map_err(RuntimeError::storage)?;
-    let config = db.field(&task.conversation_id, "metadata", "versioning").map_err(RuntimeError::storage)?.unwrap_or_default();
-    if !python_bool(&config["enabled"]) || mutations::is_full(&config) {
-        return Ok(());
-    }
-    let message_id = task.version_message_id.as_deref().unwrap_or(&task.start.id);
-    let records = mutations::Directories::open(store, &task.workspace_id, &task.conversation_id)?;
-    let _lock = files::lock(&records.session).map_err(storage)?;
-    let root = task_root(store, task)?;
-    shallow_write::track(
-        &records.session,
-        root,
-        &store.data_dir,
-        raw_path,
-        message_id,
-        &timestamp(),
-    )
-    .map_err(storage)
+    let anchor = task.version_message_id.as_deref()
+        .ok_or_else(|| RuntimeError::storage("Checkpoint input has no message ID"))?;
+    record_input(store, task, before, prior_count, anchor, &task.start.message)
 }
 
-/// Record the durable turn and its tracked files before releasing the task's Store lock.
+pub(in crate::runtime) fn inherit_anchor(store: &Store, task: &Task) -> Result<Option<String>, RuntimeError> {
+    let (header, _) = store.header(&task.workspace_id, &task.conversation_id)?;
+    if !python_bool(&header["metadata"]["versioning"]["enabled"]) {
+        return Ok(None);
+    }
+    mutations::latest_before_anchor(store, task)
+}
+
+pub(in crate::runtime) fn record_input(
+    store: &Store,
+    task: &Task,
+    before: &Value,
+    prior_count: usize,
+    anchor: &str,
+    message: &str,
+) -> Result<Option<String>, RuntimeError> {
+    let (header, _) = store.header(&task.workspace_id, &task.conversation_id)?;
+    if !python_bool(&header["metadata"]["versioning"]["enabled"]) {
+        return Ok(None);
+    }
+    let root = task_root(store, task)?;
+    mutations::checkpoint(store, task, &header, before, root, prior_count, anchor, message)?;
+    Ok(Some(anchor.to_owned()))
+}
+
+/// Update status without changing the prefix or the root captured during admission.
 pub(in crate::runtime) fn record_finished(
     store: &Store,
     task_id: &str,
 ) -> Result<(), RuntimeError> {
-    let task = store
-        .tasks
-        .get(task_id)
-        .ok_or_else(RuntimeError::task_not_found)?;
+    let task = store.tasks.get(task_id).ok_or_else(RuntimeError::task_not_found)?;
     let run_status = match task.status {
         Status::Succeeded => "completed",
         Status::Failed => "failed",
         Status::Stopped => "stopped",
-        Status::Running => {
-            return Err(RuntimeError::new(
-                409,
-                "Versioning requires a finished task",
-            ));
-        }
+        Status::Running => return Err(RuntimeError::new(409, "Versioning requires a finished task")),
     };
-    if !eligible(task) {
+    if task.actor_anchor.is_none() && task.version_message_id.is_none() {
         return Ok(());
     }
-    let (header, _) = store.header(&task.workspace_id, &task.conversation_id)?;
-    if !python_bool(&header["metadata"]["versioning"]["enabled"]) {
-        return Ok(());
-    }
-    if header["metadata"]["conversation_kind"] == "chat" {
-        return Ok(());
-    }
-    let Some((index, message_id)) = task_message(store, task)? else {
-        return Ok(());
-    };
-    let root = task_root(store, task)?;
-    mutations::checkpoint(
-        store,
-        task,
-        &header,
-        root,
-        index,
-        &message_id,
-        run_status,
-    )
+    mutations::finish_checkpoint(store, task, run_status)
 }
 
 fn task_root<'a>(store: &'a Store, task: &'a Task) -> Result<&'a FilePath, RuntimeError> {
@@ -282,31 +295,13 @@ fn task_root<'a>(store: &'a Store, task: &'a Task) -> Result<&'a FilePath, Runti
         .unwrap_or(&store.workspaces[&task.workspace_id]))
 }
 
-fn task_message(store: &Store, task: &Task) -> Result<Option<(usize, String)>, RuntimeError> {
-    let time = OffsetDateTime::from_unix_timestamp_nanos(
-        (task.start.created_at * 1_000_000_000.0).round() as i128,
-    )
-    .ok().and_then(|stamp| stamp.format(&Rfc3339).ok());
-    let Some(time) = time else { return Ok(None); };
-    let anchor = mutations::database(store, &task.workspace_id, &task.conversation_id)?
-        .checkpoint_anchor(&task.conversation_id, task.version_message_id.as_deref(), &time, &task.start.message)
-        .map_err(RuntimeError::storage)?;
-    Ok(anchor.map(|(index, id)| (index, id.unwrap_or_else(|| task.start.id.clone()))))
-}
-
-fn eligible(task: &Task) -> bool {
-    let text = task.start.message.trim();
-    !text.is_empty()
-        && !text.starts_with("这是一句系统自动发送的user消息")
+pub(super) fn eligible(task: &Task) -> bool {
+    !task.start.message.trim().is_empty()
         && !matches!(
             task.start.message_source.as_deref(),
-            Some("git_review" | "workflow" | "goal_recovery" | "goal_review" | "goal_prompt")
+            Some("git_review" | "workflow" | "schedule" | "goal_recovery" | "goal_review" | "goal_prompt"
+                | "background_command" | "sub_agent")
         )
-}
-
-fn is_runtime_path(path: &str) -> bool {
-    path.split(['/', '\\'])
-        .any(|part| part.eq_ignore_ascii_case(".astrion") || part.eq_ignore_ascii_case(".git"))
 }
 
 pub(super) fn timestamp() -> String {

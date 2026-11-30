@@ -37,7 +37,6 @@ const {
   personalization,
   selectDefaultPermissionMode,
   selectDefaultWorkMode,
-  selectVersioningBackupMode,
   permissionModeOptions,
   permissionDescKey,
   wsDescKey,
@@ -58,18 +57,6 @@ const workModeItems = computed(() =>
     description: t(option.descKey)
   }))
 );
-const backupModeItems = computed(() => [
-  {
-    value: 'shallow',
-    label: t('personalization.shallowBackup'),
-    description: t('personalization.shallowBackupDesc')
-  },
-  {
-    value: 'full',
-    label: t('personalization.fullBackup'),
-    description: t(wsDescKey('personalization.fullBackupDesc'))
-  }
-]);
 </script>
 
 <template>
@@ -238,19 +225,6 @@ const backupModeItems = computed(() => [
             })
           " /><UiSwitch decorative :checked="form.versioning_enabled_by_default"
       /></label>
-
-      <div class="stg-select-row">
-        <span class="stg-row-copy"
-          ><span class="stg-row-title">{{ $t('personalization.backupModeTitle') }}</span
-          ><span class="stg-row-desc">{{ $t('personalization.backupModeDesc') }}</span></span
-        >
-        <UiSelect
-          :model-value="form.versioning_backup_mode"
-          :options="backupModeItems"
-          align-end
-          @update:model-value="selectVersioningBackupMode"
-        />
-      </div>
 
       <label class="stg-toggle-row"
         ><span class="stg-row-copy"

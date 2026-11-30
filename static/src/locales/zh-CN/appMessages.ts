@@ -84,8 +84,6 @@ export default {
   noMixedMediaMessage: '视频与图片需分开发送，每条仅包含一种媒体',
   videoProcessingTitle: '视频处理中',
   videoProcessingMessage: '读取视频需要较长时间，请耐心等待',
-  initializingBackupTitle: '正在初始化备份',
-  initializingBackupMessage: '正在创建完整工作区快照，请稍候...',
   createConversationFailed: '创建对话失败',
   stopRequestedTitle: '停止请求已发送',
   stopRequestedMessage: '若主对话未停止，请稍候；后台任务可通过状态栏单独停止',
@@ -132,17 +130,19 @@ export default {
   versioningOn: '已开启',
   versioningOff: '已关闭',
   versioningSwitchFailed: '切换失败',
-  versioningDetailParseFailed: '详情响应解析失败',
   versioningLoadDetailFailed: '加载详情失败',
-  versioningScopeConversationOnly: '仅回溯对话',
-  versioningScopeConversationAndWorkspace: '回溯对话和工作区',
+  versioningScopeConversationOnly: '对话',
+  versioningScopeConversationAndWorkspace: '对话和工作区',
   versioningModeCopy: '复制对话',
   versioningModeOverwrite: '覆盖当前对话',
   versioningRestoreConfirmTitle: '确认回溯',
-  versioningRestoreConfirmMessage: '将{scope}到输入 #{seq} 对应的状态，并{mode}。是否继续？',
+  versioningRestoreConfirmMessage:
+    '回溯对象是{actor}。将{scope}恢复到输入 #{seq} 对应的状态，并{mode}。是否继续？',
+  versioningRestoreBeforeConfirmMessage:
+    '回溯对象是{actor}。将{scope}恢复到指令 #{seq} 之前，并{mode}。是否继续？',
+  versioningRestoreActorOverwrite: '覆盖子智能体的记录',
   versioningRestoreConfirmText: '回溯',
   versioningRestoreFailed: '回溯失败',
-  versioningRestoreConversationTitle: '版本回溯对话',
   versioningRestoreCopyDone: '已复制并回溯到新对话',
   versioningRestoreDone: '回溯完成'
 } as const;

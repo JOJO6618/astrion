@@ -351,6 +351,7 @@ pub(super) fn finish(
 
 #[derive(Default)]
 pub(super) struct Consumed {
+    actor_anchor: Option<String>,
     durable: Vec<Value>,
     model: Vec<Value>,
 }
@@ -358,6 +359,7 @@ pub(super) struct Consumed {
 impl Consumed {
     pub(super) fn publish(self, task: &mut Task) -> Vec<Value> {
         task.guidance_count = 0;
+        if let Some(anchor) = self.actor_anchor { task.actor_anchor = Some(anchor); }
         for message in self.durable {
             let metadata = &message["metadata"];
             let mut event = metadata.as_object().expect("guidance metadata").clone();
@@ -382,7 +384,7 @@ pub(super) fn consume(
     preceding: &[Value],
     ts: f64,
 ) -> Result<Consumed, RuntimeError> {
-    let (document,_) = store.header(&task.workspace_id,&task.conversation_id)?;
+    let (document, prior_count) = store.header(&task.workspace_id,&task.conversation_id)?;
     let state = &document["metadata"][QUEUE];
     let mut durable = Vec::new();
     let workspace = &store.workspaces[&task.workspace_id];
@@ -418,7 +420,16 @@ pub(super) fn consume(
     if let Err(error) = media.publish_index(&task.conversation_id, &durable) {
         eprintln!("Could not update guidance media index: {error}");
     }
-    Ok(Consumed { durable, model })
+    let mut actor_anchor = None;
+    if document["metadata"]["versioning"]["enabled"] == true {
+        let (before, _) = store.header(&task.workspace_id, &task.conversation_id)?;
+        for (offset, message) in durable.iter().enumerate().filter(|(_, m)| m["metadata"]["source"] == "guidance") {
+            let anchor = message["message_id"].as_str().ok_or_else(|| RuntimeError::storage("Guidance has no message ID"))?;
+            let text = message["metadata"]["runtime_guidance_original"].as_str().unwrap_or_default();
+            actor_anchor = super::versioning::record_input(store, task, &before, prior_count + preceding.len() + offset, anchor, text)?;
+        }
+    }
+    Ok(Consumed { durable, model, actor_anchor })
 }
 
 fn runtime_message(source: &str, text: &str, visibility: &str) -> Value {

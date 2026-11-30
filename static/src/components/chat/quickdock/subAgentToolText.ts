@@ -84,6 +84,13 @@ export function buildSubAgentToolParts(entry: SubAgentToolEntry): SubAgentToolPa
     }
     case 'run_command':
       return { label: t('quickdock.toolRunCommand'), detail: str(args.command) };
+    case 'enter_worktree':
+      return {
+        label: args.target?.action === 'create' ? t('input.worktreeCreate') : t('input.worktreeSwitch'),
+        detail: str(args.target?.branch_name) || str(args.target?.directory)
+      };
+    case 'exit_worktree':
+      return { label: t('input.worktreeFollowParent'), detail: '' };
     case 'web_search':
       return { label: t('quickdock.toolSearch'), detail: str(args.query) || str(args.q) };
     case 'extract_webpage':

@@ -3,6 +3,7 @@
 mod carry;
 mod git;
 mod routes;
+pub(crate) mod tools;
 
 use std::{
     collections::HashMap,
@@ -144,6 +145,72 @@ impl Worktree {
                 self.create(source, &branch_name, &start_ref, include_uncommitted)
             }
         }
+    }
+
+    pub(crate) fn discard_unbound_creation(&self, binding: &Binding) -> Result<()> {
+        let _guard = PREPARATION
+            .lock()
+            .map_err(|_| Error::invalid("工作树准备服务不可用。"))?;
+        let path = &binding.directory;
+        if binding.include_uncommitted.is_none()
+            || *path
+                != self
+                    .workspace
+                    .join(MANAGED)
+                    .join(branch_directory(&binding.branch))
+        {
+            return Err(Error::invalid("目标不是本次创建的受管工作树。"));
+        }
+        let actual = self.inspect(path)?;
+        if actual.branch != binding.branch || actual.head != binding.head {
+            return Err(Error::invalid("工作树分支或提交已经变化。"));
+        }
+        let filters = git::safe_filters(&self.workspace)?;
+        let changed = git::run_edit(
+            path,
+            &filters,
+            [
+                "status",
+                "--porcelain",
+                "--untracked-files=all",
+                "--ignored",
+            ],
+        )?;
+        if !changed.is_empty() {
+            return Err(Error::invalid("工作树中有修改或未跟踪内容。"));
+        }
+        git::run_edit(
+            &self.workspace,
+            &filters,
+            [
+                "worktree".as_ref(),
+                "remove".as_ref(),
+                "--".as_ref(),
+                path.as_os_str(),
+            ],
+        )?;
+        if self
+            .entries()?
+            .iter()
+            .any(|entry| entry.branch == binding.branch)
+        {
+            return Err(Error::invalid("分支已由另一个工作树使用。"));
+        }
+        let reference = format!("refs/heads/{}", binding.branch);
+        git::run_edit(
+            &self.workspace,
+            &filters,
+            ["update-ref", "-d", &reference, &binding.head],
+        )?;
+        Ok(())
+    }
+
+    pub fn checkout_containing(&self, directory: &Path) -> Result<PathBuf> {
+        let checkout = git::canonical_git_path(directory, "--show-toplevel")?;
+        if checkout == self.workspace {
+            return Ok(checkout);
+        }
+        self.inspect(&checkout).map(|binding| binding.directory)
     }
 
     pub fn main_binding(&self) -> Result<Binding> {

@@ -1,6 +1,9 @@
 //! Agent versioning and the existing Python checkpoint storage format.
 
-mod deep;
+mod actor;
+mod actor_restore;
+mod actor_routes;
+mod actor_summary;
 mod diff;
 pub(super) mod files;
 #[path = "../runtime/versioning.rs"]
@@ -11,13 +14,16 @@ mod shallow_write;
 mod transaction;
 
 pub use integration::mutation_router;
-pub(super) use integration::{record_finished, recover_pending, set_enabled_on_create, track_edit};
+pub(super) use actor_routes::recover as recover_for_runtime;
+pub(crate) use actor::ActorCapture;
+pub(super) use actor::{begin_native_edit, settle_native};
+pub(super) use integration::{inherit_anchor, record_input, record_finished, record_start, set_enabled_on_create};
 
 use std::{io, path::Path as FilePath};
 
 use axum::{
     Extension, Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     routing::get,
 };
@@ -52,94 +58,41 @@ pub fn host_token_router(runtime: Runtime) -> Router {
         .with_state(runtime)
 }
 
-async fn status(
-    State(runtime): State<Runtime>,
-    Extension(workspace): Extension<RegisteredWorkspace>,
-    Path(id): Path<String>,
-) -> Reply {
-    read(runtime, workspace, id, Records::status).await
+type ActorQuery = Query<std::collections::HashMap<String, String>>;
+
+async fn status(State(runtime): State<Runtime>, Extension(workspace): Extension<RegisteredWorkspace>, Path(id): Path<String>) -> Reply {
+    read(runtime,workspace,id,|runtime,store,ws,record| actor_routes::status(runtime,store,ws,&record.id,record)).await
 }
 
-pub(super) fn load_status(
-    runtime: &Runtime,
-    workspace: &RegisteredWorkspace,
-    id: &str,
-) -> Result<Value, RuntimeError> {
-    let store = runtime.store()?;
-    Records::open(&store, workspace, id)?.status()
+pub(super) fn load_status(runtime:&Runtime,workspace:&RegisteredWorkspace,id:&str)->Result<Value,RuntimeError>{
+    let store=runtime.store()?;
+    let id=normalize_id(id);
+    actor_routes::recover(runtime,&store,&workspace.id,&id)?;
+    let records=Records::open(&store,workspace,&id)?;
+    actor_routes::status(runtime,&store,workspace,&id,&records)
 }
 
-async fn list(
-    State(runtime): State<Runtime>,
-    Extension(workspace): Extension<RegisteredWorkspace>,
-    Path(id): Path<String>,
-) -> Reply {
-    read(runtime, workspace, id, |record| {
-        let items = if record.enabled {
-            let mut rows = record.checkpoints().map_err(storage)?;
-            let shallow = record.shallow_history().map_err(storage)?;
-            for row in &mut rows {
-                record
-                    .decorate(row, shallow.as_ref(), false)
-                    .map_err(storage)?;
-            }
-            rows
-        } else {
-            Vec::new()
-        };
-        Ok(json!({
-            "enabled": record.enabled,
-            "mode": "overwrite",
-            "tracking_mode": record.tracking_mode,
-            "items": items,
-        }))
-    })
-    .await
+async fn list(State(runtime):State<Runtime>, Extension(workspace):Extension<RegisteredWorkspace>,Path(id):Path<String>,Query(params):ActorQuery)->Reply {
+    read(runtime,workspace,id,move|runtime,store,ws,records|actor_routes::rows(runtime,store,ws,records,params.get("actor_id").map(String::as_str).unwrap_or("main"),None)).await
 }
 
-async fn detail(
-    State(runtime): State<Runtime>,
-    Extension(workspace): Extension<RegisteredWorkspace>,
-    Path((id, raw_seq)): Path<(String, String)>,
-) -> Reply {
-    // Flask's unsigned integer path converter rejects malformed segments with 404.
-    let Ok(seq) = raw_seq.parse::<u64>() else {
-        return error_reply(checkpoint_missing());
-    };
-    if raw_seq.starts_with('+') {
-        return error_reply(checkpoint_missing());
-    }
-    read(runtime, workspace, id, move |record| {
-        let mut row = record
-            .checkpoints()
-            .map_err(storage)?
-            .into_iter()
-            .find(|row| sequence(row) == seq)
-            .ok_or_else(checkpoint_missing)?;
-        let shallow = record.shallow_history().map_err(storage)?;
-        record
-            .decorate(&mut row, shallow.as_ref(), true)
-            .map_err(storage)?;
-        Ok(row)
-    })
-    .await
+async fn detail(State(runtime):State<Runtime>,Extension(workspace):Extension<RegisteredWorkspace>,Path((id,raw)):Path<(String,String)>,Query(params):ActorQuery)->Reply {
+    let Ok(seq)=raw.parse::<u64>() else{return error_reply(checkpoint_missing())};
+    if raw.starts_with('+'){return error_reply(checkpoint_missing())}
+    read(runtime,workspace,id,move|runtime,store,ws,records|actor_routes::rows(runtime,store,ws,records,params.get("actor_id").map(String::as_str).unwrap_or("main"),Some(seq))).await
 }
 
-async fn read(
-    runtime: Runtime,
-    workspace: RegisteredWorkspace,
-    id: String,
-    view: impl FnOnce(&Records) -> Result<Value, RuntimeError> + Send + 'static,
-) -> Reply {
-    match tokio::task::spawn_blocking(move || {
-        let store = runtime.store()?;
-        view(&Records::open(&store, &workspace, &id)?)
-    })
-    .await
-    {
-        Ok(Ok(data)) => (StatusCode::OK, Json(json!({"success":true,"data":data}))),
-        Ok(Err(error)) => error_reply(error),
-        Err(_) => error_reply(RuntimeError::new(500, "Versioning lookup interrupted")),
+async fn read(runtime:Runtime,workspace:RegisteredWorkspace,id:String,view:impl FnOnce(&Runtime,&Store,&RegisteredWorkspace,&Records)->Result<Value,RuntimeError>+Send+'static)->Reply {
+    match tokio::task::spawn_blocking(move||{
+        let store=runtime.store()?;
+        verify_workspace_binding(&store,&workspace.id,Some(&workspace.path))?;
+        let id=normalize_id(&id);
+        actor_routes::recover(&runtime,&store,&workspace.id,&id)?;
+        let records=Records::open(&store,&workspace,&id)?;
+        view(&runtime,&store,&workspace,&records)
+    }).await {
+        Ok(Ok(data))=>(StatusCode::OK,Json(json!({"success":true,"data":data}))),
+        Ok(Err(error))=>error_reply(error),Err(_)=>error_reply(RuntimeError::new(500,"Versioning lookup interrupted")),
     }
 }
 
@@ -149,6 +102,7 @@ struct Records {
     directory: Option<Dir>,
     enabled: bool,
     tracking_mode: &'static str,
+    legacy_deep_scope: bool,
 }
 
 impl Records {
@@ -159,7 +113,7 @@ impl Records {
     ) -> Result<Self, RuntimeError> {
         let id = normalize_id(id);
         verify_workspace_binding(store, &workspace.id, Some(&workspace.path))?;
-        recover_pending(store, &workspace.id, &id)?;
+
         let document = store.read(&workspace.id, &id)?;
         if document.kind() != LegacyKind::Agent {
             return Err(RuntimeError::session_not_found());
@@ -176,6 +130,7 @@ impl Records {
             directory,
             enabled: python_bool(&config["enabled"]),
             tracking_mode: tracking_mode(&config["tracking_mode"]),
+            legacy_deep_scope: legacy_deep_scope(config),
         })
     }
 
@@ -198,16 +153,17 @@ impl Records {
         let Some(directory) = &self.directory else {
             return Ok(Vec::new());
         };
-        let mut rows = files::rows::<Map<String, Value>>(directory, INPUTS)?;
-        for row in &mut rows {
-            row.insert(
-                "tracking_mode".into(),
-                json!(tracking_mode(
-                    row.get("tracking_mode").unwrap_or(&Value::Null)
-                )),
-            );
+        let mut rows = Vec::new();
+        for row in files::rows::<Map<String, Value>>(directory, INPUTS)? {
+            let mut row = Value::Object(row);
+            if legacy_deep_candidate(&row, self.legacy_deep_scope)
+                && self.shallow_message_id(&row)?.is_none()
+            {
+                continue;
+            }
+            row["tracking_mode"] = json!(tracking_mode(&row["tracking_mode"]));
+            rows.push(row);
         }
-        let mut rows: Vec<_> = rows.into_iter().map(Value::Object).collect();
         rows.sort_by_key(|row| std::cmp::Reverse(sequence(row)));
         Ok(rows)
     }
@@ -344,6 +300,17 @@ fn sequence(row: &Value) -> u64 {
         .as_u64()
         .or_else(|| row["seq"].as_str()?.parse().ok())
         .unwrap_or_default()
+}
+
+fn legacy_deep_scope(config: &Value) -> bool {
+    config["backup_mode"] == "full" && config["tracking_mode"] == WORKSPACE_AND_CONVERSATION
+}
+
+fn legacy_deep_candidate(row: &Value, legacy_deep_scope: bool) -> bool {
+    row["boundary"] != "before"
+        && (row["backup_mode"] == "full"
+            || row["tracking_mode"] == WORKSPACE_AND_CONVERSATION
+            || row["tracking_mode"].is_null() && legacy_deep_scope)
 }
 
 fn tracking_mode(value: &Value) -> &'static str {

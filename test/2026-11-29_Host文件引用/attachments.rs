@@ -333,8 +333,10 @@ async fn host_file_grant_sets_exact_macos_command_access() {
                     timeout: Duration::from_secs(5),
                     background: false,
                     full_access: false,
+                    modified_files: Vec::new(),
                 },
                 &files,
+                None,
             )
         };
         operation

@@ -347,7 +347,7 @@ fn validate_paths(value: &Value, policy: &Value) -> Result<Vec<String>, RuntimeE
     Ok(result)
 }
 
-pub(super) fn forbidden_path(path: &Path, policy: &Value) -> Result<bool, RuntimeError> {
+pub(crate) fn forbidden_path(path: &Path, policy: &Value) -> Result<bool, RuntimeError> {
     denied_by_policy(path, policy)
 }
 
@@ -364,16 +364,27 @@ fn denied_by_policy(path: &Path, policy: &Value) -> Result<bool, RuntimeError> {
     let mut blocked = strings(policy.get("macos_deny_read_paths")).map_err(RuntimeError::storage)?;
     blocked.extend(DEFAULT_DENY_PATHS.iter().map(|path| (*path).to_owned()));
     if cfg!(windows) {
-        blocked.extend(strings(policy.get("windows_deny_read_paths")).map_err(RuntimeError::storage)?);
+        if let Some(paths) = policy.get("windows_deny_read_paths") {
+            blocked.extend(strings(Some(paths)).map_err(RuntimeError::storage)?);
+        } else {
+            blocked.extend(WINDOWS_DENY_PATHS.iter().map(|path| (*path).to_owned()));
+        }
         blocked.extend(["SystemRoot", "ProgramFiles", "ProgramFiles(x86)"].into_iter().filter_map(|key| std::env::var(key).ok()));
     }
     for raw in blocked {
         if !platform_applicable(&raw) { continue; }
         let root = expand(&raw).map_err(RuntimeError::storage)?;
-        let root = root.to_string_lossy().replace('\\', "/").to_lowercase();
-        let root = root.trim_end_matches('/');
-        if normalized == root || normalized.strip_prefix(root).is_some_and(|tail| tail.starts_with('/')) {
-            return Ok(true);
+        let canonical = match root.canonicalize() {
+            Ok(path) => Some(path),
+            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied) => None,
+            Err(error) => return Err(RuntimeError::storage(error)),
+        };
+        for root in std::iter::once(&root).chain(canonical.as_ref()) {
+            let root = root.to_string_lossy().replace('\\', "/").to_lowercase();
+            let root = root.trim_end_matches('/');
+            if normalized == root || normalized.strip_prefix(root).is_some_and(|tail| tail.starts_with('/')) {
+                return Ok(true);
+            }
         }
     }
     if let Some(leaf) = normalized.rsplit('/').next()

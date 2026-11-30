@@ -6,6 +6,7 @@ mod principal;
 mod runner;
 mod server;
 mod sources;
+pub use sources::verify_declared_writes;
 mod transport;
 
 #[cfg(test)]

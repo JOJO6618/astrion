@@ -27,18 +27,20 @@ impl SubAgents {
         actor: &str,
         name: &str,
         args: &Value,
+        anchor: Option<&str>,
         stop: watch::Receiver<Stop>,
     ) -> Result<Value, String> {
         let (scope, fixed_write_root) = scope.process_scope(actor)?;
         let invocation = Invocation::parse(name, args).map_err(str::to_owned)?;
         let runtime = self.runtime.clone();
+        let anchor = anchor.map(str::to_owned);
         let operation = tokio::task::spawn_blocking(move || {
             if stop.borrow().cancelled() {
                 return Err("子智能体已停止。".to_owned());
             }
             let owner = scope.owner.clone();
             let operation =
-                runtime.start_child_process(scope, invocation, fixed_write_root.as_deref())?;
+                runtime.start_child_process(scope, invocation, fixed_write_root.as_deref(), anchor.as_deref())?;
             if stop.borrow().cancelled() {
                 drop(operation);
                 runtime.close_child_processes(
@@ -57,11 +59,12 @@ impl SubAgents {
 
     pub(super) fn retire_child_processes(&self, parent: &Parent, id: &str) {
         if let Ok(handle) = Handle::try_current() {
-            let runtime = self.runtime.clone();
+            let app = self.clone();
             let parent = parent.clone();
             let id = id.to_owned();
             handle.spawn_blocking(move || {
-                runtime.close_child_processes(&parent.workspace_id, &parent.conversation_id, &id)
+                app.runtime.close_child_processes(&parent.workspace_id, &parent.conversation_id, &id);
+                if let Ok(mut live) = app.lock() { live.retiring_worktrees.remove(&id); }
             });
         }
     }
