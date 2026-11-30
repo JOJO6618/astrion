@@ -7,10 +7,10 @@ import { t } from '@/locales';
 defineOptions({ name: 'ModelPrefTab' });
 
 /**
- * 共享上下文由 usePersonalizationContext（PersonalizationDrawer / SettingsShell 各自 provide 同一份）注入。
+ * 共享上下文由 SettingsShell 提供。
  * 解构出的名称与主文件 script 顶层绑定一致，模板可直接引用。
  */
-const ctx = inject<Record<string, any>>('personalizationDrawer')!;
+const ctx = inject<Record<string, any>>('personalizationContext')!;
 const {
   form,
   filteredModelOptions,
@@ -38,7 +38,7 @@ const updateReasoningEffort = (value: string) => selectDefaultReasoningEffort(va
 </script>
 
 <template>
-  <section class="stg-page" data-tutorial="personal-page-model">
+  <section class="stg-page">
     <div class="stg-card">
       <div class="stg-select-row">
         <span class="stg-row-copy"

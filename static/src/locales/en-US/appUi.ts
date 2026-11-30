@@ -52,7 +52,6 @@ export default {
   setDefaultProjectFailed: 'Failed to set default project',
 
   // ── Plan approval / user questions (dialog.ts) ──
-  policyBlockedPersonalSpace: 'Personal space has been disabled by the administrator',
   policyBlockedReview: 'Conversation references have been disabled by the administrator',
   submitPlanDecisionFailed: 'Failed to submit plan decision',
   planApproved: 'Plan approved',

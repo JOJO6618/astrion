@@ -189,6 +189,7 @@ export default {
   cardQuickPermissions: 'System permissions',
   cardQuickActions: 'Quick window',
   cardGeneralShortcuts: 'Keyboard shortcuts',
+  cardGeneralPersonalization: 'Personalization',
   cardGeneralQuota: 'Subscription & quota',
   cardGeneralTitle: 'Conversation titles',
   cardGeneralThinking: 'Thinking summaries',

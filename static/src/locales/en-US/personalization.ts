@@ -1,52 +1,36 @@
 // Locale namespace: personalization (en-US mirror, keys must match zh-CN/personalization.ts exactly).
-// Used by: static/src/components/personalization/PersonalizationDrawer.vue
+// Used by the settings page and shared preference controls.
 export default {
   gitWorktreeTitle: 'Enable Git worktree',
   gitWorktreeDesc: 'Let new conversations edit code on separate worktrees and branches',
-  // ── Personal space drawer: chrome ──
-  closePersonalSpaceAriaLabel: 'Close personal space',
-  tabAriaLabel: 'Switch personal space sections',
   loadingPersonalization: 'Loading personalization settings...',
-
-  // ── Tabs ──
-  tabGeneral: 'General',
-  tabPreferences: 'Personalization',
-  tabAccount: 'Account',
-  tabModel: 'Model & Thinking',
-  tabCodex: 'Codex',
-  tabAppearance: 'Appearance & Display',
-  tabWorkspace: 'Workspace & Permissions',
-  tabContext: 'Context',
-  tabTools: 'Tools & Skills',
-  tabFiles: 'Files & Images',
-  tabVoice: 'Voice Model',
-  tabSubAgents: 'Sub-agents',
-  tabReviewAgents: 'Review Agents',
-  tabAdmin: 'Admin',
 
   // ── General ──
   autoTitleTitle: 'Auto-generate conversation titles',
   autoTitleDesc: 'Name conversations automatically from their content',
-  tutorialTitle: 'Getting started',
-  tutorialDesc: 'Learn key features and common settings through highlights and callouts',
-  tutorialButton: 'Start tutorial',
   logoutTitle: 'Sign out',
-  logoutDesc: 'End the current account session',
 
   // ── Personalization ──
   preferencesTitle: 'Enable personalized prompts',
-  preferencesDesc: 'Your preferences are only injected when enabled',
+  preferencesDesc: 'Use the preferences below in conversations',
   selfIdentifyTitle: "AI agent's name",
-  selfIdentifyPlaceholder: 'e.g. Nova, Assistant A',
+  selfIdentifyDesc: 'The name the agent uses when introducing itself',
+  selfIdentifyPlaceholder: 'Enter a name for the agent',
   userNameTitle: 'What to call you',
-  userNamePlaceholder: 'e.g. Jojo, Teacher',
+  userNameDesc: 'How the agent addresses you in conversation',
+  userNamePlaceholder: 'Enter your preferred name',
   professionTitle: 'Profession',
-  professionPlaceholder: 'e.g. Product manager, Designer',
+  professionDesc: 'Helps the agent tailor answers to your work',
+  professionPlaceholder: 'Enter your profession or role',
   toneTitle: 'Tone',
-  tonePlaceholder: 'Choose or type a tone',
+  toneDesc: 'Shapes the wording and delivery of replies',
+  tonePlaceholder: 'Enter your preferred tone',
+  tonePresetTitle: 'Tone presets',
+  tonePresetDesc: 'Applies the selected preset to your tone',
+  tonePresetPlaceholder: 'Choose a preset',
   considerationsTitle: 'Always consider',
   considerationsDesc: 'Referenced as background before every answer',
-  considerationsPlaceholder: 'e.g. The user owns a brown male teddy dog since 2014...',
+  considerationsPlaceholder: 'Enter context or instructions to consider',
   hideBlockBordersTitle: 'Hide block borders',
   hideBlockBordersDesc: 'Remove dividers between stacked blocks',
   minimalExpandHeightTitle: 'Limit expanded height',
@@ -421,23 +405,8 @@ export default {
   image540pDesc: 'Scale down so the longest edge stays within 540p',
 
   // ── Data ──
-  usageEyebrow: 'Conversation usage',
-  usageTitle: 'Usage statistics',
-  usageDesc:
-    'Cumulative input/output tokens, conversation count, user messages and tool calls across all conversations',
-  usageInputLabel: 'Input tokens',
-  usageOutputLabel: 'Output tokens',
-  usageConversationsLabel: 'Conversations',
-  usageMessagesLabel: 'User messages',
-  usageToolsLabel: 'Tool calls',
   usageSyncing: 'Syncing latest statistics...',
-  usageUpdated: 'Updated {time}',
-  usageRefreshing: 'Refreshing...',
   usageRefresh: 'Refresh',
-  usageOpenStats: 'View usage',
-  usageNeverRefreshed: 'Not refreshed yet',
-  usageUnknownTime: 'Unknown time',
-  usageFetchFailed: 'Failed to fetch usage statistics',
 
   // ── Sub-agents ──
   subAgentMaxInstancesTitle: 'Maximum existing sub-agents',
@@ -550,7 +519,7 @@ export default {
 
   // ── Experience onboarding ──
   expTitle: 'First time? Choose a mode that fits you',
-  expSubtitle: 'Speed, web access and tool scope differ; switch anytime in personal space',
+  expSubtitle: 'Modes vary in speed, web access, and available tools',
   expConfirmStart: 'Confirm & Start',
   expModeFastBadge: 'Lightning',
   expModeFastTitle: 'Quick answers',

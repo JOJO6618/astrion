@@ -698,7 +698,7 @@ body[data-theme='dark'] .conversation-sidebar .conversation-item.active:focus-wi
 }
 
 /* 个人入口按钮：图标 + 用户名 + 菜单指示（三列） */
-.sidebar-nav-row.personal-page-btn {
+.sidebar-nav-row.sidebar-footer-menu-btn {
   grid-template-columns: var(--conversation-icon-cell) minmax(0, 1fr) auto;
 }
 
@@ -814,7 +814,7 @@ body[data-theme='dark'] .conversation-sidebar .conversation-item.active:focus-wi
   grid-template-columns: var(--conversation-icon-cell) minmax(0, 1fr);
 }
 
-.personal-page-btn svg {
+.sidebar-footer-menu-btn svg {
   width: 18px;
   height: 18px;
 }
@@ -1258,31 +1258,31 @@ body[data-theme='dark'] .workspace-group-header.search-result-group-header:hover
   display: none !important;
 }
 
-.conversation-sidebar .personal-page-btn,
-.conversation-sidebar .conversation-personal-entry:not(.collapsed) .personal-page-btn {
+.conversation-sidebar .sidebar-footer-menu-btn,
+.conversation-sidebar .conversation-personal-entry:not(.collapsed) .sidebar-footer-menu-btn {
   background: transparent !important;
   box-shadow: none !important;
 }
 
-.conversation-sidebar.collapsed .personal-page-btn:hover,
-.conversation-sidebar.collapsed .personal-page-btn:focus-visible {
+.conversation-sidebar.collapsed .sidebar-footer-menu-btn:hover,
+.conversation-sidebar.collapsed .sidebar-footer-menu-btn:focus-visible {
   background: transparent !important;
 }
 
-.conversation-sidebar.collapsed .personal-page-btn:hover .sidebar-nav-icon,
-.conversation-sidebar.collapsed .personal-page-btn:focus-visible .sidebar-nav-icon {
+.conversation-sidebar.collapsed .sidebar-footer-menu-btn:hover .sidebar-nav-icon,
+.conversation-sidebar.collapsed .sidebar-footer-menu-btn:focus-visible .sidebar-nav-icon {
   background: var(--theme-tab-active) !important;
 }
 
-.conversation-sidebar:not(.collapsed) .personal-page-btn:hover,
-.conversation-sidebar:not(.collapsed) .personal-page-btn:focus-visible {
+.conversation-sidebar:not(.collapsed) .sidebar-footer-menu-btn:hover,
+.conversation-sidebar:not(.collapsed) .sidebar-footer-menu-btn:focus-visible {
   background: var(--theme-tab-active) !important;
 }
 
-:root[data-theme='dark'] .conversation-sidebar:not(.collapsed) .personal-page-btn:hover,
-:root[data-theme='dark'] .conversation-sidebar:not(.collapsed) .personal-page-btn:focus-visible,
-body[data-theme='dark'] .conversation-sidebar:not(.collapsed) .personal-page-btn:hover,
-body[data-theme='dark'] .conversation-sidebar:not(.collapsed) .personal-page-btn:focus-visible {
+:root[data-theme='dark'] .conversation-sidebar:not(.collapsed) .sidebar-footer-menu-btn:hover,
+:root[data-theme='dark'] .conversation-sidebar:not(.collapsed) .sidebar-footer-menu-btn:focus-visible,
+body[data-theme='dark'] .conversation-sidebar:not(.collapsed) .sidebar-footer-menu-btn:hover,
+body[data-theme='dark'] .conversation-sidebar:not(.collapsed) .sidebar-footer-menu-btn:focus-visible {
   background: var(--hover-bg) !important;
 }
 
@@ -1393,11 +1393,11 @@ body[data-theme='dark'] .conversation-type-option.active {
 /* 软件更新（个人菜单项，仅桌面壳渲染）：新版本红点两处同源——
    个人按钮图标右上角（不展开菜单也能感知）+ 菜单项行内右端。
    描边跟随侧栏底色，保证任何主题下可读。 */
-.personal-page-btn .sidebar-nav-icon {
+.sidebar-footer-menu-btn .sidebar-nav-icon {
   position: relative;
 }
 
-.personal-page-btn .update-dot {
+.sidebar-footer-menu-btn .update-dot {
   position: absolute;
   top: 7px;
   right: 7px;

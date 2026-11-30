@@ -7,8 +7,8 @@ use std::net::IpAddr;
 use std::time::{Duration, Instant};
 use subtle::ConstantTimeEq;
 
-pub(super) const SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
-const CHALLENGE_LIFETIME: Duration = Duration::from_secs(15 * 60);
+pub(super) const WEB_SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
+pub(super) const CHALLENGE_LIFETIME: Duration = Duration::from_secs(15 * 60);
 const MAX_CHALLENGES: usize = 4096;
 const MAX_SOURCE_CHALLENGES: usize = 64;
 const MAX_SESSIONS: usize = 2048;
@@ -27,13 +27,17 @@ pub(super) struct Authenticated {
 pub(super) struct Session {
     pub csrf: String,
     pub authenticated: Option<Authenticated>,
-    expires: Instant,
+    expires: Option<Instant>,
     source: Option<IpAddr>,
 }
 
 impl Session {
     pub fn matches_csrf(&self, provided: &str) -> bool {
         bool::from(self.csrf.as_bytes().ct_eq(provided.as_bytes()))
+    }
+
+    pub(super) fn is_expired(&self, now: Instant) -> bool {
+        self.expires.is_some_and(|deadline| deadline <= now)
     }
 }
 
@@ -45,7 +49,7 @@ pub(super) struct Sessions {
 impl Sessions {
     pub fn get(&mut self, id: &str) -> Option<Session> {
         let session = self.sessions.get(id)?;
-        if session.expires <= Instant::now() {
+        if session.is_expired(Instant::now()) {
             self.sessions.remove(id);
             return None;
         }
@@ -84,7 +88,7 @@ impl Sessions {
             Session {
                 csrf,
                 authenticated: None,
-                expires: Instant::now() + CHALLENGE_LIFETIME,
+                expires: Some(Instant::now() + CHALLENGE_LIFETIME),
                 source,
             },
         );
@@ -98,6 +102,7 @@ impl Sessions {
         id: String,
         csrf: String,
         authenticated: Authenticated,
+        lifetime: Option<Duration>,
     ) -> Result<(), RotateError> {
         self.prune();
         let incoming = self
@@ -119,7 +124,7 @@ impl Sessions {
             Session {
                 csrf,
                 authenticated: Some(authenticated),
-                expires: Instant::now() + SESSION_LIFETIME,
+                expires: lifetime.map(|duration| Instant::now() + duration),
                 source: None,
             },
         );
@@ -128,7 +133,7 @@ impl Sessions {
 
     fn prune(&mut self) {
         let now = Instant::now();
-        self.sessions.retain(|_, session| session.expires > now);
+        self.sessions.retain(|_, session| !session.is_expired(now));
     }
 }
 

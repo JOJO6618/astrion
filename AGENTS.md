@@ -180,7 +180,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **引擎**：vue-i18n v10（Composition）；文案唯一定义在 `static/src/locales/{zh-CN,en-US}/<namespace>.ts`，**中文为源语言**。
 - **使用**：模板 `$t('ns.key')`（已开 `globalInjection`，模板侧全局注入且响应式）；SFC script／纯 TS 用 `import { t } from '@/locales'`；公共词只放 `common`。
 - **key 奇偶强校验**：en-US 聚合器用 `DeepString<typeof zhCN>` 约束，缺/多 key 直接 tsc 报错，新命名空间两处同步注册。**防回退栏杆**：`npm run lint` 先跑 `scripts/i18n_audit.mjs`（单跑 `lint:text`），存量列在 `scripts/i18n_baseline.txt`，**迁移完一个删一行**。
-- **切换**：个人空间 → 外观 → 界面语言，默认 zh-CN，key `agents_ui_locale`。后端下发文字不做多语言；CLI 独立读 OS 语言。
+- **切换**：设置 → 外观 → 界面语言，默认 zh-CN，key `agents_ui_locale`。后端下发文字不做多语言；CLI 独立读 OS 语言。
 
 ## 6) Git 工作流（开发 + Review）
 
@@ -332,7 +332,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 8. **重复加载直接拒绝**：全部已 loaded 时返回 `success=False`（`load_tools_all_already`）；prompt 与 formatter 强调「不进 tools 数组也可直接调用」。
 9. **`close_sub_agent` 已彻底删除**，勿恢复。
 
-**新增可延迟工具 checklist**：① `DEFERRABLE_REGISTRY` 注册；② 后端 formatter 与前端 renderer 覆盖；③ 个人空间勾选 UI 自动出现（i18n `personalization.toolLoadingCat.<key>` 双语）；④ 跑 `test/历史测试_日期不明/test_tool_loading.py`。
+**新增可延迟工具 checklist**：① `DEFERRABLE_REGISTRY` 注册；② 后端 formatter 与前端 renderer 覆盖；③ 设置「工具」分区的勾选项自动出现（i18n `personalization.toolLoadingCat.<key>` 双语）；④ 跑 `test/历史测试_日期不明/test_tool_loading.py`。
 
 ## 14) 网页提取与搜索
 
@@ -353,11 +353,12 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 > 后端 API 契约 `docs/providers_api.md`；完整分区清单与目录字段见 `AD/settings_and_providers.md`。
 
-**设置页**：原个人空间抽屉（13 Tab）拆成「个性化 + 账户」留抽屉，其余迁 `/settings` 全屏页；沿用手写 History API 路由，**不引 vue-router**。
+**设置页**：全屏 `/settings` 沿用手写 History API 路由。个性化在「通用」独立区块，Token 统计从「账户 → 用量统计」查看。输入栏个性化快捷入口打开 `/settings/general?focus=personalization`。
 
-- **路由前后端双登记**（曾因只登前端导致整页 404）：`server/auth.py` 注册 `/settings` 与 `/settings/<path:section>`，前端 `route.ts` 登记 `settings`、`settings/*`。**进出都是整页跳转**，不做 SPA pushState（pinia 每次重建，`activeSection` 从 `general` 起）。
+- **路由前后端双登记**（曾因只登前端导致整页 404）：`backend-rust/src/web_assets.rs` 注册 `/settings` 与 `/settings/{*section}`，前端 `route.ts` 登记 `settings`、`settings/*`。**进出都是整页跳转**，不做 SPA pushState（pinia 每次重建，`activeSection` 从 `general` 起）。
 - **挂载在 App.vue 的 Agent 加载门槛之前**，以 `settingsRoute` 独立互斥显示，组件在 `app/components.ts` 异步注册；设置页**不启动 Agent 连接、工作区运行态或轮询**。URL 深链由 SettingsShell onMounted 解析（先 `fetchSessionStatus()` 确保管理员判定就绪），非法分区回默认。
-- **SettingsShell 与 PersonalizationDrawer 禁止同时可见**；**新增分区三处同步**：`settingsNav.ts` 的 NAV_GROUPS + SECTION_TITLE_KEYS（含搜索索引）、SettingsShell 的 SECTION_COMPONENTS、`stores/settings.ts` 的 `SettingsSection`；样式在 `settings/settings.scss`（`stg-` 前缀）。管理员分区 = codex/admin/providers。
+- **新增分区三处同步**：`settingsNav.ts` 的 NAV_GROUPS + SECTION_TITLE_KEYS（含搜索索引）、SettingsShell 的 SECTION_COMPONENTS、`stores/settings.ts` 的 `SettingsSection`；样式在 `settings/settings.scss`（`stg-` 前缀）。管理员分区 = codex/admin/providers。
+- **侧栏底部菜单**：桌面提供设置、帮助、软件更新，网页提供设置、帮助、退出登录。
 - **MCP 设置**：`/settings/mcp` 使用已认证的 Host 会话。全局服务启停优先于主、子智能体各自的全局名单和工作区覆盖。工具发现、注入、列表和调用统一按有效名单校验。契约见 `AD/mcp_runtime_scope.md`。
 
 **提供商体系**：
@@ -454,6 +455,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **scrypt 兼容**：沿用 Werkzeug 哈希格式，n=32768、r=8、p=1、64 字节，使用随机盐和恒定时间校验。
 - **网页认证**：`backend-rust/src/web_auth/` 处理 `/host-login`，按 nonce 和 generation 校验会话。开启、重设、关闭均使旧会话失效。开启后拒绝普通账户登录和注册。网页设置只提供验证当前密码后关闭保护。
 - **桌面豁免**：以壳注入的 `ASTRION_DESKTOP_VERSION` 判断，**不能相信网页 JS、HTTP 头或 query 标记**。`gateway_auth` 只注入请求内身份，不发行浏览器 nonce/Cookie，**无效 Bearer 不回退 Cookie**。
+- **会话时限**：桌面后端的已认证会话随进程存活，Cookie 无固定到期时间。普通 Host 网页会话与 Cookie 固定 12 小时，认证前挑战 15 分钟。
 - **运行任务保持**：密码变更不走 logout、不清理终端/任务。回归 `test/2026-10-08_Host密码保护/run_regressions.py`（临时目录与合成凭证，禁读真实 `.env`）。
 
 ## 22) 主／子智能体 API 花费
@@ -502,7 +504,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 > 细则与回归见 `AD/usage_stats.md`、`test/2026-11-06_用量统计页/`。
 
-- **入口**：设置页「账户 → 用量统计」（`/settings/usage`，内容列 1040px），个人空间「账户」卡片加跳转按钮；前端 `settings/tabs/UsageStatsTab.vue` + `tabs/usage/`，文案 `usageStats`，图表色用 `--heat-*`／`--series-*`（三主题＋首屏回退已补齐）。
+- **入口**：设置页「账户 → 用量统计」（`/settings/usage`，内容列 1040px）；前端 `settings/tabs/UsageStatsTab.vue` + `tabs/usage/`，文案 `usageStats`，图表色用 `--heat-*`／`--series-*`（三主题＋首屏回退已补齐）。
 - **唯一数据源 = 对话费用账本**（`<data_dir>/api_costs/`，只读）；`modules/usage_stats/` 维护可重建派生缓存 `usage_stats_rollup.json`（按账本 mtime/size 增量，UTC 小时 × 模型 × 执行者）。**禁止**另写用量计数或改写账本；未计价请求单列，不当免费。
 - **来源归集**：工作区与 Chat 目录经可信身份解析，查询**不创建执行实例、不选择工作区**；host 共享 `DATA_DIR/api_costs` 时按各工作区 `conv_*.json` 归属，归属不到进「其它对话」。
 - **接口** `GET /api/usage-stats`（source / model_group / tz / tz_offset）；`model_group=name`（默认）按模型名称合并、`provider` 保留提供商前缀（`report.py::group_model_key`，账本与缓存不拆分）。时区换算后端出报表时完成；粒度、指标、范围前端切换，统计范围与模型分组变化才重新请求。
