@@ -356,7 +356,7 @@ impl Runtime {
                         .map_err(|e| e.to_string())?
                         && let Some(usage) = &reply.usage
                     {
-                        self.record_usage(task_id, usage, None)?;
+                        self.record_usage(task_id, usage, None, Default::default())?;
                     }
                     if let Some(text) = reply.message["content"]
                         .as_str()

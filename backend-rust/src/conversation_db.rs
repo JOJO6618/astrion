@@ -250,9 +250,19 @@ impl Database {
         tx.commit()?;Ok(true)
     }
     /// The callback sees the original header and only the new batch. No historical message bodies are read.
-    pub(crate) fn append<F>(&mut self,id:&str,mut batch:Vec<Value>,apply:F)->Result<(),String>
+    pub(crate) fn append<F>(&mut self,id:&str,batch:Vec<Value>,apply:F)->Result<(),String>
     where F:FnOnce(Value,Vec<Value>,usize,usize,Value)->Result<(Value,Value),String>{
+        self.append_with_work_speed(id, batch, None, apply)
+    }
+
+    pub(crate) fn append_with_work_speed<F>(
+        &mut self, id: &str, mut batch: Vec<Value>, speed: Option<(&str, &Value)>, apply: F,
+    ) -> Result<(), String>
+    where F: FnOnce(Value, Vec<Value>, usize, usize, Value) -> Result<(Value, Value), String> {
         let tx=self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(error)?;
+        if let Some((message_id, summary)) = speed {
+            write_user_message_metadata(&tx, id, message_id, "token_speed", summary).map_err(error)?;
+        }
         let (seq,calls,summary):(usize,usize,String)=tx.query_row("SELECT message_count,tool_count,summary FROM conversations WHERE id=?",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(error)?;
         for msg in &mut batch {
             if let Some(mid)=msg["message_id"].as_str(){
@@ -274,6 +284,12 @@ fn exists(db:&Connection,id:&str)->rusqlite::Result<bool>{
 }
 fn tool_count(msg:&Value)->usize{if msg["role"]=="assistant"{msg["tool_calls"].as_array().map_or(0,Vec::len)}else{0}}
 fn write_edit_summary(db: &Connection, id: &str, message_id: &str, summary: &Value) -> Inner<()> {
+    write_user_message_metadata(db, id, message_id, "edit_summary", summary)
+}
+
+fn write_user_message_metadata(
+    db: &Connection, id: &str, message_id: &str, key: &str, value: &Value,
+) -> Inner<()> {
     let (seq, body): (usize, String) = db.query_row(
         "SELECT seq,body FROM messages WHERE conversation=? AND message_id=? AND role='user'",
         params![id, message_id],
@@ -283,7 +299,7 @@ fn write_edit_summary(db: &Connection, id: &str, message_id: &str, summary: &Val
     if !body["metadata"].is_object() {
         body["metadata"] = json!({});
     }
-    body["metadata"]["edit_summary"] = summary.clone();
+    body["metadata"][key] = value.clone();
     write_message(db, id, seq, &body)
 }
 fn write_message(db:&Connection,id:&str,seq:usize,msg:&Value)->Inner<()>{

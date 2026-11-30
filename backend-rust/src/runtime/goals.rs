@@ -2,7 +2,7 @@ use std::{fs, path::{Path, PathBuf}, sync::Arc};
 
 use serde_json::{Value, json};
 
-use super::{ModelConfig, Runtime, RuntimeError, Status, TaskAdmission, TaskApprovalSettings, emit_user_message, now, verify_workspace_binding, writable_task};
+use super::{ModelConfig, Runtime, RuntimeError, Status, TaskAdmission, TaskApprovalSettings, now, verify_workspace_binding, writable_task};
 use super::store::{Store, validate_workspace};
 use crate::{
     catalog::CatalogSource,
@@ -131,9 +131,13 @@ impl Runtime {
         let run = run.clone();
         tokio::task::spawn_blocking(move || {
             let mut store = runtime.store()?;
-            let workspace_id = writable_task(&mut store, &run.task_id).map_err(|message| RuntimeError::new(409, message))?.workspace_id.clone();
+            let task = writable_task(&mut store, &run.task_id).map_err(|message| RuntimeError::new(409, message))?;
+            let workspace_id = task.workspace_id.clone();
+            let timestamp = now();
+            let speed = task.work_speed_message_id.clone().zip(task.work_speed.summary(timestamp));
             let result = runtime.goals.apply_review(reviewed, |user| {
-                store.append_messages(&workspace_id, &run.conversation_id, vec![user.clone()], now(), None, None)
+                store.append_with_metadata(&workspace_id, &run.conversation_id, vec![user.clone()], timestamp,
+                    None, None, speed.as_ref().map(|(id, summary)| (id.as_str(), summary)), |_| ())
             })?;
             let task = store.tasks.get_mut(&run.task_id).expect("current goal task");
             match result {
@@ -142,9 +146,16 @@ impl Runtime {
                     Ok(None)
                 }
                 TurnResult::Continue { mut user, progress } => {
+                    if let Some((message_id, summary)) = speed {
+                        task.emit("token_update", super::work_speed::event(&message_id, summary));
+                    }
+                    task.work_speed = Default::default();
+                    task.work_speed_message_id = user["message_id"].as_str().map(str::to_owned);
                     let metadata = user["metadata"].take();
                     user.as_object_mut().expect("goal user message").remove("metadata");
-                    emit_user_message(task, user["content"].as_str().unwrap_or_default(), metadata);
+                    let mut event = super::user_message_event(user["content"].as_str().unwrap_or_default(), metadata);
+                    event["message_id"] = user["message_id"].clone();
+                    task.emit("user_message", event);
                     task.checkpoint_events();
                     task.emit("goal_progress", progress);
                     Ok(Some(user))
