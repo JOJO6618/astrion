@@ -353,7 +353,8 @@ pub(super) fn complete_notice(raw: &Value, batch: &[Value]) -> bool {
     let Some(calls) = batch.first().and_then(|message| message["tool_calls"].as_array()) else { return false; };
     batch.iter().skip(1).any(|row| row["role"] == "tool"
         && calls.iter().any(|call| call["id"] == row["tool_call_id"]
-            && call["function"]["name"].as_str().is_some_and(supports))
+            && (call["function"]["name"].as_str().is_some_and(supports)
+                || (call["function"]["name"] == super::tool_loading::CALL && row["name"].as_str().is_some_and(supports))))
         && row["content"].as_str().and_then(|value| serde_json::from_str::<Value>(value).ok())
             .is_some_and(|result| result["success"] == true && result["state"]["revision"].as_u64() == Some(revision)))
 }

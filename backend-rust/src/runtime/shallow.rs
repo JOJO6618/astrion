@@ -43,10 +43,7 @@ pub(super) fn after_batch(
                     .unwrap_or_default()
                     .saturating_add(1)
             );
-            if meta["tool_loading"].is_object() {
-                meta["tool_loading"]["pending"] = meta["tool_loading"]["deferred_set"].clone();
-                meta["tool_loading"]["loaded"] = json!([]);
-            }
+            super::tool_loading::promote(meta);
             system_prompt::invalidate_after_compression(
                 meta.as_object_mut().ok_or("Invalid metadata")?,
             );

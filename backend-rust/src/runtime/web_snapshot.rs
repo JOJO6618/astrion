@@ -35,7 +35,11 @@ impl Runtime {
                 && task.conversation_id == conversation_id
         });
         let principal = task.and_then(|task| task.approval.as_ref()).map(|settings| settings.principal.clone());
-        let activity = task.map(|task| task.activity(u64::MAX));
+        let activity = task.map(|task| {
+            let mut activity = task.activity(u64::MAX);
+            activity["tool_progress"] = task.chat_progress.display();
+            activity
+        });
         let compression = super::compression::projection(task, conversation_id, &document.raw()["metadata"]);
         let goal_progress = self.read_goal_progress(&store, workspace_id, &document)?;
         let has_running_background_commands = Self::conversation_has_background(&store, workspace_id, conversation_id);

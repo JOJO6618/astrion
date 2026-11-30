@@ -319,21 +319,13 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 ## 13) 工具动态加载（tool_loading）
 
-> 唯一权威 `core/tool_loading.py`；设计文档 `docs/dynamic_tool_loading_plan.md`。
+`backend-rust/src/runtime/tool_loading.rs` / `runtime/tool_loading/dispatch.rs`: `load_tools(tool_names)` → `call_loaded_tool(intent, tool_name, arguments)` → 原生工具。
 
-**机制**：低频工具在顶层 `tools` 数组只以 stub（名称+引导式短描述+空参数）常驻；模型先调 `load_tools(tool_names=[...])` 拿完整定义再调用；守门按对话 metadata 放行已加载工具。
+创建主对话时，将用户选定的内置工具名写入 `metadata.tool_loading.deferred_set`。模型循环使用该会话快照。未启用加载的会话继续按原生工具列表工作。
 
-1. **对话文件是唯一权威**：`metadata.tool_loading` 创建时快照一次（所有新主对话统一，无类型例外）；执行链路**禁止**为此读 personalization／Flask session。
-2. **老对话无字段 = 未启用**：读侧一律 `get_tool_loading_state()` 防御性解析，**不做迁移**；字段损坏同样按未启用。
-3. **tools 数组稳定**：deferred 工具常驻 stub，**禁止**把 loaded 工具追加回数组。Rust 主 Agent 的内置类别开关默认仅改变执行许可，定义和顺序保持稳定。显式开启「禁用工具时不注入」才从请求移除禁用的内置定义。MCP 由独立配置和发现缓存组装，刷新可更新请求列表。
-4. **prompt 目录进完整 system 冻结快照**（主 Agent key=`frozen_system_prompt`；旧 `frozen_tool_loading_prompt` 仅供一次性迁移），不随 loaded 变化。内置禁用清单也只在首次冻结或压缩重建时写入原段落，类别切换不发 `user` 通知，被禁用的调用单独回填失败结果。
-5. **压缩必须重置**：深/浅/手动压缩三处钩子统一 `reset_state_after_compression`（loaded 清空、pending 回满）。
-6. **守门**：`tools_execution.py` 分发链前置，`deferred_set − loaded` 的工具被调用返回引导错误；`load_tools` 本身在 `_READONLY_ALLOWED_TOOLS` 中。
-7. **`load_tools` 的 formatter 必须保留完整 JSON 定义**（`agent_context.py::_format_load_tools`），只做摘要会让历史重建后模型失去参数结构。
-8. **重复加载直接拒绝**：全部已 loaded 时返回 `success=False`（`load_tools_all_already`）；prompt 与 formatter 强调「不进 tools 数组也可直接调用」。
-9. **`close_sub_agent` 已彻底删除**，勿恢复。
+提交实际发生的深压缩、手动压缩或浅压缩时，把 `loaded` 并入 `promoted`，再清空 `loaded`。之后每轮按原生定义声明可用的已提升工具，冻结目录只列仍需按需加载的工具。后续压缩继续累积。摘要用真实工具名记录操作、结果和待办，区分加载成功和执行成功。
 
-**新增可延迟工具 checklist**：① `DEFERRABLE_REGISTRY` 注册；② 后端 formatter 与前端 renderer 覆盖；③ 设置「工具」分区的勾选项自动出现（i18n `personalization.toolLoadingCat.<key>` 双语）；④ 跑 `test/历史测试_日期不明/test_tool_loading.py`。
+完整契约、旧会话与注册规则见 `docs/agents_details/tool_loading.md`。
 
 ## 14) 网页提取与搜索
 

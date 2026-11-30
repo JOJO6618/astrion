@@ -49,6 +49,10 @@ pub(super) fn configure_schema(schema: &mut serde_json::Value, enabled: bool) {
 /// cannot masquerade as a complete top-level intent; the rest of the object may
 /// still be unfinished.
 pub(crate) fn extract_complete_intent(arguments: &str) -> Option<String> {
+    complete_string_field(arguments, "intent")
+}
+
+pub(super) fn complete_string_field(arguments: &str, field: &str) -> Option<String> {
     let bytes = arguments.as_bytes();
     let mut at = 0;
     skip_ws(bytes, &mut at);
@@ -73,7 +77,7 @@ pub(crate) fn extract_complete_intent(arguments: &str) -> Option<String> {
         at += 1;
         skip_ws(bytes, &mut at);
         let value_end = value_end(bytes, at)?;
-        if key == "intent" {
+        if key == field {
             if bytes.get(at) != Some(&b'"') {
                 return None;
             }

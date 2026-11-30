@@ -94,8 +94,7 @@ class LocalServices(BaseHTTPRequestHandler):
             return 'Chat received both web results 【cite:' + results['chat-search']['citations'][0]['id'] + ', src_0000000000】'
 
         assert user == AGENT, user
-        assert 'load_tools' in tools and STATUS in tools
-        assert tools[STATUS]['parameters']['properties'] == {}, tools[STATUS]
+        assert {'load_tools','call_loaded_tool'} <= tools.keys() and STATUS not in tools
         assert tools['web_search']['parameters']['properties']['query']['type'] == 'string'
         assert any('本对话按需加载目录' in message['content'] for message in messages if message['role'] == 'system')
         snapshot = json.dumps(body['tools'],separators=(',',':'))
@@ -115,10 +114,14 @@ class LocalServices(BaseHTTPRequestHandler):
         definition, = loaded['tools']
         assert definition['function']['name'] == STATUS
         assert definition['function']['parameters']['properties'], definition
+        assert 'intent' not in definition['function']['parameters']['properties']
         if 'loaded-status' not in results:
-            return [call(STATUS,'loaded-status',{}),call('web_search','search',search_params),
+            return [call('call_loaded_tool','loaded-status',{'tool_name':STATUS,'arguments':'```json\n{}\n```','intent':'inspect agents'}),
+                    call(STATUS,'wrong-direct',{}),
+                    call('call_loaded_tool','search',{'tool_name':'web_search','arguments':search_params,'intent':'search fixture'}),
                     call('extract_webpage','extract',{'url':self.server.origin+'/article'})]
         assert results['loaded-status']['success'], results
+        assert results['wrong-direct']['success'] is False and 'call_loaded_tool' in results['wrong-direct']['error']
         self.check_web(results['search'], results['extract'])
         if 'load-again' not in results:
             return [call('load_tools','load-again',{'tool_names':[STATUS]})]
@@ -185,11 +188,27 @@ def run():
                 browser = Browser(base)
                 task = browser.api('POST','/api/tasks?workspace_id=default',{'message':AGENT},status=202)
                 cid = wait_for_task(browser, task)
+                meta = task.get('data', task)
+                task_id = meta.get('task_id') or meta['id']
+                events = browser.api('GET', f'/api/tasks/{task_id}?workspace_id=default')['data']['events']
+                starts = {ev['type']: ev['data'] for ev in events if ev['data'].get('id') == 'loaded-status'}
+                assert starts['tool_preparing']['name'] == starts['tool_start']['name'] == STATUS
+                assert starts['tool_start']['arguments'] == {'intent':'inspect agents'}
                 database = data/'conversations/default/conversations.sqlite3'
                 saved = stored_document(database,cid)
                 state = saved['metadata']['tool_loading']
                 assert state['loaded'] == [STATUS] and state['pending'] == []
                 assert 'load_tools' in state['initial_exposed']
+                raw_call = next(call for row in saved['messages'] for call in (row.get('tool_calls') or []) if call['id'] == 'loaded-status')
+                assert raw_call['function']['name'] == 'call_loaded_tool'
+                boot = browser.api('GET',f'/api/conversations/{cid}/bootstrap?workspace_id=default')['data']
+                display = next(call for row in boot['messages'] for call in (row.get('tool_calls') or []) if call['id'] == 'loaded-status')
+                assert display['function']['name'] == STATUS
+                assert json.loads(display['function']['arguments']) == {'intent':'inspect agents'}
+                review = browser.api('GET', f'/api/conversations/{cid}/review_preview?workspace_id=default&content_mode=full&limit=100')['data']['preview']
+                prefix = 'tool_call：call_loaded_tool '
+                envelopes = [json.loads(row[len(prefix):]) for row in review if row.startswith(prefix)]
+                assert json.loads(raw_call['function']['arguments']) in envelopes, envelopes
                 message = saved['messages'][-1]
                 assert message['content'].startswith('Agent received loaded tool, search and extraction results'), message
                 assert message['metadata']['citations'][0]['title'] == 'Consistent transactions', message

@@ -61,7 +61,7 @@ fn tool_loading_snapshot(config: &Object) -> Option<Value> {
     }
     let deferred = schema::deferred_tools(config.get("tool_loading_deferred").unwrap_or(&Value::Null));
     Some(json!({
-        "enabled": true, "deferred_set": deferred,
+        "enabled": true, "deferred_set": deferred, "promoted": [],
         "initial_exposed": [], "loaded": [], "pending": deferred,
     }))
 }

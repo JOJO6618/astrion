@@ -351,9 +351,9 @@ fn was_visited(workspace: &Workspace, target: &Path, messages: &[Value]) -> bool
                         .into_iter()
                         .flatten()
                         .filter_map(|call| {
-                            let name = call["function"]["name"].as_str()?;
+                            let name = crate::runtime::tool_loading::target_name(call)?;
                             matches!(
-                                name,
+                                name.as_ref(),
                                 "read_file"
                                     | "read_skill"
                                     | "recall_project_memory"
