@@ -607,9 +607,11 @@ function renderRunCommand(result: any, args: any): string {
   const exitCode = result.exit_code !== undefined ? result.exit_code : result.returncode;
   const fullAccess =
     args.request_full_access === true ? args.full_access_reason || t('toolResults.values.yes') : '';
+  const modifiedFiles = Array.isArray(args.modified_files) ? args.modified_files.join('\n') : '';
 
   let html = meta(
     param(L('command'), args.command, { mono: true }),
+    param(L('modifiedFiles'), modifiedFiles, { mono: true }),
     param(L('timeout'), seconds(args.timeout)),
     args.run_in_background === true ? param(L('background'), yesNo(true)) : '',
     param(L('fullAccessRequest'), fullAccess),

@@ -152,6 +152,7 @@ export default {
     waitedSubAgents: '已等待 {n} 个子智能体：',
     background: '后台运行：',
     fullAccessRequest: '申请完全访问：',
+    modifiedFiles: '声明的文件：',
     message: '消息：',
     summary: '概要：',
     answer: '回答：',

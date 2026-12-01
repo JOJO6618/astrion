@@ -145,6 +145,7 @@ export default {
     waitedSubAgents: 'Waited for {n} sub-agents:',
     background: 'Background:',
     fullAccessRequest: 'Full access request:',
+    modifiedFiles: 'Declared files:',
     message: 'Message:',
     summary: 'Summary:',
     answer: 'Answer:',
