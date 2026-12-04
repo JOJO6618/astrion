@@ -171,21 +171,24 @@ fn canonical_directory(path: &Path) -> io::Result<PathBuf> {
 }
 
 pub(crate) fn canonicalize(path: &Path) -> io::Result<PathBuf> {
-    let path = path.canonicalize()?;
-    // Keep the same Windows path spelling as the legacy workspace/repository IDs.
+    Ok(path_for_git(&path.canonicalize()?).into_owned())
+}
+
+/// Match Git and persisted worktree paths without reopening the directory.
+pub(crate) fn path_for_git(path: &Path) -> std::borrow::Cow<'_, Path> {
     #[cfg(windows)]
-    if let Some(path) = path.to_str() {
-        if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
-            return Ok(PathBuf::from(format!(r"\\{share}")));
+    if let Some(text) = path.to_str() {
+        if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+            return std::borrow::Cow::Owned(PathBuf::from(format!(r"\\{share}")));
         }
-        if let Some(disk) = path
+        if let Some(disk) = text
             .strip_prefix(r"\\?\")
             .filter(|disk| disk.as_bytes().get(1) == Some(&b':'))
         {
-            return Ok(PathBuf::from(disk));
+            return std::borrow::Cow::Borrowed(Path::new(disk));
         }
     }
-    Ok(path)
+    std::borrow::Cow::Borrowed(path)
 }
 
 fn error(status: StatusCode, message: &str) -> Reply {

@@ -153,7 +153,7 @@ fn active_parent(workspace: &Path, metadata: &Value) -> Result<Option<Binding>, 
     let directory = service
         .execution_root(metadata)
         .map_err(|error| error.to_string())?;
-    if directory == workspace {
+    if directory == crate::project_git::path_for_git(workspace).as_ref() {
         return Ok(None);
     }
     service
@@ -273,7 +273,7 @@ impl SubAgents {
             .map(Path::new)
             .ok_or(UNAVAILABLE)?;
         let legacy = record["rust_worktree"].is_null();
-        let unavailable_external = legacy && !destination.starts_with(&parent.root);
+        let unavailable_external = legacy && !destination.starts_with(crate::project_git::path_for_git(&parent.root));
         let binding = if unavailable_external {
             None
         } else {
@@ -494,7 +494,8 @@ impl SubAgents {
                     && record
                         .get("execution_root")
                         .and_then(Value::as_str)
-                        .is_none_or(|root| Path::new(root).starts_with(path))
+                        .is_none_or(|root| crate::project_git::path_for_git(Path::new(root))
+                            .starts_with(crate::project_git::path_for_git(path)))
             }))
     }
 }

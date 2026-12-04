@@ -242,11 +242,13 @@ impl ActorCapture {
 }
 
 pub(super) fn path_lock_key(path: &Path) -> String {
-    // Use the same lock for case aliases on platforms with case-insensitive volumes,
+    // Use the same lock for Git and native Windows paths and for case aliases,
     // including a name that did not exist when a command took its before snapshot.
     if cfg!(any(target_os = "macos", windows)) {
         hash(
-            path.to_string_lossy()
+            crate::project_git::path_for_git(path)
+                .to_string_lossy()
+                .replace(std::path::MAIN_SEPARATOR, "/")
                 .to_uppercase()
                 .to_lowercase()
                 .as_bytes(),

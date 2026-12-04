@@ -369,3 +369,6 @@ async fn declared_command_changes_settle_under_the_launch_actor_and_cwd() {
     assert_eq!(edits["edits"][0]["anchor"], "child-instruction");
     assert_eq!(edits["edits"][0]["root"], json!(cwd));
 }
+
+#[path = "../2026-12-04_Windows工作树路径/worktree_paths.rs"]
+mod worktree_paths;
