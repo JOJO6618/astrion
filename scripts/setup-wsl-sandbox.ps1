@@ -58,10 +58,26 @@ if ($wslStatus.Code -ne 0) {
     throw "WSL 不可用。请先启用 WSL2（wsl --install --no-distribution 或安装 Docker Desktop 后重试）。"
 }
 
+function Test-DistroRegistered {
+    # 注册状态与能否启动是两回事；启动失败不能作为重新导入的依据。
+    $listed = Invoke-Wsl @('--list', '--quiet')
+    if ($listed.Code -ne 0) { throw "查询 WSL 发行版列表失败: $($listed.Output)" }
+    # 某些 WSL 版本即使设置 WSL_UTF8 仍输出带 NUL/BOM 的名称。
+    $names = ($listed.Output -replace "`0", '' -replace [string][char]0xFEFF, '') -split "`r?`n"
+    return @($names | Where-Object { $_.Trim() -ieq $DistroName }).Count -gt 0
+}
+
+function Restart-WslForSetup {
+    param([string]$Reason)
+    Write-Host "    $Reason；重启 WSL 虚拟机后重试（会停止其他 WSL 发行版，包括 Docker）"
+    # --terminate 不会重建共享 VM 的网络状态，网络恢复必须使用 --shutdown。
+    $stopped = Invoke-Wsl @('--shutdown')
+    if ($stopped.Code -ne 0) { throw "重启 WSL 虚拟机失败: $($stopped.Output)" }
+}
+
 Write-Host "==> [2/6] 检查发行版 '$DistroName' 是否已存在"
-$probe = Invoke-Wsl @('-d', $DistroName, '-e', 'true')
-if ($probe.Code -eq 0) {
-    Write-Host "    发行版已存在，跳过导入（如需重建：wsl --unregister $DistroName）"
+if (Test-DistroRegistered) {
+    Write-Host "    发行版已注册，跳过导入，继续检查并配置沙箱"
 } else {
     Write-Host "==> [3/6] 下载 Alpine rootfs"
     $rootfs = Join-Path $env:TEMP "astrion-alpine-minirootfs.tar.gz"
@@ -77,20 +93,38 @@ if ($probe.Code -eq 0) {
     New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
     $import = Invoke-Wsl @('--import', $DistroName, $InstallDir, $rootfs, '--version', '2')
     if ($import.Code -ne 0) {
-        # 清理残留安装目录，避免下次重试因目录非空再失败。
-        # 必须透出 import 的真实输出：旧版用 $null= 吞掉后，下游探测只能报
-        # WSL_E_DISTRO_NOT_FOUND，真实原因（虚拟机平台缺失/文件损坏等）完全丢失。
-        Remove-Item -Recurse -Force $InstallDir -ErrorAction SilentlyContinue
-        $hint = ""
-        if ($import.Output -match "HCS_E_SERVICE_NOT_AVAILABLE|0x80370102|未安装所需的特性") {
-            $hint = "`n提示：WSL2 依赖的「虚拟机平台」Windows 功能未启用或 CPU 虚拟化未开启。" +
-                    "`n请以管理员身份执行: dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all" +
-                    "`n然后重启电脑再重试（若仍报 0x80370102，需在 BIOS 中开启 VT-x/SVM）。"
+        # 其它安装进程可能刚刚注册了同名发行版，重新查列表后继续启动检查。
+        # 任何导入失败都不得递归删除 InstallDir：它可能属于已有发行版或含用户文件。
+        if ($import.Output -match 'ERROR_ALREADY_EXISTS|0x800700b7' -and (Test-DistroRegistered)) {
+            Write-Host "    发行版已由其他进程注册，继续检查并配置沙箱"
+        } else {
+            $hint = ""
+            if ($import.Output -match "HCS_E_SERVICE_NOT_AVAILABLE|0x80370102|未安装所需的特性") {
+                $hint = "`n提示：WSL2 依赖的「虚拟机平台」Windows 功能未启用或 CPU 虚拟化未开启。" +
+                        "`n请以管理员身份执行: dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all" +
+                        "`n然后重启电脑再重试（若仍报 0x80370102，需在 BIOS 中开启 VT-x/SVM）。"
+            }
+            throw "发行版导入失败: $($import.Output)$hint`n安装目录已保留: $InstallDir`n若该目录含上次失败的残留文件，请先备份检查，或用 -InstallDir 指定新的空目录后重试。"
         }
-        throw "发行版导入失败: $($import.Output)$hint"
     }
-    $check = Invoke-Wsl @('-d', $DistroName, '-e', 'true')
-    if ($check.Code -ne 0) { throw "发行版导入后探测失败: $($check.Output)" }
+}
+
+# 首次启动失败只重启一次 VM；恢复后允许再次探测，避免一次短暂启动失败就退出。
+for ($startupAttempt = 1; $startupAttempt -le 3; $startupAttempt++) {
+    $probe = Invoke-Wsl @('-d', $DistroName, '-e', 'true')
+    if ($probe.Code -eq 0) { break }
+    if ($probe.Output -match 'ERROR_(FILE|PATH)_NOT_FOUND|0x8007000[23]|WSL_E_DISTRO_NOT_FOUND') {
+        throw "发行版启动失败: $($probe.Output)`n请检查发行版注册状态及虚拟磁盘路径。数据已保留，如需重建沙箱请先备份发行版数据。"
+    }
+    if ($startupAttempt -eq 3) {
+        throw "发行版启动失败（已重启 WSL 虚拟机并重试）: $($probe.Output)"
+    }
+    Write-Host "    发行版已注册但启动未就绪: $($probe.Output)"
+    if ($startupAttempt -eq 1) {
+        Restart-WslForSetup '发行版启动未就绪'
+    } else {
+        Start-Sleep -Milliseconds 500
+    }
 }
 
 Write-Host "==> [5/6] 写入沙箱配置（关闭 interop / 固定 DNS / 国内镜像）"
@@ -105,50 +139,50 @@ if ($resolv.Code -ne 0) { throw "写入 resolv.conf 失败: $($resolv.Output)" }
 $apkRepo = Invoke-Wsl @('-d', $DistroName, '--', 'sh', '-c', "printf '$ApkMirror/main\n$ApkMirror/community\n' > /etc/apk/repositories")
 if ($apkRepo.Code -ne 0) { throw "写入 apk 镜像源失败: $($apkRepo.Output)" }
 
-# 使 wsl.conf 生效
-$null = Invoke-Wsl @('--terminate', $DistroName)
-Start-Sleep -Seconds 2
-
-# 首次导入后沙箱网络自检：wsl --import 拉起的 WSL 工具虚拟机，其 NAT/DNS 转发
-# 有概率处于半初始化状态（WSL 已知毛病，多台设备实测必现）——--terminate 只停
-# 发行版命名空间、VM 还在跑，DNS 依旧不通；必须 --shutdown 重启整个 VM 才恢复。
-# 故先探测 DNS，不通就自动 shutdown 重试（最多 3 次），避免用户手动干预。
-# 注意：--shutdown 会停掉该机器所有 WSL 发行版（含 docker-desktop，会自动拉起），
-# 仅在探测失败时执行，全新安装场景影响可接受。
-$netOk = $false
-for ($i = 1; $i -le 3; $i++) {
-    $netProbe = Invoke-Wsl @('-d', $DistroName, '--', 'nslookup', 'mirrors.aliyun.com', '223.5.5.5')
-    if ($netProbe.Code -eq 0) { $netOk = $true; break }
-    Write-Host "    沙箱网络未就绪，重启 WSL 虚拟机后重试（第 $i/3 次）"
-    $null = Invoke-Wsl @('--shutdown')
-    Start-Sleep -Seconds 3
-}
-if (-not $netOk) {
-    throw "沙箱网络不可用（DNS 解析失败，已自动重启 WSL 虚拟机重试 3 次）。请检查代理/VPN 软件或防火墙是否拦截了 WSL 网络流量，然后重试。"
-}
+# 使 wsl.conf 生效；下一次 WSL 调用负责等待启动，不靠固定睡眠猜测就绪。
+$terminated = Invoke-Wsl @('--terminate', $DistroName)
+if ($terminated.Code -ne 0) { throw "停止沙箱发行版以应用配置失败: $($terminated.Output)" }
 
 Write-Host "==> [6/6] 安装沙箱工具链（bubblewrap / bash / python3 / git）"
-$apk = Invoke-Wsl @('-d', $DistroName, '--', 'sh', '-c', "apk update && apk add bubblewrap bash ncurses-libs python3 git")
-if ($apk.Code -ne 0) { throw "apk 安装失败: $($apk.Output)" }
+# 直接以 apk 的真实访问结果判定网络是否可用。DNS 成功不代表 HTTPS/软件包下载可用，
+# 只探测 nslookup 会漏掉 temporary error，且无法覆盖用户自定义的 ApkMirror。
+# apk update/add 可安全重跑；仅临时网络错误重启共享 VM，永久软件包错误直接透出。
+$maxApkAttempts = 3
+for ($attempt = 1; $attempt -le $maxApkAttempts; $attempt++) {
+    $apk = Invoke-Wsl @('-d', $DistroName, '--', 'sh', '-c', "apk update && apk add bubblewrap bash ncurses-libs python3 git")
+    if ($apk.Code -eq 0) { break }
+    if ($apk.Output -match 'Wsl/|WslRegisterDistribution') {
+        throw "WSL 执行安装命令失败: $($apk.Output)"
+    }
+    $transientNetworkError = $apk.Output -match 'temporary error|network error|network (is )?(unreachable|down)|bad address|name does not resolve|failure in name resolution|could not resolve|could not connect|connection (timed out|reset|refused|aborted)|operation timed out|TLS (handshake|error)|unexpected EOF|IO ERROR'
+    if (-not $transientNetworkError -or $attempt -eq $maxApkAttempts) {
+        throw "apk 安装失败（第 $attempt/$maxApkAttempts 次）: $($apk.Output)"
+    }
+    Write-Host $apk.Output
+    Restart-WslForSetup "软件源访问暂时失败（第 $attempt/$maxApkAttempts 次）"
+}
 
 # 与 Windows 端 Git for Windows 默认的 core.autocrlf=true 对齐：
 # Windows 检出的工作区文件是 CRLF，沙箱 git 不开 autocrlf 会把全部文件误判为已修改
 # （全量 +/-），且全量内容读取+xdiff 会让 git 命令慢到触发执行超时。
-$null = Invoke-Wsl @('-d', $DistroName, '-e', 'git', 'config', '--system', 'core.autocrlf', 'true')
+$gitConfig = Invoke-Wsl @('-d', $DistroName, '-e', 'git', 'config', '--system', 'core.autocrlf', 'true')
+if ($gitConfig.Code -ne 0) { throw "写入 Git autocrlf 配置失败: $($gitConfig.Output)" }
 # 9P 挂载的 inode/ctime 语义与 Windows git 写入的索引不匹配，会导致沙箱 git 对全部
 # 文件做内容重读（全树 status/diff >20s）；放宽 stat 校验后只需秒级。
-$null = Invoke-Wsl @('-d', $DistroName, '-e', 'git', 'config', '--system', 'core.checkStat', 'minimal')
-$null = Invoke-Wsl @('-d', $DistroName, '-e', 'git', 'config', '--system', 'core.trustctime', 'false')
+$gitConfig = Invoke-Wsl @('-d', $DistroName, '-e', 'git', 'config', '--system', 'core.checkStat', 'minimal')
+if ($gitConfig.Code -ne 0) { throw "写入 Git stat 配置失败: $($gitConfig.Output)" }
+$gitConfig = Invoke-Wsl @('-d', $DistroName, '-e', 'git', 'config', '--system', 'core.trustctime', 'false')
+if ($gitConfig.Code -ne 0) { throw "写入 Git ctime 配置失败: $($gitConfig.Output)" }
 
 # 验收
 $verify = Invoke-Wsl @('-d', $DistroName, '--', 'sh', '-c', "bwrap --version && bash -c 'echo bash-ok' && python3 --version && git --version")
+if ($verify.Code -ne 0) { throw "沙箱工具链验收失败: $($verify.Output)" }
 Write-Host $verify.Output
 $escape = Invoke-Wsl @('-d', $DistroName, '--', 'bwrap', '--die-with-parent', '--new-session', '--unshare-all', '--ro-bind', '/', '/', '--proc', '/proc', '--dev', '/dev', '--', 'bash', '-c', "cmd.exe /c echo escape 2>&1 || echo interop-blocked")
-if ($escape.Output -match "interop-blocked|not found") {
-    Write-Host "    interop 逃逸封堵验证: OK"
-} else {
-    Write-Warning "    interop 可能未关闭，请检查 /etc/wsl.conf 后执行 wsl --terminate $DistroName"
+if ($escape.Code -ne 0 -or $escape.Output -notmatch 'interop-blocked') {
+    throw "interop 逃逸封堵验收失败: $($escape.Output)"
 }
+Write-Host "    interop 逃逸封堵验证: OK"
 
 Write-Host ""
 Write-Host "完成。沙箱发行版 '$DistroName' 就绪。"
