@@ -18,7 +18,7 @@ const LIST_TTL: Duration = Duration::from_secs(300);
 pub fn definitions() -> [Value; 2] {
     [
         json!({"type":"function","function":{"name":LIST,"description":"列出已配对设备开放的远程工作区，返回本次对话可用于连接的目标。","parameters":{"type":"object","properties":{"intent":{"type":"string"}},"required":["intent"],"additionalProperties":false}}}),
-        json!({"type":"function","function":{"name":CONNECT,"description":"连接本次列表中的目标。传 @disconnect 断开当前远程连接。首次授权由用户决定。","parameters":{"type":"object","properties":{"intent":{"type":"string"},"target":{"type":"string","description":"本次列表返回的 target，或 @disconnect"}},"required":["intent","target"],"additionalProperties":false}}}),
+        json!({"type":"function","function":{"name":CONNECT,"description":"连接或切换到列表中的远程工作区。首次连接前阅读内置技能 remote-workspace-guide。首次授权由用户决定。传 @disconnect 返回本机工作区。","parameters":{"type":"object","properties":{"intent":{"type":"string"},"target":{"type":"string","description":"本次列表返回的 target，或 @disconnect"}},"required":["intent","target"],"additionalProperties":false}}}),
     ]
 }
 #[derive(Clone, Hash, PartialEq, Eq, Debug)]

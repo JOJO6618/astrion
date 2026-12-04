@@ -37,7 +37,7 @@ location / {
 ## 打开电脑上的 Astrion
 
 1. 在 Relay 网页登录，点击「生成设备配对码」。配对码有效期为 5 分钟。
-2. 在电脑 Astrion 的「设置 → 工作区 → Astrion Remote」点击「配对中转」，填写域名、设备名称和配对码。App、电脑和独立设备命令行都接受 `relay.example.com`、`relay.example.com:8443` 或完整 HTTPS 来源。
+2. 在电脑 Astrion 的「设置 → 系统 → 远程控制」点击「配对中转」，填写域名、设备名称和配对码。App、电脑和独立设备命令行都接受 `relay.example.com`、`relay.example.com:8443` 或完整 HTTPS 来源。
 3. 回到 Relay 设备列表，点击「刷新」。核对两端显示的完整设备指纹，匹配后点击「确认配对」。电脑下次上报心跳后，再次刷新即可点击「打开 Astrion」。
 4. 在 Android Remote App 填入同一域名，点击「连接」。App 验证 `/.well-known/astrion-remote` 后，在应用内打开首页。可在这里注册、登录、选电脑，操作这台电脑自己安装的 Astrion 界面。地址页与应用内工具栏均有「用浏览器打开」，点击后系统浏览器打开服务器首页。两边分别保存登录状态，首次在另一边打开时需要登录。已有的独立 HTTPS Host 也可以直接填写。
 

@@ -58,6 +58,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'chat', labelKey: 'chatMode.settings', icon: 'chat' },
       { id: 'quick-chat', labelKey: 'settings.navQuickChat', icon: 'quick-chat' },
       { id: 'workspace', labelKey: 'settings.navWorkspace', icon: 'workspace' },
+      { id: 'remote', labelKey: 'settings.remote.title', icon: 'remote' },
       { id: 'search', labelKey: 'settings.navSearch', icon: 'search' },
       { id: 'tools', labelKey: 'settings.navTools', icon: 'tools' },
       { id: 'mcp', labelKey: 'settings.navMcp', icon: 'mcp' },
@@ -89,6 +90,7 @@ export const SECTION_TITLE_KEYS: Record<SettingsSection, string> = {
   chat: 'chatMode.settings',
   'quick-chat': 'settings.quickChatTitle',
   workspace: 'settings.workspaceTitle',
+  remote: 'settings.remote.title',
   search: 'settings.searchTitle',
   tools: 'settings.toolsTitle',
   mcp: 'settings.navMcp',
@@ -182,6 +184,11 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     [`${P}modifyHistoryTitle`, `${P}modifyHistoryDesc`],
     `${P}versioningByDefaultTitle`,
     [`${P}gitWorktreeTitle`, `${P}gitWorktreeDesc`]
+  ]),
+  ...entries('remote', [
+    'settings.remote.fingerprint',
+    'settings.remote.allowDirect',
+    'settings.remote.allowSingle'
   ]),
   ...entries('search', [
     [`${P}searchProviderTitle`, `${P}searchProviderDesc`],
