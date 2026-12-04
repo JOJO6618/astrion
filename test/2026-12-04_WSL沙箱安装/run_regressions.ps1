@@ -1,6 +1,9 @@
 ﻿# Offline PowerShell 5.1 regression: execute the real installer with a mocked wsl.exe.
 # No real WSL process, network access, distribution registration, or VM shutdown occurs.
-param([string]$Installer = (Join-Path $PSScriptRoot '..\..\scripts\setup-wsl-sandbox.ps1'))
+param(
+    [string]$Installer = (Join-Path $PSScriptRoot '..\..\scripts\setup-wsl-sandbox.ps1'),
+    [string]$ExtraCases = ''
+)
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -19,6 +22,18 @@ function Assert-Equal($Actual, $Expected, [string]$Label) {
 }
 
 function Invoke-WebRequest { throw 'Unexpected network request in offline regression.' }
+
+function Get-ChildItem {
+    [CmdletBinding()]
+    param([string]$LiteralPath, [switch]$Force)
+    # Never consult the real WSL registry, including the missing-disk negative case.
+    if ($LiteralPath -like 'HKCU:*') { return @() }
+    Microsoft.PowerShell.Management\Get-ChildItem @PSBoundParameters
+}
+
+function Initialize-RecoveryCase { param([string]$Runtime) }
+function Assert-RecoveryCase { }
+function Clear-RecoveryCase { }
 
 function wsl.exe {
     # The real installer has its own script scope; share only this test process's state.
@@ -54,13 +69,22 @@ function wsl.exe {
         $script:State.Registered = $true
         return 'import-ok'
     }
+    if ($callArgs[0] -eq '--unregister') {
+        Assert-Equal $callArgs[1] $script:State.Distro 'only unregister the requested sandbox'
+        $script:State.Unregisters++
+        if ($script:State.FailUnregister) { $global:LASTEXITCODE = 1; return 'unregister-failed' }
+        if (-not $script:State.KeepRegistered) { $script:State.Registered = $false }
+        return 'unregister-ok'
+    }
     if ($callArgs[0] -eq '--shutdown') {
         $script:State.Shutdowns++
+        $script:State.DnsPresent = $false
         if ($script:State.FailShutdown) { $global:LASTEXITCODE = 1; return 'shutdown-failed' }
         return 'shutdown-ok'
     }
     if ($callArgs[0] -eq '--terminate') {
         $script:State.Terminates++
+        $script:State.DnsPresent = $false
         if ($script:State.FailTerminate) { $global:LASTEXITCODE = 1; return 'terminate-failed' }
         return 'terminate-ok'
     }
@@ -93,6 +117,10 @@ function wsl.exe {
     $shellCommand = $callArgs[5]
     if ($shellCommand -like 'apk update && apk add *') {
         $script:State.Apks++
+        if (-not $script:State.DnsPresent) {
+            $global:LASTEXITCODE = 4
+            return 'temporary error: missing /etc/resolv.conf; bad address mirrors.aliyun.com'
+        }
         if ($script:State.Apks -le $script:State.ApkFailures) {
             $global:LASTEXITCODE = 4
             return $script:State.ApkError
@@ -104,6 +132,18 @@ function wsl.exe {
         return 'bubblewrap / bash-ok / Python / git'
     }
     if ($shellCommand -like 'printf *' -or $shellCommand -like 'umount /etc/resolv.conf*') {
+        if ($shellCommand -like 'umount /etc/resolv.conf*') {
+            $script:State.DnsWrites++
+            Assert-Equal ($script:State.Terminates -gt 0) $true 'write DNS after wsl.conf takes effect'
+            Assert-Equal ($shellCommand -like '*rm -f /etc/resolv.conf && printf*') $true 'cleanup failure must stop DNS write'
+            Assert-Equal ($shellCommand -like '*test -s /etc/resolv.conf && cat /etc/resolv.conf') $true 'DNS file checked and read back'
+            if ($script:State.FailDnsAt -eq $script:State.DnsWrites) {
+                $global:LASTEXITCODE = 1
+                if ($script:State.EmptyDns) { return 'dns-empty-or-unreadable' }
+                return 'dns-write-failed'
+            }
+            $script:State.DnsPresent = $true
+        }
         if ($script:State.FailConfig -and $shellCommand.Contains($script:State.FailConfig)) {
             $global:LASTEXITCODE = 1
             return 'config-failed'
@@ -149,15 +189,31 @@ $cases = @(
     @{ Name = 'working Windows interop fails verification'; Set = @{ InteropEnabled = $true }; Expect = @{}; Error = 'escape' }
 )
 
+if ($ExtraCases) { . $ExtraCases }
 $runtime = Join-Path $PSScriptRoot 'runtime'
 if (Test-Path $runtime) { throw "Test runtime already exists; inspect it before retrying: $runtime" }
 $null = New-Item -ItemType Directory -Path (Join-Path $runtime 'install')
 $sentinel = Join-Path $runtime 'install\keep.txt'
 [System.IO.File]::WriteAllText($sentinel, 'preserve-existing-files')
-$rootfs = New-Object byte[] (1MB + 2)
-$rootfs[0] = 0x1F
-$rootfs[1] = 0x8B
-[System.IO.File]::WriteAllBytes((Join-Path $runtime 'astrion-alpine-minirootfs.tar.gz'), $rootfs)
+# A real gzip/tar fixture, built with .NET so installer validation uses the real Windows tar.
+$payload = New-Object byte[] (1MB)
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+try { $rng.GetBytes($payload) } finally { $rng.Dispose() }
+$header = New-Object byte[] 512
+[Text.Encoding]::ASCII.GetBytes('fixture.bin').CopyTo($header, 0)
+[Text.Encoding]::ASCII.GetBytes('0000644' + [char]0).CopyTo($header, 100)
+[Text.Encoding]::ASCII.GetBytes([Convert]::ToString($payload.Length, 8).PadLeft(11, '0') + [char]0).CopyTo($header, 124)
+for ($i = 148; $i -lt 156; $i++) { $header[$i] = 32 }
+$header[156] = 48
+$checksum = ($header | Measure-Object -Sum).Sum
+[Text.Encoding]::ASCII.GetBytes([Convert]::ToString([int]$checksum, 8).PadLeft(6, '0') + [char]0 + ' ').CopyTo($header, 148)
+$archiveFile = [IO.File]::Create((Join-Path $runtime 'astrion-alpine-minirootfs.tar.gz'))
+$gzip = New-Object IO.Compression.GZipStream($archiveFile, [IO.Compression.CompressionMode]::Compress)
+try {
+    $gzip.Write($header, 0, $header.Length)
+    $gzip.Write($payload, 0, $payload.Length)
+    $gzip.Write((New-Object byte[] 1024), 0, 1024)
+} finally { $gzip.Dispose(); $archiveFile.Dispose() }
 $originalTemp = $env:TEMP
 $originalWslUtf8 = $env:WSL_UTF8
 $originalExitCode = $global:LASTEXITCODE
@@ -169,23 +225,27 @@ try {
     foreach ($case in $cases) {
         $script:State = @{
             Distro = 'astrion-sandbox'; Registered = $true; OtherDistro = 'astrion-sandbox-backup'
-            Lists = 0; Probes = 0; Imports = 0; Shutdowns = 0; Apks = 0; Terminates = 0
+            Lists = 0; Probes = 0; Imports = 0; Shutdowns = 0; Apks = 0; Terminates = 0; Unregisters = 0
+            RegistryReads = 0; RegistryProperties = 0; RegistryMode = 'missing'
+            DnsPresent = $false; DnsWrites = 0
+            ActualInstallPath = (Join-Path $runtime 'install')
             ProbeFailures = 0; ApkFailures = 0; ProbeError = 'startup-failed'
             ApkError = 'WARNING: updating and opening https://mirrors.aliyun.com/alpine/v3.21/main: temporary error (try again later)'
             Calls = (New-Object 'System.Collections.Generic.List[string]')
         }
         foreach ($key in $case.Set.Keys) { $script:State[$key] = $case.Set[$key] }
         $global:WslSetupTestState = $script:State
+        Initialize-RecoveryCase $runtime
         $captured = New-Object 'System.Collections.Generic.List[string]'
         $failure = $null
         try {
-            & $Installer -DistroName $script:State.Distro -InstallDir (Join-Path $runtime 'install') -ApkMirror 'https://mirror.test/alpine/v3.21' 6>&1 |
+            & $Installer -DistroName $script:State.Distro -InstallDir $script:State.ActualInstallPath -ApkMirror 'https://mirror.test/alpine/v3.21' 6>&1 |
                 ForEach-Object { $captured.Add([string]$_) }
         } catch { $failure = $_.Exception.Message }
         if ($failure -and -not $case.Error) {
             throw "$($case.Name): unexpected error <$failure>; calls: $($script:State.Calls -join ' | ')"
         }
-        $expected = @{ Lists = 1; Probes = 1; Imports = 0; Shutdowns = 0; Apks = 1 }
+        $expected = @{ Lists = 1; Probes = 1; Imports = 0; Shutdowns = 0; Apks = 1; Unregisters = 0 }
         foreach ($key in $case.Expect.Keys) { $expected[$key] = $case.Expect[$key] }
         foreach ($key in $expected.Keys) {
             Assert-Equal $script:State[$key] $expected[$key] "$($case.Name): $key"
@@ -210,10 +270,13 @@ try {
             Assert-Equal $repoCalls.Count 1 "$($case.Name): repository configured once"
             if ($repoCalls[0] -notlike '*https://mirror.test/alpine/v3.21/main*') { throw 'Custom mirror not used' }
         }
+        Assert-RecoveryCase
+        Clear-RecoveryCase
         $passed++
         Write-Host "PASS $($case.Name)"
     }
 } finally {
+    Clear-RecoveryCase
     $env:TEMP = $originalTemp
     $env:WSL_UTF8 = $originalWslUtf8
     Remove-Variable -Name WslSetupTestState -Scope Global
