@@ -5,23 +5,8 @@
   "description": "Astrion",
   "type": "module",
   "main": "src/main.js",
-  "scripts": {
-    "dev": "electron .",
-    "dev:quick": "node scripts/dev_quick.mjs",
-    "build:quick-native": "node scripts/build_quick_native.mjs",
-    "prepare-rust-backend": "node scripts/build_rust_app.mjs --prepare",
-    "build": "npm run build:quick-native && npm run prepare-rust-backend && node scripts/run_builder.mjs --publish never",
-    "build:dir": "npm run build:quick-native && npm run prepare-rust-backend && node scripts/run_builder.mjs --dir --publish never",
-    "build:rust:dir": "node scripts/build_rust_dir.mjs",
-    "build:rust:app": "npm run build:quick-native && node scripts/build_rust_app.mjs",
-    "build:win": "node scripts/build_windows.mjs",
-    "build:win:dir": "node scripts/build_windows.mjs --dir"
-  },
   "dependencies": {
     "electron-updater": "^6.3.9"
   },
-  "devDependencies": {
-    "electron": "^35.0.0",
-    "electron-builder": "^25.1.8"
-  }
+  "astrionBuildId": "remote-single-domain-20261202-1"
 }

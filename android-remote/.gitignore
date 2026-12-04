@@ -1,0 +1,28 @@
+# macOS
+.DS_Store
+
+# Local Android/IDE state
+local.properties
+.idea/
+.gradle/
+.gradle-user-home/
+.android-home/
+
+# Build outputs
+build/
+**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing keys and secrets
+*.jks
+*.keystore
+
+# Logs
+*.log
+
+# Release artifacts
+*.apk
+*.aab
+*.apks
