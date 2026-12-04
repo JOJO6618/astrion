@@ -20,7 +20,7 @@ use std::{
 
 use serde_json::{Value, json};
 use uuid::Uuid;
-use crate::{approval::ExecutionMode, runtime::versioning::ActorCapture};
+use crate::{approval::ExecutionMode, project_git::path_for_git, runtime::versioning::ActorCapture};
 
 pub(crate) use policy::{Network, SandboxAccess, terminal_allowed};
 use policy::{HostPolicy, denied};
@@ -204,7 +204,13 @@ impl ProcessResources {
                         let read_check = policy::SeatbeltReadCheck::from_plan(&plan, cwd, &modified_files)?;
                         #[cfg(target_os = "macos")]
                         if let Some(check) = &read_check { check.check()?; }
-                        let pending = capture.begin(cwd, &modified_files)?;
+                        // Match main worktree file edits and their existing archive format.
+                        let root = if owner.actor.is_none() && cwd == scope.execution_root && cwd != process_workspace {
+                            path_for_git(cwd)
+                        } else {
+                            std::borrow::Cow::Borrowed(cwd)
+                        };
+                        let pending = capture.begin(&root, &modified_files)?;
                         Ok::<Settlement, io::Error>(Box::new(move || {
                             #[cfg(target_os = "macos")]
                             if let Some(check) = &read_check { check.check()?; }
@@ -301,16 +307,18 @@ impl ProcessResources {
     pub(crate) fn worktree_busy(
         &self, workspace_id: &str, workspace: &Path, conversation: &str, root: &Path,
     ) -> (bool, Option<String>) {
+        let root = path_for_git(root);
         let mut background = false;
         let mut terminal = None;
         for (owner, resources) in &self.conversations {
             if owner.workspace_id != workspace_id || owner.workspace != workspace || owner.conversation != conversation {
                 continue;
             }
-            background |= resources.background.iter().any(|row| row.cwd.starts_with(root) && row.process.state().status == Status::Running);
-            if terminal.is_none() && (owner.actor.is_none() || resources.terminal_scope.as_deref() == Some(root)) {
+            background |= resources.background.iter().any(|row| path_for_git(&row.cwd).starts_with(&root)
+                && row.process.state().status == Status::Running);
+            if terminal.is_none() && (owner.actor.is_none() || resources.terminal_scope.as_deref().map(path_for_git).as_ref() == Some(&root)) {
                 terminal = resources.terminals.iter()
-                    .find(|(_, shell)| shell.cwd.starts_with(root) && shell.process.state().status == Status::Running)
+                    .find(|(_, shell)| path_for_git(&shell.cwd).starts_with(&root) && shell.process.state().status == Status::Running)
                     .map(|(name, _)| name.clone());
             }
         }
@@ -318,20 +326,22 @@ impl ProcessResources {
     }
 
     pub(crate) fn worktree_busy_for_other_actor(&self, root: &Path, actor: &str) -> bool {
+        let root = path_for_git(root);
         self.conversations.iter().any(|(owner, resources)| {
             owner.actor.as_deref() != Some(actor)
-                && (resources.background.iter().any(|row| row.cwd.starts_with(root)
+                && (resources.background.iter().any(|row| path_for_git(&row.cwd).starts_with(&root)
                     && row.process.state().status == Status::Running)
-                    || (owner.actor.is_none() || resources.terminal_scope.as_deref() == Some(root))
-                        && resources.terminals.values().any(|shell| shell.cwd.starts_with(root)
+                    || (owner.actor.is_none() || resources.terminal_scope.as_deref().map(path_for_git).as_ref() == Some(&root))
+                        && resources.terminals.values().any(|shell| path_for_git(&shell.cwd).starts_with(&root)
                             && shell.process.state().status == Status::Running))
         })
     }
 
     pub(crate) fn child_worktree_busy(&self, root: &Path, actor: &str) -> bool {
+        let root = path_for_git(root);
         self.conversations.iter().any(|(owner, resources)| {
             owner.actor.as_deref() == Some(actor)
-                && resources.terminals.values().any(|terminal| terminal.cwd.starts_with(root)
+                && resources.terminals.values().any(|terminal| path_for_git(&terminal.cwd).starts_with(&root)
                     && terminal.process.state().status == Status::Running)
         })
     }

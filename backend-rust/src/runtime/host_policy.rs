@@ -69,7 +69,7 @@ pub(super) fn native_file_root(store: &Store, task_id: &str, raw: &str, write: b
     }
     if path.is_absolute()
         && let Ok((scope, settings)) = task_scope(store, task_id)
-        && !path.starts_with(scope.workspace_root())
+        && !path_in_execution_root(store, task_id, path, scope.workspace_root())
     {
         settings.process_modes().ok_or("Invalid Host file authority")?;
         let attachment = super::file_attachments::for_native(store, scope.principal().workspace_id(), scope.conversation_id(), path)
@@ -121,6 +121,12 @@ impl Runtime {
     }
 }
 
+fn path_in_execution_root(store: &Store, task_id: &str, path: &Path, root: &Path) -> bool {
+    path.starts_with(root) || (cfg!(windows)
+        && store.tasks.get(task_id).is_some_and(|task| task.execution_root.is_some())
+        && crate::project_git::path_for_git(path).starts_with(root))
+}
+
 /// An absolute path outside the execution root receives its own capability
 /// only when the current Host policy names it as an allowed root.
 pub(super) fn native_path_root(store: &Store, task_id: &str, raw: &str, write: bool) -> Result<Option<PathBuf>, String> {
@@ -130,20 +136,16 @@ pub(super) fn native_path_root(store: &Store, task_id: &str, raw: &str, write: b
         return Err("Invalid Host file authority".into());
     }
     let execution_root = scope.workspace_root();
-    let path = if let Some(relative) = raw.strip_prefix("/workspace/") {
-        execution_root.join(relative)
-    } else {
-        execution_root.join(raw)
-    };
-    if path.components().any(|component| matches!(component, Component::ParentDir)) {
+    let requested = Path::new(raw.strip_prefix("/workspace/").unwrap_or(raw));
+    if requested.components().any(|component| matches!(component, Component::ParentDir)) {
         return Err("Path traversal is not permitted".into());
     }
+    let path = execution_root.join(requested);
     let policy = load_paths(deploy).map_err(|error| error.message)?;
-    let inside = path.starts_with(execution_root);
     if forbidden_path(&path, &policy).map_err(|error| error.message)? {
         return Err("The path is protected by the Host sandbox".into());
     }
-    if inside { return Ok(None); }
+    if path_in_execution_root(store, task_id, &path, execution_root) { return Ok(None); }
     if scope.execution_mode() == ExecutionMode::Direct && store.process_resources.available_mode(ExecutionMode::Direct) {
         return path.ancestors().skip(1).find(|path| path.parent().is_some() && path.is_dir())
             .map(|path| Some(path.to_owned()))
@@ -200,7 +202,9 @@ pub(super) fn scheduled_worktree_authorized(
     directory: &Path,
     direct: bool,
 ) -> Result<bool, RuntimeError> {
-    let inside = directory.starts_with(workspace);
+    use crate::project_git::path_for_git;
+
+    let inside = path_for_git(directory).starts_with(path_for_git(workspace));
     let Some(deploy) = store.process_resources.deployment() else { return Ok(inside); };
     let policy = load_paths(deploy)?;
     if forbidden_path(directory, &policy)? {
@@ -359,7 +363,9 @@ fn platform_applicable(raw: &str) -> bool {
 }
 
 fn denied_by_policy(path: &Path, policy: &Value) -> Result<bool, RuntimeError> {
-    let text = path.to_string_lossy().replace('\\', "/");
+    use crate::project_git::path_for_git;
+
+    let text = path_for_git(path).to_string_lossy().replace('\\', "/");
     let normalized = text.to_lowercase();
     let mut blocked = strings(policy.get("macos_deny_read_paths")).map_err(RuntimeError::storage)?;
     blocked.extend(DEFAULT_DENY_PATHS.iter().map(|path| (*path).to_owned()));
@@ -380,7 +386,7 @@ fn denied_by_policy(path: &Path, policy: &Value) -> Result<bool, RuntimeError> {
             Err(error) => return Err(RuntimeError::storage(error)),
         };
         for root in std::iter::once(&root).chain(canonical.as_ref()) {
-            let root = root.to_string_lossy().replace('\\', "/").to_lowercase();
+            let root = path_for_git(root).to_string_lossy().replace('\\', "/").to_lowercase();
             let root = root.trim_end_matches('/');
             if normalized == root || normalized.strip_prefix(root).is_some_and(|tail| tail.starts_with('/')) {
                 return Ok(true);

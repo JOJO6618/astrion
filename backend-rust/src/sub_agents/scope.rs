@@ -8,6 +8,7 @@ use crate::{
     approval::{ApprovalPrincipal, ApprovalType, ExecutionMode, TaskScope, ToolRequest, exempt_workspace_write},
     knowledge::storage::open_canonical_dir,
     process_runtime::{Network, Owner, SandboxAccess, Scope},
+    project_git::path_for_git,
     runtime::{Runtime, versioning::ActorCapture},
     web_assets::personalization::modify_history_enabled,
     tools::{read_file::ReadFile, write_file::WorkspaceFileWriter},
@@ -69,6 +70,10 @@ impl Access {
 
 pub(super) fn working_directory(root: &Path, execution: Option<&Path>, requested: &Value, number: u64) -> io::Result<PathBuf> {
     if let Some(requested) = requested.as_str().filter(|value| !value.is_empty()) {
+        let requested = Path::new(requested);
+        if requested.components().any(|part| matches!(part, Component::ParentDir)) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, INVALID_SCOPE));
+        }
         let path = execution.unwrap_or(root).join(requested);
         let contents = path.strip_prefix(root).map_err(io::Error::other)?;
         if contents.components().any(|part| !matches!(part, Component::Normal(_))) {
@@ -124,14 +129,17 @@ impl ChildScope {
     pub(super) fn bind(record: &Record, workspace_id: &str, bound: &Path, data: &Path) -> Result<Self, String> {
         let workspace = PathBuf::from(string(record, "workspace_root").ok_or(INVALID_SCOPE)?);
         let working = PathBuf::from(string(record, "working_dir").ok_or(INVALID_SCOPE)?);
-        let execution = string(record, "execution_root").map_or_else(|| working.clone(), PathBuf::from);
+        let recorded_execution = string(record, "execution_root").map_or(working.as_path(), Path::new);
+        let execution = recorded_execution.canonicalize().map_err(|_| INVALID_SCOPE)?;
         let access = Access::parse(record.get("access_level").unwrap_or(&Value::Null))?;
         let external = !execution.starts_with(bound);
         let worktree = record.get("rust_worktree");
         if !same_path(&workspace, bound) || !working.starts_with(bound)
             || external && (!access.supports_worktree()
-                || worktree.is_none_or(|tree| tree["root"]["directory"] != json!(execution)))
-            || [&workspace, &working, &execution].into_iter().any(|path| {
+                || worktree.is_none_or(|tree| tree["root"]["directory"] != json!(recorded_execution)))
+            || !same_path(recorded_execution, &execution)
+            || recorded_execution.components().any(|part| matches!(part, Component::CurDir | Component::ParentDir))
+            || [&workspace, &working].into_iter().any(|path| {
                 path.components().any(|part| matches!(part, Component::CurDir | Component::ParentDir))
                     || !path.canonicalize().is_ok_and(|resolved| same_path(path, &resolved))
             })
@@ -139,7 +147,7 @@ impl ChildScope {
             return Err(INVALID_SCOPE.into());
         }
         if let Some(state) = worktree {
-            super::worktree::validate_scope(&workspace, &execution, state)?;
+            super::worktree::validate_scope(&workspace, recorded_execution, state)?;
         }
         let current = identity(&workspace, &working, &execution).map_err(|_| INVALID_SCOPE)?;
         if record.get("rust_scope_identity").is_some_and(|saved| saved != &current) {
@@ -208,12 +216,18 @@ impl ChildScope {
     pub(super) fn file_path(&self, runtime: &Runtime, raw: &Value) -> Result<String, String> {
         self.check()?;
         let raw = raw.as_str().filter(|path| !path.trim().is_empty()).ok_or("缺少文件路径参数。")?;
-        let path = if Path::new(raw).starts_with(&self.workspace) {
-            PathBuf::from(raw)
+        let path = Path::new(raw);
+        if path.components().any(|part| matches!(part, Component::ParentDir)) {
+            return Err("不允许使用上级目录路径。".into());
+        }
+        let path = if let Ok(relative) = path_for_git(path).strip_prefix(path_for_git(&self.workspace)) {
+            self.workspace.join(relative)
         } else if let Some(path) = raw.strip_prefix("/workspace/") {
             self.workspace.join(path)
+        } else if let Ok(relative) = path_for_git(path).strip_prefix(path_for_git(&self.execution)) {
+            self.execution.join(relative)
         } else {
-            self.execution.join(raw)
+            self.execution.join(path)
         };
         if self.external_worktree() && path.starts_with(&self.execution) {
             runtime.authorize_child_external_file(self.task.principal().workspace_id(), &self.workspace,

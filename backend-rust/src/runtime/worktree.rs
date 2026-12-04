@@ -139,8 +139,9 @@ impl Runtime {
         Ok(
             match Worktree::new(&root).and_then(|worktree| worktree.inspect(directory)) {
                 Ok(binding) => {
+                    let inside = binding.directory.starts_with(crate::project_git::path_for_git(&root));
                     json!({"valid":true,"directory":binding.directory,"branch":binding.branch,"head":binding.head,
-                "inside_workspace":binding.directory.starts_with(root)})
+                        "inside_workspace":inside})
                 }
                 Err(error) => json!({"valid":false,"error":error.to_string()}),
             },
@@ -290,7 +291,7 @@ impl Runtime {
         let actual = Worktree::new(root)
             .and_then(|worktree| worktree.execution_root(metadata))
             .map_err(invalid)?;
-        Ok((actual != root).then_some(actual))
+        Ok((actual != crate::project_git::path_for_git(root).as_ref()).then_some(actual))
     }
 }
 
@@ -304,7 +305,7 @@ impl ChildWorktreeGate<'_> {
     }
 
     pub(crate) fn require_unoccupied(&self, directory: &Path, actor: &str) -> Result<(), String> {
-        if self.store.workspaces.values().any(|root| root == directory)
+        if self.store.workspaces.values().any(|root| crate::project_git::path_for_git(root).as_ref() == directory)
             || self.store.tasks.values().any(|task| task.status == Status::Running
                 && task.execution_root.as_deref() == Some(directory))
         {

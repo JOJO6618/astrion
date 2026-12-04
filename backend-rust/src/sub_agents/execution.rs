@@ -182,13 +182,18 @@ impl SubAgents {
             .filter_map(|value| value["agent_id"].as_u64()).max().unwrap_or_default().checked_add(1)
             .ok_or("无法分配子智能体编号。")?;
         let working_base = if args["worktree"].is_null() {
-            execution_root.filter(|root| root.starts_with(&parent.root))
+            use crate::project_git::path_for_git;
+            execution_root
+                .filter(|root| path_for_git(root).starts_with(path_for_git(&parent.root)))
+                .map(crate::worktree::native_execution_directory)
+                .transpose()
+                .map_err(storage)?
         } else { None };
         let task_id = message_id("sub");
         let dispatch = self.execution.actor_gate.work(parent, &task_id)?;
         let (binding, execution_root, created) = requested_tree.prepare(parent, metadata, execution_root, authorize_worktree)?;
         let result = (|| {
-            let working = working_directory(&parent.root, working_base, &args["working_dir"], agent_id).map_err(storage)?;
+            let working = working_directory(&parent.root, working_base.as_deref(), &args["working_dir"], agent_id).map_err(storage)?;
             let execution = execution_root.as_deref().unwrap_or(&working);
             let access = args["access_level"].clone();
             let time = now();
