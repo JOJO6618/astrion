@@ -15,7 +15,7 @@
             type="password"
             class="auth-input"
             autocomplete="current-password"
-            :disabled="!canSubmit || submitting"
+            :disabled="!configValid || submitting"
           />
         </div>
 
@@ -49,6 +49,7 @@ const submitting = ref(false);
 const ready = ref(false);
 const hostModeEnabled = ref(false);
 const hostPasswordRequired = ref(false);
+const pairedBrowser = ref(false);
 const configValid = ref(true);
 
 const canSubmit = computed(() => {
@@ -64,6 +65,7 @@ async function loadStatus() {
     if (!response.ok || data.success !== true) throw new Error('status');
     hostModeEnabled.value = data.enabled === true;
     hostPasswordRequired.value = hostModeEnabled.value && data.password_required === true;
+    pairedBrowser.value = data.paired_browser === true;
     configValid.value = data.config_valid !== false;
     if (!configValid.value) {
       error.value = data.error || t('auth.serviceUnavailable');
@@ -112,13 +114,12 @@ async function hostLogin() {
 onMounted(async () => {
   applyTheme(loadTheme());
   await loadStatus();
-  // The shell flag only triggers the UX; exemption is decided by the backend.
   if (
     ready.value &&
     configValid.value &&
     hostModeEnabled.value &&
     !hostPasswordRequired.value &&
-    (window as any).__ASTRION_DESKTOP__
+    ((window as any).__ASTRION_DESKTOP__ || pairedBrowser.value)
   ) {
     await hostLogin();
   }

@@ -181,12 +181,13 @@ async fn serve() -> io::Result<()> {
         token,
         web,
     });
+    let remote = gateway.web.clone().map(|auth| (auth, astrion_headless::remote_host::RemoteHost::new(&config.data)));
     let project_storage = astrion_headless::project_storage::ProjectStorage::from_env(
         paths.workspace_config.clone(), paths.resources.clone(), config.data.clone(),
     )?;
     let providers = astrion_headless::providers::router(provider_config.clone());
     let desktop_bridge = astrion_headless::desktop_bridge::DesktopBridge::from_env(&config.data).map_err(io::Error::other)?;
-    let routes = if let Some(auth) = &gateway.web {
+    let routes = if let Some((auth, remote)) = &remote {
         let assets = WebAssets::new(
             config
                 .static_root
@@ -194,6 +195,7 @@ async fn serve() -> io::Result<()> {
         )?
         .with_host_data(&config.data);
         host_web::routes(auth, &gateway, &config.data, &paths, &assets, &navigation)?
+            .merge(remote.routes(auth))
             .merge(auth.protect_api(providers))
             .merge(auth.protect_api(astrion_headless::providers::codex_router(provider_config)))
             .merge(auth.protect_api(desktop_bridge.router()))
@@ -224,7 +226,12 @@ async fn serve() -> io::Result<()> {
         "Astrion Rust server listening on {}",
         listener.local_addr()?
     );
+    let remote_worker = remote.map(|(auth, remote)| remote.start(auth, router.clone()));
     let result = lifecycle::serve(listener, router, runtime, schedules, catalog, config.model).await;
+    if let Some(worker) = remote_worker {
+        worker.abort();
+        let _ = worker.await;
+    }
     crosspet.shutdown();
     result
 }

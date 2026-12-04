@@ -1,0 +1,22 @@
+{
+  "apk": "/Users/jojo/Desktop/agents/正在修复中/agents/.astrion/worktrees/feat-astrion-remote-2c554e8e/backend-rust/target/remote-single-domain/Astrion-Remote-1.1-debug.apk",
+  "relay_binary": "/Users/jojo/Desktop/agents/正在修复中/agents/.astrion/worktrees/feat-astrion-remote-2c554e8e/backend-rust/target/release/astrion-relay",
+  "account": "<generated-and-redacted>",
+  "scope": "relay-webview-only",
+  "host_page": "not covered: no Host started or paired",
+  "work": "/Users/jojo/Desktop/agents/正在修复中/agents/.astrion/worktrees/feat-astrion-remote-2c554e8e/test/2026-12-02_AstrionRemote_02/.work/astrion-webview-acceptance-igm2atpu",
+  "relay_origin": "https://localhost:59040",
+  "invite_length": 43,
+  "status": "failed",
+  "error": "PermissionError: [Errno 1] Operation not permitted: '/Users/jojo/Desktop/agents/正在修复中/agents/.astrion/worktrees/feat-astrion-remote-2c554e8e/backend-rust/target/remote-android-sdk/platform-tools/adb'",
+  "failure_focus": "",
+  "failure_labels": [],
+  "relay_log_tail": "",
+  "serial": "emulator-5576",
+  "adb_port": 5137,
+  "avd_name": "astrion_smoke_91892",
+  "adb_client": "/Users/jojo/Desktop/agents/正在修复中/agents/.astrion/worktrees/feat-astrion-remote-2c554e8e/backend-rust/target/remote-android-sdk/platform-tools/adb",
+  "cleanup": [
+    "port 5137 still open"
+  ]
+}

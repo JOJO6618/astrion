@@ -1,0 +1,101 @@
+:root {
+  color-scheme: light dark;
+  --surface: Canvas;
+  --text: CanvasText;
+  --muted: GrayText;
+  --line: color-mix(in srgb, CanvasText 23%, Canvas);
+  --accent: LinkText;
+  font:
+    16px/1.55 system-ui,
+    sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--surface);
+}
+main {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 32px clamp(18px, 4vw, 42px);
+}
+header,
+.actions,
+li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+h1 {
+  font-size: 1.5rem;
+}
+h2 {
+  font-size: 1.15rem;
+  margin: 24px 0 12px;
+}
+label {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+  max-width: 32rem;
+}
+input,
+button {
+  appearance: none;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+}
+button {
+  cursor: pointer;
+}
+button:hover {
+  background: color-mix(in srgb, CanvasText 7%, Canvas);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.link {
+  margin-top: 12px;
+  border: 0;
+  color: var(--accent);
+  padding-inline: 0;
+}
+ul {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+li div {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+li small {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#feedback {
+  min-height: 1.5em;
+  overflow-wrap: anywhere;
+}
+[hidden] {
+  display: none;
+}
