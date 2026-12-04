@@ -173,10 +173,22 @@ export const useSandboxSetupStore = defineStore('sandboxSetup', {
       await this.fetchStatus(true);
     },
 
+    /** 用户主动打开向导（主界面提示、设置页「打开安装向导」都走这里）。
+     *  设置页不跑 autoCheck，所以要自己补两件事：拉状态、安装仍在后台跑时恢复进度轮询。 */
     openWizard(): void {
       this.dialogVisible = true;
-      if (this.progress?.active) this.startPolling();
-      if (!this.status) void this.fetchStatus();
+      if (this.progress?.active) {
+        this.startPolling();
+        return;
+      }
+      void this.restoreStatusOnOpen();
+    },
+
+    async restoreStatusOnOpen(): Promise<void> {
+      if (!this.status) await this.fetchStatus();
+      if (this.status?.setup_running) {
+        this.startPolling();
+      }
     },
 
     /** 「暂不安装」：12 小时内不再自动弹出 */
