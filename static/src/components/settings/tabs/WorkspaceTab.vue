@@ -3,7 +3,6 @@ import { computed, inject, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import UiSelect from '@/components/ui/UiSelect.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
-import RemoteDeviceSettings from './RemoteDeviceSettings.vue';
 import { useSandboxSetupStore } from '@/stores/sandboxSetup';
 
 defineOptions({ name: 'WorkspaceTab' });
@@ -242,6 +241,5 @@ const workModeItems = computed(() =>
           " /><UiSwitch decorative :checked="form.git_worktree_enabled"
       /></label>
     </div>
-    <RemoteDeviceSettings />
   </section>
 </template>

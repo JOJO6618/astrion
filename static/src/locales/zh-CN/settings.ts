@@ -166,7 +166,7 @@ export default {
   },
   workspaceTitle: '工作区',
   remote: {
-    title: 'Astrion Remote',
+    title: '远程控制',
     relay: '中转地址',
     name: '这台电脑的名称',
     code: '中转网页生成的一次性配对码',

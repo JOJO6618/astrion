@@ -99,122 +99,121 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="stg-section-divider">
-    <span class="stg-section-divider__label">{{ $t('settings.remote.title') }}</span>
-  </div>
-  <div v-if="snapshot" class="stg-card">
-    <div class="stg-action-row">
-      <span class="stg-row-copy">
-        <span class="stg-row-title">{{
-          snapshot.device?.name || $t('settings.remote.unpaired')
-        }}</span>
-        <span v-if="snapshot.device" class="stg-row-desc"
-          >{{ $t(snapshot.online ? 'settings.remote.online' : 'settings.remote.offline') }} ·
-          {{ snapshot.device.relay }}</span
+  <section class="stg-page">
+    <div v-if="snapshot" class="stg-card">
+      <div class="stg-action-row">
+        <span class="stg-row-copy">
+          <span class="stg-row-title">{{
+            snapshot.device?.name || $t('settings.remote.unpaired')
+          }}</span>
+          <span v-if="snapshot.device" class="stg-row-desc"
+            >{{ $t(snapshot.online ? 'settings.remote.online' : 'settings.remote.offline') }} ·
+            {{ snapshot.device.relay }}</span
+          >
+        </span>
+        <button
+          v-if="snapshot.device"
+          type="button"
+          class="stg-secondary-button"
+          :disabled="busy"
+          @click="forget(snapshot.device)"
         >
-      </span>
-      <button
-        v-if="snapshot.device"
-        type="button"
-        class="stg-secondary-button"
-        :disabled="busy"
-        @click="forget(snapshot.device)"
-      >
-        {{ $t('settings.remote.forget') }}
+          {{ $t('settings.remote.forget') }}
+        </button>
+        <button
+          v-else
+          type="button"
+          class="stg-secondary-button"
+          @click="
+            error = '';
+            pairing = true;
+          "
+        >
+          {{ $t('settings.remote.pair') }}
+        </button>
+      </div>
+      <template v-if="snapshot.device">
+        <div class="stg-action-row">
+          <span class="stg-row-copy"
+            ><span class="stg-row-title">{{ $t('settings.remote.fingerprint') }}</span
+            ><code class="stg-row-desc remote-fingerprint">{{
+              snapshot.device.fingerprint
+            }}</code></span
+          >
+        </div>
+        <div class="stg-action-row">
+          <span class="stg-row-title">{{ $t('settings.remote.allowDirect') }}</span>
+          <UiSwitch
+            :label="$t('settings.remote.allowDirect')"
+            :checked="snapshot.policy.allow_direct"
+            :disabled="busy"
+            @toggle="toggle('allow_direct')"
+          />
+        </div>
+        <div class="stg-action-row">
+          <span class="stg-row-title">{{ $t('settings.remote.allowSingle') }}</span>
+          <UiSwitch
+            :label="$t('settings.remote.allowSingle')"
+            :checked="snapshot.policy.allow_single_full_access"
+            :disabled="busy"
+            @toggle="toggle('allow_single_full_access')"
+          />
+        </div>
+      </template>
+    </div>
+    <p v-if="error && !pairing" class="remote-error" role="alert">
+      {{ error }}
+      <button v-if="!snapshot" class="stg-secondary-button" @click="refresh">
+        {{ $t('settings.remote.retry') }}
       </button>
-      <button
-        v-else
-        type="button"
-        class="stg-secondary-button"
-        @click="
-          error = '';
-          pairing = true;
+    </p>
+    <UiDialog :open="pairing" :title="$t('settings.remote.pair')" :busy="busy" @close="closeForm">
+      <form
+        id="remote-pair-form"
+        @submit.prevent="
+          change('/pair', 'POST', { relay: relay.trim(), name: name.trim(), code: code.trim() })
         "
       >
-        {{ $t('settings.remote.pair') }}
-      </button>
-    </div>
-    <template v-if="snapshot.device">
-      <div class="stg-action-row">
-        <span class="stg-row-copy"
-          ><span class="stg-row-title">{{ $t('settings.remote.fingerprint') }}</span
-          ><code class="stg-row-desc remote-fingerprint">{{
-            snapshot.device.fingerprint
-          }}</code></span
+        <label class="ui-dialog-field"
+          ><span class="ui-dialog-label">{{ $t('settings.remote.relay') }}</span
+          ><input
+            v-model="relay"
+            class="ui-dialog-input"
+            type="text"
+            inputmode="url"
+            autocomplete="url"
+            autocapitalize="none"
+            spellcheck="false"
+            placeholder="relay.example.com"
+            required
+        /></label>
+        <label class="ui-dialog-field"
+          ><span class="ui-dialog-label">{{ $t('settings.remote.name') }}</span
+          ><input v-model="name" class="ui-dialog-input" maxlength="120" required
+        /></label>
+        <label class="ui-dialog-field"
+          ><span class="ui-dialog-label">{{ $t('settings.remote.code') }}</span
+          ><input
+            v-model="code"
+            class="ui-dialog-input"
+            type="password"
+            autocomplete="one-time-code"
+            required
+        /></label>
+        <p v-if="error" class="ui-dialog-error" role="alert">{{ error }}</p>
+      </form>
+      <template #actions>
+        <UiDialogButton :disabled="busy" @click="closeForm">{{ $t('common.cancel') }}</UiDialogButton>
+        <UiDialogButton
+          variant="primary"
+          type="submit"
+          form="remote-pair-form"
+          :disabled="busy || !relay.trim() || !name.trim() || !code.trim()"
+          >{{ $t('settings.remote.pair') }}</UiDialogButton
         >
-      </div>
-      <div class="stg-action-row">
-        <span class="stg-row-title">{{ $t('settings.remote.allowDirect') }}</span>
-        <UiSwitch
-          :label="$t('settings.remote.allowDirect')"
-          :checked="snapshot.policy.allow_direct"
-          :disabled="busy"
-          @toggle="toggle('allow_direct')"
-        />
-      </div>
-      <div class="stg-action-row">
-        <span class="stg-row-title">{{ $t('settings.remote.allowSingle') }}</span>
-        <UiSwitch
-          :label="$t('settings.remote.allowSingle')"
-          :checked="snapshot.policy.allow_single_full_access"
-          :disabled="busy"
-          @toggle="toggle('allow_single_full_access')"
-        />
-      </div>
-    </template>
-  </div>
-  <p v-if="error && !pairing" class="remote-error" role="alert">
-    {{ error }}
-    <button v-if="!snapshot" class="stg-secondary-button" @click="refresh">
-      {{ $t('settings.remote.retry') }}
-    </button>
-  </p>
-  <UiDialog :open="pairing" :title="$t('settings.remote.pair')" :busy="busy" @close="closeForm">
-    <form
-      id="remote-pair-form"
-      @submit.prevent="
-        change('/pair', 'POST', { relay: relay.trim(), name: name.trim(), code: code.trim() })
-      "
-    >
-      <label class="ui-dialog-field"
-        ><span class="ui-dialog-label">{{ $t('settings.remote.relay') }}</span
-        ><input
-          v-model="relay"
-          class="ui-dialog-input"
-          type="text"
-          inputmode="url"
-          autocomplete="url"
-          autocapitalize="none"
-          spellcheck="false"
-          placeholder="relay.example.com"
-          required
-      /></label>
-      <label class="ui-dialog-field"
-        ><span class="ui-dialog-label">{{ $t('settings.remote.name') }}</span
-        ><input v-model="name" class="ui-dialog-input" maxlength="120" required
-      /></label>
-      <label class="ui-dialog-field"
-        ><span class="ui-dialog-label">{{ $t('settings.remote.code') }}</span
-        ><input
-          v-model="code"
-          class="ui-dialog-input"
-          type="password"
-          autocomplete="one-time-code"
-          required
-      /></label>
-      <p v-if="error" class="ui-dialog-error" role="alert">{{ error }}</p>
-    </form>
-    <template #actions>
-      <UiDialogButton :disabled="busy" @click="closeForm">{{ $t('common.cancel') }}</UiDialogButton>
-      <UiDialogButton
-        variant="primary"
-        type="submit"
-        form="remote-pair-form"
-        :disabled="busy || !relay.trim() || !name.trim() || !code.trim()"
-        >{{ $t('settings.remote.pair') }}</UiDialogButton
-      >
-    </template>
-  </UiDialog>
+      </template>
+    </UiDialog>
+  </section>
 </template>
 
 <style scoped>

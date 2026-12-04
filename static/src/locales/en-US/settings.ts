@@ -171,7 +171,7 @@ export default {
   },
   workspaceTitle: 'Workspace',
   remote: {
-    title: 'Astrion Remote',
+    title: 'Remote Control',
     relay: 'Relay address',
     name: 'Name of this computer',
     code: 'One-time pairing code from your Relay',
