@@ -104,6 +104,14 @@
 - **Linux 宿主机（2026-10）= 管理员安装的受限助手**：bwrap 最小文件系统 + seccomp + AppArmor + systemd/cgroup IP 过滤；不再挂载宿主 `/`。共享 host 网络保证双向 localhost；restricted 允许回环和授权路径 Unix socket、阻断抽象 Unix socket；none 保留匿名 stream/seqpacket socketpair。最后降到真实普通 UID 并清能力。首批 Ubuntu 24.04/kernel 6.8 隔离实验通过，系统全局安装和其它发行版仍待验收。原生 IO 与精确系统白名单同源，不给实际宿主 `/tmp` 隐式授权。具体约束见 §20。
 - **Windows = WSL2 最小根文件系统（白名单）**——命名空间内只有系统目录+工作区，天然符合。
 
+### Windows WSL 沙箱安装恢复（2026-12-04）
+
+入口是 `scripts/setup-wsl-sandbox.ps1`，桌面打包直接复制该脚本。安装状态判定必须区分「已注册」与「能启动」：前者使用 `wsl --list --quiet` 精确匹配名称并兼容 NUL/BOM；列表查询失败直接报错，不能转为导入。已注册或新导入的发行版启动最多探测 3 次，首次失败重启一次 VM，第二次失败短暂等待后再探测；明确的虚拟磁盘或路径缺失直接报错、不停止其它发行版。并发导入返回 `ERROR_ALREADY_EXISTS` 时重新查询注册状态，确认存在后继续；导入失败不得递归删除安装目录，提示先备份检查或改用新的 InstallDir。
+
+软件源可用性以实际 `apk update && apk add ...` 结果为准，不能只查 DNS。临时网络错误最多执行 3 次安装尝试，前两次失败后检查 `wsl --shutdown` 返回码并重试；永久包错误不重启 VM。正常安装不执行 `--shutdown`，应用 wsl.conf 只终止专用发行版。恢复前必须告知 shutdown 会停止其它 WSL 发行版（含 Docker）。配置写入、终止、Git 配置、工具链及 interop 隔离验收失败均须报错，不得输出就绪。
+
+离线行为回归：`test/2026-12-04_WSL沙箱安装/run_regressions.ps1`（PowerShell 5.1，模拟 WSL，不操作真实发行版）。故障设备的真实 VM 网络恢复须另做实机验收。
+
 ### 私有工作区记忆的内置路径能力（2026-11-07，Rust 版 2026-11-29 同步）
 
 用户配置来源仍为环境变量与路径授权文件；此外，`HostPolicy::configured_paths` 在 `include_memory` 为真时把当前工作区对应的 `<DATA_DIR>/memory/<namespace>` 精确目录并入可写与可读集合（`backend-rust/src/process_runtime/policy.rs`），复用三平台沙箱与原生 IO 的共同入口，不写回用户配置、不授权共享数据根。`include_memory` 由调用方按 `Owner.actor.is_none()` 传入，即**主智能体有、子智能体没有**；前台命令、后台命令与持久终端（含 reset 重建）同源。原生文件工具仍走 `HostFileRoot::ProjectMemory` 专用入口。已全文注入的主对话文件免工具预读、auto_approval 下按内置工作区资源放行，人工审批仍沿用原规则。完整说明见 `docs/workspace_memory.md`。
