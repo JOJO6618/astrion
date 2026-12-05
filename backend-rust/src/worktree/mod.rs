@@ -119,15 +119,23 @@ impl Worktree {
     ) -> Result<Binding> {
         match target {
             Target::Enter {
-                branch_name: None,
+                branch_name,
                 directory: Some(directory),
-            } => self.inspect(&directory),
+            } => {
+                let binding = self.inspect(&directory)?;
+                if branch_name
+                    .is_some_and(|branch| binding.branch.is_empty() || branch != binding.branch)
+                {
+                    return Err(Error::invalid("该工作树目录与提供的分支名不匹配。"));
+                }
+                Ok(binding)
+            }
             Target::Enter {
                 branch_name: Some(branch),
                 directory: None,
             } => self.enter_branch(&branch),
             Target::Enter { .. } => Err(Error::invalid(
-                "enter 只能提供 branch_name 或 directory 其中一个。",
+                "enter 至少需要提供 branch_name 或 directory。",
             )),
             Target::Create {
                 branch_name,
