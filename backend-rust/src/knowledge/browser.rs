@@ -98,6 +98,10 @@ pub trait BrowserRuntime: Send + Sync {
         false
     }
 
+    fn supported_for(&self, _workspace: &str, _conversation: &str) -> bool {
+        self.supported()
+    }
+
     fn mode(&self, workspace: &str, conversation: &str) -> Result<BrowserMode, BrowserError>;
 
     fn observe(
@@ -315,13 +319,13 @@ async fn load_tools(
     run(move || {
         let workspace = state.0.workspaces.resolve(&browser, &headers, &query, &Value::Null)?;
         let supplied = query.conversation_id.as_deref().unwrap_or_default().trim();
-        let mode = if supplied.is_empty() {
-            BrowserMode::default()
+        let (mode, supported) = if supplied.is_empty() {
+            (BrowserMode::default(), state.0.runtime.supported())
         } else {
             let conversation = conversation(supplied).ok_or(BrowserError::NotFound)?;
-            state.0.runtime.mode(&workspace, &conversation)?
+            (state.0.runtime.mode(&workspace, &conversation)?, state.0.runtime.supported_for(&workspace, &conversation))
         };
-        Ok(json!({"success": true, "supported": state.0.runtime.supported(), "enabled": mode.enabled, "pending": mode.pending}))
+        Ok(json!({"success": true, "supported": supported, "enabled": mode.enabled, "pending": mode.pending}))
     }).await
 }
 
@@ -338,9 +342,6 @@ async fn save_tools(
             .0
             .workspaces
             .resolve(&browser, &headers, &query, &payload)?;
-        if !state.0.runtime.supported() {
-            return Err(BrowserError::Unsupported);
-        }
         let enabled = payload["enabled"]
             .as_bool()
             .ok_or(BrowserError::InvalidRequest("enabled 必须是布尔值"))?;
@@ -355,6 +356,9 @@ async fn save_tools(
             return Err(BrowserError::UncreatedConversation);
         }
         let conversation = conversation(raw).ok_or(BrowserError::NotFound)?;
+        if !state.0.runtime.supported_for(&workspace, &conversation) {
+            return Err(BrowserError::Unsupported);
+        }
         let pending = state
             .0
             .runtime
@@ -472,6 +476,10 @@ struct RuntimeQueries {
 impl BrowserRuntime for RuntimeQueries {
     fn supported(&self) -> bool {
         self.runtime.desktop_browser_supported()
+    }
+
+    fn supported_for(&self, workspace: &str, conversation: &str) -> bool {
+        self.runtime.browser_tools_supported_for(workspace, conversation)
     }
 
     fn change_mode(

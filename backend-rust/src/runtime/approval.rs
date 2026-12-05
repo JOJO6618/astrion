@@ -303,6 +303,31 @@ impl Runtime {
         claim_process_approval(&mut store, task_id, &request, &item, batch).map_err(|error| denied(&error))
     }
 
+    pub(in crate::runtime) async fn approve_mutation_request(
+        &self, task_id: &str, request: &ToolRequest, batch: &[Value],
+    ) -> Result<(), Value> {
+        let denied = |reason: &str| tool_failure("approval_authority_denied", reason);
+        let item = {
+            let mut store = self.store().map_err(|error| denied(&error.message))?;
+            let (_, settings) = task_scope(&store, task_id).map_err(|error| denied(&error))?;
+            match settings.process_modes() {
+                Some((PermissionMode::Unrestricted, _)) => return Ok(()),
+                Some((PermissionMode::Approval | PermissionMode::AutoApproval, _)) => {}
+                _ => return Err(denied("当前任务没有写入权限。")),
+            }
+            create_process_approval(&mut store, task_id, request).map_err(|error| denied(&error))?
+        };
+        let item = self.resolve_tool_approval(item, batch).await.map_err(|error| denied(&error))?;
+        if item.status != Status::Approved {
+            return Err(tool_failure(
+                item.review_error_code.as_deref().unwrap_or(if item.status == Status::Expired {"approval_expired"} else {"approval_rejected"}),
+                item.reason.as_deref().unwrap_or("该工具调用未获批准。"),
+            ));
+        }
+        let mut store = self.store().map_err(|error| denied(&error.message))?;
+        claim_process_approval(&mut store, task_id, request, &item, batch).map_err(|error| denied(&error))
+    }
+
     pub(super) async fn execute_workspace_write(
         &self,
         writer: Arc<WorkspaceFileWriter>,
@@ -699,14 +724,18 @@ impl Runtime {
 pub(super) fn create_process_approval(
     store: &mut Store, task_id: &str, request: &ToolRequest,
 ) -> Result<Approval, String> {
-    let (scope, settings) = task_scope(store, task_id)?;
-    if !process_approval_allowed(&settings, request) {
+    let (scope, settings) = process_approval_scope(store, task_id, request)?;
+    if !process_approval_allowed(&settings, &scope, request) {
         return Err("当前任务的权限档位不可申请此进程操作。".into());
     }
     let auto_full = request.approval_type == ApprovalType::FullAccess
         && super::store::read_json(&store.data_dir.join("personalization.json"))
             .map_err(|error| error.message)?.is_some_and(|settings| settings["allow_auto_approve_full_access"] == true);
-    let item = store.approvals.create(&scope, request, settings.permission, auto_full).map_err(|error| error.to_string())?;
+    let manual_browser = request.approval_type == ApprovalType::BrowserAction
+        && request.preview.contains_key("remote_source")
+        && matches!(request.tool_name.as_str(), "browser_evaluate" | "browser_fill_saved_login");
+    let permission = if manual_browser { PermissionMode::Approval } else { settings.permission };
+    let item = store.approvals.create(&scope, request, permission, auto_full).map_err(|error| error.to_string())?;
     emit_required(store, &item)?;
     Ok(item)
 }
@@ -714,8 +743,8 @@ pub(super) fn create_process_approval(
 pub(super) fn claim_process_approval(
     store: &mut Store, task_id: &str, request: &ToolRequest, item: &Approval, batch: &[Value],
 ) -> Result<(), String> {
-    let (scope, settings) = task_scope(store, task_id)?;
-    if !process_approval_allowed(&settings, request) {
+    let (scope, settings) = process_approval_scope(store, task_id, request)?;
+    if !process_approval_allowed(&settings, &scope, request) {
         return Err("任务权限已变化，请重新申请。".into());
     }
     let snapshot = item.requirements.auto_review_required().then(|| capture(store, item, batch)).transpose()?;
@@ -727,8 +756,20 @@ pub(super) fn claim_process_approval(
     Ok(())
 }
 
-fn process_approval_allowed(settings: &TaskApprovalSettings, request: &ToolRequest) -> bool {
-    match settings.process_modes() {
+fn process_approval_scope(store: &Store, task: &str, request: &ToolRequest) -> Result<(TaskScope, TaskApprovalSettings), String> {
+    let (scope, settings) = task_scope(store, task)?;
+    if !request.preview.contains_key("remote_source") || request.approval_type == ApprovalType::BrowserAction {
+        return Ok((scope, settings));
+    }
+    let mode = if request.approval_type == ApprovalType::DirectExecution { ExecutionMode::Direct } else { ExecutionMode::Sandbox };
+    let scope = scope.with_execution_mode(mode);
+    Ok((scope, settings))
+}
+
+fn process_approval_allowed(settings: &TaskApprovalSettings, scope: &TaskScope, request: &ToolRequest) -> bool {
+    match settings.process_modes().map(|(permission, _)| (permission, scope.execution_mode())) {
+        Some((PermissionMode::Unrestricted, _)) if request.approval_type == ApprovalType::BrowserAction
+            && request.preview.contains_key("remote_source") => true,
         Some((PermissionMode::Approval | PermissionMode::AutoApproval | PermissionMode::Unrestricted, ExecutionMode::Sandbox))
             if request.approval_type == ApprovalType::FullAccess => true,
         Some((PermissionMode::Approval | PermissionMode::AutoApproval, _)) => request.approval_type != ApprovalType::FullAccess,

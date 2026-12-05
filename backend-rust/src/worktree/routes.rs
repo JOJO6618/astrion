@@ -50,6 +50,13 @@ async fn view(
     Extension(workspace): Extension<RegisteredWorkspace>,
     Query(query): Query<ViewQuery>,
 ) -> Reply {
+    if let Some(id) = query.conversation_id.as_deref() {
+        match app.runtime.remote_worktree_view(&workspace, id).await {
+            Ok(Some(value)) => return respond(Ok(value)),
+            Err(error) => return respond(Err(error)),
+            Ok(None) => (),
+        }
+    }
     run(move || {
         let enabled = if query.conversation_id.is_none() {
             default_enabled(&app.data_dir)?
@@ -99,6 +106,7 @@ struct Change {
     conversation_id: String,
     action: Action,
     target: Option<Target>,
+    remote_binding_id: Option<String>,
 }
 
 async fn change(
@@ -106,17 +114,18 @@ async fn change(
     Extension(workspace): Extension<RegisteredWorkspace>,
     body: Result<Json<Change>, JsonRejection>,
 ) -> Reply {
-    run(move || {
-        let Json(payload) = body.map_err(|_| invalid("必须提供对话身份和有效的工作树操作。"))?;
-        match (&payload.action, &payload.target) {
-            (Action::Enter, Some(_)) | (Action::Exit, None) => {
-                app.runtime
-                    .change_worktree(&workspace.id, &payload.conversation_id, payload.target)
-            }
-            _ => Err(invalid("必须明确选择进入工作树或返回主目录。")),
-        }
-    })
-    .await
+    let Ok(Json(payload)) = body else {
+        return respond(Err(invalid("必须提供对话身份和有效的工作树操作。")));
+    };
+    if !matches!((&payload.action, &payload.target), (Action::Enter, Some(_)) | (Action::Exit, None)) {
+        return respond(Err(invalid("必须明确选择进入工作树或返回主目录。")));
+    }
+    match app.runtime.change_remote_worktree(&workspace, &payload.conversation_id, &payload.target, payload.remote_binding_id.as_deref()).await {
+        Ok(Some(value)) => return respond(Ok(value)),
+        Err(error) => return respond(Err(error)),
+        Ok(None) => (),
+    }
+    run(move || app.runtime.change_worktree(&workspace.id, &payload.conversation_id, payload.target)).await
 }
 
 fn default_enabled(data: &Path) -> Result<bool, RuntimeError> {
@@ -144,15 +153,16 @@ fn invalid(message: impl Into<String>) -> RuntimeError {
 }
 
 async fn run(operation: impl FnOnce() -> Result<Value, RuntimeError> + Send + 'static) -> Reply {
-    match tokio::task::spawn_blocking(operation).await {
-        Ok(Ok(body)) => (StatusCode::OK, Json(body)),
-        Ok(Err(error)) => (
+    respond(tokio::task::spawn_blocking(operation).await
+        .unwrap_or_else(|_| Err(RuntimeError::new(500, "Git 工作树操作中断。"))))
+}
+
+fn respond(result: Result<Value, RuntimeError>) -> Reply {
+    match result {
+        Ok(body) => (StatusCode::OK, Json(body)),
+        Err(error) => (
             StatusCode::from_u16(error.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
             Json(json!({"success":false,"error":error.message})),
-        ),
-        Err(_) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({"success":false,"error":"Git 工作树操作中断。"})),
         ),
     }
 }

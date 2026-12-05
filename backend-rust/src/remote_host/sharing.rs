@@ -34,42 +34,83 @@ pub(super) fn published(host: &RemoteHost) -> io::Result<Vec<Value>> {
         .collect())
 }
 
-pub(super) fn read_shared(host: &RemoteHost, share: &str, args: &Value) -> Value {
+pub(super) fn read_shared(host: &RemoteHost, share: &str, args: &Value,
+    runtime: &crate::runtime::Runtime,
+) -> Value {
+    use crate::tools::shared_process;
     let read = || -> io::Result<Value> {
+        let _publication = if matches!(args["operation"].as_str(), Some(crate::knowledge::UPDATE_PROJECT_MEMORY | "write_file" | "edit_file" | "create_skill" | "enter_worktree" | "exit_worktree" | "remote_process" | "remote_child_directory")) {
+            Some(host.0.registry.lock_publication()?)
+        } else { None };
         let catalog = host.0.registry.load()?;
         let namespace = host.store()?.share_namespace()?;
         let id = uuid::Uuid::parse_str(share).map_err(io::Error::other)?;
-        let ws = catalog
-            .workspaces
-            .iter()
-            .find(|ws| catalog.remote_share(&ws.id, &namespace) == Some(id))
-            .ok_or_else(|| io::Error::other("Workspace is no longer shared"))?;
-        let activation = catalog.remote_activation(&ws.id, &namespace).ok_or_else(||io::Error::other("Workspace is no longer shared"))?;
+        let revoked = || json!({"success":false,"error_code":"remote_publication_revoked","error":"The shared workspace was closed or reopened"});
+        let Some(ws) = catalog.workspaces.iter().find(|ws| catalog.remote_share(&ws.id, &namespace) == Some(id)) else {
+            return Ok(revoked());
+        };
+        let Some(activation) = catalog.remote_activation(&ws.id, &namespace) else { return Ok(revoked()); };
         if args["operation"] != "workspace_info" && args["activation"] != activation.to_string() {
-            return Err(io::Error::other("The shared workspace was closed or reopened"));
+            return Ok(revoked());
         }
-        let policy = host.store()?.policy()?;
         let data = host
             .0
             .directory
             .parent()
             .ok_or_else(|| io::Error::other("Host data directory unavailable"))?;
-        if matches!(args["operation"].as_str(), Some("git_summary" | "git_diff")) {
-            let reader = crate::tools::read_file::ReadFile::open(&ws.path, data)?;
-            let options = serde_json::from_value(args["options"].clone())?;
-            let diff = args["operation"] == "git_diff";
-            let result = crate::project_git::shared_git(&ws.path,reader,diff,&options);
-            if host.0.registry.load()?.remote_activation(&ws.id,&namespace) != Some(activation) {return Err(io::Error::other("Sharing changed during the request"))}
-            return Ok(json!({"success":true,"data":result}));
-        }
         let name = args["operation"].as_str().unwrap_or_default();
-        let mut result = if crate::knowledge::is_read_only_tool(name) {
-            let environment: astrion_remote_device::session::Environment = serde_json::from_value(args["environment"].clone())?;
-            environment.check(policy)?;
-            crate::knowledge::Knowledge::open(&ws.path, data)?.execute_read_only(name,&args["arguments"]).ok_or_else(||io::Error::other("Unknown knowledge operation"))?
-        } else { crate::tools::shared_read(&ws.path, data, policy, args)? };
-        if host.0.registry.load()?.remote_activation(&ws.id,&namespace) != Some(activation) {return Err(io::Error::other("Sharing changed during the request"))}
-        if name == "workspace_info" {result["activation"] = json!(activation);}
+        let preferences = runtime.remote_personalization();
+        let mut result = if shared_process::handles(name) {
+            host.0.processes.execute(&host.store()?, &ws.id, &ws.path, data, share, activation, args)?
+        } else if matches!(name, "browser_start" | "browser_result" | "browser_pause" | "browser_resume" | "browser_release" | "browser_keepalive" | "browser_close_tabs" | "browser_evaluate" | "browser_fill_saved_login") {
+            let process_control = if shared_process::controls(name) {
+                Some(host.0.processes.execute(&host.store()?, &ws.id, &ws.path, data, share, activation, args)?)
+            } else { None };
+            let sensitive_browser = matches!(name, "browser_evaluate" | "browser_fill_saved_login");
+            if sensitive_browser {
+                crate::tools::authorize_remote_operation(&host.store()?, share, args)?;
+            }
+            let execution = if name == "browser_start" || sensitive_browser {
+                crate::tools::shared_worktree::execution_root(&ws.path, args)?
+            } else { ws.path.clone() };
+            let mut browser_request;
+            let args = if sensitive_browser {
+                browser_request = args.clone();
+                browser_request["operation"] = json!("browser_start");
+                browser_request["op"] = json!(&name[8..]);
+                browser_request["job"] = args["arguments"]["job"].clone();
+                browser_request["approved_site"] = args["arguments"]["site"].clone();
+                browser_request["approved_url"] = args["arguments"]["url"].clone();
+                browser_request["arguments"] = args["arguments"]["call"].clone();
+                &browser_request
+            } else if name == "browser_start" && args["op"].as_str().is_some_and(crate::runtime::remote_browser::always_approve) {
+                return Err(io::Error::other("远程浏览器操作缺少单次批准。"));
+            } else { args };
+            let mut browser = host.0.browser.execute(runtime, &ws.id, &execution, data, share, activation, args)?;
+            if let Some(process) = process_control {
+                if process["resumed"] == true { browser["resumed"] = json!(true); }
+                if process["success"] == false { browser = process; }
+            }
+            browser
+        } else if name == "create_skill" {
+            let preferences = preferences.ok_or_else(|| io::Error::other("目标 Host 的技能库不可用。"))?;
+            crate::tools::shared_archive_skill(&host.store()?, share, false, args, |source| {
+                let execution = crate::tools::shared_worktree::execution_root(&ws.path, args)?;
+                preferences.create_workspace_skill(&ws.path, &execution, source)
+            })?
+        } else {
+            if matches!(name, crate::knowledge::SEARCH_SKILLS | crate::knowledge::READ_SKILL)
+                && let Some(preferences) = preferences {
+                preferences.prepare_workspace_skills(&ws.path)?;
+            }
+            crate::tools::shared_project(&ws.path, data, &host.store()?, share, false, args)?
+        };
+        if host.0.registry.load()?.remote_activation(&ws.id,&namespace) != Some(activation) {return Ok(revoked());}
+        if name == "workspace_info" {
+            result["activation"] = json!(activation);
+            result["browser_available"] = json!(runtime.desktop_browser_supported());
+            result["process_available"] = json!(host.0.processes.available());
+        }
         Ok(result)
     };
     read().unwrap_or_else(|e| json!({"success":false,"error":e.to_string()}))
@@ -235,6 +276,7 @@ pub(super) struct Setting {
 
 pub(super) async fn set(
     State(host): State<RemoteHost>,
+    Extension(runtime): Extension<crate::runtime::Runtime>,
     Path(id): Path<String>,
     Json(setting): Json<Setting>,
 ) -> Result<Json<Value>, ApiError> {
@@ -253,6 +295,8 @@ pub(super) async fn set(
             RegistryError::Invalid(_) => failure(StatusCode::CONFLICT, err),
             RegistryError::Storage(e) => storage(e),
         })?;
+    host.0.browser.cleanup(&host, &runtime);
+    host.reap_processes();
     host.0.shares_changed.notify_one();
     Ok(Json(
         json!({"success":true,"enabled":changed.details["enabled"]}),
@@ -265,12 +309,18 @@ pub(super) async fn revoke_grant(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let store = host.store().map_err(storage)?;
+    let affected = store.browser_bindings_for_grant(&id).map_err(storage)?;
     host.0
         .catalog
         .lock()
         .map_err(|_| storage(io::Error::other("Catalog unavailable")))?
         .revoke_grant(&store, &id)
         .map_err(storage)?;
+    store.discard_paused_grant(&id).map_err(storage)?;
+    for binding in affected {
+        runtime.stop_remote_children(&binding.id, true).map_err(|error| failure(StatusCode::SERVICE_UNAVAILABLE, error))?;
+        host.release_browser(binding);
+    }
     runtime.publish_pending_remote_notices()
         .map_err(|e| failure(StatusCode::SERVICE_UNAVAILABLE, e.message))?;
     host.snapshot().map_err(storage)

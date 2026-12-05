@@ -17,6 +17,7 @@ const props = defineProps<{
   conversationId: string | null;
   workspaceId: string;
   busy: boolean;
+  remoteBindingId?: string;
 }>();
 const emit = defineEmits<{ (event: 'close'): void; (event: 'changed'): void }>();
 
@@ -46,7 +47,7 @@ const options = computed(() => [
   { value: 'main', label: t('input.worktreeMain') },
   { value: 'create', label: t('input.worktreeCreate') },
   ...treeOptions.value.map((tree, index) => ({ value: `tree:${index}`, label: treeLabel(tree) })),
-  { value: 'path', label: t('input.worktreePickPath') }
+  ...(!props.remoteBindingId ? [{ value: 'path', label: t('input.worktreePickPath') }] : [])
 ]);
 
 const selectedTree = computed(() => {
@@ -184,7 +185,7 @@ async function save() {
     mode.value === 'path' && pathInfo.value?.valid
       ? { branch: pathInfo.value.branch || '', head: pathInfo.value.head || '' }
       : undefined;
-  if (await store.select(target, props.conversationId, props.workspaceId, hint)) {
+  if (await store.select(target, props.conversationId, props.workspaceId, hint, props.remoteBindingId)) {
     emit('close');
     emit('changed');
   }

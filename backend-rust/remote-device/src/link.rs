@@ -223,7 +223,10 @@ impl DeviceLink {
                 let mut proof = self.store.workspace_proof(&self.info, &challenge)?;
                 if let Some(packet) = &challenge.read {
                     let cipher = self.store.read_cipher(&self.info, &packet.sender)?;
-                    let args = cipher.open(&self.info.relay, &challenge, false, packet)?;
+                    let mut args = cipher.open(&self.info.relay, &challenge, false, packet)?;
+                    let context = args.as_object_mut().ok_or_else(|| io::Error::other("Invalid project request"))?;
+                    context.insert("_peer".into(), json!(packet.sender));
+                    context.insert("_recipient".into(), json!(self.info.id));
                     let value = read(&challenge.share, &args);
                     if !still_shared(&challenge.share)? {
                         continue;

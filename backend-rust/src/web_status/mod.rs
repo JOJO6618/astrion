@@ -149,6 +149,11 @@ impl WebStatusConfig {
         Ok(self.runtime.command_terminals(&workspace, conversation)?)
     }
 
+    async fn remote_terminals(&self, conversation: Option<&str>) -> Result<Option<Value>> {
+        let workspace = RegisteredWorkspace { id: self.workspace_id.clone(), label: self.workspace_id.clone(), path: self.project_path.clone() };
+        Ok(self.runtime.fetch_remote_process_state(&workspace, conversation, json!({"action":"terminals"})).await?)
+    }
+
     fn active_run(&self) -> Result<Option<NavigationRun>> {
         Ok(self
             .runtime
@@ -284,7 +289,10 @@ async fn system_command(
     let cmd = body["command"].as_str().unwrap_or_default().trim().trim_start_matches('/').split_whitespace().next().unwrap_or_default().to_lowercase();
     let data = match cmd.as_str() {
         "status" => status(Extension(app),Query(scope),headers).await?.0,
-        "terminals" => app.command_terminals(scope.conversation_id.as_deref())?,
+        "terminals" => match app.remote_terminals(scope.conversation_id.as_deref()).await? {
+            Some(value) => value,
+            None => app.command_terminals(scope.conversation_id.as_deref())?,
+        },
         "clear" => {
             if let Some(id) = &scope.conversation_id { app.runtime.clear_context(&app.workspace_id,id)?; }
             return Ok(Json(json!({"command":cmd,"success":true,"message":"对话已清空"})).into_response());
@@ -306,7 +314,9 @@ async fn status(
         .filter(|id| !id.trim().is_empty())
         .map(conversation_id)
         .transpose()?;
-    snapshot(move || {
+    let local = app.clone();
+    let Json(mut state) = snapshot(move || {
+        let app = local;
         let active = app.active_run()?;
         let current = requested.or_else(|| active.as_ref().map(|run| run.conversation_id.clone()));
         let (document, message_count) = current.as_deref().map(|id| app.runtime.web_header(&app.workspace_id,id)).transpose()?.unwrap_or_default();
@@ -381,7 +391,13 @@ async fn status(
             status["conversation"]["compression"] = app.runtime.web_compression_projection(&app.workspace_id, id, meta)?;
         }
         Ok(status)
-    }).await
+    }).await?;
+    match app.remote_terminals(state["conversation"]["current_id"].as_str()).await {
+        Ok(Some(value)) => state["terminals"] = value,
+        Ok(None) => (),
+        Err(_) => state["terminals"] = json!({"available":false,"sessions":[],"active":null,"total":null}),
+    }
+    Ok(Json(state))
 }
 
 async fn new_conversation_settings(

@@ -39,18 +39,19 @@ impl Runtime {
             .then(|| args.as_object().map(|_| ()).ok_or_else(|| format!("Invalid {name} arguments")))
     }
 
-    pub(super) async fn execute_sub_agent_tool(&self, task_id: &str, model: &ModelConfig, name: &str, args: &Value) -> Result<Value, String> {
+    pub(super) async fn execute_sub_agent_tool(&self, task_id: &str, model: &ModelConfig, name: &str, args: &Value, binding: Option<&astrion_remote_device::session::Binding>) -> Result<Value, String> {
+        let binding = binding.cloned();
         let runtime = self.clone();
         let task = task_id.to_owned();
         let model = model.clone();
         let name = name.to_owned();
         let args = args.clone();
-        let reply = tokio::task::spawn_blocking(move || runtime.sub_agent_tool(&task, &model, &name, &args)).await
+        let reply = tokio::task::spawn_blocking(move || runtime.sub_agent_tool(&task, &model, &name, &args, binding)).await
             .map_err(|_| "Child tool worker exited unexpectedly".to_owned())?;
         Ok(reply.unwrap_or_else(|error| json!({"success":false,"error":error})))
     }
 
-    fn sub_agent_tool(&self, task_id: &str, model: &ModelConfig, name: &str, args: &Value) -> Result<Value, String> {
+    fn sub_agent_tool(&self, task_id: &str, model: &ModelConfig, name: &str, args: &Value, binding: Option<astrion_remote_device::session::Binding>) -> Result<Value, String> {
         let children = self.sub_agents.as_ref().ok_or("子智能体运行时不可用。")?;
         let mut store = self.store().map_err(|error| error.message)?;
         let task = writable_task(&mut store, task_id)?;
@@ -58,18 +59,21 @@ impl Runtime {
         let conversation_id = task.conversation_id.clone();
         let execution_root = task.execution_root.clone();
         let owner = task.approval.as_ref().map(|settings| settings.principal.username().to_owned());
-        let access = task.approval.as_ref().map_or(ParentAccess { limited:true, direct:false, unrestricted:false }, TaskApprovalSettings::child_access);
+        let mut access = task.approval.as_ref().map_or(ParentAccess { limited:true, direct:false, unrestricted:false }, TaskApprovalSettings::child_access);
         verify_workspace_binding(&store, &workspace_id, None).map_err(|error| error.message)?;
         let root = store.workspaces[&workspace_id].clone();
         let (document, _) = store.header(&workspace_id, &conversation_id).map_err(|error| error.message)?;
         let reasoning = document["metadata"]["reasoning_effort"].as_str();
         let parent = Parent { workspace_id, root, conversation_id };
+        if let Some(binding) = &binding {
+            access.direct = binding.environment.execution_mode == "direct" && binding.policy.allow_direct;
+        }
         // During admission/cancellation the main task lock stays held until a
         // child mutation is committed. Child workers never acquire this lock.
         match name {
             protocol::CREATE => children.create(&parent, Create {
                 model, access, owner: owner.as_deref().unwrap_or("host"), execution_root: execution_root.as_deref(),
-                reasoning_effort: reasoning, metadata: &document["metadata"],
+                remote: binding, reasoning_effort: reasoning, metadata: &document["metadata"],
                 authorize_worktree: &|directory, direct| super::worktree::authorize_child(&store, &parent.root, directory, direct),
                 args,
             }),

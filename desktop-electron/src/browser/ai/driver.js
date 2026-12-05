@@ -155,12 +155,12 @@ export class TabDriver {
     }
   }
   /** 隐藏标签的渲染视口可能是 0×0（不会随 setBounds 更新）；此时用固定尺寸模拟，标签显示后撤销。 */
-  async fixViewport(size) {
+  async fixViewport(size, force = false) {
     if (this.tab.view.getVisible()) { await this.clearViewport(); return; }
     if (this.metricsOverride) return;
     const current = await this.cdp('Runtime.evaluate', { expression: '[innerWidth, innerHeight]', returnByValue: true });
     const [width, height] = current.result.value || [0, 0];
-    if (width < 100 || height < 100) {
+    if (force || width < 100 || height < 100) {
       // 按面板实际尺寸模拟，标签显示时排版不跳变；没有面板尺寸时用 1280×800。
       const target = size && size.width >= 100 && size.height >= 100 ? size : { width: 1280, height: 800 };
       await this.cdp('Emulation.setDeviceMetricsOverride', { width: Math.round(target.width), height: Math.round(target.height), deviceScaleFactor: 0, mobile: false });

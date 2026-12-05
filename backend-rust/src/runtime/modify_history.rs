@@ -19,6 +19,7 @@ use crate::{conversation_db::Database, tools::write_file::{FileText, RecordedWri
 #[derive(Default)]
 pub(super) struct EditHistory {
     roots: BTreeMap<PathBuf, BTreeMap<String, Entry>>,
+    remote: BTreeMap<String, Vec<Value>>,
     size: usize,
 }
 
@@ -72,9 +73,32 @@ pub(super) fn record(
     Ok(())
 }
 
+pub(super) fn record_remote(
+    store: &mut Store, task_id: &str, source: Value, mut files: Vec<Value>,
+) -> Result<(), RuntimeError> {
+    let task = store.tasks.get(task_id).ok_or_else(RuntimeError::task_not_found)?;
+    let Some(message_id) = task.version_message_id.clone() else { return Ok(()) };
+    let conversation = task.conversation_id.clone();
+    let db = store.conversation_path(&task.workspace_id, &conversation)?;
+    let binding = source["binding"].as_str().ok_or_else(|| RuntimeError::storage("Missing remote edit binding"))?;
+    let timestamp = work_time(super::now());
+    for file in &mut files {
+        file["remote_source"] = source.clone();
+        file["updated_at"] = json!(timestamp);
+    }
+    let task = store.tasks.get_mut(task_id).expect("task under runtime lock");
+    task.edit_history.remote.insert(binding.into(), files);
+    let summary = task.edit_history.summary(&timestamp, true);
+    Database::open(db.parent().expect("conversation path has parent"))
+        .and_then(|db| db.finish_edit_summary(&conversation, &message_id, &summary))
+        .map_err(RuntimeError::storage)?;
+    task.emit("edit_summary_updated", json!({"conversation_id":conversation,"message_id":message_id,"edit_summary":summary}));
+    Ok(())
+}
+
 pub(super) fn finish(store: &mut Store, task_id: &str, timestamp: f64) {
     let task = &store.tasks[task_id];
-    if task.edit_history.roots.is_empty() { return; }
+    if task.edit_history.roots.is_empty() && task.edit_history.remote.is_empty() { return; }
     let timestamp = work_time(timestamp);
     let archive_error = if personalization::modify_history_enabled(&store.data_dir) {
         write_archives(task, Some(&timestamp)).err()
@@ -119,7 +143,7 @@ impl EditHistory {
         let mut lines = 8_000;
         let mut bytes = 80_000;
         let has_several_roots = self.roots.len() > 1;
-        let files = self.roots.iter().flat_map(|(root, entries)| {
+        let mut files = self.roots.iter().flat_map(|(root, entries)| {
             entries.iter().map(move |(path, entry)| (root, path, entry))
         }).filter(|(_, _, entry)| entry.changed()).map(|(root, path, entry)| {
             let path = if has_several_roots { root.join(path).to_string_lossy().into_owned() } else { path.clone() };
@@ -138,6 +162,7 @@ impl EditHistory {
             json!({"path":path,"status":if entry.before == FileText::Missing { "added" } else { "modified" },
                 "added":added,"removed":removed,"lines":rows,"truncated":truncated,"updated_at":timestamp})
         }).collect::<Vec<_>>();
+        files.extend(self.remote.values().flatten().cloned());
         json!({"version":1,"updated_at":timestamp,"in_progress":in_progress,"files":files})
     }
 }

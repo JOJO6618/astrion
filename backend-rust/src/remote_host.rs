@@ -2,6 +2,7 @@
 mod sharing;
 mod connection;
 mod environment;
+mod browser;
 
 use crate::{
     net,
@@ -41,6 +42,9 @@ pub struct RemoteHost(Arc<HostState>);
 struct HostState {
     directory: PathBuf,
     registry: WorkspaceRegistry,
+    browser: browser::BrowserSessions,
+    processes: crate::tools::shared_process::ProcessSessions,
+    pending_process_notices: Mutex<std::collections::HashSet<String>>,
     shares_changed: tokio::sync::Notify,
     online_link: Mutex<Option<DeviceLink>>,
     catalog: Mutex<astrion_remote_device::catalog::Catalog>,
@@ -55,6 +59,9 @@ impl RemoteHost {
         Self(Arc::new(HostState {
             directory: data.join("remote-device"),
             registry,
+            browser: Default::default(),
+            processes: Default::default(),
+            pending_process_notices: Default::default(),
             shares_changed: Default::default(),
             online_link: Default::default(),
             catalog: Default::default(),
@@ -63,6 +70,26 @@ impl RemoteHost {
             pairing: Default::default(),
             changed: watch::channel(()).0,
         }))
+    }
+
+    pub(crate) fn configure_target_processes(&self, deploy: &Path, data: &Path) -> io::Result<()> {
+        self.0.processes.configure(deploy, data)
+    }
+
+    pub(crate) fn mark_process_notices(&self, binding: &str, pending: bool) {
+        if let Ok(mut state) = self.0.pending_process_notices.lock() {
+            if pending { state.insert(binding.to_owned()); } else { state.remove(binding); }
+        }
+    }
+
+    pub(crate) fn process_notices_pending(&self, binding: &str) -> bool {
+        self.0.pending_process_notices.lock().is_ok_and(|state| state.contains(binding))
+    }
+
+    fn reap_processes(&self) {
+        let Ok(catalog) = self.0.registry.load() else { return; };
+        let Ok(namespace) = self.store().and_then(|store| store.share_namespace()) else { return; };
+        self.0.processes.reap(|workspace, _, activation, _| catalog.remote_activation(workspace, &namespace) != Some(activation));
     }
 
     fn store(&self) -> io::Result<DeviceStore> {
@@ -157,8 +184,9 @@ impl RemoteHost {
                         Some(link.clone());
                     let browsers = RemoteBrowsers::new(auth.clone(), router.clone());
                     tokio::join!(
-                        host.heartbeat(&info, &link),
-                        browser_requests(&link, &browsers)
+                        host.heartbeat(&info, &link, &runtime),
+                        browser_requests(&link, &browsers),
+                        host.renew_browser_bindings(&link, &runtime),
                     );
                     Ok::<(), io::Error>(())
                 };
@@ -175,16 +203,21 @@ impl RemoteHost {
         })
     }
 
-    async fn heartbeat(&self, info: &DeviceInfo, link: &DeviceLink) {
+    async fn heartbeat(&self, info: &DeviceInfo, link: &DeviceLink,
+        runtime: &crate::runtime::Runtime,
+    ) {
         let mut ticks = tokio::time::interval(Duration::from_secs(12));
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select! {
                 _ = ticks.tick() => {},
                 _ = self.0.shares_changed.notified() => {},
+                _ = tokio::time::sleep(Duration::from_secs(3)), if self.0.browser.active() || self.0.processes.active() => {},
             }
+            self.0.browser.cleanup(self, runtime);
+            self.reap_processes();
             let success = match sharing::published(self) {
-                Ok(shares) => link.publish_shares(&shares, |share,args| sharing::read_shared(self,share,args), |id| {
+                Ok(shares) => link.publish_shares(&shares, |share,args| sharing::read_shared(self,share,args,runtime), |id| {
                     Ok(sharing::published(self)?.iter().any(|row| row["id"] == id))
                 }).await.is_ok(),
                 Err(_) => false,
@@ -301,12 +334,15 @@ fn check_device(store: &DeviceStore, id: &str) -> Result<(), ApiError> {
 }
 async fn forget(
     State(host): State<RemoteHost>,
+    axum::Extension(runtime): axum::Extension<crate::runtime::Runtime>,
     Json(form): Json<DeviceId>,
 ) -> Result<Json<Value>, ApiError> {
     let _guard = host.0.pairing.lock().await;
     let store = host.store().map_err(storage)?;
     check_device(&store, &form.id)?;
     store.forget().map_err(storage)?;
+    host.0.browser.release_all(&runtime);
+    host.0.processes.reap(|_, _, _, _| true);
     *host.0.catalog.lock().map_err(|_| storage(io::Error::other("Catalog unavailable")))? = Default::default();
     host.0.changed.send_replace(());
     host.snapshot().map_err(storage)

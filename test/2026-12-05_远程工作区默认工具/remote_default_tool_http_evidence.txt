@@ -1,0 +1,19 @@
+Remote workspace default tool Host HTTP: PASS
+fresh_config.enabled_tool_categories=[]
+fresh_config.disabled_tool_categories=[]
+fresh_draft.remote_workspace=false
+old_conversation.explicit_false=ok
+global_enable.draft.remote_workspace=true
+global_enable.new_conversation.remote_workspace=true
+global_enable.explicit_false_stays=false
+draft_manual_disable.remote_workspace=false
+draft_manual_disable.created_conversation.remote_workspace=false
+draft_manual_disable.next_draft.remote_workspace=true
+global_disable.draft.remote_workspace=false
+global_disable.inherited_conversation.remote_workspace=false
+global_disable.new_conversation.remote_workspace=false
+admin_forced_false.personalization_enable=ignored
+admin_forced_false.tool_settings.locked=true
+admin_forced_false.tool_settings.locked_state=false
+admin_forced_false.new_conversation.remote_workspace=false
+admin_forced_false.tool_settings_enable=403

@@ -165,7 +165,8 @@ pub(super) async fn supervise(app: SubAgents, parent: Parent, id: String, mut st
     scope: ChildScope, mut context: Context, model: ModelConfig, timeout: Option<Instant>) {
     let worker = Worker { app: &app, parent: &parent, id: &id, scope: &scope, model: &model, timeout };
     let result = worker.run(&mut context, &mut stop).await.unwrap_or_else(End::Failed);
-    if stop.borrow().cancelled() || matches!(result, End::Failed(_)) {
+    if stop.borrow().cancelled() || matches!(result, End::Failed(_) | End::Timeout) {
+        if let Some(remote) = scope.remote() { app.runtime.release_remote_child(remote, &id); }
         let runtime = app.runtime.clone();
         let parent = parent.clone();
         let id = id.clone();
@@ -205,7 +206,15 @@ impl Worker<'_> {
 
     async fn run(&self, context: &mut Context, stop: &mut watch::Receiver<Stop>) -> Result<End, String> {
         let scope = self.scope;
-        let mcp = self.app.mcp_for_child(self.parent, self.id, scope)?;
+        let remote = scope.remote();
+        let remote_execution = if let Some(remote) = remote {
+            Some(tokio::select! {
+                biased;
+                _ = stop.changed() => return Ok(End::Failed("子智能体已停止。".into())),
+                result = self.app.runtime.prepare_remote_child(self.parent, remote, self.id) => result?,
+            })
+        } else { None };
+        let mcp = if remote.is_none() { Some(self.app.mcp_for_child(self.parent, self.id, scope)?) } else { None };
         let mut base_schemas = protocol::child_schemas();
         base_schemas.extend(knowledge::definitions(KnowledgeAccess::ReadOnly));
         base_schemas.extend(web::definitions());
@@ -229,7 +238,7 @@ impl Worker<'_> {
         let mut budget = RoundBudget::new(context.document["stats"]["current_context_tokens"].as_u64());
         let mut rebound_scope = None;
         loop {
-            if let Some(updated) = self.app.child_worktree_at_safe_point(self.parent, self.id, context)? {
+            if remote.is_none() && let Some(updated) = self.app.child_worktree_at_safe_point(self.parent, self.id, context)? {
                 rebound_scope = Some(updated);
             }
             let scope = rebound_scope.as_ref().unwrap_or(self.scope);
@@ -239,15 +248,18 @@ impl Worker<'_> {
             if self.timeout.is_some_and(|deadline| Instant::now() >= deadline) { return Ok(End::Timeout); }
             if stop.borrow().cancelled() { return Ok(End::Failed("子智能体已停止。".into())); }
             self.app.consume_guidance(self.parent, self.id, context)?;
-            let mcp_snapshot = tokio::select! {
+            if let Some(remote) = remote { self.app.runtime.check_remote_child(self.parent, remote)?; }
+            let mcp_snapshot = if let Some(mcp) = &mcp { Some(tokio::select! {
                 biased;
                 _ = stop.changed() => return Ok(End::Failed("子智能体已停止。".into())),
                 snapshot = mcp.prepare_tools() => snapshot,
-            };
+            }) } else { None };
             let mut schemas = base_schemas.clone();
-            schemas.extend_from_slice(mcp_snapshot.schemas());
-            schemas.extend(self.app.process_tools(scope));
-            if scope.can_switch_worktree() {
+            if let Some(snapshot) = &mcp_snapshot { schemas.extend_from_slice(snapshot.schemas()); }
+            if let Some(execution) = &remote_execution {
+                if execution.process_available { schemas.extend(crate::process_runtime::child_schemas()); }
+            } else { schemas.extend(self.app.process_tools(scope)); }
+            if remote.is_none() && scope.can_switch_worktree() {
                 schemas.extend(crate::worktree::tools::definitions(true));
             }
             let opencode = self.model.is_opencode_endpoint();
@@ -336,7 +348,7 @@ impl Worker<'_> {
             let calls = calls(context.messages(), &completion.message)?;
             let content = completion.message["content"].as_str().unwrap_or_default().to_owned();
             budget.observe_usage(completion.usage.as_ref());
-            let compressed = super::compression::compact(context, &self.parent.root, data).map_err(io_error)?;
+            let compressed = super::compression::compact_with_memory(context, &self.parent.root, data, remote.is_none()).map_err(io_error)?;
             context.append(completion.message);
             context.save(&self.app.registry).map_err(io_error)?;
             if let Some(round) = compressed {
@@ -356,6 +368,20 @@ impl Worker<'_> {
                 context.activity(&self.app.registry, json!({"tool":name,"id":id,"args":args,"status":"running"})).map_err(io_error)?;
                 let mut result_saved = false;
                 let result = match name.as_str() {
+                    name if remote.is_some() && crate::runtime::remote_child::project_tool(name) => {
+                        let child = remote.expect("remote branch");
+                        let execution = remote_execution.as_ref().expect("prepared remote execution");
+                        tokio::select! {
+                            biased;
+                            _ = stop.changed() => return Ok(End::Failed("子智能体已停止。".into())),
+                            _ = async {
+                                if let Some(deadline) = self.timeout { tokio::time::sleep_until(deadline).await; }
+                                else { std::future::pending::<()>().await; }
+                            } => return Ok(End::Timeout),
+                            result = self.app.runtime.remote_child_tool(self.parent, child, execution,
+                                self.id, id, name, args, data, images, videos) => result,
+                        }
+                    }
                     name if crate::worktree::tools::supports(name) => {
                         self.app.switch_child_worktree(self.parent, self.id, context, id, name, args).map(|(result, updated)| {
                             result_saved = true;
@@ -422,7 +448,11 @@ impl Worker<'_> {
                     name if web::supports(name) => {
                         context.add_stat("web_pages");
                         let data = self.app.registry.data_dir();
-                        if !self.web_enabled()? {
+                        let allowed = match remote_execution.as_ref() {
+                            Some(execution) => execution.environment.network_access != "none",
+                            None => self.web_enabled()?,
+                        };
+                        if !allowed {
                             Ok(json!({"success":false,"code":"network_disabled","error":"当前对话已禁止联网。"}))
                         } else {
                             tokio::select! {
@@ -462,11 +492,11 @@ impl Worker<'_> {
                             result = self.app.process_tool(scope, self.id, name, args, context.work_anchor(), cancellation) => result,
                         }
                     }
-                    name if mcp_snapshot.allows(name) => {
+                    name if let (Some(mcp), Some(mcp_snapshot)) = (&mcp, &mcp_snapshot) && mcp_snapshot.allows(name) => {
                         tokio::select! {
                             biased;
                             _ = stop.changed() => return Ok(End::Failed("子智能体已停止。".into())),
-                            result = mcp.execute(&mcp_snapshot, name, args.clone()) => Ok(result),
+                            result = mcp.execute(mcp_snapshot, name, args.clone()) => Ok(result),
                         }
                     }
                     _ => Err("该工具或参数不属于子智能体的固定权限。".into()),

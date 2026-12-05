@@ -100,6 +100,19 @@ impl Workspace {
     pub fn open(workspace: &Path, data_dir: &Path) -> io::Result<Self> {
         let startup_path = std::path::absolute(workspace)?;
         let canonical_path = startup_path.canonicalize()?;
+        Self::open_resolved(startup_path, canonical_path, data_dir)
+    }
+
+    /// A published root was canonicalized when its owner registered it. Walk that
+    /// exact name without following links introduced since publication.
+    pub(in crate::tools) fn open_registered(root: &Path, data_dir: &Path) -> io::Result<Self> {
+        if !root.is_absolute() {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        Self::open_resolved(root.to_owned(), root.to_owned(), data_dir)
+    }
+
+    fn open_resolved(startup_path: PathBuf, canonical_path: PathBuf, data_dir: &Path) -> io::Result<Self> {
         let data_path = data_dir.canonicalize()?;
         if canonical_path.parent().is_none()
             || canonical_path.starts_with(&data_path)
@@ -190,7 +203,7 @@ impl Workspace {
         Ok(path)
     }
 
-    pub(super) fn open_regular(&self, path: &Path) -> io::Result<File> {
+    pub(in crate::tools) fn open_regular(&self, path: &Path) -> io::Result<File> {
         let name = path.file_name().ok_or(ErrorKind::IsADirectory)?;
         let parent = self.open_parent(path, false)?;
         let file = parent.open_with(name, &file_options())?;

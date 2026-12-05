@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { app, shell } from 'electron';
+import { app, shell, webContents } from 'electron';
 import { safeFilename } from './policy.js';
+import { TabDriver } from './ai/driver.js';
 
 const SPEED_STALL_MS = 3000;
 
@@ -12,6 +13,12 @@ export class BrowserFeatures {
     this.pending = new Map(); this.items = new Map(); this.grants = new Set();
     this.downloadTimer = null;
     const ses = profile.session;
+    ses.webRequest.onBeforeRequest({ urls: ['file:///*'] }, ({ url, webContentsId }, done) => {
+      const tab = webContentsId && manager.byContents(webContents.fromId(webContentsId));
+      if (!tab?.remote) { done({ cancel: false }); return; }
+      try { done({ cancel: !manager.ai.remoteFileURLs.get(tab.owner)?.has(TabDriver.fileKey(url)) }); }
+      catch { done({ cancel: true }); }
+    });
     ses.setPermissionCheckHandler((wc, permission, origin) => {
       const tab = manager.byContents(wc);
       return !!tab && tab.profile === profile && this.grants.has(`${origin}:${permission}`);
@@ -33,6 +40,7 @@ export class BrowserFeatures {
     const tab = this.manager.byContents(wc);
     if (!tab || tab.profile !== this.profile) { item.cancel(); return; }
     const ai = [tab.aiDownload, tab.openingDownload].find(call => call && Date.now() < call.until);
+    if (tab.remote && !ai) { item.cancel(); return; }
     const directory = ai ? ai.dir : path.join(app.getPath('downloads'), 'Astrion');
     const id = randomUUID(), name = safeFilename(item.getFilename());
     let target;
@@ -147,12 +155,16 @@ export class BrowserFeatures {
       this.profile.data.downloads = this.profile.data.downloads.filter(item => item.id !== id); this.profile.save();
     }
   }
+  cancelDownloads(owner) {
+    for (const { item, row } of this.items.values()) if (row.owner === owner) item.cancel();
+  }
   dispose() {
     for (const request of [...this.pending.values()]) this.resolve(request.id, false);
     clearInterval(this.downloadTimer);
     this.downloadTimer = null;
     for (const { item } of this.items.values()) item.cancel();
     this.profile.session.removeListener('will-download', this.downloadHandler);
+    this.profile.session.webRequest.onBeforeRequest(null);
     this.profile.session.setPermissionCheckHandler(null);
     this.profile.session.setPermissionRequestHandler(null);
     this.grants.clear();

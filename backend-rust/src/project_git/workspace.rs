@@ -1,7 +1,6 @@
 //! Read the Git state of a workspace or its conversation-bound checkout.
 
-mod checkout;
-mod patch;
+mod git_dir;
 
 use std::{collections::HashMap, path::Path};
 
@@ -15,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::{runtime::Runtime, workspace_catalog::RegisteredWorkspace};
 
-use self::{checkout::Checkout, patch::DiffOptions};
+use super::view::{Checkout, checkout_data, name};
 use super::{Reply, canonicalize, error};
 
 const BINDING_UNAVAILABLE: &str = "工作树执行目录已失效，请先返回主目录或选择有效工作树。";
@@ -121,7 +120,18 @@ fn read(
         Err(message) if !diff => return unavailable(message).ok_or(message),
         Err(message) => return Err(message),
     };
-    let Some(checkout) = Checkout::discover(&workspace_root, execution) else {
+    let checkout = git_dir::mapped_git_dir(&workspace_root, execution)
+        .ok()
+        .and_then(|git_dir| {
+            let bound = execution != workspace_root;
+            if bound && git_dir.is_none() {
+                crate::worktree::Worktree::new(&workspace_root)
+                    .and_then(|tree| tree.inspect(execution))
+                    .ok()?;
+            }
+            Checkout::open(execution, git_dir, bound)
+        });
+    let Some(checkout) = checkout else {
         return Ok(if diff {
             json!({"has_git": false, "files": []})
         } else {
@@ -136,71 +146,6 @@ fn read(
         diff,
         &params,
     ))
-}
-
-fn checkout_data(
-    checkout: &Checkout,
-    workspace_root: &Path,
-    enabled: bool,
-    binding: &Value,
-    diff: bool,
-    params: &HashMap<String, String>,
-) -> Value {
-    let branch = checkout.branch();
-    let upstream = checkout.upstream();
-    let changes = checkout.changes();
-    let (additions, deletions) = changes.totals();
-    let mut data = json!({
-        "has_git": true, "project_path": checkout.root().to_string_lossy(),
-        "branch": branch, "upstream": upstream, "additions": additions, "deletions": deletions,
-    });
-    if diff {
-        let options = DiffOptions::from_query(&params);
-        data["project_name"] = json!(name(checkout.root()));
-        data["context"] = json!(options.context);
-        data["files"] = json!(patch::files(&checkout, &changes, &options));
-    } else {
-        data["project_name"] = json!(name(&workspace_root));
-        data["git_worktree_enabled"] = json!(enabled);
-        data["git_worktree"] = binding.clone();
-    }
-    data
-}
-
-/// A shared subdirectory never grants access to the enclosing repository's changes.
-pub(crate) fn shared_git(
-    root: &Path,
-    reader: crate::tools::read_file::ReadFile,
-    diff: bool,
-    params: &HashMap<String, String>,
-) -> Value {
-    let Some(mut checkout) = Checkout::discover(root, root).filter(|c| c.root() == root) else {
-        return json!({"has_git":false,"files":[]});
-    };
-    checkout.shared_reader = Some(reader);
-    let mut result = checkout_data(&checkout, root, false, &Value::Null, diff, params);
-    result.as_object_mut().unwrap().remove("project_path");
-    if let Some(files) = result["files"].as_array_mut() {
-        let mut bytes = 0usize;
-        let mut incomplete = false;
-        files.retain(|file| {
-            let allowed = ["path", "old_path"]
-                .iter()
-                .filter_map(|k| file[*k].as_str())
-                .filter(|p| !p.is_empty())
-                .all(|p| checkout.shared_reader.as_ref().unwrap().checked_relative_path(p).is_ok());
-            let size = serde_json::to_vec(file).map_or(usize::MAX, |v| v.len());
-            if allowed && size <= 256_000usize.saturating_sub(bytes) {
-                bytes += size;
-                true
-            } else {
-                incomplete = true;
-                false
-            }
-        });
-        result["incomplete"] = json!(incomplete);
-    }
-    result
 }
 
 fn execution_root<'a>(
@@ -251,10 +196,6 @@ fn unavailable_binding(workspace: &Path, binding: &Value, message: &str) -> Opti
         "has_git": true, "project_name": name(workspace), "project_path": binding["directory"],
         "branch": branch, "git_worktree_enabled": true, "git_worktree": binding, "binding_error": message,
     }))
-}
-
-fn name(path: &Path) -> std::borrow::Cow<'_, str> {
-    path.file_name().unwrap_or_default().to_string_lossy()
 }
 
 #[cfg(test)]

@@ -92,12 +92,16 @@ impl Policy {
         let forced = self.0.get("forced_category_states").unwrap_or(&Value::Null);
         let disabled = config.get("disabled_tool_categories")
             .map(|value| strings(value, usize::MAX)).unwrap_or_default();
+        let opted_in = config.get("enabled_tool_categories")
+            .map(|value| strings(value, usize::MAX)).unwrap_or_default();
         categories.into_iter().map(|(id, category)| {
             let locked = forced[&id].as_bool();
-            let enabled = locked.unwrap_or_else(|| category.get("default_enabled").is_none_or(truthy) && !disabled.contains(&id.as_str()));
+            let default_enabled = category.get("default_enabled").is_none_or(truthy);
+            let explicitly_enabled = id != "mcp" && !id.starts_with("mcp_server__") && opted_in.contains(&id.as_str());
+            let enabled = locked.unwrap_or((default_enabled || explicitly_enabled) && !disabled.contains(&id.as_str()));
             let tools: Vec<_> = category["tools"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
             json!({"id": id, "label": category["label"].as_str().filter(|label| !label.is_empty()).unwrap_or(&id),
-                "tools": tools, "enabled": enabled, "locked": locked.is_some(), "locked_state": locked})
+                "tools": tools, "default_enabled": default_enabled, "enabled": enabled, "locked": locked.is_some(), "locked_state": locked})
         }).collect()
     }
 }

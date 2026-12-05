@@ -264,6 +264,11 @@ fn project(app: &SubAgents, id: &str, parent: &str, record: &Record, english: bo
     row.insert("task_id".into(), json!(id));
     row.insert("conversation_id".into(), json!(parent));
     row.insert("display_name".into(), field(record, "name").clone());
+    let scope = super::protocol::public_record(record);
+    if scope["remote_source"].is_object() {
+        row.insert("remote_source".into(), scope["remote_source"].clone());
+        row.insert("working_dir".into(), scope["working_dir"].clone());
+    }
     let stats = app
         .registry
         .stats(id)

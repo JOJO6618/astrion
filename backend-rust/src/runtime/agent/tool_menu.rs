@@ -61,7 +61,11 @@ pub(in crate::runtime) async fn for_round(
     let workflow = tools.allows_workflow();
     let can_write = runtime.task_has_approval_scope(task_id)? && tools.writer().is_some();
     let browser = if workflow && runtime.task_has_approval_scope(task_id)? {
-        runtime.browser_schemas()
+        match runtime.remote_binding(task_id)? {
+            Some(binding) if binding.browser_available => Runtime::remote_browser_schemas(),
+            Some(_) => Vec::new(),
+            None => runtime.browser_schemas(),
+        }
     } else {
         Vec::new()
     };

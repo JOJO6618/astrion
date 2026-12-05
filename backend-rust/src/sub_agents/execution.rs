@@ -85,6 +85,7 @@ pub(crate) struct Create<'a> {
     pub model: &'a ModelConfig,
     pub access: ParentAccess,
     pub owner: &'a str,
+    pub remote: Option<astrion_remote_device::session::Binding>,
     pub execution_root: Option<&'a Path>,
     pub reasoning_effort: Option<&'a str>,
     pub metadata: &'a Value,
@@ -148,7 +149,7 @@ impl SubAgents {
     }
 
     pub(crate) fn create(&self, parent: &Parent, request: Create<'_>) -> Result<Value, String> {
-        let Create { model, access, owner, execution_root, reasoning_effort, metadata, authorize_worktree, args } = request;
+        let Create { model, access, owner, remote, execution_root, reasoning_effort, metadata, authorize_worktree, args } = request;
         let name = protocol::name(&args["name"])?;
         let summary = protocol::text(args, "summary")?;
         let task = protocol::text(args, "task")?;
@@ -186,9 +187,29 @@ impl SubAgents {
         } else { None };
         let task_id = message_id("sub");
         let dispatch = self.execution.actor_gate.work(parent, &task_id)?;
-        let (binding, execution_root, created) = requested_tree.prepare(parent, metadata, execution_root, authorize_worktree)?;
+        let remote = remote.map(|binding| {
+            let directory = match &args["working_dir"] {
+                Value::Null => if matches!(fixed_access, Access::WorkDir) {
+                    format!(".astrion/sub_agent_work/{task_id}")
+                } else { ".".into() },
+                Value::String(value) if !value.trim().is_empty() && value.trim() == value
+                    && Path::new(value).components().all(|part| matches!(part, std::path::Component::Normal(_) | std::path::Component::CurDir)) => value.clone(),
+                _ => return Err("远程子智能体工作目录必须是目标工作树内的相对路径。".to_owned()),
+            };
+            let tree = match &requested_tree {
+                super::worktree::Request::Create { target, .. } => Some(serde_json::to_value(target).map_err(storage)?),
+                _ => None,
+            };
+            if access.limited { return Err("只读和计划模式不能派发可写的远程子智能体。".to_owned()); }
+            let remote = crate::runtime::remote_child::RemoteChild { parent:binding, directory, access:args["access_level"].as_str().unwrap().into(), tree };
+            self.runtime.check_remote_child(parent, &remote)?;
+            Ok(remote)
+        }).transpose()?;
+        let (binding, execution_root, created) = if remote.is_some() { (None, None, None) }
+            else { requested_tree.prepare(parent, metadata, execution_root, authorize_worktree)? };
         let result = (|| {
-            let working = working_directory(&parent.root, working_base, &args["working_dir"], agent_id).map_err(storage)?;
+            let working = if remote.is_some() { parent.root.clone() }
+                else { working_directory(&parent.root, working_base, &args["working_dir"], agent_id).map_err(storage)? };
             let execution = execution_root.as_deref().unwrap_or(&working);
             let access = args["access_level"].clone();
             let time = now();
@@ -197,7 +218,15 @@ impl SubAgents {
                 working.display(), execution.display(), access.as_str().unwrap_or_default());
             let user = format!("任务：{summary}\n\n{task}\n\n默认工作目录：{}", working.display());
             let prompt = super::worktree::initial_prompt(prompt, binding.as_ref());
-            let prompt = super::compression::refresh_memory(&prompt,&parent.root,self.registry.data_dir()).map_err(storage)?;
+            let (prompt, user) = if let Some(remote) = &remote {
+                let place = remote.display_path();
+                let system = SYSTEM_TEMPLATE.replace("{execution_env_section}", "## 执行环境\n\n工具由绑定的目标设备执行。")
+                    .replace("{workspace_path}", &place).replace("{system_info}", "远程目标设备")
+                    .replace("{current_time}", &Timestamp::from_second(time as i64).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(TimeZone::system()).to_string());
+                let prompt = format!("{system}\n\n你的名称：{name}\n远程目标：{} · {}\n工作目录（相对目标共享根）：{place}\n你的工具以该目标执行，父对话随后切换不会改变此绑定。",
+                    remote.parent.target.device_name, remote.parent.target.name);
+                (prompt, format!("任务：{summary}\n\n{task}\n\n远程工作目录：{place}"))
+            } else { (super::compression::refresh_memory(&prompt,&parent.root,self.registry.data_dir()).map_err(storage)?, user) };
             let worktree_revision = super::worktree::revision(metadata);
             let mut record = json!({"task_id":task_id,"agent_id":agent_id,"name":name,"display_name":name,
                 "summary":summary,"task":task,"conversation_id":parent.conversation_id,
@@ -209,6 +238,10 @@ impl SubAgents {
                 "status":"idle","round_id":0,"created_at":time,"updated_at":time,"pending_work":[],"work_paused":false,
                 "compress_threshold_tokens":prefs["sub_agent_compress_threshold_tokens"].as_u64().unwrap_or(250_000)});
             if let Some(binding) = binding { record["rust_worktree"] = binding; }
+            if let Some(remote) = remote {
+                record["rust_remote"] = json!(remote);
+                record["rust_remote_workspace_id"] = json!(parent.workspace_id);
+            }
             ChildScope::bind(object(&record)?, &parent.workspace_id, &parent.root, self.registry.data_dir())?;
             queue(&mut record, &user, deadline)?;
             let context = Context::new(&record, &prompt);
@@ -278,6 +311,35 @@ impl SubAgents {
             .map(|mut value| { value.as_object_mut().unwrap().shift_remove("task_id"); value })
     }
 
+    pub(crate) fn remote_targets(&self) -> Result<Vec<astrion_remote_device::session::Binding>, String> {
+        let _live = self.lock()?;
+        let doc = self.registry.document().map_err(storage)?;
+        let mut seen = HashSet::new();
+        Ok(doc["tasks"].as_object().into_iter().flat_map(Map::values)
+            .filter(|row| row["status"] != "terminated")
+            .filter_map(|row| serde_json::from_value::<astrion_remote_device::session::Binding>(row["rust_remote"]["parent"].clone()).ok())
+            .filter(|binding| seen.insert(binding.id.clone())).collect())
+    }
+
+    pub(crate) fn stop_remote_children(&self, binding_id: &str, terminate: bool) -> Result<(), String> {
+        let mut live = self.lock()?;
+        let mut doc = self.registry.document().map_err(storage)?;
+        let targets = doc["tasks"].as_object().into_iter().flatten().filter_map(|(id, row)| {
+            if row["rust_remote"]["parent"]["id"] != binding_id || row["status"] == "terminated" { return None; }
+            let parent = Parent { workspace_id:row["rust_remote_workspace_id"].as_str()?.into(),
+                root:PathBuf::from(row["workspace_root"].as_str()?), conversation_id:row["conversation_id"].as_str()?.into() };
+            Some((id.to_owned(), parent, row["status"] == "running"))
+        }).collect::<Vec<_>>();
+        for (id, parent, running) in targets {
+            if terminate || running {
+                self.stop_locked(&mut live, &mut doc, &parent, &id, if terminate { Stop::Terminate } else { Stop::User })?;
+            } else if let Ok(child) = serde_json::from_value(doc["tasks"][&id]["rust_remote"].clone()) {
+                self.runtime.release_remote_child(&child, &id);
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn stop_task(&self, parent: &Parent, id: &str, terminate: bool) -> Result<Value, String> {
         let mut live = self.lock()?;
         let mut doc = self.registry.document().map_err(storage)?;
@@ -335,6 +397,9 @@ impl SubAgents {
         sync_instance(doc, &parent.conversation_id, id)?;
         self.registry.store(doc).map_err(storage)?;
         if let Some(worker) = active { worker.send_replace(stop); }
+        if active.is_none() && let Ok(child) = serde_json::from_value(doc["tasks"][id]["rust_remote"].clone()) {
+            self.runtime.release_remote_child(&child, id);
+        }
         if stop == Stop::Terminate {
             if active.is_none() {
                 if doc["tasks"][id]["rust_worktree"]["mode"] == "independent" && Handle::try_current().is_ok() {
@@ -411,7 +476,8 @@ impl SubAgents {
             return self.registry.store_with_context(doc, Some(&mut context)).map_err(storage);
         }
         let handle = Handle::try_current().map_err(|_| "无法启动子智能体执行器。")?;
-        let scope = match self.apply_parent_worktree(parent, &mut doc["tasks"][id], &mut context)? {
+        let scope = match if record["rust_remote"].is_object() { None }
+            else { self.apply_parent_worktree(parent, &mut doc["tasks"][id], &mut context)? } {
             Some(scope) => scope,
             None => ChildScope::bind(fields, &parent.workspace_id, &parent.root, self.registry.data_dir())?,
         };
@@ -437,9 +503,13 @@ impl SubAgents {
     pub(super) fn check_resumable(&self, live: &Live, parent: &Parent, id: &str, record: &Value) -> Result<ActorLease, String> {
         let lease = self.execution.actor_gate.work(parent, id)?;
         if record["status"] == "terminated" { return Err("该子智能体已终结，不能继续激活。".into()); }
+        if let Some(value) = record.get("rust_remote") {
+            let child = serde_json::from_value(value.clone()).map_err(storage)?;
+            self.runtime.check_remote_child(parent, &child)?;
+        }
         if !live.workers.contains_key(id) {
             let mut context = Context::load(&self.registry, id)?;
-            if self.apply_parent_worktree(parent, &mut record.clone(), &mut context)?.is_none() {
+            if record["rust_remote"].is_object() || self.apply_parent_worktree(parent, &mut record.clone(), &mut context)?.is_none() {
                 ChildScope::bind(object(record)?, &parent.workspace_id, &parent.root, self.registry.data_dir())?;
             }
             self.model(live, id, record)?;

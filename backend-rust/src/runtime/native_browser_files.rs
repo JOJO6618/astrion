@@ -11,7 +11,7 @@ use cap_std::{
 };
 use uuid::Uuid;
 
-pub(super) fn screenshot(workspace: &Path, data: &str) -> Result<PathBuf, String> {
+pub(crate) fn screenshot(workspace: &Path, data: &str) -> Result<PathBuf, String> {
     if data.len() > 34 * 1024 * 1024 {
         return Err("浏览器截图过大。".into());
     }

@@ -31,9 +31,11 @@ mod host_policy_setup;
 mod navigation;
 mod remote_directory;
 mod remote_connection;
+pub(crate) mod remote_child;
+pub(crate) mod remote_browser;
 mod mcp;
-mod native_browser;
-mod native_browser_files;
+pub(crate) mod native_browser;
+pub(crate) mod native_browser_files;
 pub use native_browser::DesktopBrowser;
 pub mod process_resources;
 mod interactions;
@@ -392,6 +394,10 @@ impl Runtime {
         let _ = self.schedules.set(service.link());
     }
 
+    pub(crate) fn remote_personalization(&self) -> Option<&crate::web_assets::personalization::Personalization> {
+        self.personalization.as_ref()
+    }
+
     pub fn with_personalization(mut self, settings: crate::web_assets::personalization::Personalization) -> Self {
         self.personalization = Some(settings);
         self
@@ -523,19 +529,20 @@ impl Runtime {
         &self, workspace_id: &str, expected_path: Option<&Path>, payload: &Value,
     ) -> Result<Value, RuntimeError> {
         validate_payload(workspace_id, payload)?;
-        let store = self.store()?;
+        let mut store = self.store()?;
         verify_workspace_binding(&store, workspace_id, expected_path)?;
         let document = new_document(&store, workspace_id, payload, now())?;
-        Self::persist_new_session(&store, workspace_id, document)
+        Self::persist_new_session(&mut store, workspace_id, document)
     }
 
     fn persist_new_session(
-        store: &Store,
+        store: &mut Store,
         workspace_id: &str,
         document: LegacyDocument,
     ) -> Result<Value, RuntimeError> {
         let id = document.source_id().to_owned();
         store.persist(workspace_id, document, true)?;
+        store.draft_categories.remove(workspace_id);
         let mut response = json!({"success":true,"conversation_id":id});
         // The conversation is already durable. Report a backup failure alongside
         // its ID so clients do not retry creation and leave duplicate sessions.
@@ -926,6 +933,7 @@ impl Runtime {
             }
         })?;
         let (billing_scope, saved_context_tokens, messages, title_input) = prepared.expect("admission persisted the task");
+        if create { store.draft_categories.remove(workspace_id); }
         store.register_task(task);
         Ok(AdmittedTask {
             handle, cancel, workspace_id: workspace_id.into(), conversation_id,

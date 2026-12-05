@@ -76,12 +76,15 @@ impl DeviceStore {
             CREATE TABLE IF NOT EXISTS policy(slot INTEGER PRIMARY KEY CHECK(slot=1), direct INTEGER NOT NULL, single INTEGER NOT NULL);
             INSERT OR IGNORE INTO policy VALUES(1,0,0);
             CREATE TABLE IF NOT EXISTS shares(id TEXT PRIMARY KEY,name TEXT NOT NULL,path TEXT UNIQUE NOT NULL);
+            CREATE TABLE IF NOT EXISTS project_read_versions(scope TEXT NOT NULL,topic TEXT NOT NULL,version TEXT NOT NULL,PRIMARY KEY(scope,topic));
+            CREATE TABLE IF NOT EXISTS project_receipts(scope TEXT NOT NULL,call TEXT NOT NULL,hash BLOB NOT NULL,result TEXT,PRIMARY KEY(scope,call));
             CREATE TABLE IF NOT EXISTS runner_share_ids(path TEXT PRIMARY KEY, id TEXT UNIQUE NOT NULL);
             CREATE TABLE IF NOT EXISTS share_namespace(slot INTEGER PRIMARY KEY CHECK(slot=1), value TEXT NOT NULL);
             INSERT OR IGNORE INTO share_namespace VALUES(1,lower(hex(randomblob(16))));
             CREATE TABLE IF NOT EXISTS grants(source TEXT NOT NULL,relay TEXT NOT NULL,peer_key TEXT NOT NULL,share TEXT NOT NULL,PRIMARY KEY(source,relay,peer_key,share));
             CREATE TABLE IF NOT EXISTS remote_disconnect_notices(workspace TEXT NOT NULL, conversation TEXT NOT NULL, id TEXT PRIMARY KEY, device TEXT NOT NULL, label TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS remote_bindings(workspace TEXT NOT NULL,conversation TEXT NOT NULL,binding TEXT NOT NULL,PRIMARY KEY(workspace,conversation));
+            CREATE TABLE IF NOT EXISTS paused_remote_bindings(workspace TEXT NOT NULL,conversation TEXT NOT NULL,relay TEXT NOT NULL,peer_key TEXT NOT NULL,share TEXT NOT NULL,binding TEXT NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(workspace,conversation,relay,peer_key,share));
             CREATE TABLE IF NOT EXISTS grant_labels(
               id TEXT UNIQUE NOT NULL DEFAULT(lower(hex(randomblob(16)))),
               source TEXT NOT NULL,relay TEXT NOT NULL,peer_key TEXT NOT NULL,share TEXT NOT NULL,
@@ -124,7 +127,7 @@ impl DeviceStore {
     pub fn forget(&self) -> Result<()> {
         let mut db = self.db()?;
         let tx = db.transaction().map_err(io::Error::other)?;
-        tx.execute_batch("DELETE FROM grants; DELETE FROM identity; UPDATE policy SET direct=0,single=0; DELETE FROM shares; DELETE FROM runner_share_ids; UPDATE share_namespace SET value=lower(hex(randomblob(16))) WHERE slot=1;").map_err(io::Error::other)?;
+        tx.execute_batch("DELETE FROM grants; DELETE FROM identity; UPDATE policy SET direct=0,single=0; DELETE FROM shares; DELETE FROM runner_share_ids; DELETE FROM project_read_versions; DELETE FROM project_receipts; UPDATE share_namespace SET value=lower(hex(randomblob(16))) WHERE slot=1;").map_err(io::Error::other)?;
         tx.commit().map_err(io::Error::other)
     }
     pub fn info(&self) -> Result<Option<DeviceInfo>> {

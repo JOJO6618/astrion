@@ -148,6 +148,7 @@ interface PersonalForm {
   tone: string;
   considerations: string;
   disabled_tool_categories: string[];
+  enabled_tool_categories: string[];
   default_run_mode: RunMode | null;
   default_reasoning_effort: ReasoningEffort | null;
   default_permission_mode: PermissionMode;
@@ -202,7 +203,7 @@ interface PersonalizationState {
   error: string;
   toggleUpdating: boolean;
   form: PersonalForm;
-  toolCategories: Array<{ id: string; label: string }>;
+  toolCategories: Array<{ id: string; label: string; defaultEnabled: boolean; lockedState: boolean | null }>;
   toolLoadingRegistry: Array<{ key: string; tools: string[] }>;
   skillsCatalog: Array<{ id: string; label: string; description?: string }>;
   recentConversationsPromptLimitRange: { min: number; max: number };
@@ -383,6 +384,7 @@ const defaultForm = (): PersonalForm => ({
   tone: '',
   considerations: '',
   disabled_tool_categories: [],
+  enabled_tool_categories: [],
   default_run_mode: null,
   default_reasoning_effort: null,
   default_permission_mode: 'approval',
@@ -679,6 +681,9 @@ export const usePersonalizationStore = defineStore('personalization', {
             : Array.isArray(data.considerations)
               ? data.considerations.filter((item: unknown) => typeof item === 'string').join('\n')
               : '',
+        enabled_tool_categories: Array.isArray(data.enabled_tool_categories)
+          ? data.enabled_tool_categories.filter((item: unknown) => typeof item === 'string')
+          : [],
         disabled_tool_categories: Array.isArray(data.disabled_tool_categories)
           ? data.disabled_tool_categories.filter((item: unknown) => typeof item === 'string')
           : [],
@@ -883,7 +888,9 @@ export const usePersonalizationStore = defineStore('personalization', {
       }
       if (payload && Array.isArray(payload.tool_categories)) {
         this.toolCategories = payload.tool_categories
-          .map((item: { id?: string; label?: string } = {}) => ({
+          .map((item: { id?: string; label?: string; default_enabled?: boolean; locked_state?: boolean } = {}) => ({
+            defaultEnabled: item.default_enabled !== false,
+            lockedState: typeof item.locked_state === 'boolean' ? item.locked_state : null,
             id: typeof item.id === 'string' ? item.id : String(item.id ?? ''),
             label:
               (item.label && String(item.label)) ||
@@ -1055,22 +1062,23 @@ export const usePersonalizationStore = defineStore('personalization', {
       this.clearFeedback();
       this.scheduleAutoSave('project_memory_inject_limit');
     },
-    toggleDefaultToolCategory(categoryId: string) {
-      if (!categoryId) {
-        return;
-      }
-      const current = new Set(this.form.disabled_tool_categories || []);
-      if (current.has(categoryId)) {
-        current.delete(categoryId);
+    setDefaultToolCategory(categoryId: string, enabled: boolean) {
+      const category = this.toolCategories.find(item => item.id === categoryId);
+      if (!category || category.lockedState !== null) return;
+      const off = new Set(this.form.disabled_tool_categories);
+      const on = new Set(this.form.enabled_tool_categories);
+      if (enabled) {
+        off.delete(categoryId);
+        on.add(categoryId);
       } else {
-        current.add(categoryId);
+        on.delete(categoryId);
+        off.add(categoryId);
       }
-      this.form = {
-        ...this.form,
-        disabled_tool_categories: Array.from(current)
-      };
+      this.form = { ...this.form, disabled_tool_categories: [...off], enabled_tool_categories: [...on] };
       this.clearFeedback();
       this.scheduleAutoSave('disabled_tool_categories');
+      this.scheduleAutoSave('enabled_tool_categories');
+      void this.flushAutoSave();
     },
     toggleSkill(skillId: string) {
       if (!skillId) {

@@ -1,0 +1,15 @@
+Astrion Remote two-Host view_video E2E: PASS
+relay_synthetic_account=ok
+two_real_hosts_paired_online=ok
+host_b_open_workspace_visible=ok
+view_video_remote_result=ok
+model_video_bytes_match_b=ok
+host_a_same_name_video_unchanged=ok
+host_b_source_video_unchanged=ok
+host_b_mp4_bytes=1407651
+host_b_mp4_chunks=3
+fake_model_errors=0
+synthesized_a_mp4_sha256=b5f54548708a4ef5bad17e26b3f0dbee05ea4f4f56f4032546ecb0a01dcec8b0
+synthesized_b_mp4_sha256=d64b4b5d1951e54d57b761ba3c8b8738b39fcbde9d839399fed8f8fd6d9fa901
+synthesized_b_mp4_bytes=1407651
+synthesized_b_mp4_chunks=3

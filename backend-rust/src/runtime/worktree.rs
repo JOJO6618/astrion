@@ -28,6 +28,41 @@ impl Runtime {
         Ok(schemas(&header["metadata"]))
     }
 
+    pub(super) async fn switch_remote_worktree(
+        &self, task: &str, binding: &astrion_remote_device::session::Binding, call: &str,
+        name: &str, args: &Value, batch: &[Value],
+    ) -> Value {
+        let run = async {
+            if self.worktree_tools(task)?.is_empty() || !self.can_edit_settings(task)? {
+                return Err("当前对话不允许切换远程工作树。".into());
+            }
+            if name == ENTER {
+                let _: Target = serde_json::from_value(args["target"].clone()).map_err(|e| e.to_string())?;
+            }
+            let arguments = args.as_object().cloned().ok_or("无效的工作树参数。")?;
+            let request = crate::approval::ToolRequest {
+                tool_call_id: call.into(), tool_name: name.into(), arguments,
+                preview: json!({"target":args["target"],"remote_source":{
+                    "device":binding.target.device_name,"workspace":binding.target.name,"binding":binding.id,
+                }}).as_object().unwrap().clone(),
+                approval_type: crate::approval::ApprovalType::SandboxWrite,
+                browser_site: None,
+            };
+            if let Err(denied) = self.approve_mutation_request(task, &request, batch).await {
+                return Ok(denied);
+            }
+            let result = self.send_approved_remote_change(task, binding, &format!("{task}/{call}"),
+                name, args, astrion_remote_device::edit_authorization::FileVersion::Missing).await?;
+            if result["success"] != true { return Ok(result); }
+            let worktree = serde_json::from_value(result["worktree"].clone()).map_err(|e| e.to_string())?;
+            let (workspace, root, conversation) = self.remote_location(task)?;
+            self.remote_host.as_ref().ok_or("远程 Host 不可用。")?
+                .select_worktree(&workspace, &root, &conversation, binding, worktree).map_err(|e| e.to_string())?;
+            Ok(result)
+        };
+        run.await.unwrap_or_else(|error: String| json!({"success":false,"error":error}))
+    }
+
     pub(super) async fn execute_worktree_tool(
         &self, task_id: &str, name: &str, args: &Value,
     ) -> Result<(Value, Option<crate::tools::ToolSet>), String> {
@@ -108,12 +143,77 @@ impl Runtime {
         Ok((json!({"success":true,"state":state,"message":"当前执行目录已切换。"}), Some(tools)))
     }
 
+    pub(crate) async fn remote_worktree_view(&self, workspace: &RegisteredWorkspace, conversation: &str) -> Result<Option<Value>, RuntimeError> {
+        let Some(host) = &self.remote_host else { return Ok(None); };
+        let Some(binding) = host.binding(&workspace.id, conversation).map_err(RuntimeError::storage)? else { return Ok(None); };
+        if self.web_metadata(&workspace.id, conversation)?["git_worktree_enabled"] != true {
+            return Ok(Some(json!({"success":true,"data":{"enabled":false,"remote":true}})));
+        }
+        let request = json!({"operation":"worktree_view","binding_id":binding.id});
+        let reply = host.request_bound(&workspace.id, &workspace.path, conversation, &binding, &request).await.map_err(invalid)?;
+        if reply["success"] != true {
+            return Err(invalid(reply["error"].as_str().unwrap_or("目标工作树不可用。")));
+        }
+        Ok(Some(reply))
+    }
+
+    pub(crate) async fn change_remote_worktree(
+        &self, workspace: &RegisteredWorkspace, conversation: &str, target: &Option<Target>, expected_binding: Option<&str>,
+    ) -> Result<Option<Value>, RuntimeError> {
+        let binding = self.remote_host.as_ref().map(|host| host.binding(&workspace.id, conversation))
+            .transpose().map_err(RuntimeError::storage)?.flatten();
+        if binding.as_ref().map(|binding| binding.id.as_str()) != expected_binding {
+            return Err(RuntimeError::new(409, "远程连接已变更，请重新打开工作树列表。"));
+        }
+        let (Some(host), Some(binding)) = (&self.remote_host, binding) else { return Ok(None); };
+        let check_idle = |store: &Store| -> Result<(), RuntimeError> {
+            if store.tasks.values().any(|task| task.workspace_id == workspace.id
+                && task.conversation_id == conversation && task.status == Status::Running) {
+                return Err(RuntimeError::new(409, "主智能体运行中，不能切换工作树。"));
+            }
+            Ok(())
+        };
+        {
+            let store = self.store()?;
+            check_idle(&store)?;
+            let (document, _) = store.header(&workspace.id, conversation)?;
+            let meta = &document["metadata"];
+            if meta["git_worktree_enabled"] != true {
+                return Err(invalid("当前对话未启用 Git worktree。"));
+            }
+            if matches!(target, Some(Target::Create { .. })) && (meta["work_mode"] == "plan"
+                || !matches!(meta["permission_mode"].as_str(), Some("approval" | "auto_approval" | "unrestricted")))
+            {
+                return Err(invalid("只读或计划模式不能创建工作树。"));
+            }
+        }
+        let operation = if target.is_some() { ENTER } else { "exit_worktree" };
+        let id = format!("manual-worktree/{}/{}", conversation, uuid::Uuid::new_v4());
+        let result = self.send_signed_remote_operation(&workspace.id, &workspace.path, conversation, &binding,
+            &id, operation, &json!({"target":target}), astrion_remote_device::edit_authorization::FileVersion::Missing)
+            .await.map_err(invalid)?;
+        if result["success"] != true {
+            return Err(invalid(result["error"].as_str().unwrap_or("目标工作树切换失败。")));
+        }
+        let worktree = serde_json::from_value(result["worktree"].clone()).map_err(invalid)?;
+        let store = self.store()?;
+        check_idle(&store)?;
+        host.select_worktree(&workspace.id, &workspace.path, conversation, &binding, worktree).map_err(invalid)?;
+        Ok(Some(result))
+    }
+
     pub fn worktree_view(
         &self,
         workspace_id: &str,
         conversation_id: Option<&str>,
         enabled_default: bool,
     ) -> Result<Value, RuntimeError> {
+        if let Some(id) = conversation_id
+            && let Some(host) = &self.remote_host
+            && host.binding(workspace_id, id).map_err(RuntimeError::storage)?.is_some()
+        {
+            return Ok(json!({"enabled":false,"remote":true}));
+        }
         let store = self.store()?;
         let root = registered_root(&store, workspace_id)?;
         let metadata = match conversation_id {
@@ -153,6 +253,11 @@ impl Runtime {
         conversation_id: &str,
         target: Option<Target>,
     ) -> Result<Value, RuntimeError> {
+        if let Some(host) = &self.remote_host
+            && host.binding(workspace_id, conversation_id).map_err(RuntimeError::storage)?.is_some()
+        {
+            return Err(RuntimeError::new(409, "当前对话连接了远程工作区。请先断开连接，再切换本机工作树。"));
+        }
         let store = self.store()?;
         let root = registered_root(&store, workspace_id)?;
         if store.tasks.values().any(|task| {
@@ -379,6 +484,6 @@ fn registered_root<'a>(store: &'a Store, workspace_id: &str) -> Result<&'a Path,
         .ok_or_else(|| RuntimeError::bad_request("Workspace is not bound"))
 }
 
-fn invalid(error: crate::worktree::Error) -> RuntimeError {
+fn invalid(error: impl ToString) -> RuntimeError {
     RuntimeError::bad_request(error.to_string())
 }

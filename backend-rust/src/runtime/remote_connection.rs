@@ -1,3 +1,8 @@
+#[path = "remote_media.rs"]
+pub(super) mod remote_media;
+#[path = "remote_edit.rs"]
+pub(super) mod remote_edit;
+
 use super::{
     Runtime,
     approval::{emit_required, task_scope},
@@ -59,17 +64,26 @@ impl Runtime {
         let fields = args.as_object().ok_or("Invalid connection arguments")?;
         if fields
             .iter()
-            .any(|(k, v)| !matches!(k.as_str(), "intent" | "target") || !v.is_string())
+            .any(|(k, v)| match k.as_str() {
+                "intent" | "target" => !v.is_string(),
+                "destroy_previous" => !v.is_boolean(),
+                _ => true,
+            })
         {
             return Err("Invalid connection arguments".into());
         }
         let target = args["target"].as_str().ok_or("Missing target")?;
+        let destroy_previous = args["destroy_previous"] == true;
         let host = self.remote_host.as_ref().ok_or("Remote Host unavailable")?;
         let (workspace, root, conv) = self.remote_location(task_id)?;
         if target == astrion_remote_device::DISCONNECT {
-            host.disconnect(&workspace, &root, &conv, expected_binding)
+            let previous = host.disconnect(&workspace, &root, &conv, expected_binding, destroy_previous)
                 .map_err(|e| e.to_string())?;
-            return Ok(json!({"success":true,"disconnected":true}));
+            if destroy_previous && let Some(binding) = &previous {
+                self.stop_remote_children(&binding.id, false)?;
+            }
+            let previous_resources = host.finish_browser_switch(previous, destroy_previous).await;
+            return Ok(json!({"success":true,"disconnected":true,"previous_resources":previous_resources}));
         }
         let candidate = host
             .select_target(&workspace, &root, &conv, target, expected_binding)
@@ -117,10 +131,22 @@ impl Runtime {
             .await
             .map_err(|e| e.to_string())?;
         self.connect_enabled(task_id)?;
-        host.bind_target(&workspace, &root, candidate, consent, key, &info)
-            .await
-            .map_err(|e| e.to_string())
+        let result = host.bind_target(&workspace, &root, candidate, consent, key, &info, destroy_previous)
+            .await.map_err(|error| error.to_string())?;
+        if destroy_previous && let Some(previous) = expected_binding {
+            self.stop_remote_children(previous, false)?;
+        }
+        Ok(result)
     }
+    pub(crate) fn remote_child_targets(&self) -> Vec<Binding> {
+        self.sub_agents.as_ref().and_then(|children| children.remote_targets().ok()).unwrap_or_default()
+    }
+
+    pub(crate) fn stop_remote_children(&self, binding: &str, terminate: bool) -> Result<(), String> {
+        if let Some(children) = &self.sub_agents { children.stop_remote_children(binding, terminate)?; }
+        Ok(())
+    }
+
     pub(crate) fn publish_pending_remote_notices(&self) -> Result<(), super::RuntimeError> {
         let Some(host) = &self.remote_host else { return Ok(()) };
         let Some(device) = host.existing_store().map_err(super::RuntimeError::storage)? else {
@@ -164,6 +190,8 @@ impl Runtime {
                 }
                 Err(error) => return Err(error),
             };
+            let revoked = id.strip_prefix("revoked:");
+            self.stop_remote_children(revoked.unwrap_or(&id), revoked.is_some()).map_err(super::RuntimeError::storage)?;
             if header["metadata"]["last_remote_disconnect"] != id {
                 let (source, text) = if id.starts_with("revoked:") {
                     (
@@ -250,6 +278,9 @@ impl Runtime {
                 &request,
             )
             .await;
+        if host.binding(&workspace.id, conversation)?.as_ref() != Some(&binding) {
+            return Err(std::io::Error::other("Git 查询期间远程工作区已变更。"));
+        }
         let mut data = match response {
             Ok(reply) if reply["success"] == true && reply["data"].is_object() => {
                 reply["data"].clone()
@@ -277,11 +308,15 @@ impl Runtime {
         &self,
         task: &str,
         b: &Binding,
+        call_id: &str,
         name: &str,
         args: &Value,
     ) -> Value {
-        if name != "read_file" && !crate::knowledge::is_read_only_tool(name) {
-            return json!({"success":false,"error_code":"remote_tool_unavailable","error":"目标工作区未提供此操作。"});
+        if name == crate::knowledge::UPDATE_PROJECT_MEMORY && !self.can_edit_settings(task).unwrap_or(false) {
+            return json!({"success":false,"error_code":"permission_denied","error":"当前任务没有项目记忆写入权限。"});
+        }
+        if name != "read_file" && crate::knowledge::tool_access(name).is_none() {
+            return json!({"success":false,"error_code":"remote_tool_unavailable","tool":name,"error":format!("当前版本尚不支持在远程工作区执行 {name}。")});
         }
         let result = async {
             let (workspace, root, conv) = self.remote_location(task)?;
@@ -293,7 +328,7 @@ impl Runtime {
                     &root,
                     &conv,
                     b,
-                    &json!({"operation":name,"arguments":args,"environment":b.environment}),
+                    &json!({"operation":name,"arguments":args,"environment":b.environment,"binding_id":b.id,"operation_id":format!("{task}/{call_id}")}),
                 )
                 .await
                 .map_err(|e| e.to_string())
@@ -307,7 +342,8 @@ impl Runtime {
 pub(super) fn local_while_connected(name: &str) -> bool {
     matches!(
         name,
-        "list_remote_workspaces"
+        "astrion_echo"
+            | "list_remote_workspaces"
             | "connect_remote_workspace"
             | "load_tools"
             | "todo_create"
@@ -319,6 +355,14 @@ pub(super) fn local_while_connected(name: &str) -> bool {
             | "send_message_to_user_async"
             | "request_user_input_async"
             | "submit_plan"
+            | "get_workflow_status"
+            | "list_workflows"
+            | "create_sub_agent"
+            | "send_message_to_sub_agent"
+            | "answer_sub_agent_question"
+            | "get_sub_agent_status"
+            | "stop_sub_agent"
+            | "terminate_sub_agent"
             | "web_search"
             | "extract_webpage"
     ) || super::schedule_tools::supports(name)
