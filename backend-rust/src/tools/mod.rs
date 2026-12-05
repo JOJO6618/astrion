@@ -6,7 +6,7 @@ pub(crate) mod vlm;
 pub(crate) mod easter_egg;
 
 use crate::knowledge::{self, Knowledge, KnowledgeAccess};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{io, path::Path, sync::Arc};
 
 /// Capabilities are created by trusted startup code, never from model arguments.
@@ -43,10 +43,7 @@ impl ToolSet {
     }
 
     pub fn schemas(&self) -> Vec<Value> {
-        let mut tools = vec![json!({"type":"function", "function": {
-            "name":"astrion_echo", "description":"Returns the supplied text unchanged.",
-            "parameters":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}
-        }})];
+        let mut tools = Vec::new();
         if self.reader.is_some() {
             tools.push(read_file::schema());
         }
@@ -57,14 +54,10 @@ impl ToolSet {
     }
 
     pub fn validate(&self, name: &str, args: &Value) -> Result<(), String> {
-        let Some(object) = args.as_object() else {
+        if !args.is_object() {
             return Err("Tool arguments must be an object".into());
-        };
+        }
         match name {
-            "astrion_echo" if object.len() == 1 && args["text"].is_string() => Ok(()),
-            "astrion_echo" => {
-                Err("astrion_echo requires exactly one string argument named text".into())
-            }
             read_file::NAME if self.reader.is_some() => Ok(()),
             name if self.knowledge.is_some() && KnowledgeAccess::ReadOnly.allows(name) => Ok(()),
             _ => Err(format!("Unknown tool: {name}")),
@@ -74,7 +67,6 @@ impl ToolSet {
     pub async fn execute(&self, name: &str, args: Value) -> Result<Value, String> {
         self.validate(name, &args)?;
         match name {
-            "astrion_echo" => Ok(args["text"].clone()),
             read_file::NAME => {
                 let reader = self.reader.clone().ok_or("File reading unavailable")?;
                 tokio::task::spawn_blocking(move || reader.execute(&args))

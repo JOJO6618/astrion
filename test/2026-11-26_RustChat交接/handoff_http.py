@@ -253,7 +253,7 @@ def agent_flow(browser, provider, workspace):
     agent_body, prompt = provider.agent[0]
     relative = f'.astrion/handoff/{id}'
     assert f'{relative}/summary.md' in prompt and str(workspace) not in prompt, prompt
-    assert any(tool['function']['name'] == 'astrion_echo' for tool in agent_body['tools']), agent_body
+    assert any(tool['function']['name'] == 'read_file' for tool in agent_body['tools']), agent_body
     materials = workspace / relative
     assert materials.joinpath('summary.md').read_text().strip() == SUMMARY
     transcript = materials.joinpath('conversation.md').read_text()

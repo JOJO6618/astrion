@@ -8,7 +8,7 @@ import test from 'node:test';
 import { COMPLETED, createTask, startGatewayFixture, streamedText } from './gateway_harness.mjs';
 import { ANSWER_REASONING, RESPONSES, TOOL_REASONING, startResponsesMock } from './responses_gateway_mock.mjs';
 
-const { apiKey, rotatedApiKey, model, callId, toolName, echo } = RESPONSES;
+const { apiKey, rotatedApiKey, model, callId, toolName, toolArguments, fileContent } = RESPONSES;
 const firstAnswer = RESPONSES.answerStart + RESPONSES.answerEnd;
 
 function user(text) {
@@ -36,12 +36,12 @@ function assertResponsesRequest(request, key, expectedInput) {
   assert.ok(Array.isArray(body.tools));
   const tools = new Map(body.tools.map((tool) => [tool.name, tool]));
   assert.equal(tools.size, body.tools.length, 'Tool names must be unique');
-  for (const name of [toolName, 'read_file', 'read_skill', 'search_project_memory']) {
+  for (const name of [toolName, 'read_skill', 'search_project_memory']) {
     assert.equal(tools.get(name)?.type, 'function', `Expected ${name} in the Responses tool catalog`);
   }
-  const echo = tools.get(toolName);
-  assert.deepEqual(echo.parameters.required, ['text']);
-  assert.equal(echo.parameters.properties.text.type, 'string');
+  const read = tools.get(toolName);
+  assert.deepEqual(read.parameters.required, ['intent', 'path', 'type']);
+  assert.equal(read.parameters.properties.path.type, 'string');
   assert.equal(body.messages, undefined);
   assert.equal(body.previous_response_id, undefined);
   assert.doesNotMatch(JSON.stringify(body), /"(?:responses_reasoning_items|_responses_connection)"\s*:/);
@@ -71,7 +71,8 @@ async function finishTask(gateway, conversationId, prompt, answer) {
 
 test('real GatewayClient drives Responses tool continuation and keeps encrypted context private across restarts', { timeout: 45_000 }, async (t) => {
   const auxiliary = 'unused-local-summary-model';
-  const fixture = await startGatewayFixture(t, { model, apiKey, startMock: startResponsesMock, async prepare({ dataDir, mock }) {
+  const fixture = await startGatewayFixture(t, { model, apiKey, startMock: startResponsesMock, async prepare({ dataDir, mock, workspace }) {
+    await writeFile(join(workspace, toolArguments.path), fileContent);
     const directory = join(dataDir, 'config');
     await mkdir(directory);
     await writeFile(join(directory, 'custom_models.json'), JSON.stringify({ models: [{ model_name: auxiliary,
@@ -81,12 +82,6 @@ test('real GatewayClient drives Responses tool continuation and keeps encrypted 
   } });
   const { gateway, mock } = fixture;
   const freshInput = [user(RESPONSES.firstPrompt)];
-  const toolInput = [
-    { type: 'function_call', call_id: callId, name: toolName, arguments: { text: echo } },
-    { type: 'function_call_output', call_id: callId, output: echo },
-  ];
-  const continuedInput = [...freshInput, withoutServerId(TOOL_REASONING), ...toolInput];
-  const firstTaskInput = [...continuedInput, withoutServerId(ANSWER_REASONING), assistant(firstAnswer)];
   const nextExchange = [user(RESPONSES.nextPrompt), assistant(RESPONSES.nextAnswer)];
 
   try {
@@ -97,6 +92,11 @@ test('real GatewayClient drives Responses tool continuation and keeps encrypted 
     assert.equal(active.status, 'running');
     assert.equal(mock.requests.length, 2);
     assertResponsesRequest(mock.requests[0], apiKey, freshInput);
+    const output = mock.requests[1].body.input.at(-1)?.output;
+    const toolInput = [
+      { type: 'function_call', call_id: callId, name: toolName, arguments: toolArguments },
+      { type: 'function_call_output', call_id: callId, output }];
+    const continuedInput = [...freshInput, withoutServerId(TOOL_REASONING), ...toolInput];
     assertResponsesRequest(mock.requests[1], apiKey, continuedInput);
 
     const started = first.events.findIndex((event) => event.type === 'tool_start');
@@ -108,9 +108,13 @@ test('real GatewayClient drives Responses tool continuation and keeps encrypted 
       'The tool must finish before the continued Responses request and streamed answer');
     assert.equal(first.events[started].data.name, toolName);
     assert.equal(first.events[started].data.id, callId);
-    assert.deepEqual(first.events[started].data.arguments, { text: echo });
+    assert.deepEqual(first.events[started].data.arguments, toolArguments);
     assert.equal(first.events[completed].data.id, callId);
-    assert.equal(first.events[completed].data.result, echo);
+    const toolResult = first.events[completed].data.result;
+    assert.equal(toolResult.success, true);
+    assert.equal(toolResult.content, fileContent);
+    assert.deepEqual(JSON.parse(output), toolResult);
+    const firstTaskInput = [...continuedInput, withoutServerId(ANSWER_REASONING), assistant(firstAnswer)];
     const reasoning = first.events.find((event) => event.type === 'thinking_start');
     const summary = first.events.find((event) => event.type === 'thinking_summary');
     assert.equal(summary.data.response_message_id, reasoning.data.response_message_id);
@@ -131,7 +135,7 @@ test('real GatewayClient drives Responses tool continuation and keeps encrypted 
     assert.equal(firstHistory[1].reasoning_content, RESPONSES.reasoningSummary);
     assert.equal(firstHistory[1].tool_calls[0].id, callId);
     assert.equal(firstHistory[2].tool_call_id, callId);
-    assert.equal(firstHistory[2].content, echo);
+    assert.equal(firstHistory[2].content, output);
     assert.equal(firstHistory[3].content, firstAnswer);
 
     await finishTask(gateway, conversationId, RESPONSES.nextPrompt, RESPONSES.nextAnswer);

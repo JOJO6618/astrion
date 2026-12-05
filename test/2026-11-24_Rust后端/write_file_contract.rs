@@ -188,8 +188,8 @@ fn existing_overwrite_requires_successful_trusted_history_and_accepts_each_read_
         &json!({"success":false,"path":"file.txt"}),
     );
     let ignored = exchange(
-        "astrion_echo",
-        &json!({}),
+        "search_skills",
+        &json!({"keywords":["fixture"]}),
         &json!({"success":true,"path":"file.txt"}),
     );
     let mismatched = vec![

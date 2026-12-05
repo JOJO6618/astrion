@@ -10,6 +10,8 @@ import {
 
 const WINDOW = 1_050_000;
 const KEY = 'offline-model-key';
+const FIXTURE_PATH = 'budget-fixture.txt';
+const FIXTURE_CONTENT = 'x'.repeat(1_200);
 
 async function writeJson(path, body) {
   await mkdir(dirname(path), { recursive: true });
@@ -38,11 +40,11 @@ async function startBudgetMock() {
         response.end();
         return;
       }
-      const toolRound = body.messages[0] && body.messages.at(-1).content === 'call echo';
-      const withoutUsage = body.messages.at(-1).content === 'call echo without usage';
+      const toolRound = body.messages[0] && body.messages.at(-1).content === 'read fixture';
+      const withoutUsage = body.messages.at(-1).content === 'read fixture without usage';
       const delta = toolRound || withoutUsage ? { tool_calls: [{
-        index: 0, id: 'call_budget_echo', type: 'function',
-        function: { name: 'astrion_echo', arguments: JSON.stringify({ text: 'x'.repeat(1_200) }) },
+        index: 0, id: 'call_budget_read', type: 'function',
+        function: { name: 'read_file', arguments: JSON.stringify({ path: FIXTURE_PATH, type: 'read' }) },
       }] } : { content: 'chat reply' };
       event(response, { choices: [{ index: 0, delta, finish_reason: toolRound || withoutUsage ? 'tool_calls' : 'stop' }] });
       if (!withoutUsage) {
@@ -60,7 +62,10 @@ async function startBudgetMock() {
 
 async function startCatalog(t) {
   const fixture = await startGatewayFixture(t, { startMock: startBudgetMock,
-    prepare:({dataDir})=>writeJson(join(dataDir,'personalization.json'),{auto_deep_compress_enabled:false}),
+    async prepare({ dataDir, workspace }) {
+      await writeJson(join(dataDir, 'personalization.json'), { auto_deep_compress_enabled: false });
+      await writeFile(join(workspace, FIXTURE_PATH), FIXTURE_CONTENT);
+    },
   });
   const { dataDir, workspace, mock } = fixture;
   await writeJson(join(dataDir, 'config/custom_models.json'), [
@@ -120,7 +125,7 @@ test('saved Chat Completions caps output each turn and restores mode preferences
   const saved = await savedConversation(fixture, {
     model_key: 'mode-switch', run_mode: 'thinking', reasoning_effort: 'high',
   }, WINDOW - 2_000);
-  await finish(gateway, saved.id, 'call echo');
+  await finish(gateway, saved.id, 'read fixture');
   assert.equal(mock.requests.length, 2);
   const [first, second] = mock.requests.map(({ body }) => body);
   assert.equal(first.model, 'think-large');
@@ -129,7 +134,7 @@ test('saved Chat Completions caps output each turn and restores mode preferences
   assert.equal(first.max_completion_tokens, 2_000);
   assert.equal(first.max_tokens, undefined);
   assert.ok(first.messages.some(({ content }) => content === 'old reply'));
-  assert.equal(second.messages.at(-1).content, 'x'.repeat(1_200));
+  assert.equal(JSON.parse(second.messages.at(-1).content).content, FIXTURE_CONTENT);
   assert.equal(second.max_completion_tokens, 1);
 
   await finish(gateway, saved.id, 'switch to fast', { thinking_mode: false });
@@ -199,11 +204,11 @@ test('Chat Completions uses its default cap and reduces the next request without
   assert.equal(mock.requests.at(-1).body.max_tokens, 32_768);
 
   const near = await savedConversation(fixture, { model_key: 'mode-switch' }, WINDOW - 1_000);
-  await finish(gateway, near.id, 'call echo without usage');
+  await finish(gateway, near.id, 'read fixture without usage');
   const [first, followup] = mock.requests.slice(-2).map(({ body }) => body);
   assert.equal(first.max_tokens, 1_000);
   assert.ok(followup.max_tokens > 1 && followup.max_tokens < first.max_tokens);
-  assert.equal(followup.messages.at(-1).content, 'x'.repeat(1_200));
+  assert.equal(JSON.parse(followup.messages.at(-1).content).content, FIXTURE_CONTENT);
 
   await writeJson(join(fixture.dataDir, 'settings.json'), { models: { default_response_max_tokens: 65_536 } });
   const reopened = await fixture.restart();

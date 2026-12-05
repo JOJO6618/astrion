@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -67,7 +67,7 @@ async function verifyStreamingGuidance(t, beforeOutput) {
     if (beforeOutput) return;
     chunk(response, { reasoning_content: '应该丢弃的思考' });
     chunk(response, { content: '应该丢弃的正文' });
-    chunk(response, { tool_calls: [call(0, 'abandoned', 'astrion_echo', { text: '不要执行' })] });
+    chunk(response, { tool_calls: [call(0, 'abandoned', 'read_file', { path: 'guidance-fixture.txt', type: 'read' })] });
   });
   await gateway.savePersonalization({ guidance_delivery: 'immediate' });
   const task = await createTask(gateway, conversation, '开始流式输出', { thinking_mode: true, run_mode: 'thinking' });
@@ -106,14 +106,15 @@ test('immediate guidance can preempt a request before its first chunk', { timeou
   (t) => verifyStreamingGuidance(t, true));
 
 test('immediate guidance preserves finished tools, cancels an active wait and skips later calls', { timeout: 30_000 }, async (t) => {
-  const { gateway, conversation, requests } = await fixture(t, (response) => {
+  const { gateway, workspace, conversation, requests } = await fixture(t, (response) => {
     chunk(response, { tool_calls: [
-      call(0, 'completed', 'astrion_echo', { text: 'completed result' }),
+      call(0, 'completed', 'read_file', { path: 'guidance-fixture.txt', type: 'read' }),
       call(1, 'interrupted', 'sleep', { seconds: 30 }),
-      call(2, 'skipped', 'astrion_echo', { text: 'this tool must not be executed' }),
+      call(2, 'skipped', 'read_file', { path: 'guidance-fixture.txt', type: 'read' }),
     ] });
     finish(response, 'tool_calls');
   });
+  await writeFile(join(workspace, 'guidance-fixture.txt'), 'completed result');
   await gateway.savePersonalization({ guidance_delivery: 'immediate' });
   const task = await createTask(gateway, conversation, '运行一批工具');
   await task.until('the active sleep tool', () => task.events.some(({ type, data }) =>
@@ -125,7 +126,9 @@ test('immediate guidance preserves finished tools, cancels an active wait and sk
   const tail = requests[1].messages.slice(-5);
   assert.deepEqual(tail.map(({ role }) => role), ['assistant', 'tool', 'tool', 'tool', 'user']);
   assert.deepEqual(tail[0].tool_calls.map(({ id }) => id), ['completed', 'interrupted', 'skipped']);
-  assert.equal(tail[1].content, 'completed result');
+  const result = JSON.parse(tail[1].content);
+  assert.equal(result.success, true);
+  assert.equal(result.content, 'completed result');
   assert.equal(JSON.parse(tail[2].content).error_code, 'interrupted_by_guidance');
   assert.equal(JSON.parse(tail[3].content).error_code, 'skipped_by_guidance');
   assert.match(tail[4].content, new RegExp(guidance));
@@ -218,6 +221,7 @@ test('default guidance waits for the current response and keeps it in history', 
 test('Responses guidance keeps the completed tool exchange while replacing the next response', { timeout: 30_000 }, async (t) => {
   const { gateway, mock } = await startGatewayFixture(t, {
     model: RESPONSES.model, apiKey: RESPONSES.apiKey, startMock: startResponsesMock,
+    prepare: ({ workspace }) => writeFile(join(workspace, RESPONSES.toolArguments.path), RESPONSES.fileContent),
   });
   await gateway.savePersonalization({ auto_generate_title: false, guidance_delivery: 'immediate' });
   const { conversation_id: conversation } = await gateway.createSession();

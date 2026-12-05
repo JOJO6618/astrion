@@ -665,13 +665,8 @@ impl Task {
             .expect("validated tool batch");
         for (call, result) in calls.iter().zip(&messages[1..]) {
             let id = &call["id"];
-            let echo = super::tool_loading::target_name(call).as_deref() == Some("astrion_echo");
             let result = result["content"].as_str().unwrap_or_default();
-            let result = if echo {
-                json!(result)
-            } else {
-                serde_json::from_str::<Value>(result).unwrap_or_else(|_| json!(result))
-            };
+            let result = serde_json::from_str::<Value>(result).unwrap_or_else(|_| json!(result));
             let status = if result["success"] == false {
                 "failed"
             } else {

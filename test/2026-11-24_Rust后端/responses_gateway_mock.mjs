@@ -9,10 +9,11 @@ export const RESPONSES = Object.freeze({
   model: 'gateway-offline-responses-model',
   apiKey: 'fixture-responses-original-key',
   rotatedApiKey: 'fixture-responses-rotated-key',
-  toolName: 'astrion_echo',
-  callId: 'call_responses_gateway_echo',
-  echo: '回声 "Responses" \\ 续轮',
-  firstPrompt: '用回声工具验证 Responses 续轮。',
+  toolName: 'read_file',
+  callId: 'call_responses_gateway_read',
+  toolArguments: Object.freeze({ path: 'responses-fixture.txt', type: 'read' }),
+  fileContent: '文件内容 "Responses" \\ 续轮',
+  firstPrompt: '读取文件以验证 Responses 续轮。',
   answerStart: '工具已经完成。',
   answerEnd: 'Responses 续轮成功。',
   nextPrompt: '请继续这个会话。',
@@ -58,8 +59,8 @@ function toolTurn(response) {
   writeEvent(response, 'response.output_item.done', { item: TOOL_REASONING });
   const call = { type: 'function_call', id: CALL_ITEM_ID, call_id: RESPONSES.callId, name: RESPONSES.toolName };
   writeEvent(response, 'response.output_item.added', { item: { ...call, arguments: '' } });
-  const argumentsJson = JSON.stringify({ text: RESPONSES.echo });
-  const split = argumentsJson.indexOf('\\') + 1;
+  const argumentsJson = JSON.stringify(RESPONSES.toolArguments);
+  const split = argumentsJson.indexOf(':') + 1;
   for (const delta of [argumentsJson.slice(0, split), argumentsJson.slice(split)]) {
     writeEvent(response, 'response.function_call_arguments.delta', { item_id: call.id, delta });
   }
