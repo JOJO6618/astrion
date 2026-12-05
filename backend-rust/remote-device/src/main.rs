@@ -112,11 +112,30 @@ fn runner_read(
             .into_iter()
             .find(|s| s.id == share)
             .ok_or_else(|| io::Error::other("Workspace is no longer shared"))?;
-        let activation = uuid::Uuid::parse_str(&workspace.id).map_err(io::Error::other)?.to_string();
-        if args["operation"] != "workspace_info" && args["activation"] != activation {return Err(io::Error::other("Shared workspace changed"))}
+        let activation = uuid::Uuid::parse_str(&workspace.activation)
+            .map_err(io::Error::other)?
+            .to_string();
+        if args["operation"] != "workspace_info" && args["activation"] != activation {
+            return Err(io::Error::other("Shared workspace changed"));
+        }
         let mut result = crate::tools::shared_read(&workspace.path, data, store.policy()?, args)?;
-        if args["operation"] == "workspace_info" {result["activation"] = json!(activation);}
+        if !store
+            .shares()?
+            .iter()
+            .any(|s| s.id == share && s.activation == workspace.activation)
+        {
+            return Err(io::Error::other(
+                "Shared workspace changed during the request",
+            ));
+        }
+        if args["operation"] == "workspace_info" {
+            result["activation"] = json!(activation);
+        }
         Ok(result)
     };
     execute().unwrap_or_else(|error| json!({"success":false,"error":error.to_string()}))
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-02_AstrionRemote/runner_activation.rs"]
+mod activation_tests;
