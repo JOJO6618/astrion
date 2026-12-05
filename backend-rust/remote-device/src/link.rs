@@ -112,6 +112,10 @@ impl DeviceLink {
         })
     }
 
+    pub fn identity(&self) -> &DeviceInfo {
+        &self.info
+    }
+
     async fn session(&self) -> io::Result<String> {
         let mut cached = self.token.lock().await;
         if let Some((born, token)) = cached.as_ref() {
@@ -184,6 +188,10 @@ impl DeviceLink {
             .into_iter()
             .map(|s| json!({"id":s.id,"name":s.name}))
             .collect::<Vec<_>>();
+        self.publish_shares(&shares).await
+    }
+
+    pub async fn publish_shares(&self, shares: &[Value]) -> io::Result<()> {
         self.post::<Value>(
             "/device/heartbeat",
             &json!({"shares":shares}),
@@ -194,14 +202,12 @@ impl DeviceLink {
     }
 
     pub async fn directory(&self) -> io::Result<Vec<RemoteWorkspace>> {
-        #[derive(Deserialize)]
-        struct Directory {
-            workspaces: Vec<RemoteWorkspace>,
-        }
-        Ok(self
-            .post::<Directory>("/device/directory", &json!({}), 1024 * 1024)
-            .await?
-            .workspaces)
+        Ok(self.account_directory().await?.workspaces)
+    }
+
+    pub async fn account_directory(&self) -> io::Result<AccountDirectory> {
+        self.post("/device/directory", &json!({}), 1024 * 1024)
+            .await
     }
 
     pub async fn next_web_request(&self) -> io::Result<Option<BrowserRequest>> {
@@ -220,6 +226,21 @@ impl DeviceLink {
             .await?;
         Ok(())
     }
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct AccountDirectory {
+    // Protocol v1 Relays shipped before device discovery supplied only workspaces.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub devices: Option<Vec<PeerDevice>>,
+    pub workspaces: Vec<RemoteWorkspace>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct PeerDevice {
+    pub device: String,
+    pub device_name: String,
+    pub online: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]

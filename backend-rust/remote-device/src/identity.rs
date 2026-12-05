@@ -74,7 +74,17 @@ impl DeviceStore {
             CREATE TABLE IF NOT EXISTS policy(slot INTEGER PRIMARY KEY CHECK(slot=1), direct INTEGER NOT NULL, single INTEGER NOT NULL);
             INSERT OR IGNORE INTO policy VALUES(1,0,0);
             CREATE TABLE IF NOT EXISTS shares(id TEXT PRIMARY KEY,name TEXT NOT NULL,path TEXT UNIQUE NOT NULL);
-            CREATE TABLE IF NOT EXISTS grants(source TEXT NOT NULL,relay TEXT NOT NULL,peer_key TEXT NOT NULL,share TEXT NOT NULL,PRIMARY KEY(source,relay,peer_key,share));").map_err(io::Error::other)?;
+            CREATE TABLE IF NOT EXISTS share_namespace(slot INTEGER PRIMARY KEY CHECK(slot=1), value TEXT NOT NULL);
+            INSERT OR IGNORE INTO share_namespace VALUES(1,lower(hex(randomblob(16))));
+            CREATE TABLE IF NOT EXISTS grants(source TEXT NOT NULL,relay TEXT NOT NULL,peer_key TEXT NOT NULL,share TEXT NOT NULL,PRIMARY KEY(source,relay,peer_key,share));
+            CREATE TABLE IF NOT EXISTS grant_labels(
+              id TEXT UNIQUE NOT NULL DEFAULT(lower(hex(randomblob(16)))),
+              source TEXT NOT NULL,relay TEXT NOT NULL,peer_key TEXT NOT NULL,share TEXT NOT NULL,
+              device_name TEXT NOT NULL,workspace_name TEXT NOT NULL,
+              PRIMARY KEY(source,relay,peer_key,share),
+              FOREIGN KEY(source,relay,peer_key,share) REFERENCES grants ON DELETE CASCADE);
+            INSERT OR IGNORE INTO grant_labels(source,relay,peer_key,share,device_name,workspace_name)
+              SELECT source,relay,peer_key,share,peer_key,share FROM grants;").map_err(io::Error::other)?;
         Ok(Self(Arc::new(Mutex::new(db))))
     }
     pub(crate) fn db(&self) -> Result<MutexGuard<'_, Connection>> {
@@ -98,10 +108,18 @@ impl DeviceStore {
             .map_err(io::Error::other)?;
         Ok(())
     }
+    /// Host workspace publications from an earlier pairing cannot reappear after forget.
+    pub fn share_namespace(&self) -> Result<String> {
+        self.db()?
+            .query_row("SELECT value FROM share_namespace WHERE slot=1", [], |r| {
+                r.get(0)
+            })
+            .map_err(io::Error::other)
+    }
     pub fn forget(&self) -> Result<()> {
         let mut db = self.db()?;
         let tx = db.transaction().map_err(io::Error::other)?;
-        tx.execute_batch("DELETE FROM grants; DELETE FROM identity; UPDATE policy SET direct=0,single=0; DELETE FROM shares;").map_err(io::Error::other)?;
+        tx.execute_batch("DELETE FROM grants; DELETE FROM identity; UPDATE policy SET direct=0,single=0; DELETE FROM shares; UPDATE share_namespace SET value=lower(hex(randomblob(16))) WHERE slot=1;").map_err(io::Error::other)?;
         tx.commit().map_err(io::Error::other)
     }
     pub fn info(&self) -> Result<Option<DeviceInfo>> {

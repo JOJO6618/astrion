@@ -73,3 +73,7 @@ path = "../test/2026-11-24_Rust后端/storage_stats_contract.rs"
 [[test]]
 name = "write_file_contract"
 path = "../test/2026-11-24_Rust后端/write_file_contract.rs"
+
+[[test]]
+name = "workspace_source_id"
+path = "../test/2026-12-02_AstrionRemote/workspace_source_id.rs"

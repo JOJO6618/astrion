@@ -8,7 +8,14 @@ import { useUiStore } from '@/stores/ui';
 
 type Policy = { allow_direct: boolean; allow_single_full_access: boolean };
 type Device = { id: string; name: string; fingerprint: string; relay: string };
-type Snapshot = { device: Device | null; online: boolean; policy: Policy };
+type Grant = {
+  id: string;
+  source: string;
+  source_name?: string | null;
+  device_name: string;
+  workspace_name: string;
+};
+type Snapshot = { grants: Grant[]; device: Device | null; online: boolean; policy: Policy };
 const snapshot = ref<Snapshot>();
 const pairing = ref(false);
 const busy = ref(false);
@@ -53,7 +60,7 @@ async function refresh() {
     polling = false;
   }
 }
-async function change(path: string, method: string, body: object) {
+async function change(path: string, method: string, body?: object) {
   if (busy.value) return;
   busy.value = true;
   error.value = '';
@@ -161,6 +168,26 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </div>
+    <template v-if="snapshot?.grants?.length">
+      <div class="stg-section-divider">
+        <span class="stg-section-divider__label">{{ $t('settings.remote.grants') }}</span>
+      </div>
+      <div class="stg-card">
+        <div v-for="grant in snapshot.grants" :key="grant.id" class="stg-action-row">
+          <span class="stg-row-title"
+            >{{ grant.source_name || grant.source }} → {{ grant.device_name }} / {{ grant.workspace_name }}</span
+          >
+          <button
+            type="button"
+            class="stg-secondary-button"
+            :disabled="busy"
+            @click="change(`/grants/${encodeURIComponent(grant.id)}`, 'DELETE')"
+          >
+            {{ $t('settings.remote.revokeGrant') }}
+          </button>
+        </div>
+      </div>
+    </template>
     <p v-if="error && !pairing" class="remote-error" role="alert">
       {{ error }}
       <button v-if="!snapshot" class="stg-secondary-button" @click="refresh">
@@ -203,7 +230,9 @@ onBeforeUnmount(() => {
         <p v-if="error" class="ui-dialog-error" role="alert">{{ error }}</p>
       </form>
       <template #actions>
-        <UiDialogButton :disabled="busy" @click="closeForm">{{ $t('common.cancel') }}</UiDialogButton>
+        <UiDialogButton :disabled="busy" @click="closeForm">{{
+          $t('common.cancel')
+        }}</UiDialogButton>
         <UiDialogButton
           variant="primary"
           type="submit"

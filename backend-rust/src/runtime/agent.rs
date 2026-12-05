@@ -190,6 +190,7 @@ async fn run_inner(
             }
             if workflow && (name == super::tool_loading::NAME || crate::tools::web::supports(name)
                 || super::knowledge_tools::is_managed(name) || media_allowed(name) || name == crate::tools::web::SAVE
+                || (runtime.remote_host.is_some() && name == astrion_remote_device::catalog::LIST)
                 || super::worktree::supports(name) || matches!(name, conversation_tools::SEARCH | conversation_tools::REVIEW) || matches!(name, personalization::TOOL | personalization::CREATE_SKILL) || (name == vlm::NAME && !images && !videos)
                 || super::schedule_tools::supports(name) || name == easter_egg::NAME
                 || deferred.as_ref().is_some_and(|state| state.pending(name)))
@@ -346,6 +347,9 @@ async fn run_inner(
                     }
                     None => json!({"success":false,"error":"当前对话没有个人偏好权限。"}),
                 }
+            } else if workflow && call.name == astrion_remote_device::catalog::LIST {
+                runtime.list_remote_workspaces(task_id, &call.arguments).await
+                    .unwrap_or_else(|error| json!({"success":false,"error":error}))
             } else if workflow && call.name == conversation_tools::SEARCH {
                 runtime.agent_conversations_search(task_id, &call.arguments)
                     .unwrap_or_else(|error| json!({"success":false,"error":error.message}))

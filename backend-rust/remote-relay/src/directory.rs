@@ -54,14 +54,41 @@ pub(crate) async fn publish(
 }
 pub(crate) async fn list(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>> {
     let source = authenticated(&app, &headers)?;
-    let db = app.reg.db()?;
-    let mut query=db.prepare("SELECT d.id,d.name,d.public_key,s.share,s.name FROM devices me JOIN devices d ON me.owner=d.owner AND d.id<>me.id JOIN shares s ON s.device=d.id WHERE me.id=? AND me.approved=1 AND d.approved=1 AND d.seen>? ORDER BY d.name,s.name,d.id,s.share LIMIT 1025")?;
-    let entries=query.query_map(params![source,now()-45],|r|{
-        let bytes=r.get::<_,Vec<u8>>(2)?;
-        Ok(json!({"device":r.get::<_,String>(0)?,"device_name":r.get::<_,String>(1)?,"fingerprint":URL_SAFE_NO_PAD.encode(digest::digest(&digest::SHA256,&bytes).as_ref()),"share":r.get::<_,String>(3)?,"name":r.get::<_,String>(4)?}))
-    })?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut db = app.reg.db()?;
+    let snapshot = db.transaction()?;
+    let online_since = now() - 45;
+    let devices = {
+        let mut query = snapshot.prepare(
+            "SELECT d.id, d.name, d.seen > ?2 FROM devices me
+             JOIN devices d ON d.owner = me.owner AND d.id <> me.id
+             WHERE me.id = ?1 AND me.approved = 1 AND d.approved = 1
+             ORDER BY d.name, d.id",
+        )?;
+        query.query_map(params![source, online_since], |row| {
+            Ok(json!({"device": row.get::<_, String>(0)?, "device_name": row.get::<_, String>(1)?,
+                      "online": row.get::<_, bool>(2)?}))
+        })?.collect::<rusqlite::Result<Vec<_>>>()?
+    };
+    // Keep the existing flat workspace projection for installed clients. Both arrays
+    // use the same SQLite snapshot and heartbeat cutoff during concurrent withdrawals.
+    let entries = {
+        let mut query = snapshot.prepare(
+            "SELECT d.id, d.name, d.public_key, s.share, s.name FROM devices me
+             JOIN devices d ON me.owner = d.owner AND d.id <> me.id
+             JOIN shares s ON s.device = d.id
+             WHERE me.id = ?1 AND me.approved = 1 AND d.approved = 1 AND d.seen > ?2
+             ORDER BY d.name, s.name, d.id, s.share LIMIT 1025",
+        )?;
+        query.query_map(params![source, online_since], |row| {
+            let key = row.get::<_, Vec<u8>>(2)?;
+            let fingerprint = URL_SAFE_NO_PAD.encode(digest::digest(&digest::SHA256, &key));
+            Ok(json!({"device":row.get::<_,String>(0)?,"device_name":row.get::<_,String>(1)?,
+                "fingerprint":fingerprint,"share":row.get::<_,String>(3)?,"name":row.get::<_,String>(4)?}))
+        })?.collect::<rusqlite::Result<Vec<_>>>()?
+    };
     if entries.len() > 1024 {
         return Err(internal());
     }
-    Ok(Json(json!({"workspaces":entries})))
+    snapshot.commit()?;
+    Ok(Json(json!({"devices":devices,"workspaces":entries})))
 }

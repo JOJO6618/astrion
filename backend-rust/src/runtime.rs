@@ -29,6 +29,7 @@ mod mode_notice;
 mod ultra;
 mod host_policy_setup;
 mod navigation;
+mod remote_directory;
 mod mcp;
 mod native_browser;
 mod native_browser_files;
@@ -102,6 +103,7 @@ pub struct Runtime {
     tools: ToolSet,
     billing: billing::Billing,
     workflow: Option<WorkflowRuntime>,
+    remote_host: Option<crate::remote_host::RemoteHost>,
     goals: Goals,
     goal_reviewer: Option<GoalReviewer>,
     sub_agents: Option<Arc<crate::sub_agents::SubAgents>>,
@@ -382,7 +384,7 @@ impl Runtime {
         let store = Store::open(data_dir.as_ref())?;
         let billing = billing::Billing::new(&store.data_dir);
         let goals = Goals::new(&store.data_dir);
-        Ok(Self { store: Arc::new(Mutex::new(store)), tools, billing, workflow: None, goals, goal_reviewer: None, sub_agents: None, personalization: None, schedules: Arc::default() })
+        Ok(Self { store: Arc::new(Mutex::new(store)), tools, billing, workflow: None, remote_host: None, goals, goal_reviewer: None, sub_agents: None, personalization: None, schedules: Arc::default() })
     }
 
     pub fn set_schedule_service(&self, service: &crate::schedules::ScheduleService) {

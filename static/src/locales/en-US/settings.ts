@@ -183,6 +183,8 @@ export default {
     forget: 'Unpair',
     forgetMessage:
       'Disconnect {name} from its Relay and clear the shares and remote access grants on this computer?',
+    grants: 'Remembered connections',
+    revokeGrant: 'Revoke access',
     allowDirect: 'Allow the controlling computer to switch to full access',
     allowSingle: 'Allow the controlling computer to request full access for a single command',
     retry: 'Retry'

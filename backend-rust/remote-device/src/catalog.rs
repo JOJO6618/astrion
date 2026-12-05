@@ -17,7 +17,7 @@ const LIST_TTL: Duration = Duration::from_secs(300);
 /// and leaving targets never rewrite either schema or the other tools' definitions.
 pub fn definitions() -> [Value; 2] {
     [
-        json!({"type":"function","function":{"name":LIST,"description":"列出已配对设备开放的远程工作区，返回本次对话可用于连接的目标。","parameters":{"type":"object","properties":{"intent":{"type":"string"}},"required":["intent"],"additionalProperties":false}}}),
+        json!({"type":"function","function":{"name":LIST,"description":"列出同一 Relay 账号下的其他已配对设备及在线状态。仅在线设备已开放的工作区提供本次对话可用的 target。","parameters":{"type":"object","properties":{"intent":{"type":"string"}},"required":["intent"],"additionalProperties":false}}}),
         json!({"type":"function","function":{"name":CONNECT,"description":"连接或切换到列表中的远程工作区。首次连接前阅读内置技能 remote-workspace-guide。首次授权由用户决定。传 @disconnect 返回本机工作区。","parameters":{"type":"object","properties":{"intent":{"type":"string"},"target":{"type":"string","description":"本次列表返回的 target，或 @disconnect"}},"required":["intent","target"],"additionalProperties":false}}}),
     ]
 }
@@ -72,7 +72,42 @@ fn denied() -> io::Error {
 fn same(a: &RemoteWorkspace, b: &RemoteWorkspace) -> bool {
     a.device == b.device && a.fingerprint == b.fingerprint && a.share == b.share
 }
+#[derive(Serialize)]
+pub struct RememberedGrant {
+    pub id: String,
+    pub source: String,
+    pub device_name: String,
+    pub workspace_name: String,
+}
+
 impl DeviceStore {
+    pub fn grants(&self) -> io::Result<Vec<RememberedGrant>> {
+        let db = self.db()?;
+        let mut stmt = db.prepare("SELECT id,source,device_name,workspace_name FROM grant_labels ORDER BY source,device_name,workspace_name,id").map_err(io::Error::other)?;
+        stmt.query_map([], |row| {
+            Ok(RememberedGrant {
+                id: row.get(0)?,
+                source: row.get(1)?,
+                device_name: row.get(2)?,
+                workspace_name: row.get(3)?,
+            })
+        })
+        .map_err(io::Error::other)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(io::Error::other)
+    }
+
+    pub fn revoke_grant(&self, id: &str) -> io::Result<bool> {
+        self.db()?
+            .execute(
+                "DELETE FROM grants WHERE (source,relay,peer_key,share) IN
+            (SELECT source,relay,peer_key,share FROM grant_labels WHERE id=?)",
+                [id],
+            )
+            .map(|count| count == 1)
+            .map_err(io::Error::other)
+    }
+
     fn remembered(&self, source: &str, relay: &str, ws: &RemoteWorkspace) -> io::Result<bool> {
         self.db()?.query_row("SELECT EXISTS(SELECT 1 FROM grants WHERE source=? AND relay=? AND peer_key=? AND share=?)",params![source,relay,ws.fingerprint,ws.share],|r|r.get(0)).map_err(io::Error::other)
     }
@@ -185,13 +220,28 @@ impl Catalog {
         }
         let target = self.lookup(scope, &req.relay, &req.target, available)?;
         if consent == Consent::Always {
-            store
-                .db()?
-                .execute(
-                    "INSERT OR IGNORE INTO grants VALUES(?,?,?,?)",
-                    params![scope.source, req.relay, target.fingerprint, target.share],
-                )
-                .map_err(io::Error::other)?;
+            let mut db = store.db()?;
+            let tx = db.transaction().map_err(io::Error::other)?;
+            tx.execute(
+                "INSERT OR IGNORE INTO grants VALUES(?,?,?,?)",
+                params![scope.source, req.relay, target.fingerprint, target.share],
+            )
+            .map_err(io::Error::other)?;
+            tx.execute(
+                "INSERT INTO grant_labels(source,relay,peer_key,share,device_name,workspace_name)
+                VALUES(?,?,?,?,?,?) ON CONFLICT(source,relay,peer_key,share) DO UPDATE SET
+                device_name=excluded.device_name,workspace_name=excluded.workspace_name",
+                params![
+                    scope.source,
+                    req.relay,
+                    target.fingerprint,
+                    target.share,
+                    target.device_name,
+                    target.name
+                ],
+            )
+            .map_err(io::Error::other)?;
+            tx.commit().map_err(io::Error::other)?;
         }
         Ok(Some(target))
     }
