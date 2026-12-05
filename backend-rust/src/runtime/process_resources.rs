@@ -72,6 +72,7 @@ impl Runtime {
     pub(super) async fn execute_process_tool(
         &self, task_id: &str, call_id: &str, name: &str, arguments: Value, batch: &[Value],
     ) -> Result<Value, String> {
+        let interrupt = self.guidance_interrupt(task_id)?;
         let invocation = match Invocation::parse(name, &arguments) {
             Ok(invocation) => invocation,
             Err(error) => return Ok(failure(error)),
@@ -117,6 +118,9 @@ impl Runtime {
                 create_process_approval(&mut store, task_id, &request)?
             };
             let item = self.resolve_tool_approval(item, batch).await?;
+            if item.status == ApprovalStatus::Expired && interrupt.is_cancelled() {
+                return Ok(super::guidance::interrupted_tool());
+            }
             if item.status != ApprovalStatus::Approved {
                 return Ok(failure(item.reason.as_deref().unwrap_or("该进程操作未获批准。")));
             }
@@ -127,8 +131,12 @@ impl Runtime {
         let runtime = self.clone();
         let task_id = task_id.to_owned();
         let name = name.to_owned();
+        let admission_interrupt = interrupt.clone();
         let started = tokio::task::spawn_blocking(move || {
             let mut store = runtime.store().map_err(|error| error.message)?;
+            if admission_interrupt.is_cancelled() {
+                return Ok(process_runtime::Operation::Ready(super::guidance::interrupted_tool()));
+            }
             let mut scope = process_admission(&store, &task_id, &name, category)?;
             if scope != admitted_scope {
                 return Err("Task process authority changed after approval".into());
@@ -163,7 +171,7 @@ impl Runtime {
             Ok(operation) => operation,
             Err(error) => return Ok(failure(error)),
         };
-        let (result, consumed) = operation.finish().await;
+        let (result, consumed) = operation.finish_with_interrupt(&interrupt).await;
         if let Some((owner, id)) = consumed {
             self.store().map_err(|error| error.message)?.process_resources.consume(&owner, &id);
         }

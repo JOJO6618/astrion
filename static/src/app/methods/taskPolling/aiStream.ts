@@ -153,11 +153,15 @@ export const aiStreamMethods = {
     debugLog('[TaskPolling] stream attempt reset');
     const attempt = Number(data?.attempt) || 0;
     const max = Number(data?.max_attempts) || 0;
-    const label =
-      attempt && max
+    const guidance = data?.reason === 'guidance';
+    const label = guidance
+      ? t('appTasks.streamApplyingGuidance')
+      : attempt && max
         ? t('appTasks.streamRetrying', { attempt, max })
         : t('appTasks.streamRetryingGeneric');
-    const removed = this.chatResetStreamingAttemptActions(label);
+    const removed = guidance && data?.has_output === false
+      ? []
+      : this.chatResetStreamingAttemptActions(label);
     for (const action of removed) {
       for (const [alias, stored] of this.preparingTools || []) {
         if (stored === action) this.preparingTools.delete(alias);

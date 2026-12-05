@@ -102,6 +102,7 @@ pub(super) fn normalize(
             }
             "adult_content_restriction" => exact(raw, &["none", "low", "medium", "high"], default),
             "send_shortcut" => exact(raw, &["mod_enter", "enter"], default),
+            "guidance_delivery" => exact(raw, &["after_step", "immediate"], default),
             "display_currency" => exact(raw, &["USD", "CNY"], default),
             "subscription_quota_source" => exact(raw, &["auto", "opencode", "chatgpt"], default),
             "compact_message_display" => exact(

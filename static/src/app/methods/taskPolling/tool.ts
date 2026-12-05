@@ -249,7 +249,7 @@ export const toolMethods = {
       debugLog('[TaskPolling] 未找到对应的工具 action:', data.id);
     }
   },
-  handleToolUpdateAction(data: any) {
+  handleToolUpdateAction(data: any, eventIdx: number) {
     if (this.dropToolEvents) {
       return;
     }
@@ -261,9 +261,11 @@ export const toolMethods = {
       targetAction = this.preparingTools.get(data.preparing_id);
     }
 
-    if (!targetAction) {
-      return;
+    if (!targetAction && data.name && data.result?.error_code === 'skipped_by_guidance') {
+      this.handleToolPreparing(data, eventIdx);
+      targetAction = findToolAction(this, data);
     }
+    if (!targetAction) return;
 
     if (data.status && data.status !== 'preparing') {
       for (const [alias, stored] of this.preparingTools) {

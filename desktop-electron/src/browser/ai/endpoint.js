@@ -32,6 +32,7 @@ export async function handleBrowserRequest(pathname, headers, payload) {
     return [200, await browser.ai.call(payload || {})];
   } catch (error) {
     if (error instanceof BrowserToolError) return [200, { success: false, code: error.code, error: error.message, ...(error.extra || {}) }];
+    if (error?.name === 'AbortError') return [200, { success: false, code: 'cancelled', error: '已取消。' }];
     const message = String(error?.message || error);
     if (/invalid_browser_url|unsupported_browser_url/.test(message)) return [200, { success: false, code: 'unsupported_url', error: '只支持 http/https 网址（不能包含用户名密码）。' }];
     if (/browser_tab_limit/.test(message)) return [200, { success: false, code: 'tab_limit', error: '浏览器标签数量已达上限（48）。' }];

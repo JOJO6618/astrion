@@ -127,6 +127,7 @@ interface PersonalForm {
   show_status_avatar: boolean;
   show_git_status_bar: boolean;
   send_shortcut: SendShortcut;
+  guidance_delivery: 'after_step' | 'immediate';
   git_worktree_enabled: boolean;
   auto_open_terminal_panel: boolean;
   quick_dock_auto_expand: boolean;
@@ -362,6 +363,7 @@ const defaultForm = (): PersonalForm => ({
   show_status_avatar: true,
   show_git_status_bar: true,
   send_shortcut: DEFAULT_SEND_SHORTCUT,
+  guidance_delivery: 'after_step',
   git_worktree_enabled: false,
   auto_open_terminal_panel: true,
   quick_dock_auto_expand: loadCachedQuickDockAutoExpand(),
@@ -647,6 +649,7 @@ export const usePersonalizationStore = defineStore('personalization', {
         show_status_avatar: data.show_status_avatar !== false,
         show_git_status_bar: data.show_git_status_bar !== false,
         send_shortcut: normalizeSendShortcut(data.send_shortcut),
+        guidance_delivery: data.guidance_delivery === 'immediate' ? 'immediate' : 'after_step',
         git_worktree_enabled: data.git_worktree_enabled === true,
         auto_open_terminal_panel: data.auto_open_terminal_panel !== false,
         quick_dock_auto_expand: data.quick_dock_auto_expand !== false,

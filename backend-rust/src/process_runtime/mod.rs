@@ -19,6 +19,8 @@ use std::{
 };
 
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
+use crate::runtime::guidance::interrupted_tool;
 use uuid::Uuid;
 use crate::{approval::ExecutionMode, runtime::versioning::ActorCapture};
 
@@ -663,32 +665,77 @@ impl Drop for CancelOnDrop {
 
 impl Operation {
     pub(crate) async fn finish(self) -> (Value, Option<(Owner, String)>) {
+        self.finish_with_interrupt(&CancellationToken::new()).await
+    }
+
+    pub(crate) async fn finish_with_interrupt(self, interrupt: &CancellationToken) -> (Value, Option<(Owner, String)>) {
         match self {
             Self::Ready(result) => (result, None),
             Self::Command { owner, row, background, mut guard } => {
-                if background {
-                    let _ = tokio::time::timeout(BACKGROUND_WAIT, row.process.wait()).await;
-                } else { row.process.wait().await; }
-                let result = row.result(background);
+                let finished = async {
+                    if background {
+                        let _ = tokio::time::timeout(BACKGROUND_WAIT, row.process.wait()).await;
+                    } else {
+                        row.process.wait().await;
+                    }
+                };
+                let interrupted = tokio::select! {
+                    biased;
+                    _ = finished => false,
+                    _ = interrupt.cancelled() => {
+                        row.process.cancel();
+                        row.process.wait().await;
+                        true
+                    }
+                };
+                let mut result = row.result(background);
+                if interrupted && result["status"] == "cancelled" {
+                    let notice = interrupted_tool();
+                    result["error_code"] = notice["error_code"].clone();
+                    result["message"] = notice["message"].clone();
+                }
                 guard.0.take();
                 let claim = (background && result["background_task_created"] == false).then_some((owner, row.id));
                 (result, claim)
             }
             Self::Input { name, process, cursor, wait } => {
-                let timed_out = tokio::time::timeout(wait, process.wait_input()).await.is_err();
+                let timed_out = tokio::select! {
+                    biased;
+                    result = tokio::time::timeout(wait, process.wait_input()) => result.is_err(),
+                    _ = interrupt.cancelled() => {
+                        let state = process.state();
+                        let mut result = interrupted_tool();
+                        result["session"] = json!(name);
+                        result["output"] = json!(state.output.text(cursor));
+                        result["message"] = json!("用户发送了引导消息，已停止等待终端输出。已提交的命令可能仍在终端执行。请根据用户的最新引导继续工作。");
+                        return (result, None);
+                    }
+                };
                 let state = process.state();
                 (json!({"success":true,"session":name,"command":state.last_command,"output":state.output.text(cursor),
                     "status":if timed_out { "timeout" } else { "completed" },"output_wait":wait.as_secs_f64(),
                     "timeout":wait.as_secs_f64(),"is_interactive":state.interactive()}), None)
             }
             Self::Wait { owner, row } => {
-                row.process.wait().await;
+                tokio::select! {
+                    biased;
+                    _ = row.process.wait() => {}
+                    _ = interrupt.cancelled() => {
+                        let mut result = interrupted_tool();
+                        result["command_id"] = json!(row.id);
+                        result["message"] = json!("用户发送了引导消息，已停止等待后台命令。后台命令可继续运行。请根据用户的最新引导继续工作。");
+                        return (result, None);
+                    }
+                }
                 let result = row.result(true);
                 (json!({"success":result["success"],"mode":"wait_runcommand_id","command_id":row.id,"result":result}), Some((owner, row.id)))
             }
             Self::Sleep(wait) => {
-                tokio::time::sleep(wait).await;
-                (json!({"success":true,"message":format!("Waited {} seconds", wait.as_secs_f64())}), None)
+                tokio::select! {
+                    biased;
+                    _ = tokio::time::sleep(wait) => (json!({"success":true,"message":format!("Waited {} seconds", wait.as_secs_f64())}), None),
+                    _ = interrupt.cancelled() => (interrupted_tool(), None),
+                }
             }
         }
     }

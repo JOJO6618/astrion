@@ -190,7 +190,7 @@ export default {
   cardQuickBasics: 'Quick Chat settings',
   cardQuickPermissions: 'System permissions',
   cardQuickActions: 'Quick window',
-  cardGeneralShortcuts: 'Keyboard shortcuts',
+  cardGeneralMessaging: 'Sending messages',
   cardGeneralPersonalization: 'Personalization',
   cardGeneralQuota: 'Subscription & quota',
   cardGeneralTitle: 'Conversation titles',

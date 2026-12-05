@@ -13,6 +13,7 @@ use axum::{
 use ring::digest::{Context, SHA1_FOR_LEGACY_USE_ONLY};
 use serde_json::{Value, json};
 use uuid::{Builder, Uuid};
+use tokio_util::sync::CancellationToken;
 
 use crate::{
     approval::ApprovalPrincipal, legacy::LegacyDocument, workspace_catalog::RegisteredWorkspace,
@@ -26,6 +27,26 @@ use super::{
 const MAX_QUEUED: usize = 5;
 pub(super) const ATTACHMENT_PROMPT: &str = "请查看本次附带的附件。";
 pub(super) const QUEUE: &str = "runtime_message_queue";
+
+pub(crate) fn interrupted_tool() -> Value {
+    json!({"success":false,"error_code":"interrupted_by_guidance",
+        "message":"用户发送了引导消息，工具执行已中断。请根据用户的最新引导继续工作。"})
+}
+
+pub(super) async fn cancellable_tool(
+    interrupt: &CancellationToken, call: impl std::future::Future<Output = Value>,
+) -> Value {
+    tokio::select! {
+        biased;
+        _ = interrupt.cancelled() => interrupted_tool(),
+        result = call => result,
+    }
+}
+
+pub(super) fn skipped_tool() -> Value {
+    json!({"success":false,"error_code":"skipped_by_guidance",
+        "message":"用户发送了引导消息，此工具尚未执行。请根据用户的最新引导继续工作。"})
+}
 
 /// Install after Gateway authentication and workspace selection.
 pub fn router(runtime: Runtime) -> Router {
@@ -77,6 +98,8 @@ async fn enqueue(
         if task.guidance_count >= MAX_QUEUED {
             return Err(RuntimeError::new(409, "Guidance queue is full (max 5)"));
         }
+        let immediate = crate::web_assets::personalization::immediate_guidance(&store.data_dir)
+            .map_err(RuntimeError::storage)?;
         let grants = super::file_attachments::prepare(&store, &workspace.path, &task.conversation_id, &payload)?;
         if !grants.is_empty() { item[super::file_attachments::GRANTS] = json!(grants); }
         let path = store.conversation_path(&task.workspace_id,&task.conversation_id)?;
@@ -97,6 +120,9 @@ async fn enqueue(
         db.set_field(&task.conversation_id,"metadata",QUEUE,&state).map_err(RuntimeError::storage)?;
         let task = store.tasks.get_mut(&id).expect("task is locked");
         task.guidance_count = count;
+        if immediate {
+            task.guidance_interrupt.cancel();
+        }
         task.updated_at = now();
         Ok(json!({"success":true,"data":{"task_id":id,"queued_count":count}}))
     })
@@ -365,6 +391,9 @@ pub(super) struct Consumed {
 impl Consumed {
     pub(super) fn publish(self, task: &mut Task) -> Vec<Value> {
         task.guidance_count = 0;
+        if task.guidance_interrupt.is_cancelled() {
+            task.guidance_interrupt = CancellationToken::new();
+        }
         if let Some(anchor) = self.actor_anchor { task.actor_anchor = Some(anchor); }
         for message in self.durable {
             let metadata = &message["metadata"];
@@ -466,6 +495,31 @@ fn path_lines<'a>(paths: impl IntoIterator<Item = &'a str>) -> String {
 }
 
 impl Runtime {
+    pub(super) fn guidance_interrupt(&self, id: &str) -> Result<CancellationToken, String> {
+        let mut store = self.store().map_err(|error| error.message)?;
+        Ok(super::writable_task(&mut store, id)?.guidance_interrupt.clone())
+    }
+
+    /// At a model boundary, consume queued urgent input with no assistant message.
+    /// Persist before publishing the reset and user events so refresh sees the same history.
+    pub(super) fn consume_interrupted_guidance(
+        &self, id: &str, reset_stream: Option<bool>,
+    ) -> Result<(CancellationToken, Vec<Value>), String> {
+        let mut store = self.store().map_err(|error| error.message)?;
+        let task = super::writable_task(&mut store, id)?;
+        if !task.guidance_interrupt.is_cancelled() {
+            return Ok((task.guidance_interrupt.clone(), Vec::new()));
+        }
+        let consumed = consume(&store, &store.tasks[id], &[], now()).map_err(|error| error.message)?;
+        let task = store.tasks.get_mut(id).expect("task is locked");
+        if let Some(has_output) = reset_stream {
+            task.emit("stream_reset", json!({"reason":"guidance","has_output":has_output}));
+        }
+        let messages = consumed.publish(task);
+        task.checkpoint_events();
+        Ok((task.guidance_interrupt.clone(), messages))
+    }
+
     pub(super) async fn guidance_after_response(
         &self,
         id: &str,

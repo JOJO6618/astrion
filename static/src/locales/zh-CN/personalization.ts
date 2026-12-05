@@ -438,6 +438,11 @@ export default {
   subscriptionQuotaTitle: '显示订阅额度',
   subscriptionQuotaDesc: '在 Token 圆环中查看订阅套餐的剩余额度',
   subscriptionQuotaSourceTitle: '额度来源',
+  guidanceDeliveryTitle: '引导消息生效时机',
+  guidanceDeliveryAfterStep: '当前步骤结束后',
+  guidanceDeliveryImmediate: '立即引导',
+  guidanceDeliveryAfterStepDesc: '等当前模型回复或整批工具执行结束，引导可能不够及时。',
+  guidanceDeliveryImmediateDesc: '打断当前生成或工具批次，可能浪费尚未完成的模型请求。',
   sendShortcutTitle: '发送消息',
   sendShortcutDesc:
     '选 Enter 发送时，Shift+Enter 或 {mod}+Enter 换行。主输入框与快捷窗口共用，触屏设备上回车始终换行',

@@ -56,6 +56,7 @@ export function useQuickRuntime() {
     generation = 0;
   let presentation = Promise.resolve();
   let finishedAt = 0;
+  let previousStep: { reply: string; tools: any[] } | undefined;
   let hadGap = false;
   let preferencesPromise: Promise<void> | undefined;
   let initialized = false;
@@ -63,6 +64,7 @@ export function useQuickRuntime() {
     generation++;
     presentation = Promise.resolve();
     finishedAt = 0;
+    previousStep = undefined;
     hadGap = false;
     thinking.value = false;
     clearTimeout(pollTimer);
@@ -356,6 +358,17 @@ export function useQuickRuntime() {
     });
   }
   function applyEvent(type: string, data: any) {
+    if (type === 'api_request_start') {
+      previousStep = { reply: reply.value, tools: tools.value.map((item) => ({ ...item })) };
+      return;
+    }
+    if (type === 'stream_reset') {
+      thinking.value = false;
+      streaming.value = false;
+      reply.value = previousStep?.reply ?? '';
+      tools.value = previousStep?.tools ?? [];
+      return;
+    }
     if (type === 'thinking_start' || type === 'thinking_chunk') {
       thinking.value = true;
       reply.value = '';
