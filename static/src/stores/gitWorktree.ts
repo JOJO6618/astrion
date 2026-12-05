@@ -108,7 +108,8 @@ export const useGitWorktreeStore = defineStore('gitWorktree', {
       target: WorktreeTarget | null,
       cid: string | null,
       workspaceId: string,
-      hint?: { branch?: string; head?: string }
+      hint?: { branch?: string; head?: string },
+      remoteBindingId?: string
     ) {
       if (this.busy || !this.enabled) return false;
       const scope = `${workspaceId}:${cid || 'new'}`;
@@ -127,7 +128,12 @@ export const useGitWorktreeStore = defineStore('gitWorktree', {
         const response = await fetch('/api/git-worktree', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Astrion-Workspace-Id': workspaceId },
-          body: JSON.stringify({ conversation_id: cid, action: target ? 'enter' : 'exit', target })
+          body: JSON.stringify({
+            conversation_id: cid,
+            action: target ? 'enter' : 'exit',
+            target,
+            remote_binding_id: remoteBindingId
+          })
         });
         const data = await response.json();
         if (this.scope !== scope || generation !== this.generation) return false;

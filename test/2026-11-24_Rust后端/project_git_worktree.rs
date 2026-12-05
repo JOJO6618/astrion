@@ -42,7 +42,7 @@ fn git(repo: &Path, args: &[&str]) -> String {
         .arg(repo)
         .args(args)
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", crate::project_git::runner::NULL_DEVICE)
+        .env("GIT_CONFIG_GLOBAL", crate::project_git::command::NULL_DEVICE)
         .env("GIT_AUTHOR_NAME", "Fixture")
         .env("GIT_AUTHOR_EMAIL", "fixture@local.invalid")
         .env("GIT_COMMITTER_NAME", "Fixture")

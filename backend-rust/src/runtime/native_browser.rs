@@ -66,7 +66,7 @@ impl DesktopBrowser {
         }))
     }
 
-    async fn post(
+    pub(crate) async fn post(
         &self,
         operation: &str,
         payload: &Value,
@@ -208,16 +208,24 @@ impl Runtime {
             .is_ok_and(|store| store.native_browser.is_some())
     }
 
+    pub(crate) fn browser_tools_supported_for(&self, workspace: &str, conversation: &str) -> bool {
+        match self.remote_host.as_ref().map(|host| host.binding(workspace, conversation)) {
+            Some(Ok(Some(binding))) => binding.browser_available,
+            Some(Err(_)) => false,
+            _ => self.desktop_browser_supported(),
+        }
+    }
+
     pub(crate) fn change_browser_tools(
         &self,
         workspace: &str,
         conversation: &str,
         enabled: bool,
     ) -> Result<Option<BrowserPending>, BrowserError> {
-        let store = self.store().map_err(|_| BrowserError::Unavailable)?;
-        if store.native_browser.is_none() {
+        if !self.browser_tools_supported_for(workspace, conversation) {
             return Err(BrowserError::Unsupported);
         }
+        let store = self.store().map_err(|_| BrowserError::Unavailable)?;
         let (header, _) = store.header(workspace, conversation).map_err(|error| {
             if matches!(error.status, 400 | 404) {
                 BrowserError::NotFound
@@ -254,6 +262,11 @@ impl Runtime {
         workspace: &str,
         conversation: &str,
     ) -> Result<(), BrowserError> {
+        if let Some(host) = &self.remote_host
+            && let Some(binding) = host.binding(workspace, conversation).map_err(|_| BrowserError::Unavailable)? {
+            host.release_browser_once(binding);
+            return Ok(());
+        }
         let bridge = self
             .store()
             .map_err(|_| BrowserError::Unavailable)?
@@ -271,6 +284,16 @@ impl Runtime {
         Ok(())
     }
 
+    pub(crate) fn desktop_browser_bridge(&self) -> Option<DesktopBrowser> {
+        self.store().ok()?.native_browser.clone()
+    }
+
+    pub(super) fn remote_browser_schemas() -> Vec<Value> {
+        SCHEMAS.iter().filter(|tool| {
+            tool["function"]["name"].as_str().is_some_and(super::remote_browser::supported)
+        }).cloned().collect()
+    }
+
     pub(super) fn browser_schemas(&self) -> Vec<Value> {
         if self.desktop_browser_supported() {
             SCHEMAS.clone()
@@ -281,9 +304,6 @@ impl Runtime {
 
     pub(super) fn apply_browser_settings(&self, task_id: &str) -> Result<Option<Value>, String> {
         let mut store = self.store().map_err(|error| error.message)?;
-        if store.native_browser.is_none() {
-            return Ok(None);
-        }
         let task = writable_task(&mut store, task_id)?;
         let workspace = task.workspace_id.clone();
         let conversation = task.conversation_id.clone();

@@ -1,6 +1,12 @@
+pub(crate) mod edit_archive;
+mod shared_edit;
+pub(crate) mod shared_process;
+mod file_mutation;
 mod host_file_root;
 mod shared_read;
-pub(crate) use shared_read::shared_read;
+pub(crate) mod shared_media;
+pub(crate) use shared_read::shared_project;
+pub(crate) mod shared_worktree;
 pub(crate) use host_file_root::HostFileRoot;
 pub mod read_file;
 pub mod write_file;
@@ -96,4 +102,14 @@ impl ToolSet {
             _ => Err(format!("Unknown tool: {name}")),
         }
     }
+}
+pub(crate) mod skill_archive;
+pub(crate) use shared_edit::archive_skill as shared_archive_skill;
+
+/// Verify a bound and signed request before admitting a target-side process.
+pub(crate) fn authorize_remote_operation(
+    store: &astrion_remote_device::identity::DeviceStore, share: &str, request: &serde_json::Value,
+) -> std::io::Result<()> {
+    let binding = shared_edit::request_binding(store, share, request)?;
+    shared_edit::authorize(request, &binding).map(|_| ())
 }

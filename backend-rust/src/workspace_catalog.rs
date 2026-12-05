@@ -68,7 +68,12 @@ impl HostCatalog {
                         remote_sources.insert(share, workspace.label.clone());
                         if let Some(namespace) = entry["remote_enabled_for"].as_str() {
                             let activation = entry["remote_activation"].as_str().and_then(|s| uuid::Uuid::parse_str(s).ok()).unwrap_or(share);
-                            remote_shares.insert(workspace.id.clone(), (share, namespace.to_owned(), activation));
+                            // A publication names the directory offered by its owner. Resolving an
+                            // alias again during catalog reload must not publish a different directory.
+                            let published = entry["remote_published_root"].as_str().or(entry["path"].as_str());
+                            if published.is_some_and(|path| Path::new(path) == workspace.path) {
+                                remote_shares.insert(workspace.id.clone(), (share, namespace.to_owned(), activation));
+                            }
                         }
                     }
                     workspaces.push(workspace);

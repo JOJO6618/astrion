@@ -1,9 +1,8 @@
 //! Approved UTF-8 writes and exact edits using the startup workspace capability.
 
-mod edit;
-mod transaction;
-
-use std::borrow::Cow;
+pub use super::file_mutation::{EDIT_NAME, WRITE_NAME};
+pub(crate) use super::file_mutation::{FileText, RecordedWrite};
+use super::file_mutation::{Operation, edit, transaction};
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -12,11 +11,8 @@ use serde_json::{Map, Value, json};
 
 use crate::approval::{ExecutionAccess, ExecutionScope, TaskScope, ToolRequest};
 
-use super::read_file::{ReadFile, access::Workspace, normalize_newlines};
+use super::read_file::{ReadFile, access::Workspace};
 use transaction::Destination;
-
-pub const WRITE_NAME: &str = "write_file";
-pub const EDIT_NAME: &str = "edit_file";
 
 const NO_AUTHORITY: &str = "文件修改需要当前对话和启动工作区内的有效授权。";
 
@@ -71,37 +67,6 @@ pub fn edit_file_tool() -> Value {
             }
         }
     })
-}
-
-/// Successful workspace mutations return an internal receipt for lossless text history.
-pub(crate) struct RecordedWrite {
-    pub path: std::path::PathBuf,
-    pub before: FileText,
-    pub after: FileText,
-}
-
-#[derive(PartialEq, Eq)]
-pub(crate) enum FileText {
-    Missing,
-    Text(String),
-    Unavailable { lines: usize },
-}
-
-impl FileText {
-    pub(crate) const LIMIT: usize = 400_000;
-
-    fn capture(bytes: Option<&[u8]>) -> Self {
-        let Some(bytes) = bytes else { return Self::Missing };
-        if bytes.len() <= Self::LIMIT && !bytes.contains(&0)
-            && let Ok(s) = std::str::from_utf8(bytes)
-        {
-            return Self::Text(s.into());
-        }
-        Self::Unavailable {
-            lines: bytes.iter().filter(|&&b| b == b'\n').count()
-                + usize::from(bytes.last().is_some_and(|&b| b != b'\n')),
-        }
-    }
 }
 
 /// Keep one shared writer per startup workspace to serialize mutations.
@@ -223,111 +188,23 @@ impl WorkspaceFileWriter {
         }
         let before = destination.read(is_edit.then_some(edit::MAX_INPUT_BYTES))?;
 
-        let path_display = path.to_string_lossy();
-        match operation {
-            Operation::Write { content, append } => {
-                let mode = if append { "a" } else { "w" };
-                let encoded = native_bytes(content);
-                let output = if append && let Some(previous) = &before {
-                    let mut bytes = Vec::new();
-                    bytes
-                        .try_reserve_exact(previous.len().saturating_add(encoded.len()))
-                        .map_err(|_| transaction::TOO_LARGE)?;
-                    bytes.extend_from_slice(previous);
-                    bytes.extend_from_slice(&encoded);
-                    Cow::Owned(bytes)
-                } else {
-                    encoded
-                };
-                let identity = destination.commit(workspace, &path, &output)?;
-                if let Some(receipt) = receipt {
-                    *receipt = Some(RecordedWrite {
-                        path: path.clone(),
-                        before: FileText::capture(before.as_deref()),
-                        after: FileText::capture(Some(&output)),
-                    });
-                }
-                let after = decoded(output.into_owned()).unwrap_or_else(|| content.to_owned());
-                let mut result = write_result(&path_display, content, mode, before.and_then(decoded), after);
-                if workspace.attachment_identity().is_some() { result["attachment_identity"] = json!(identity); }
-                Ok(result)
-            }
-            Operation::Edit(replacements) => {
-                let before = before.ok_or("文件不存在")?;
-                let original_bytes = receipt.is_some().then(|| FileText::capture(Some(&before)));
-                let original = decoded(before)
-                    .ok_or("文件不是 UTF-8 文本，无法直接读取。")?;
-                let edited = match edit::apply(&path_display, &original, replacements) {
-                    Ok(edited) => edited,
-                    Err(result) => return Ok(result),
-                };
-                let bytes = native_bytes(&edited.content);
-                let identity = destination.commit(workspace, &path, &bytes)?;
-                if let Some((receipt, original_bytes)) = receipt.zip(original_bytes) {
-                    *receipt = Some(RecordedWrite {
-                        path: path.clone(),
-                        before: original_bytes,
-                        after: FileText::capture(Some(&bytes)),
-                    });
-                }
-                let after = decoded(bytes.into_owned()).expect("UTF-8 text written by edit_file");
-                let mut result =
-                    write_result(&path_display, &edited.content, "w", Some(original), after);
-                if workspace.attachment_identity().is_some() { result["attachment_identity"] = json!(identity); }
-                result
-                    .as_object_mut()
-                    .expect("write result object")
-                    .extend(edited.fields);
-                Ok(result)
-            }
-        }
-    }
-}
-
-enum Operation<'a> {
-    Write { content: &'a str, append: bool },
-    Edit(&'a [Value]),
-}
-
-impl<'a> Operation<'a> {
-    fn parse(tool: &str, args: &'a Map<String, Value>) -> Result<Self, String> {
-        match tool {
-            WRITE_NAME => {
-                let content = args
-                    .get("content")
-                    .map_or(Some(""), Value::as_str)
-                    .ok_or("content 必须是字符串")?;
-                let append = args
-                    .get("append")
-                    .map_or(Some(false), Value::as_bool)
-                    .ok_or("append 必须是 true 或 false")?;
-                Ok(Self::Write { content, append })
-            }
-            EDIT_NAME => {
-                let replacements = args
-                    .get("replacements")
-                    .and_then(Value::as_array)
-                    .filter(|items| !items.is_empty())
-                    .ok_or("replacements 必须是非空数组")?;
-                if replacements.len() > edit::MAX_GROUPS {
-                    return Err("replacements 数量过多，最多支持 100 组".into());
-                }
-                Ok(Self::Edit(replacements))
-            }
-            _ => Err(NO_AUTHORITY.into()),
-        }
+        operation.commit(workspace, &path, destination, before, receipt, |_| {})
     }
 }
 
 fn was_visited(workspace: &Workspace, target: &Path, messages: &[Value]) -> bool {
     let mut calls = HashSet::new();
+    // Older tool results did not identify the device. Recover their location from
+    // successful connection calls and Host-generated disconnect notices.
+    let mut connect_id = None;
+    let mut remote = false;
     for message in messages {
         match message["role"].as_str() {
             Some("tool") => {
                 let Some(id) = message["tool_call_id"].as_str() else {
                     continue;
                 };
-                if !calls.remove(id) {
+                if !calls.remove(id) && connect_id != Some(id) {
                     continue;
                 }
                 let Some(result) = message["content"]
@@ -336,7 +213,12 @@ fn was_visited(workspace: &Workspace, target: &Path, messages: &[Value]) -> bool
                 else {
                     continue;
                 };
-                if result["success"] == true
+                if connect_id == Some(id) {
+                    connect_id = None;
+                    if result["success"] == true { remote = result["disconnected"] != true; }
+                    continue;
+                }
+                if !remote && result["remote_source"].is_null() && result["success"] == true
                     && let Some(path) = result["path"].as_str()
                     && workspace.matches_read_result(path, target)
                 {
@@ -345,6 +227,9 @@ fn was_visited(workspace: &Workspace, target: &Path, messages: &[Value]) -> bool
             }
             Some("assistant") => {
                 calls.clear();
+                connect_id = message["tool_calls"].as_array().into_iter().flatten().find_map(|call| {
+                    (crate::runtime::tool_loading::target_name(call)?.as_ref() == "connect_remote_workspace").then_some(call["id"].as_str()?)
+                });
                 calls.extend(
                     message["tool_calls"]
                         .as_array()
@@ -364,7 +249,12 @@ fn was_visited(workspace: &Workspace, target: &Path, messages: &[Value]) -> bool
                         }),
                 );
             }
-            _ => calls.clear(),
+            _ => {
+                calls.clear();
+                connect_id = None;
+                if message["role"] == "user" && matches!(message["metadata"]["message_source"].as_str(), Some("remote_workspace_disconnect" | "remote_workspace_revoked")) { remote = false; }
+            }
+
         }
     }
     false
@@ -381,30 +271,6 @@ fn pre_read(tool: &str, path: &str) -> Value {
     })
 }
 
-fn write_result(
-    path: &str,
-    written: &str,
-    mode: &str,
-    before: Option<String>,
-    after: String,
-) -> Value {
-    json!({"success": true, "path": path, "size": written.chars().count(),
-        "mode": mode, "original_file": before, "new_file": after})
-}
-
 fn failure(error: impl Into<String>) -> Value {
     json!({"success": false, "error": error.into()})
-}
-
-fn decoded(mut bytes: Vec<u8>) -> Option<String> {
-    normalize_newlines(&mut bytes);
-    String::from_utf8(bytes).ok()
-}
-
-fn native_bytes(content: &str) -> Cow<'_, [u8]> {
-    if cfg!(windows) {
-        Cow::Owned(content.replace('\n', "\r\n").into_bytes())
-    } else {
-        Cow::Borrowed(content.as_bytes())
-    }
 }

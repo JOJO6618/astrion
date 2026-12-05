@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, unref } from 'vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
+import type { usePersonalizationStore } from '@/stores/personalization';
 
 defineOptions({ name: 'ToolsTab' });
 
@@ -13,15 +14,17 @@ const {
   form,
   personalization,
   skillsCatalog,
-  toggleCategory,
   toolCategories: allToolCategories,
   toolLoadingRegistry
 } = ctx;
 
 const toolCategories = computed(() =>
-  (unref(allToolCategories) as { id: string; label: string }[]).filter(
-    ({ id }) => id !== 'mcp' && !id.startsWith('mcp_server__')
-  )
+  (unref(allToolCategories) as ReturnType<typeof usePersonalizationStore>['toolCategories']).filter(({ id }) => id !== 'mcp' && !id.startsWith('mcp_server__'))
+    .map(category => ({
+      ...category,
+      enabled: category.lockedState ?? (!unref(form).disabled_tool_categories.includes(category.id)
+        && (category.defaultEnabled || unref(form).enabled_tool_categories.includes(category.id)))
+    }))
 );
 
 /**
@@ -150,10 +153,12 @@ const toggleDeferredCategory = (cat: { tools: string[] }, checked: boolean) => {
           ><span class="stg-row-title">{{ category.label }}</span
           ><input
             type="checkbox"
-            :checked="form.disabled_tool_categories.includes(category.id)"
-            @change="toggleCategory(category.id)" /><UiSwitch
+            :checked="category.enabled"
+            :disabled="category.lockedState !== null"
+            @change="personalization.setDefaultToolCategory(category.id, $event.target.checked)" /><UiSwitch
             decorative
-            :checked="form.disabled_tool_categories.includes(category.id)"
+            :disabled="category.lockedState !== null"
+            :checked="category.enabled"
         /></label>
       </div>
     </div>

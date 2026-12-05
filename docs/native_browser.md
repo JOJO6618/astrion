@@ -5,7 +5,13 @@ main 分支的 macOS 与 Windows 共用 Electron 浏览器，Windows 迁移已�
 **2026-11-13 Windows 迁移边界**：新壳复用以下 Electron 宿主、叠层/输入转发、AI 与独立窗口实现；Windows 独立窗口用 Window Controls Overlay，支持 `popout: true`。Windows 元数据/密码库根为 `<desktopDataRoot>/electron/browser/`，Chromium 网站资料放 sessionData；旧 `<desktopDataRoot>/browser/` 不动。不自动迁移旧 WebView2 或 Chrome 浏览器资料；迁移测试包 0.10.3 按用户要求接入 Chrome 手动导入，见下方 Electron 适配说明。后文标明 Windows WebView2、原生裁剪等章节仍为旧壳记录，不能当作 Electron 版已迁移旧资料的证据。
 
 
-1.0 的 Rust Host 后端复用 Electron 的同一浏览器控制器和工具 schema。macOS 使用关闭即弃的一次性 fd 3 管道，Windows Rust 守护方式使用标准输入控制管道的首行。浏览器凭据不进入环境变量。工具只在带可信控制通道的桌面 Agent 中装配。普通 Web、独立 CLI headless、Chat 和子智能体无内置浏览器工具。
+1.0 的 Rust Host 后端复用 Electron 的同一浏览器控制器和工具 schema。macOS 使用关闭即弃的一次性 fd 3 管道，Windows Rust 守护方式使用标准输入控制管道的首行。浏览器凭据不进入环境变量。工具只在带可信控制通道的桌面 Agent 中装配。普通 Web、独立 CLI headless、Chat 和子智能体无本机内置浏览器工具。
+
+## Astrion Remote 浏览器
+
+当 A 上的 Agent 对话连接到带浏览器控制桥的 B 时，可由 B 的 Electron 执行浏览器工具。B 为远程连接分配独立浏览器标签，在隐藏的 Chromium 视图使用 `1280 × 800`。远程标签共用 B 的桌面浏览器资料，包括 Cookie、缓存及站点存储。销毁连接只回收该连接的标签和活动下载。A 显示工具结果和目标路径。截图、下载及页面运行状态保存在 B。网页动作使用 A 的审批和 B 的站点复核，文件 URL 每次使用时在 B 校验。远程 `browser_evaluate` 和 `browser_fill_saved_login` 需要 A 每次人工批准，B 在执行前复核站点。保存的密码只在 B 填入登录框。
+
+`connect_remote_workspace` 在 B 确认旧会话仍存在时返回 `connection_state: resumed`，新分配时返回 `new`。默认暂停保留 30 分钟，`destroy_previous: true` 请求销毁。A 每 20 秒尝试向 B 续租，B 到连续 60 秒未收到联系时才开始计算失联保留期。连接参数、销毁回执与使用方式见 [Astrion Remote](astrion_remote.md#远程浏览器和连接保留)。
 
 ## 结构和职责
 

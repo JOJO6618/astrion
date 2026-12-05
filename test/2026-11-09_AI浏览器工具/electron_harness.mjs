@@ -38,7 +38,8 @@ app.whenReady().then(async () => {
   const win = new BaseWindow({ show: false, width: 1200, height: 800 });
   const main = new WebContentsView();
   win.contentView.addChildView(main); main.setBounds({ x: 0, y: 0, width: 1200, height: 800 });
-  const nb = new NativeBrowser(win, main, origin);
+  const nb = new NativeBrowser(win, origin);
+  nb.addViewHost(main);
   const identity = { username: 'host', workspace_id: 'ws1', conversation_id: 'conv_test' };
   let seq = 0;
   const call = (op, args = {}, extra = {}) => nb.ai.call({ call_id: `c${++seq}`, op, args, identity, epoch: 0, any_site: true, ...extra })
@@ -174,5 +175,5 @@ app.whenReady().then(async () => {
   const summary = { passed: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results };
   fs.writeFileSync(path.join(outDir, 'results.json'), JSON.stringify(summary, null, 2));
   console.log(JSON.stringify({ passed: summary.passed, failed: summary.failed, out: path.relative(repo, outDir) }));
-  nb.dispose(); server.close(); app.exit(0);
+  nb.dispose(); server.close(); app.exit(summary.failed ? 1 : 0);
 });

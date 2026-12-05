@@ -18,6 +18,7 @@
     "tone": "",
     "considerations": [],
     "disabled_tool_categories": [],
+    "enabled_tool_categories": [],
     "enabled_skills": null,
     "skills_catalog_snapshot": null,
     "hidden_models": [],

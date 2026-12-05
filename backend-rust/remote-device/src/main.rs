@@ -1,4 +1,18 @@
 mod tools;
+#[allow(dead_code, unused_imports)]
+#[path = "../../src/process_runtime/mod.rs"]
+mod process_runtime;
+use tools::shared_process::{self, ProcessSessions};
+#[allow(dead_code)]
+#[path = "../../src/project_git/view.rs"]
+mod project_git;
+#[allow(dead_code)]
+#[path = "../../src/worktree/core.rs"]
+mod worktree;
+#[allow(dead_code, unused_imports)]
+mod knowledge {
+    include!("../../src/knowledge/project_tools.rs");
+}
 use astrion_remote_device::{
     ExecutionPolicy,
     identity::DeviceStore,
@@ -6,6 +20,7 @@ use astrion_remote_device::{
 };
 use reqwest::Client;
 use serde_json::json;
+use uuid::Uuid;
 use std::{
     env,
     io::{self, BufRead},
@@ -83,15 +98,30 @@ async fn main() -> io::Result<()> {
         }
         (Some("run"), []) => {
             let link = DeviceLink::new(client()?, store.clone())?;
+            let processes = ProcessSessions::default();
+            processes.configure(&dir.join("deploy"), &dir)?;
             let mut last_error = None;
-            let mut tick = tokio::time::interval(Duration::from_secs(12));
+            let mut tick = tokio::time::interval(Duration::from_secs(3));
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 tokio::select! {
                     signal=tokio::signal::ctrl_c()=>{signal?;break;},
-                    _=tick.tick()=>{let error=link.heartbeat(|share,args| runner_read(&store,&dir,share,args)).await.err().map(|e|e.to_string());if error!=last_error {if let Some(e)=&error{eprintln!("{e}");}last_error=error;}}
+                    _ = tick.tick() => {
+                        if let Ok(shares) = store.shares() {
+                            processes.reap(|_, share, activation, root| !shares.iter().any(|item| {
+                                item.id == share && item.path == *root && Uuid::parse_str(&item.activation).ok() == Some(activation)
+                            }));
+                        }
+                        let error = link.heartbeat(|share, args| runner_read_with_processes(&store, &dir, share, args, Some(&processes)))
+                            .await.err().map(|error| error.to_string());
+                        if error != last_error {
+                            if let Some(error) = &error { eprintln!("{error}"); }
+                            last_error = error;
+                        }
+                    }
                 }
             }
+            processes.reap(|_, _, _, _| true);
             return Ok(());
         }
         _ => return Err(io::Error::other(usage)),
@@ -100,36 +130,48 @@ async fn main() -> io::Result<()> {
     Ok(())
 }
 
-fn runner_read(
+#[cfg(test)]
+fn runner_read(store: &DeviceStore, data: &Path, share: &str, args: &serde_json::Value) -> serde_json::Value {
+    runner_read_with_processes(store, data, share, args, None)
+}
+
+fn runner_read_with_processes(
     store: &DeviceStore,
     data: &Path,
     share: &str,
     args: &serde_json::Value,
+    processes: Option<&ProcessSessions>,
 ) -> serde_json::Value {
     let execute = || -> io::Result<serde_json::Value> {
-        let workspace = store
-            .shares()?
-            .into_iter()
-            .find(|s| s.id == share)
-            .ok_or_else(|| io::Error::other("Workspace is no longer shared"))?;
-        let activation = uuid::Uuid::parse_str(&workspace.activation)
-            .map_err(io::Error::other)?
-            .to_string();
-        if args["operation"] != "workspace_info" && args["activation"] != activation {
-            return Err(io::Error::other("Shared workspace changed"));
+        let revoked = || json!({"success":false,"error_code":"remote_publication_revoked","error":"Shared workspace changed"});
+        let Some(workspace) = store.shares()?.into_iter().find(|s| s.id == share) else { return Ok(revoked()); };
+        let activation = Uuid::parse_str(&workspace.activation).map_err(io::Error::other)?;
+        let operation = args["operation"].as_str().unwrap_or_default();
+        if operation != "workspace_info" && args["activation"] != activation.to_string() {
+            return Ok(revoked());
         }
-        let mut result = crate::tools::shared_read(&workspace.path, data, store.policy()?, args)?;
+        let mut result = if shared_process::handles(operation) || shared_process::controls(operation) {
+            let processes = processes.ok_or_else(|| io::Error::other("远程进程服务不可用。"))?;
+            processes.execute(store, share, &workspace.path, data, share, activation, args)?
+        } else if operation == "create_skill" {
+            crate::tools::shared_archive_skill(store, share, true, args, |source| {
+                let execution = crate::tools::shared_worktree::execution_root(&workspace.path, args)?;
+                let id = crate::tools::skill_archive::archive(&execution, data, source, &data.join("agentskills"))?;
+                Ok(json!({"success":true,"skill_name":id,"summary":format!("已归档技能 {id}。")}))
+            })?
+        } else {
+            crate::tools::shared_project(&workspace.path, data, store, share, true, args)?
+        };
         if !store
             .shares()?
             .iter()
             .any(|s| s.id == share && s.activation == workspace.activation)
         {
-            return Err(io::Error::other(
-                "Shared workspace changed during the request",
-            ));
+            return Ok(revoked());
         }
         if args["operation"] == "workspace_info" {
             result["activation"] = json!(activation);
+            result["process_available"] = json!(processes.is_some_and(ProcessSessions::available));
         }
         Ok(result)
     };

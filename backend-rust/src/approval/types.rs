@@ -15,12 +15,7 @@ pub enum ApprovalType {
     RemoteWorkspace,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ExecutionMode {
-    Sandbox,
-    Direct,
-}
+pub use crate::process_runtime::ExecutionMode;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PermissionMode {
@@ -160,6 +155,11 @@ impl TaskScope {
 
     pub fn workspace_root(&self) -> &Path {
         &self.workspace_root
+    }
+
+    pub(crate) fn with_execution_mode(mut self, execution_mode: ExecutionMode) -> Self {
+        self.execution_mode = execution_mode;
+        self
     }
 
     pub fn execution_mode(&self) -> ExecutionMode {

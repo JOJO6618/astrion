@@ -233,6 +233,8 @@ def start_host(
     log: Path,
     endpoint: str,
     model_base_url: str,
+    fixed_model: bool = True,
+    desktop_bridge: bool = False,
 ) -> tuple[subprocess.Popen, base.Client, str]:
     data.mkdir(parents=True, exist_ok=True)
     workspace.mkdir(parents=True, exist_ok=True)
@@ -255,26 +257,36 @@ def start_host(
     base.write_json(data / "personalization.json", {"auto_generate_title": False})
 
     port = base.free_port()
+    # A fixed --model bypasses catalog capabilities (including multimodal), so
+    # tests that need a catalog model launch without the legacy fixed model.
+    command = [
+        str(binary),
+        "--port",
+        str(port),
+        "--bind",
+        "127.0.0.1",
+        "--workspace",
+        str(workspace),
+        "--data-dir",
+        str(data),
+        "--web",
+        "--static-root",
+        str(static),
+    ]
+    if fixed_model:
+        command.extend(["--endpoint", endpoint, "--model", MODEL_KEY])
+    if desktop_bridge:
+        electron = ROOT / "desktop-electron/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
+        assert electron.is_file(), electron
+        electron_args = []
+        if os.environ.get("ASTRION_FIXTURE_OUTER_SEATBELT") == "1":
+            # Chromium cannot nest its process sandbox inside a Seatbelt profile.
+            # This synthetic fixture is already confined by the caller's outer profile.
+            electron_args.append("--no-sandbox")
+        command = [str(electron), *electron_args, str(HERE / "browser_desktop_bridge.mjs"), *command]
     with log.open("wb") as output:
         process = subprocess.Popen(
-            [
-                str(binary),
-                "--port",
-                str(port),
-                "--bind",
-                "127.0.0.1",
-                "--workspace",
-                str(workspace),
-                "--data-dir",
-                str(data),
-                "--web",
-                "--static-root",
-                str(static),
-                "--endpoint",
-                endpoint,
-                "--model",
-                MODEL_KEY,
-            ],
+            command,
             env=env,
             cwd=workspace,
             # Keep the pipe open: ASTRION_DESKTOP_STOP_STDIN=1 is an exit
@@ -309,7 +321,7 @@ def start_host(
         host=f"127.0.0.1:{host_port}",
         origin=f"http://127.0.0.1:{host_port}",
     )
-    token = base.browser_login(host, PASSWORD, reject_empty=True, label=label)
+    token = base.browser_login(host, PASSWORD, reject_empty=not desktop_bridge, label=label)
     status = host.request("GET", "/api/session-status").json()
     assert status.get("logged_in") is True, (label, status)
     connected = host.request(
@@ -397,7 +409,7 @@ def set_category(host: dict, conversation_id: str, enabled: bool) -> dict:
     return rows["remote_workspace"]
 
 
-def create_conversation(host: dict) -> str:
+def create_conversation(host: dict, *, network_permission: str = "restricted") -> str:
     settings = {
         "model_key": host["direct"].model_key,
         "run_mode": "fast",
@@ -406,7 +418,7 @@ def create_conversation(host: dict) -> str:
         "work_mode": "execute",
         "permission_mode": "approval",
         "execution_mode": "sandbox",
-        "network_permission": "restricted",
+        "network_permission": network_permission,
     }
     result = host["direct"].request(
         "POST",

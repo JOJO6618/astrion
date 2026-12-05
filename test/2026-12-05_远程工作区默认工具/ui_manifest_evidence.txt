@@ -1,0 +1,38 @@
+Frontend build/manifest evidence for remote default-switch UI acceptance
+Generated: 2026-12-05 (worktree feat-astrion-remote)
+
+Frontend directory:
+/Users/jojo/Desktop/agents/正在修复中/agents/.astrion/worktrees/feat-astrion-remote-2c554e8e/static/dist
+
+Latest normal build (after toolRenderers remote-image preview):
+Build entry: npm run build (normal frontend entry: tsc + stylelint + vite build)
+Build log: backend-rust/target/remote-read-7264f86d/media-ui-build.log
+Build result: exit 0; vite 5.4.21; 1454 modules transformed; built in 17.08s.
+
+Manifest:
+static/dist/.vite/manifest.json
+sha256 543b568202d0254e89e7cfa6b3c2aaaea52bdc6ba8e6c5a4f7ae442801a5d7f9
+manifest_entries 120
+manifest mtime 2026-12-05 16:08:46
+
+Entry styles:
+static/dist/.vite/entry-styles.json
+sha256 c4b3a352b589ccc32d3931d402c1c89ea3892b645fb6d781b1f584d759e1f0df
+assemblies:
+  /static/style.css -> style-54d4ef42eb.css
+  /static/browser-window.css -> browser-window-e353003da6.css
+Build log: both assemblies reported "无需更新" and reused; both files exist.
+
+Referenced-resource check:
+All manifest `file`/`css`/`assets` paths exist; all `imports`/`dynamicImports` keys resolve in manifest; all @import targets in both entry-styles assemblies exist (7 targets).
+missing_refs 0
+
+Source freshness:
+No file under static/src is newer than static/dist/.vite/manifest.json.
+Manifest mtime: 2026-12-05 16:08:46
+entry-styles mtime: 2026-12-05 15:51:24 (content unchanged by latest build)
+Latest static/src mtime: 2026-12-05 16:08:18 (static/src/components/chat/actions/toolRenderers.ts)
+
+Previous build evidence (before toolRenderers) preserved at:
+ui_manifest_evidence.pre-toolRenderers.txt
+Previous manifest sha256 a24512697e8b1492cf39d8df114048153b5b7c54b6a78965cc80f64ce08943bd

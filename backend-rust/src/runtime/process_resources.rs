@@ -34,19 +34,51 @@ const MONITOR_CHARS: usize = 60_000;
 
 type Reply = (StatusCode, [(HeaderName, &'static str); 1], Json<Value>);
 
+struct RemoteProcessCancellation {
+    host: crate::remote_host::RemoteHost,
+    workspace: String,
+    root: std::path::PathBuf,
+    conversation: String,
+    binding: astrion_remote_device::session::Binding,
+    job: Uuid,
+    finished: bool,
+}
+
+impl Drop for RemoteProcessCancellation {
+    fn drop(&mut self) {
+        if self.finished { return; }
+        let (host, workspace, root, conversation, binding, job) = (self.host.clone(), self.workspace.clone(),
+            self.root.clone(), self.conversation.clone(), self.binding.clone(), self.job);
+        tokio::spawn(async move {
+            let request = json!({"operation":"process_cancel","binding_id":binding.id,"job":job});
+            for delay in [0, 1, 4] {
+                if delay > 0 { tokio::time::sleep(std::time::Duration::from_secs(delay)).await; }
+                if host.request_bound(&workspace, &root, &conversation, &binding, &request).await
+                    .is_ok_and(|reply| reply["success"] == true) { break; }
+            }
+        });
+    }
+}
+
 impl Runtime {
     /// Called once with the trusted Host deployment configuration path.
     pub fn configure_host_processes(&self, deploy: &Path) -> Result<(), RuntimeError> {
         let mut store = self.store()?;
         let data = store.data_dir.clone();
-        store.process_resources.configure(deploy, &data).map_err(RuntimeError::storage)
+        store.process_resources.configure(deploy, &data).map_err(RuntimeError::storage)?;
+        if let Some(host) = &self.remote_host { host.configure_target_processes(deploy, &data).map_err(RuntimeError::storage)?; }
+        Ok(())
     }
 
     /// Called only by the normal main Agent, after selecting its fixed tools.
     pub(super) fn process_tool_schemas(&self, task_id: &str, categories: &[Value]) -> Result<Vec<Value>, String> {
         let store = self.store().map_err(|error| error.message)?;
         let Ok((scope, _)) = live_scope(&store, task_id) else { return Ok(Vec::new()); };
-        if !store.process_resources.available_mode(scope.mode) { return Ok(Vec::new()); }
+        let remote = self.remote_host.as_ref().map(|host| host.binding(&scope.owner.workspace_id, &scope.owner.conversation))
+            .transpose().map_err(|error| error.to_string())?.flatten();
+        if remote.as_ref().map_or_else(|| !store.process_resources.available_mode(scope.mode), |binding| !binding.process_available) {
+            return Ok(Vec::new());
+        }
         let allow_terminal = terminal_allowed(&store.data_dir).unwrap_or(false);
         let names: std::collections::HashSet<_> = categories.iter()
             .filter(|row| row["id"] == "terminal_realtime" || row["id"] == "terminal_command")
@@ -55,7 +87,8 @@ impl Runtime {
             }))
             .collect();
         let full_access = scope.mode == ExecutionMode::Sandbox && (scope.approval_required || scope.access.write)
-            && store.process_resources.available_mode(ExecutionMode::Direct);
+            && remote.as_ref().map_or_else(|| store.process_resources.available_mode(ExecutionMode::Direct), |binding|
+                binding.environment.execution_mode == "sandbox" && binding.policy.allow_single_full_access);
         Ok(process_runtime::schemas().into_iter().filter(|tool| {
             tool["function"]["name"].as_str().is_some_and(|name| names.contains(name))
         }).map(|mut tool| {
@@ -67,6 +100,106 @@ impl Runtime {
             }
             tool
         }).collect())
+    }
+
+    pub(super) async fn execute_remote_process_tool(
+        &self, task_id: &str, binding: &astrion_remote_device::session::Binding,
+        call_id: &str, name: &str, arguments: &Value, batch: &[Value],
+    ) -> Value {
+        use astrion_remote_device::edit_authorization::FileVersion;
+        let run = async {
+            let invocation = Invocation::parse(name, arguments).map_err(str::to_owned)?;
+            if let Invocation::Sleep { wait } = invocation {
+                tokio::time::sleep(wait).await;
+                return Ok(json!({"success":true,"message":format!("Waited {} seconds", wait.as_secs_f64())}));
+            }
+            if !binding.process_available { return Err("目标机未提供原生进程执行能力。".into()); }
+            let (workspace, root, conversation) = self.remote_location(task_id)?;
+            let host = self.remote_host.as_ref().ok_or("远程 Host 不可用。")?;
+            let permission = {
+                let store = self.store().map_err(|error| error.message)?;
+                let (_, settings) = task_scope(&store, task_id)?;
+                settings.process_modes().ok_or("无效的进程操作权限。")?.0
+            };
+            let direct = binding.environment.execution_mode == "direct";
+            let mode = if direct { ExecutionMode::Direct } else { ExecutionMode::Sandbox };
+            let full = matches!(invocation, Invocation::Command { full_access:true, .. });
+            binding.policy.check(direct, full).map_err(|error| error.to_string())?;
+            if full && direct || permission == PermissionMode::ReadOnly
+                && (direct || full || invocation.declares_writes()
+                    || matches!(invocation, Invocation::Open { .. } | Invocation::Reset { .. } | Invocation::Input { .. }))
+            {
+                return Err("当前权限不允许该进程操作。".into());
+            }
+            let approval_required = full || matches!(permission, PermissionMode::Approval | PermissionMode::AutoApproval)
+                && invocation_needs_approval(&invocation, mode);
+            if approval_required {
+                let request = ToolRequest {
+                    tool_call_id: call_id.into(), tool_name: name.into(),
+                    arguments: arguments.as_object().ok_or("进程参数必须是对象。")?.clone(),
+                    preview: json!({"command":arguments["command"],"session_name":arguments["session_name"],
+                        "modified_files":arguments["modified_files"],"full_access_reason":arguments["full_access_reason"],
+                        "remote_source":{"device":binding.target.device_name,"workspace":binding.target.name,"binding":binding.id}
+                    }).as_object().unwrap().clone(),
+                    approval_type: if full { ApprovalType::FullAccess } else if direct { ApprovalType::DirectExecution } else { ApprovalType::SandboxWrite },
+                    browser_site:None,
+                };
+                let item = {
+                    let mut store = self.store().map_err(|error| error.message)?;
+                    create_process_approval(&mut store, task_id, &request)?
+                };
+                let item = self.resolve_tool_approval(item, batch).await?;
+                if item.status != ApprovalStatus::Approved {
+                    return Ok(failure(item.reason.as_deref().unwrap_or("远程进程操作未获批准。")));
+                }
+                let mut store = self.store().map_err(|error| error.message)?;
+                claim_process_approval(&mut store, task_id, &request, &item, batch)?;
+            }
+            if matches!(invocation, Invocation::Command { background:true, .. }) {
+                host.mark_process_notices(&binding.id, true);
+            }
+            let job = Uuid::new_v4();
+            let mut pending = RemoteProcessCancellation {
+                host: host.clone(), workspace: workspace.clone(), root: root.clone(), conversation: conversation.clone(),
+                binding: binding.clone(), job, finished: false,
+            };
+            let params = json!({"tool":name,"call":arguments,"job":job,"write":full || permission == PermissionMode::Unrestricted
+                || approval_required && matches!(invocation, Invocation::Command { .. })});
+            let operation_id = format!("{task_id}/{call_id}");
+            let mut start = Err("目标端未确认接收进程请求。".to_owned());
+            for delay in [0, 1, 3] {
+                if delay > 0 { tokio::time::sleep(std::time::Duration::from_secs(delay)).await; }
+                {
+                    let store = self.store().map_err(|error| error.message)?;
+                    task_scope(&store, task_id)?;
+                }
+                start = self.send_approved_remote_change(task_id, binding, &operation_id,
+                    "remote_process", &params, FileVersion::Missing).await;
+                if start.is_ok() { break; }
+            }
+            let mut reply = start?;
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3650);
+            while reply["pending"] == true {
+                if tokio::time::Instant::now() >= deadline { return Err("目标进程结果超时。".into()); }
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                {
+                    let store = self.store().map_err(|error| error.message)?;
+                    task_scope(&store, task_id)?;
+                }
+                let poll = json!({"operation":"process_result","binding_id":binding.id,"job":job});
+                let mut response = Err(io::Error::other("远程进程结果不可用。"));
+                for _ in 0..3 {
+                    response = host.request_bound(&workspace, &root, &conversation, binding, &poll).await;
+                    if response.is_ok() { break; }
+                }
+                reply = response.map_err(|error| error.to_string())?;
+            }
+            pending.finished = true;
+            let result = if reply["result"].is_object() { &mut reply["result"] } else { &mut reply };
+            self.mirror_remote_process_edit(&workspace, &root, &conversation, binding, result).await;
+            Ok(reply)
+        };
+        run.await.unwrap_or_else(|error: String| failure(error))
     }
 
     pub(super) async fn execute_process_tool(
@@ -156,7 +289,7 @@ impl Runtime {
             } else {
                 None
             };
-            store.process_resources.start_with_attachments(scope, invocation, &attachments, capture)
+            store.process_resources.start_with_attachments(scope, invocation, &attachments, capture.map(ActorCapture::into_process_capture))
                 .map_err(|error| error.to_string())
         }).await.map_err(|_| "Process admission interrupted".to_owned())?;
         let operation = match started {
@@ -284,8 +417,132 @@ impl Runtime {
         }
     }
 
+    pub(super) async fn drain_process_notices(&self, task: &str, preceding: Option<Value>) -> Result<Vec<Value>, String> {
+        let local = self.drain_local_process_notices(task, preceding.clone())?;
+        if !local.is_empty() { return Ok(local); }
+        let Some(host) = &self.remote_host else { return Ok(Vec::new()); };
+        let Ok((workspace, root, conversation)) = self.remote_location(task) else { return Ok(Vec::new()); };
+        if !host.binding(&workspace, &conversation).ok().flatten().is_some_and(|binding| host.process_notices_pending(&binding.id)) {
+            return Ok(Vec::new());
+        }
+        let workspace = RegisteredWorkspace { id: workspace, path: root, label: String::new() };
+        let notices = self.remote_notices(&workspace, &conversation).await;
+        if notices.is_empty() { return Ok(Vec::new()); }
+        let ids = notice_ids(&notices);
+        let updated = {
+            let mut store = self.store().map_err(|error| error.message)?;
+            live_owner(&store, task)?;
+            let messages = new_remote_notice_messages(&store, &workspace, &conversation, &notices)
+                .map_err(|error| error.message)?;
+            if !messages.is_empty() {
+                let durable = preceding.into_iter().chain(messages.iter().cloned()).collect();
+                store.append_messages(&workspace.id, &conversation, durable, now(), None, None).map_err(|error| error.message)?;
+                let task = writable_task(&mut store, task)?;
+                for message in &messages {
+                    emit_user_message(task, message["content"].as_str().unwrap_or_default(), message["metadata"].clone());
+                }
+                task.checkpoint_events();
+            }
+            messages.into_iter().map(|message| json!({"role":"user","content":message["content"]})).collect()
+        };
+        self.ack_remote_notices(&workspace, &conversation, ids).await;
+        Ok(updated)
+    }
+
+    async fn mirror_remote_process_edit(&self, workspace: &str, root: &Path, conversation: &str,
+        binding: &astrion_remote_device::session::Binding, result: &mut Value,
+    ) {
+        let Some(archive) = result.as_object_mut().and_then(|object| object.remove("edit_archive")) else { return; };
+        let Some(operation) = archive["operation_id"].as_str() else { return; };
+        let copied = self.copy_remote_archive(workspace, root, conversation, binding, operation, &archive).await;
+        match copied {
+            Ok(files) => {
+                let source = json!({"device":binding.target.device_name,"workspace":binding.target.name,"binding":binding.id});
+                if let Some((task, _)) = operation.split_once('/') && let Ok(mut store) = self.store()
+                    && store.tasks.get(task).is_some_and(|current| current.workspace_id == workspace && current.conversation_id == conversation)
+                    && let Err(error) = super::modify_history::record_remote(&mut store, task, source, files)
+                {
+                    result["versioning_error"] = json!(error.message);
+                }
+            }
+            Err(error) => result["versioning_error"] = json!(error),
+        }
+    }
+
+    async fn remote_notices(&self, workspace: &RegisteredWorkspace, conversation: &str) -> Vec<Value> {
+        let Some(host) = &self.remote_host else { return Vec::new(); };
+        let Some(binding) = host.binding(&workspace.id, conversation).ok().flatten().filter(|binding| binding.process_available)
+            else { return Vec::new(); };
+        let Ok(Some(mut reply)) = self.fetch_remote_process_state(workspace, Some(conversation), json!({"action":"notices"})).await
+            else { return Vec::new(); };
+        host.mark_process_notices(&binding.id, reply["has_pending"] == true);
+        let mut notices = reply["notices"].take().as_array().cloned().unwrap_or_default();
+        for notice in &mut notices {
+            self.mirror_remote_process_edit(&workspace.id, &workspace.path, conversation, &binding, notice).await;
+        }
+        notices
+    }
+
+    async fn ack_remote_notices(&self, workspace: &RegisteredWorkspace, conversation: &str, ids: Vec<String>) {
+        let _ = self.fetch_remote_process_state(workspace, Some(conversation), json!({"action":"ack_notices","ids":ids})).await;
+    }
+
+    pub async fn poll_idle_remote_process_notices(&self, catalog: &CatalogSource, fixed: Option<&ModelConfig>) {
+        let Some(host) = &self.remote_host else { return; };
+        let Ok(bindings) = host.active_process_bindings() else { return; };
+        let candidates = {
+            let Ok(store) = self.store() else { return; };
+            if store.shutting_down { return; }
+            bindings.into_iter().filter_map(|(id, conversation)| {
+                if task_is_running(&store, &id, &conversation) { return None; }
+                let path = store.workspaces.get(&id)?.clone();
+                Some((RegisteredWorkspace { id, path, label: String::new() }, conversation))
+            }).collect::<Vec<_>>()
+        };
+        let mut pending = tokio::task::JoinSet::new();
+        for (workspace, conversation) in candidates {
+            if pending.len() >= 6 { pending.join_next().await; }
+            let (runtime, catalog, fixed) = (self.clone(), catalog.clone(), fixed.cloned());
+            pending.spawn(async move {
+                let notices = runtime.remote_notices(&workspace, &conversation).await;
+                if notices.is_empty() { return; }
+                if runtime.dispatch_remote_process_notices(&workspace, &conversation, &notices, &catalog, fixed.as_ref())
+                    .is_ok_and(|durable| durable)
+                {
+                    runtime.ack_remote_notices(&workspace, &conversation, notice_ids(&notices)).await;
+                }
+            });
+        }
+        while pending.join_next().await.is_some() {}
+    }
+
+    fn dispatch_remote_process_notices(
+        &self, workspace: &RegisteredWorkspace, conversation: &str, notices: &[Value],
+        catalog: &CatalogSource, fixed: Option<&ModelConfig>,
+    ) -> Result<bool, RuntimeError> {
+        let mut store = self.store()?;
+        if store.shutting_down || task_is_running(&store, &workspace.id, conversation) { return Ok(false); }
+        let messages = new_remote_notice_messages(&store, workspace, conversation, notices)?;
+        let Some((message, preceding)) = messages.split_last() else { return Ok(true); };
+        let (document, _) = store.header(&workspace.id, conversation)?;
+        let model = notice_model(&document["metadata"], catalog, fixed)?;
+        let principal = ApprovalPrincipal::new(HOST, &workspace.id).map_err(RuntimeError::storage)?;
+        let approval = resolve_task_approval_settings(principal, catalog)?;
+        let payload = json!({"conversation_id":conversation,"message":message["content"],
+            "model_key":model.key(),"message_source":"background_command"});
+        let tools = store.workspace_tools.get(&workspace.id).unwrap_or(&self.tools).clone();
+        let admission = TaskAdmission { exclusive_workspace:false, title:None, metadata:None,
+            first_submission:None, new_conversation_id:None, user_message_metadata:Some(message["metadata"].clone()),
+            tools:std::sync::Arc::new(tools) };
+        let admitted = self.admit_goal_task_with_notice(&mut store, &workspace.id, &payload, &model,
+            admission, Some(approval), Origin::Automatic, None, preceding)?;
+        drop(store);
+        self.spawn_admitted(admitted, model);
+        Ok(true)
+    }
+
     /// Persist notices under the same writer lock as the active task.
-    pub(super) fn drain_process_notices(&self, task_id: &str, preceding: Option<Value>) -> Result<Vec<Value>, String> {
+    fn drain_local_process_notices(&self, task_id: &str, preceding: Option<Value>) -> Result<Vec<Value>, String> {
         let mut store = self.store().map_err(|error| error.message)?;
         let Ok(owner) = live_owner(&store, task_id) else { return Ok(Vec::new()); };
         let notices = store.process_resources.take_notices(&owner);
@@ -304,6 +561,44 @@ impl Runtime {
         }
         task.checkpoint_events();
         Ok(messages.into_iter().map(|message| json!({"role":"user","content":message["content"]})).collect())
+    }
+
+    pub(crate) async fn fetch_remote_process_state(
+        &self, workspace: &RegisteredWorkspace, conversation: Option<&str>, mut request: Value,
+    ) -> Result<Option<Value>, RuntimeError> {
+        let (Some(host), Some(conversation)) = (&self.remote_host, conversation) else { return Ok(None); };
+        let Some(binding) = host.binding(&workspace.id, conversation).map_err(RuntimeError::storage)? else { return Ok(None); };
+        if !binding.process_available {
+            return Ok(Some(match request["action"].as_str() {
+                Some("terminals") => json!({"sessions":[],"active":null,"total":0}),
+                Some("background_list") => json!({"success":true,"data":[]}),
+                _ => return Err(RuntimeError::new(409, "目标机未提供进程执行能力。")),
+            }));
+        }
+        {
+            let store = self.store()?;
+            request_owner(&store, workspace, Some(conversation))?.ok_or_else(missing_conversation)?;
+            if request["action"] == "terminals" || request["action"] == "terminal_output" {
+                check_terminal_policy(&store.data_dir)?;
+            }
+        }
+        request["operation"] = json!("process_state");
+        request["binding_id"] = json!(binding.id);
+        let mut reply = host.request_bound(&workspace.id, &workspace.path, conversation, &binding, &request)
+            .await.map_err(io_status)?;
+        if reply["success"] == false {
+            return Err(RuntimeError::new(503, reply["error"].as_str().unwrap_or("目标进程状态不可用。")));
+        }
+        if request["action"] == "background_list" {
+            if let Some(rows) = reply["data"].as_array_mut() {
+                for row in rows { row["conversation_id"] = json!(conversation); }
+            }
+        } else if request["action"] == "background_detail" {
+            reply["data"]["conversation_id"] = json!(conversation);
+        } else if request["action"] == "background_cancel" {
+            self.mirror_remote_process_edit(&workspace.id, &workspace.path, conversation, &binding, &mut reply["data"]).await;
+        }
+        Ok(Some(reply))
     }
 
     /// Generate an opaque display ID distinct from any model-supplied tool call ID.
@@ -355,7 +650,7 @@ fn process_admission(
     Ok(scope)
 }
 
-fn invocation_needs_approval(invocation: &Invocation, mode: ExecutionMode) -> bool {
+pub(super) fn invocation_needs_approval(invocation: &Invocation, mode: ExecutionMode) -> bool {
     match invocation {
         Invocation::Open { .. } | Invocation::Close { .. } | Invocation::Reset { .. } | Invocation::List => true,
         Invocation::Command { command, .. } => mode == ExecutionMode::Direct
@@ -386,6 +681,22 @@ fn readonly_command(command: &str) -> bool {
             _ => false,
         }
     })
+}
+
+fn task_is_running(store: &Store, workspace: &str, conversation: &str) -> bool {
+    store.tasks.values().any(|task| task.workspace_id == workspace && task.conversation_id == conversation && task.status == Status::Running)
+}
+
+fn new_remote_notice_messages(store: &Store, workspace: &RegisteredWorkspace, conversation: &str, notices: &[Value]) -> Result<Vec<Value>, RuntimeError> {
+    let document = store.read(&workspace.id, conversation)?;
+    let received = document.raw()["messages"].as_array().into_iter().flatten()
+        .filter(|message| message["metadata"]["background_command_notice"] == true)
+        .filter_map(|message| message["metadata"]["command_id"].as_str())
+        .collect::<std::collections::HashSet<_>>();
+    let timestamp = now();
+    let english = crate::web_assets::personalization::english(&store.data_dir);
+    Ok(notices.iter().filter(|notice| notice["command_id"].as_str().is_some_and(|id| !received.contains(id)))
+        .map(|notice| notice_message(notice, timestamp, english)).collect())
 }
 
 fn notice_message(notice: &Value, timestamp: f64, english: bool) -> Value {
@@ -490,6 +801,11 @@ async fn options() -> StatusCode { StatusCode::NO_CONTENT }
 async fn background_list(
     State(runtime): State<Runtime>, Extension(workspace): Extension<RegisteredWorkspace>, Query(query): Query<ConversationQuery>,
 ) -> Reply {
+    match runtime.fetch_remote_process_state(&workspace, query.conversation_id.as_deref(), json!({"action":"background_list","limit":numeric(query.limit.as_deref(), 200, 1000)})).await {
+        Ok(Some(value)) => return response(Ok(value)),
+        Err(error) => return response(Err(error)),
+        Ok(None) => (),
+    }
     blocking(move || {
         let store = runtime.store()?;
         let owner = list_owner(&store, &workspace, &query)?;
@@ -502,6 +818,11 @@ async fn background_detail(
     RoutePath(id): RoutePath<String>, browser: Option<Extension<BrowserSession>>,
 ) -> Reply {
     if browser.is_none() { return browser_required(); }
+    match runtime.fetch_remote_process_state(&workspace, query.conversation_id.as_deref(), json!({"action":"background_detail","id":id})).await {
+        Ok(Some(value)) => return response(Ok(value)),
+        Err(error) => return response(Err(error)),
+        Ok(None) => (),
+    }
     blocking(move || {
         let store = runtime.store()?;
         let owner = request_owner(&store, &workspace, query.conversation_id.as_deref())?.ok_or_else(missing_conversation)?;
@@ -514,6 +835,11 @@ async fn background_cancel(
     RoutePath(id): RoutePath<String>, browser: Option<Extension<BrowserSession>>,
 ) -> Reply {
     if browser.is_none() { return browser_required(); }
+    match runtime.fetch_remote_process_state(&workspace, query.conversation_id.as_deref(), json!({"action":"background_cancel","id":id})).await {
+        Ok(Some(value)) => return response(Ok(value)),
+        Err(error) => return response(Err(error)),
+        Ok(None) => (),
+    }
     let cancellation = tokio::task::spawn_blocking(move || {
         let mut store = runtime.store()?;
         let owner = request_owner(&store, &workspace, query.conversation_id.as_deref())?.ok_or_else(missing_conversation)?;
@@ -531,6 +857,11 @@ async fn stop_background_scope(
     browser: Option<Extension<BrowserSession>>, Json(query): Json<ConversationQuery>,
 ) -> Reply {
     if browser.is_none() { return browser_required(); }
+    match runtime.fetch_remote_process_state(&workspace, query.conversation_id.as_deref(), json!({"action":"background_stop"})).await {
+        Ok(Some(value)) => return response(Ok(value)),
+        Err(error) => return response(Err(error)),
+        Ok(None) => (),
+    }
     blocking(move || {
         let mut store = runtime.store()?;
         let owner = request_owner(&store, &workspace, query.conversation_id.as_deref())?
@@ -545,6 +876,11 @@ async fn terminals(
     browser: Option<Extension<BrowserSession>>,
 ) -> Reply {
     if browser.is_none() { return browser_required(); }
+    match runtime.fetch_remote_process_state(&workspace, query.conversation_id.as_deref(), json!({"action":"terminals"})).await {
+        Ok(Some(value)) => return response(Ok(value)),
+        Err(error) => return response(Err(error)),
+        Ok(None) => (),
+    }
     blocking(move || {
         let store = runtime.store()?;
         check_terminal_policy(&store.data_dir)?;
@@ -558,6 +894,11 @@ async fn terminal_output(
     RoutePath(name): RoutePath<String>, browser: Option<Extension<BrowserSession>>,
 ) -> Reply {
     if browser.is_none() { return browser_required(); }
+    match runtime.fetch_remote_process_state(&workspace, query.conversation_id.as_deref(), json!({"action":"terminal_output","id":name,"lines":numeric(query.lines.as_deref(), 100, 2000)})).await {
+        Ok(Some(value)) => return response(Ok(value)),
+        Err(error) => return response(Err(error)),
+        Ok(None) => (),
+    }
     blocking(move || {
         let store = runtime.store()?;
         check_terminal_policy(&store.data_dir)?;

@@ -5,10 +5,7 @@ use std::{
     time::Duration,
 };
 
-use crate::project_git::{
-    canonicalize,
-    runner::{Git, object_id},
-};
+use crate::project_git::command::{Git, canonicalize, object_id};
 
 use super::{Error, Result};
 

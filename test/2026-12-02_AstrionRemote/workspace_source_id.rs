@@ -37,6 +37,7 @@ fn deletion_then_same_path_recreation_gets_a_new_remote_source_id() {
         .create(workspace.to_str().unwrap(), "Shared", false)
         .unwrap();
     assert!(created.details["created"].as_bool().unwrap_or(false));
+    let workspace = workspace.canonicalize().unwrap();
     let workspace_id = created.catalog.workspaces[0].id.clone();
     let first_source = registry
         .remote_source_id(&workspace_id, &workspace)
@@ -73,4 +74,29 @@ fn deletion_then_same_path_recreation_gets_a_new_remote_source_id() {
     );
 
     let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn changing_a_registration_path_never_transfers_an_existing_publication() {
+    let root = fixture_root();
+    fs::create_dir_all(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    let config = root.join("catalog.json");
+    let registry = WorkspaceRegistry::new(config.clone(), root.clone());
+    let first = root.join("first");
+    let second = root.join("second");
+    fs::create_dir_all(&second).unwrap();
+    let created = registry.create(first.to_str().unwrap(), "First", false).unwrap();
+    let id = &created.catalog.workspaces[0].id;
+    registry.set_remote_shared(id, &first, "paired", true).unwrap();
+    let original = fs::read(&config).unwrap();
+    let mut changed: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    changed["workspaces"][0]["path"] = serde_json::json!(second);
+    fs::write(&config, serde_json::to_vec(&changed).unwrap()).unwrap();
+    assert!(registry.load().unwrap().remote_share(id, "paired").is_none());
+    registry.set_remote_shared(id, &second, "paired", false).unwrap();
+    let disabled: serde_json::Value = serde_json::from_slice(&fs::read(&config).unwrap()).unwrap();
+    assert!(disabled["workspaces"][0]["remote_enabled_for"].is_null());
+    assert!(registry.set_remote_shared(id, &second, "paired", true).unwrap().catalog.remote_share(id,"paired").is_some());
+    fs::remove_dir_all(root).unwrap();
 }

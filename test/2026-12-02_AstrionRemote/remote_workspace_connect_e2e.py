@@ -432,7 +432,7 @@ def wait_task(
         data = host["direct"].request(
             "GET", f"/api/tasks/{task_id}?workspace_id=default"
         ).json()["data"]
-        return data if data.get("status") in ("succeeded", "failed", "cancelled") else None
+        return data if data.get("status") in ("succeeded", "failed", "cancelled", "stopped") else None
 
     state = wait_for(f"task {task_id} terminal state", terminal, timeout=timeout)
     if not allow_failure:

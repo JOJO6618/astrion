@@ -55,6 +55,10 @@ impl WorkspaceRegistry {
         Self { path, resources }
     }
 
+    pub(crate) fn lock_publication(&self) -> io::Result<std::sync::MutexGuard<'static, ()>> {
+        CATALOG_WRITES.lock().map_err(|_| io::Error::other("Workspace catalog lock unavailable"))
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -212,7 +216,7 @@ impl WorkspaceRegistry {
             if catalog.by_id(id).ok_or(RegistryError::Missing)?.path != expected_path {
                 return Err(RegistryError::Invalid("Workspace registration changed"));
             }
-            if catalog.remote_share(id, namespace).is_some() == enabled {
+            if enabled && catalog.remote_share(id, namespace).is_some() {
                 return Ok((json!({"enabled":enabled}), false));
             }
             if enabled
@@ -232,11 +236,15 @@ impl WorkspaceRegistry {
                     if enabled {
                         registration_uuid(item);
                         item["remote_enabled_for"] = namespace.into();
+                        item["remote_published_root"] = json!(expected_path);
                         item["remote_activation"] = json!(uuid::Uuid::new_v4());
                     } else {
-                        item.as_object_mut()
-                            .expect("normalized workspace")
-                            .remove("remote_enabled_for");
+                        if item["remote_enabled_for"] != namespace {
+                            return Ok((json!({"enabled":false}), false));
+                        }
+                        let entry = item.as_object_mut().expect("normalized workspace");
+                        entry.remove("remote_enabled_for");
+                        entry.remove("remote_published_root");
                     }
                     return Ok((json!({"enabled":enabled}), true));
                 }
@@ -292,9 +300,7 @@ impl WorkspaceRegistry {
         &self,
         edit: impl FnOnce(&mut Value) -> Result<(Value, bool), RegistryError>,
     ) -> Result<RegistryChange, RegistryError> {
-        let _guard = CATALOG_WRITES
-            .lock()
-            .map_err(|_| io::Error::other("Workspace catalog lock unavailable"))?;
+        let _guard = self.lock_publication()?;
         let mut raw = match fs::read(&self.path) {
             Ok(bytes) => serde_json::from_slice::<Value>(&bytes).map_err(io::Error::from)?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {

@@ -34,6 +34,7 @@ interface SummaryFile {
   removed?: number;
   lines?: any[];
   truncated?: boolean;
+  remote_source?: { binding: string; device: string; workspace: string };
 }
 
 const files = computed<SummaryFile[]>(() => {
@@ -52,7 +53,11 @@ const totals = computed(() => {
 });
 
 // ---------------- 弹窗状态 ----------------
-const activePath = ref<string | null>(null);
+function fileKey(file: SummaryFile): string {
+  return JSON.stringify([file.remote_source?.binding, file.path]);
+}
+
+const activeKey = ref<string | null>(null);
 const pinned = ref(false);
 const cardRef = ref<HTMLElement | null>(null);
 const anchorEl = ref<HTMLElement | null>(null);
@@ -63,8 +68,8 @@ let openTimer: ReturnType<typeof setTimeout> | null = null;
 let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
 const activeFile = computed<SummaryFile | null>(() => {
-  if (!activePath.value) return null;
-  return files.value.find((f) => f.path === activePath.value) || null;
+  if (!activeKey.value) return null;
+  return files.value.find((f) => fileKey(f) === activeKey.value) || null;
 });
 
 // ---------------- 弹窗定位（桌面端） ----------------
@@ -144,7 +149,7 @@ function computePanelStyle() {
 let suppressOpenUntil = 0;
 
 function onScrollCapture(e: Event) {
-  if (!activePath.value) return;
+  if (!activeKey.value) return;
   const target = e.target as Element | null;
   const isInsidePanel = target instanceof Element && !!target.closest('.es-modal');
   if (isInsidePanel && pinned.value) return;
@@ -153,7 +158,7 @@ function onScrollCapture(e: Event) {
 }
 
 function onResizeClose() {
-  if (!activePath.value) return;
+  if (!activeKey.value) return;
   suppressOpenUntil = Date.now() + 250;
   close();
 }
@@ -175,7 +180,7 @@ function clearCloseTimer() {
 function open(path: string, pin: boolean, rowEl: HTMLElement | null = null) {
   clearOpenTimer();
   clearCloseTimer();
-  activePath.value = path;
+  activeKey.value = path;
   pinned.value = pin;
   anchorEl.value = rowEl;
   computePanelStyle();
@@ -187,7 +192,7 @@ const HOVER_OPEN_DELAY = 600;
 function scheduleOpen(path: string, rowEl: HTMLElement | null) {
   clearOpenTimer();
   if (Date.now() < suppressOpenUntil) return;
-  if (activePath.value) {
+  if (activeKey.value) {
     // 弹窗已打开：鼠标移到另一行，瞬间切换（重新定位 + 换内容）
     open(path, false, rowEl);
     return;
@@ -199,7 +204,7 @@ function scheduleClose() {
   if (pinned.value) return;
   clearCloseTimer();
   closeTimer = setTimeout(() => {
-    activePath.value = null;
+    activeKey.value = null;
   }, 200);
 }
 
@@ -232,17 +237,17 @@ function close() {
   clearOpenTimer();
   clearCloseTimer();
   pinned.value = false;
-  activePath.value = null;
+  activeKey.value = null;
   anchorEl.value = null;
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && activePath.value) {
+  if (e.key === 'Escape' && activeKey.value) {
     close();
   }
 }
 
-watch(activePath, (v) => {
+watch(activeKey, (v) => {
   if (v) {
     window.addEventListener('keydown', onKeydown);
     // 窗口缩放：直接关闭（钉死位置可能跑出视口），不做重算
@@ -302,13 +307,14 @@ function lineNumber(line: any): string {
     <div class="edit-summary-card__list">
       <div
         v-for="file in files"
-        :key="file.path"
+        :key="fileKey(file)"
         class="edit-summary-card__row"
-        :class="{ 'is-active': pinned && activePath === file.path }"
-        @mouseenter="onRowMouseEnter(file.path, $event)"
+        :class="{ 'is-active': pinned && activeKey === fileKey(file) }"
+        @mouseenter="onRowMouseEnter(fileKey(file), $event)"
         @mouseleave="onRowMouseLeave"
-        @click.stop="onRowClick(file.path, $event)"
+        @click.stop="onRowClick(fileKey(file), $event)"
       >
+        <span v-if="file.remote_source" class="es-source">{{ file.remote_source.device }} · {{ file.remote_source.workspace }}</span>
         <span class="edit-summary-card__path" :title="file.path">{{ file.path }}</span>
         <span class="edit-summary-card__delta">
           <span class="edit-summary-plus">+{{ file.added || 0 }}</span>
@@ -357,16 +363,17 @@ function lineNumber(line: any): string {
               <template v-for="(line, i) in activeFile.lines" :key="i">
                 <div v-if="line.type === 'sep'" class="es-diff-sep" aria-hidden="true">⋮</div>
                 <div v-else class="es-diff-line" :class="lineClass(line)">
+                  <span v-if="activeFile.remote_source" class="es-source">{{ activeFile.remote_source.device }} · {{ activeFile.remote_source.workspace }}</span>
                   <span class="es-diff-line-number">{{ lineNumber(line) }}</span>
                   <span class="es-diff-marker">{{ lineMarker(line) }}</span>
                   <span class="es-diff-content">{{ line.content }}</span>
                 </div>
               </template>
-              <div v-if="activeFile.truncated" class="es-diff-note">
-                {{ $t('chat.diffTruncated') }}
-              </div>
             </template>
-            <div v-else class="es-diff-empty">{{ $t('chat.diffEmpty') }}</div>
+            <div v-if="activeFile.truncated" class="es-diff-note">
+              {{ $t(activeFile.remote_source ? 'input.remoteDiffIncomplete' : 'chat.diffTruncated') }}
+            </div>
+            <div v-else-if="!activeFile.lines?.length" class="es-diff-empty">{{ $t('chat.diffEmpty') }}</div>
           </div>
         </div>
       </div>
@@ -556,6 +563,12 @@ function lineNumber(line: any): string {
   align-items: flex-start;
   min-height: 20px;
   padding-right: 12px;
+}
+
+.es-source {
+  color: var(--text-secondary);
+  margin-inline: 6px;
+  overflow-wrap: anywhere;
 }
 
 .es-diff-line-number {

@@ -63,7 +63,11 @@ export function renderEnhancedToolResult(
     subAgent !== null
       ? subAgent
       : renderByTool(name, result, args, formatSearchTopic, formatSearchTime, formatSearchDomains);
-  return body(inner + errorBlock(resultErrorText(result)));
+  const source = result.remote_source;
+  const location = source && typeof source.device === 'string' && typeof source.workspace === 'string'
+    ? summary(source.device, source.workspace)
+    : '';
+  return body(location + inner + errorBlock(resultErrorText(result)));
 }
 
 function renderByTool(
@@ -120,6 +124,8 @@ function renderByTool(
       return renderVlmAnalyze(result, args);
     case 'ocr_image':
       return renderOcrImage(result, args);
+    case 'view_video':
+      return renderViewVideo(result, args);
     case 'view_image':
       return renderViewImage(result, args);
     // 终端类
@@ -334,7 +340,7 @@ function renderBrowserTool(name: string, result: any, args: any): string {
   if (result.screenshot_path) add(B('screenshot'), result.screenshot_path);
   // 与 view_image 一致：结果里直接显示截图原图（点击由消息区事件委托开灯箱）。
   const shotUrl =
-    result.screenshot_path && result.success !== false
+    result.screenshot_path && result.success !== false && !result.remote_source
       ? withWorkspaceScope(`/api/file/content?path=${encodeURIComponent(result.screenshot_path)}`)
       : '';
   const snap = result.snapshot;
@@ -360,7 +366,7 @@ function renderExtractWebpage(result: any, args: any): string {
 function renderSaveWebpage(result: any, args: any): string {
   return meta(
     param(L('url'), args.url || result.url),
-    param(L('savePath'), args.save_path || result.path),
+    param(L('savePath'), args.target_path || args.save_path || result.path),
     pendingStatus(result)
   );
 }
@@ -382,7 +388,7 @@ function renderWriteFile(result: any, args: any): string {
   let html = meta(param(L('path'), path), param(L('mode'), writeMode), pendingStatus(result));
 
   // 显示写入的内容
-  if (result.success && content) {
+  if (result.success && content && !result.remote_source) {
     html += '<div class="tool-result-diff scrollable">';
     String(content)
       .split('\n')
@@ -509,13 +515,30 @@ function renderOcrImage(result: any, args: any): string {
   );
 }
 
+function storedMediaUrl(result: any, kind: string): string {
+  const ref = result.media_ref;
+  if (result.success !== true || ref?.kind !== kind || typeof ref.media_id !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(ref.media_id)) return '';
+  return withWorkspaceScope(`/api/conversations/media/${encodeURIComponent(ref.media_id)}`);
+}
+
+function renderViewVideo(result: any, args: any): string {
+  const url = storedMediaUrl(result, 'video');
+  const path = args.path || result.path;
+  const size = result.size || result.media_ref?.size;
+  return meta(param(L('path'), path), pendingStatus(result)) +
+    summary(size > 0 ? lv(L('size'), formatBytes(size)) : '') +
+    (url ? `<div class="tool-result-video"><video controls playsinline preload="none" src="${escapeHtml(url)}"></video></div>` : '');
+}
+
 function renderViewImage(result: any, args: any): string {
   const path = args.image_path || args.path || result.path || '';
   const size = result.size || result.file_size || 0;
   // 优先用结果自带 URL；否则按 path 走文件内容接口加载原图
   // （host 模式支持绝对路径，docker/web 模式限工作区相对路径，与工具本身的路径约束一致）
   let imageUrl = result.image_url || result.url || '';
-  if (!imageUrl && path && result.success !== false) {
+  if (result.remote_source || result.media_ref?.remote_source) {
+    imageUrl = storedMediaUrl(result, 'image');
+  } else if (!imageUrl && path && result.success !== false) {
     imageUrl = withWorkspaceScope(`/api/file/content?path=${encodeURIComponent(path)}`);
   }
   return (

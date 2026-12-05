@@ -121,6 +121,13 @@ pub(crate) struct PendingEdit {
 }
 
 impl ActorCapture {
+    pub(crate) fn into_process_capture(self) -> crate::process_runtime::Capture {
+        Box::new(move |root, paths| {
+            let pending = self.begin(root, paths)?;
+            Ok(Box::new(move || pending.finish().map(|()| None)))
+        })
+    }
+
     pub(crate) fn for_actor(
         store: &Store,
         workspace: &str,

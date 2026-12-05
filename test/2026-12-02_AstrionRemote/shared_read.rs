@@ -60,7 +60,7 @@ impl Fixture {
         }
         Self {
             base,
-            workspace,
+            workspace: workspace.canonicalize().unwrap(),
             data,
         }
     }
@@ -267,7 +267,7 @@ fn shared_read_rejects_a_workspace_located_inside_device_data() {
     fs::create_dir_all(&workspace).unwrap();
     fs::write(workspace.join("notes.txt"), "READ_MARKER_BETA\n").unwrap();
     let error = shared_read(
-        &workspace,
+        &workspace.canonicalize().unwrap(),
         &root,
         ExecutionPolicy::default(),
         &Fixture::read_request(json!({"path": "notes.txt", "type": "read"})),
@@ -330,4 +330,53 @@ fn shared_read_direct_environment_requires_device_policy() {
             .unwrap()
             .contains("READ_MARKER_BETA")
     );
+}
+
+#[test]
+fn shared_media_reads_bounded_chunks_with_a_whole_file_checksum() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use ring::digest::{SHA256, digest};
+    let fixture = Fixture::new(true);
+    let chunk = crate::tools::shared_media::CHUNK;
+    let content = vec![13u8; chunk + 137];
+    fs::write(fixture.workspace.join("sample.png"), &content).unwrap();
+    let read = |path: &str, offset: usize| fixture.call(json!({"operation":"view_image","arguments":{"path":path},"environment":{"execution_mode":"sandbox","network_access":"restricted"},"offset":offset}));
+    let first = read("sample.png", 0).unwrap();
+    let second = read("sample.png", chunk).unwrap();
+    assert_eq!(first["sha256"], STANDARD.encode(digest(&SHA256, &content)));
+    assert_eq!(STANDARD.decode(first["bytes"].as_str().unwrap()).unwrap(), content[..chunk]);
+    assert_eq!(STANDARD.decode(second["bytes"].as_str().unwrap()).unwrap(), content[chunk..]);
+    assert!(read("sample.png", 1).is_err());
+    fs::write(fixture.data.join("private.png"), b"private").unwrap();
+    for path in ["device-data/private.png", "../sample.png", "notes.txt"] {
+        assert!(read(path, 0).is_err());
+    }
+}
+
+#[test]
+fn shared_git_reports_only_changes_in_the_shared_repository() {
+    use std::process::Command;
+    let fixture = Fixture::new(true);
+    let root = fixture.workspace.canonicalize().unwrap();
+    for args in [
+        vec!["init", "-q"],
+        vec!["add", "notes.txt", "device-data/device-secret.txt"],
+        vec!["-c", "user.name=test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture"],
+    ] {
+        assert!(Command::new("git").current_dir(&root).args(args).status().unwrap().success());
+    }
+    fs::write(root.join("notes.txt"), "public change\n").unwrap();
+    fs::write(root.join("device-data/device-secret.txt"), "private change\n").unwrap();
+    let read = |root: &std::path::Path, operation| shared_read(root, &fixture.data,
+        ExecutionPolicy::default(), &json!({"operation":operation, "options":{}})).unwrap();
+    assert_eq!(read(&root, "git_summary")["data"]["has_git"], true);
+    let response = read(&root, "git_diff");
+    let diff = &success(&response)["data"];
+    assert!(diff["project_path"].is_null());
+    assert_eq!(diff["files"].as_array().unwrap().len(), 1);
+    assert_eq!(diff["files"][0]["path"], "notes.txt");
+    assert!(diff.to_string().contains("public change"));
+    assert!(!diff.to_string().contains("private change"));
+    assert_eq!(diff["incomplete"], true);
+    assert_eq!(read(&root.join("nested"), "git_diff")["data"]["has_git"], false);
 }

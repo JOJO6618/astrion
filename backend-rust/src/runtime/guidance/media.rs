@@ -183,9 +183,13 @@ pub(crate) fn store_tool_media(
     path: &str, kind: &str, mime: &str,
 ) -> Result<Value, String> {
     let (bytes, mime) = read_tool_media(data, workspace, execution_root, aliases, path, kind, mime)?;
-    let hash = crate::conversation_transfer::sha256(&bytes);
+    store_verified_media(data, &bytes, &mime, kind, Some(path))
+}
+
+pub(crate) fn store_verified_media(data: &Path, bytes: &[u8], mime: &str, kind: &str, source: Option<&str>) -> Result<Value, String> {
+    let hash = crate::conversation_transfer::sha256(bytes);
     let mut storage = Storage::open(data).map_err(|error| error.to_string())?;
-    let reference = storage.put(&hash, &bytes, &mime, kind, Some(path)).map_err(|error| error.to_string())?;
+    let reference = storage.put(&hash, bytes, mime, kind, source).map_err(|error| error.to_string())?;
     storage.publish_index().map_err(|error| error.to_string())?;
     Ok(reference)
 }

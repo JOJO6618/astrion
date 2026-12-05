@@ -109,6 +109,12 @@ pub(super) fn public_record(record: &Record) -> Value {
         public["worktree"] = json!({"mode":worktree["mode"],"branch":worktree["branch"],
             "directory":record["execution_root"].as_str().or_else(|| string(record, "working_dir"))});
     }
+    if let Some(value) = record.get("rust_remote")
+        && let Ok(remote) = serde_json::from_value::<crate::runtime::remote_child::RemoteChild>(value.clone())
+    {
+        public["remote_source"] = json!({"device":remote.parent.target.device_name,"workspace":remote.parent.target.name});
+        public["working_dir"] = json!(remote.display_path());
+    }
     public
 }
 

@@ -159,7 +159,6 @@
                       {{ $t('input.copyBranchName') }}
                     </button>
                     <WorktreeMenu
-                      v-if="!remoteTarget"
                       :busy="streamingMessage || compressing"
                       @open="openWorktreeDialog"
                     />
@@ -746,6 +745,7 @@
     <WorktreeDialog
       v-if="!chatMode"
       :open="worktreeDialogOpen"
+      :remote-binding-id="remoteTarget?.id"
       :conversation-id="currentConversationId"
       :workspace-id="currentHostWorkspaceId || ''"
       :busy="streamingMessage || compressing"
@@ -1329,6 +1329,10 @@ const closeWorktreeDialog = () => {
   worktreeDialogOpen.value = false;
   nextTick(() => worktreeMenuRef.value?.focus());
 };
+
+watch(() => remoteTarget.value?.id, () => {
+  worktreeDialogOpen.value = false;
+});
 
 const closeProjectGitMenu = () => {
   projectGitMenuOpen.value = null;

@@ -144,6 +144,7 @@ dependencies = [
 name = "astrion-remote-device"
 version = "0.1.0"
 dependencies = [
+ "astrion-linux-sandbox",
  "base64 0.22.1",
  "cap-fs-ext",
  "cap-std",
@@ -155,6 +156,8 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "serde_yaml_ng",
+ "time",
  "tokio",
  "url",
  "uuid",

@@ -77,8 +77,10 @@ impl Save {
         if write["success"] != true {
             return write;
         }
-        json!({"success":true,"url":self.url,"path":write["path"].as_str().unwrap_or(&self.target),
-            "char_count":self.characters,"byte_size":self.bytes,"extract_method":self.method,"message":"网页已保存。"})
+        let mut result = json!({"success":true,"url":self.url,"path":write["path"].as_str().unwrap_or(&self.target),
+            "char_count":self.characters,"byte_size":self.bytes,"extract_method":self.method,"message":"网页已保存。"});
+        if let Some(error) = write.get("history_error") { result["history_error"] = error.clone(); }
+        result
     }
 }
 

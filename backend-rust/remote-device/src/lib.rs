@@ -1,6 +1,9 @@
 //! Shared identity and device-side policy for Astrion Remote.
 pub mod catalog;
+pub mod edit_authorization;
 pub mod private_read;
+mod project_state;
+pub use project_state::project_call_hash;
 pub mod identity;
 pub mod session;
 pub mod link;
