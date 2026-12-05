@@ -46,12 +46,13 @@ pub(super) fn verify_ref(path: &Path, reference: &str) -> Result<String> {
 }
 
 pub(super) fn branch(path: &Path) -> Result<String> {
-    let result = command(path).read_optional(["symbolic-ref", "--short", "-q", "HEAD"])?;
-    Ok(
-        String::from_utf8_lossy(result.as_deref().unwrap_or_default())
-            .trim()
-            .to_owned(),
-    )
+    let result = command(path).read_optional(["symbolic-ref", "-q", "HEAD"])?;
+    let reference = String::from_utf8_lossy(result.as_deref().unwrap_or_default());
+    let reference = reference.trim();
+    Ok(reference
+        .strip_prefix("refs/heads/")
+        .unwrap_or(reference)
+        .to_owned())
 }
 
 pub(super) fn local_path(raw: &[u8]) -> Result<PathBuf> {
