@@ -97,17 +97,6 @@ impl DeviceStore {
         .map_err(io::Error::other)
     }
 
-    pub fn revoke_grant(&self, id: &str) -> io::Result<bool> {
-        self.db()?
-            .execute(
-                "DELETE FROM grants WHERE (source,relay,peer_key,share) IN
-            (SELECT source,relay,peer_key,share FROM grant_labels WHERE id=?)",
-                [id],
-            )
-            .map(|count| count == 1)
-            .map_err(io::Error::other)
-    }
-
     fn remembered(&self, source: &str, relay: &str, ws: &RemoteWorkspace) -> io::Result<bool> {
         self.db()?.query_row("SELECT EXISTS(SELECT 1 FROM grants WHERE source=? AND relay=? AND peer_key=? AND share=?)",params![source,relay,ws.fingerprint,ws.share],|r|r.get(0)).map_err(io::Error::other)
     }
@@ -245,6 +234,42 @@ impl Catalog {
         }
         Ok(Some(target))
     }
+    /// An approval dialog opened in another conversation before revocation must
+    /// not be able to recreate the permission from a delayed user response.
+    pub fn revoke_grant(&mut self, store: &DeviceStore, id: &str) -> io::Result<bool> {
+        let revoked = {
+            use rusqlite::OptionalExtension;
+            store
+                .db()?
+                .query_row(
+                    "DELETE FROM grants WHERE (source,relay,peer_key,share) IN
+                 (SELECT source,relay,peer_key,share FROM grant_labels WHERE id=?)
+                 RETURNING source,relay,peer_key,share",
+                    [id],
+                    |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, String>(1)?,
+                            row.get::<_, String>(2)?,
+                            row.get::<_, String>(3)?,
+                        ))
+                    },
+                )
+                .optional()
+                .map_err(io::Error::other)?
+        };
+        let Some((source, relay, fingerprint, share)) = revoked else {
+            return Ok(false);
+        };
+        self.pending.retain(|_, request| {
+            !(request.scope.source == source
+                && request.relay == relay
+                && request.workspace.fingerprint == fingerprint
+                && request.workspace.share == share)
+        });
+        Ok(true)
+    }
+
     pub fn disconnect(&mut self, scope: &Scope) {
         self.lists.remove(scope);
         self.pending.retain(|_, req| &req.scope != scope);

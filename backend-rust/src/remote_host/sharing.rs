@@ -127,6 +127,46 @@ pub(super) async fn directory(State(host): State<RemoteHost>) -> Result<Json<Val
     })
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PeerWorkspace {
+    device: String,
+    share: String,
+}
+
+pub(super) async fn verify(
+    State(host): State<RemoteHost>,
+    Json(peer): Json<PeerWorkspace>,
+) -> Result<Json<Value>, ApiError> {
+    let link = host
+        .0
+        .online_link
+        .lock()
+        .map_err(|_| storage(io::Error::other("Device link unavailable")))?
+        .clone()
+        .ok_or_else(|| failure(StatusCode::CONFLICT, "Device not paired"))?;
+    let workspace = link
+        .directory()
+        .await
+        .map_err(storage)?
+        .into_iter()
+        .find(|ws| ws.device == peer.device && ws.share == peer.share)
+        .ok_or_else(|| failure(StatusCode::NOT_FOUND, "Shared workspace unavailable"))?;
+    link.verify_workspace(&workspace).await.map_err(storage)?;
+    let _guard = host.0.pairing.lock().await;
+    let info = host.store().map_err(storage)?.info().map_err(storage)?;
+    if !info.is_some_and(|d| {
+        d.id == link.identity().id
+            && d.relay == link.identity().relay
+            && d.fingerprint == link.identity().fingerprint
+    }) {
+        return Err(failure(StatusCode::CONFLICT, "Device pairing changed"));
+    }
+    Ok(Json(
+        json!({"success":true,"verified":true,"device":workspace.device,"share":workspace.share}),
+    ))
+}
+
 pub(super) async fn status(
     State(host): State<RemoteHost>,
     Path(id): Path<String>,
@@ -182,9 +222,12 @@ pub(super) async fn revoke_grant(
     State(host): State<RemoteHost>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    host.store()
-        .map_err(storage)?
-        .revoke_grant(&id)
+    let store = host.store().map_err(storage)?;
+    host.0
+        .catalog
+        .lock()
+        .map_err(|_| storage(io::Error::other("Catalog unavailable")))?
+        .revoke_grant(&store, &id)
         .map_err(storage)?;
     host.snapshot().map_err(storage)
 }
