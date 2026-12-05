@@ -35,6 +35,26 @@ export const gitMethods = {
     window.clearInterval(this.projectGitSummaryRefreshTimer);
     this.projectGitSummaryRefreshTimer = null;
   },
+  async disconnectRemoteWorkspace(bindingId) {
+    const workspace = this.currentHostWorkspaceId;
+    const conversation = this.currentConversationId;
+    const epoch = conversationViewEpoch(this);
+    if (!workspace || !conversation || this.projectGitSummary?.remote?.id !== bindingId) return;
+    try {
+      const response = await fetch(`/api/remote/workspaces/${encodeURIComponent(workspace)}/conversations/${encodeURIComponent(conversation)}/disconnect`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ binding_id: bindingId })
+      });
+      if (!response.ok) throw new Error(t(response.status === 409 ? 'input.remoteChanged' : 'input.remoteDisconnectFailed'));
+      if (conversationViewEpoch(this) !== epoch) return;
+      this.projectGitSummary = this.gitChangesDiff = null;
+      this.gitChangesPanelOpen = false;
+      this._projectGitRequestOwner = null;
+      this.projectGitSummaryRefreshing = false;
+      await Promise.all([this.refreshProjectGitSummary(), this.refreshConversationSnapshot()]);
+    } catch (error) {
+      if (conversationViewEpoch(this) === epoch) this.uiPushToast({ title: t('input.remoteDisconnect'), message: error.message, type: 'error' });
+    }
+  },
   async refreshProjectGitSummary() {
     const epoch = conversationViewEpoch(this);
     const cid = this.currentConversationId || '';
@@ -67,11 +87,16 @@ export const gitMethods = {
         this.gitChangesDiff = null;
         return;
       }
+      if (this.projectGitSummary?.remote?.id !== payload.data?.remote?.id) {
+        this._gitDiffRequestOwner = null;
+        this.gitChangesDiff = null;
+        this.gitChangesError = '';
+      }
       this.projectGitSummary = payload.data || null;
       if (
         cid &&
         worktreeStore.scope === `${workspaceId}:${cid}` &&
-        worktreeStore.enabled &&
+        !payload.data?.remote && worktreeStore.enabled &&
         !worktreeStore.busy
       ) {
         worktreeStore.branch = payload.data?.branch || '';

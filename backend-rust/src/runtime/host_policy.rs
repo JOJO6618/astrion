@@ -7,7 +7,7 @@ use crate::{
     approval::ExecutionMode,
     process_runtime::policy::{DEFAULT_DENY_PATHS, DEFAULT_DENY_REGEX, WINDOWS_DENY_PATHS,
         blocking_config, blocking_patch, blocking_path, expand, read_object, strings},
-    tools::read_file::HostFileRoot,
+    tools::HostFileRoot,
     workspace_catalog::RegisteredWorkspace,
 };
 

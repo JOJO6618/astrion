@@ -779,11 +779,11 @@ def run_acceptance(root: Path, evidence: Path | None = None) -> list[str]:
             and CALL_OPENED in item["results"]
         )
         assert LIST in opened_request["tools"], opened_request["tools"]
-        assert CONNECT not in opened_request["tools"], opened_request["tools"]
+        assert CONNECT in opened_request["tools"], opened_request["tools"]
         assert all(name == LIST for name in provider.calls), provider.calls
         evidence_lines.append("remote_workspace_opened_device_online_target=ok")
         evidence_lines.append("remote_workspace_only_open_workspace=ok")
-        evidence_lines.append("remote_workspace_no_connect_or_command=ok")
+        evidence_lines.append("remote_workspace_connect_available_without_command=ok")
         base.step("Same conversation listed the opened device target and no path/command")
 
         # Revoking the share must keep the device visible but empty again.

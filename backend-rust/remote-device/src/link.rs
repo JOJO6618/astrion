@@ -181,22 +181,25 @@ impl DeviceLink {
         result
     }
 
-    pub async fn heartbeat(&self) -> io::Result<()> {
+    pub async fn heartbeat(&self, read: impl Fn(&str, &Value) -> Value) -> io::Result<()> {
         let shares = self
             .store
             .shares()?
             .into_iter()
             .map(|s| json!({"id":s.id,"name":s.name}))
             .collect::<Vec<_>>();
-        self.publish_shares(&shares, |id| {
-            Ok(self.store.shares()?.iter().any(|s| s.id == id))
-        })
+        self.publish_shares(
+            &shares,
+            read,
+            |id| Ok(self.store.shares()?.iter().any(|s| s.id == id)),
+        )
         .await
     }
 
     pub async fn publish_shares(
         &self,
         shares: &[Value],
+        read: impl Fn(&str, &Value) -> Value,
         still_shared: impl Fn(&str) -> io::Result<bool>,
     ) -> io::Result<()> {
         use crate::workspace_proof::Challenge;
@@ -217,7 +220,16 @@ impl DeviceLink {
                 && challenge.device == self.info.id
                 && still_shared(&challenge.share)?
             {
-                let proof = self.store.workspace_proof(&self.info, &challenge)?;
+                let mut proof = self.store.workspace_proof(&self.info, &challenge)?;
+                if let Some(packet) = &challenge.read {
+                    let cipher = self.store.read_cipher(&self.info, &packet.sender)?;
+                    let args = cipher.open(&self.info.relay, &challenge, false, packet)?;
+                    let value = read(&challenge.share, &args);
+                    if !still_shared(&challenge.share)? {
+                        continue;
+                    }
+                    proof.read = Some(cipher.seal(&self.info.relay, &challenge, true, &value)?);
+                }
                 // A controller may have disconnected while this heartbeat was in flight.
                 let _ = self
                     .post::<Value>("/device/workspace/proof", &proof, CONTROL_LIMIT)
@@ -227,9 +239,10 @@ impl DeviceLink {
         Ok(())
     }
 
-    pub async fn verify_workspace(&self, target: &RemoteWorkspace) -> io::Result<()> {
+    pub async fn verify_workspace(&self, target: &RemoteWorkspace) -> io::Result<String> {
         use crate::workspace_proof::{Challenge, Proof};
         let challenge = Challenge {
+            read: None,
             source: self.info.id.clone(),
             device: target.device.clone(),
             share: target.share.clone(),
@@ -238,7 +251,39 @@ impl DeviceLink {
         let proof: Proof = self
             .post("/device/workspace/verify", &challenge, CONTROL_LIMIT)
             .await?;
-        challenge.verify(&self.info.relay, &target.fingerprint, &proof)
+        challenge.verify(&self.info.relay, &target.fingerprint, &proof)?;
+        Ok(proof.public_key)
+    }
+
+    pub async fn read_workspace(
+        &self,
+        target: &RemoteWorkspace,
+        peer_key: &str,
+        args: &Value,
+    ) -> io::Result<Value> {
+        use crate::workspace_proof::{Challenge, Proof};
+        let mut challenge = Challenge {
+            source: self.info.id.clone(),
+            device: target.device.clone(),
+            share: target.share.clone(),
+            nonce: uuid::Uuid::new_v4().simple().to_string(),
+            read: None,
+        };
+        let cipher = self.store.read_cipher(&self.info, peer_key)?;
+        challenge.read = Some(cipher.seal(&self.info.relay, &challenge, false, args)?);
+        let proof: Proof = self
+            .post("/device/workspace/verify", &challenge, 1024 * 1024)
+            .await?;
+        challenge.verify(&self.info.relay, &target.fingerprint, &proof)?;
+        cipher.open(
+            &self.info.relay,
+            &challenge,
+            true,
+            proof
+                .read
+                .as_ref()
+                .ok_or_else(|| io::Error::other("Peer does not support encrypted reads"))?,
+        )
     }
 
     pub async fn directory(&self) -> io::Result<Vec<RemoteWorkspace>> {

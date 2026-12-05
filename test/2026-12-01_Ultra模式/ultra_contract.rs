@@ -441,7 +441,7 @@ async fn guidance_items_apply_the_selection_captured_when_queued() {
     queued.guidance_inherited = 0;
     {
         let store = fixture.runtime.store().expect("store");
-        crate::runtime::guidance::consume(&store, &queued, &[], 2.0).expect("consume guidance");
+        crate::runtime::guidance::consume(&store, &queued, &[], 2.0, false).expect("consume guidance");
     }
 
     let document = fixture.document(&conversation);

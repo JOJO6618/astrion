@@ -203,6 +203,7 @@ export const TOOL_ICON_MAP = Object.freeze({
   todo_update_task: 'check',
   terminal_input: 'keyboard',
   list_remote_workspaces: 'screenShare',
+  connect_remote_workspace: 'screenShare',
   terminal_session: 'monitor',
   terminal_snapshot: 'scan',
   unfocus_file: 'eye',

@@ -96,6 +96,7 @@ impl ApprovalStore {
             reason: None,
             review_error_code: None,
             decider: None,
+            remember_workspace: (request.approval_type == ApprovalType::RemoteWorkspace).then_some(false),
             remember_site: (request.approval_type == ApprovalType::BrowserAction).then_some(false),
             execution_claimed_at: None,
         };
@@ -164,7 +165,9 @@ impl ApprovalStore {
                 "This request requires automatic approval only",
             ));
         }
-        if remember_site && decision == Decision::Approved {
+        if remember_site && decision == Decision::Approved && item.request.approval_type == ApprovalType::RemoteWorkspace {
+            item.remember_workspace = Some(true);
+        } else if remember_site && decision == Decision::Approved {
             if item.request.approval_type != ApprovalType::BrowserAction
                 || matches!(item.request.tool_name.as_str(), "browser_evaluate" | "browser_fill_saved_login")
             {

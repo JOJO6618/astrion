@@ -1,0 +1,19 @@
+Astrion Remote Git/manual-disconnect E2E: PASS
+two_hosts_isolated_and_paired=ok
+approved_conversation_binding=ok
+git_summary.remote=device_b,workspace_b
+git_summary.branch=host-b-branch
+git_summary.additions=5
+git_summary.deletions=1
+git_diff.files=b-base.txt:1/1,b-only.txt:4/0
+git_diff.host_a_files_absent=ok
+stale_binding_disconnect.status=409
+stale_binding_disconnect.binding_intact=ok
+manual_disconnect.status=200
+manual_disconnect.binding=null
+manual_disconnect.history_role=user
+host_a_git_recovered.branch=host-a-branch
+host_a_git_recovered.remote_absent=ok
+subdir_git.has_git=false
+subdir_git.parent_branch_and_file_absent=ok
+fake_model_errors=0

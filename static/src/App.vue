@@ -332,6 +332,7 @@
               @fetch-host-workspaces="fetchHostWorkspaces"
               @open-goal-dialog="goalDialogOpen = true"
               @open-git-changes-panel="openGitChangesPanel"
+              @disconnect-remote="disconnectRemoteWorkspace"
             />
           </div>
         </main>

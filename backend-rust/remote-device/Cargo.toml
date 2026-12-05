@@ -5,6 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
+cap-std = "4"
+cap-fs-ext = "4"
 base64 = "0.22"
 rusqlite = { version = "0.37", features = ["bundled"] }
 ring = "0.17"
@@ -14,6 +16,11 @@ serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
 url = "2"
 uuid = { version = "1", features = ["v4"] }
+crypto_box = "0.9.1"
+ed25519-dalek = { version = "2.2.0", features = ["pkcs8"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry"] }

@@ -1,0 +1,22 @@
+Astrion Remote environment two-real-Host evidence: PASS
+host_count=2
+host_a=remote-connect-host-a
+host_b=remote-connect-host-b
+hosts_paired=ok
+host_b_workspace_shared=ok
+GET.environment.binding_id=present
+GET.environment.default=sandbox,restricted
+GET.environment.policy.allow_direct=false
+GET.environment.policy.allow_single_full_access=false
+source_a.before={"conversation.execution_mode": "sandbox", "conversation.network_permission": "restricted", "conversation.permission_mode": "approval", "device.policy": {"allow_direct": false, "allow_single_full_access": false}}
+PATCH.environment.network_access=full.status=200
+GET.environment.after_patch=sandbox,full
+GET.environment.after_patch.with_binding_id=sandbox,full
+PATCH.environment.execution_mode=direct.status=403
+PATCH.environment.stale_expected.status=409
+PATCH.environment.stale_binding.status=409
+GET.environment.after_rejected_patches=sandbox,full
+source_a.after={"conversation.execution_mode": "sandbox", "conversation.network_permission": "restricted", "conversation.permission_mode": "approval", "device.policy": {"allow_direct": false, "allow_single_full_access": false}}
+source_a.local_configuration_unchanged=ok
+GET.environment.after_disconnect.binding=null
+provider_errors=0

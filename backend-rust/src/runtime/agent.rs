@@ -72,6 +72,7 @@ async fn run_inner(
     loop {
         rounds += 1;
         if workflow {
+            messages.extend(runtime.take_remote_notices(task_id)?);
             runtime.queue_auto_compression(task_id)?;
             let preserve_input = std::mem::take(&mut before_first_request);
             if let Some(compacted) = runtime.compress_turn(task_id, &model, preserve_input).await? {
@@ -112,6 +113,7 @@ async fn run_inner(
         } else {
             None
         };
+        let requested_binding = if workflow { runtime.remote_binding(task_id)? } else { None };
         let request = media::model_messages(with_instructions.as_deref().unwrap_or(&messages), &media_data, images, videos);
         let request = crate::mcp::model_messages(&request, images);
         let mut retries = crate::model::retry::TurnRetries::default();
@@ -190,7 +192,7 @@ async fn run_inner(
             }
             if workflow && (name == super::tool_loading::NAME || crate::tools::web::supports(name)
                 || super::knowledge_tools::is_managed(name) || media_allowed(name) || name == crate::tools::web::SAVE
-                || (runtime.remote_host.is_some() && name == astrion_remote_device::catalog::LIST)
+                || (runtime.remote_host.is_some() && matches!(name,astrion_remote_device::catalog::LIST|astrion_remote_device::catalog::CONNECT))
                 || super::worktree::supports(name) || matches!(name, conversation_tools::SEARCH | conversation_tools::REVIEW) || matches!(name, personalization::TOOL | personalization::CREATE_SKILL) || (name == vlm::NAME && !images && !videos)
                 || super::schedule_tools::supports(name) || name == easter_egg::NAME
                 || deferred.as_ref().is_some_and(|state| state.pending(name)))
@@ -286,7 +288,9 @@ async fn run_inner(
                 || (workflow && answer.is_none() && !crate::mcp::is_tool(&call.name)
                     && super::tool_categories::disabled_tool_names(&runtime.task_tool_categories(task_id)?.rows)
                         .any(|name| name == call.name));
-            let monitor = (workflow && call.error.is_none() && !call.interaction_denied && !tool_disabled
+            let remote=if workflow {runtime.remote_binding(task_id)?} else {None};
+            let target_changed = requested_binding.as_ref().map(|b| &b.id) != remote.as_ref().map(|b| &b.id);
+            let monitor = (!target_changed && remote.is_none() && workflow && call.error.is_none() && !call.interaction_denied && !tool_disabled
                 && matches!(call.name.as_str(), "read_file" | WRITE_NAME | EDIT_NAME))
                 .then(|| (Runtime::process_monitor_id(), call.arguments.clone()));
             if let Some((id, args)) = &monitor {
@@ -298,6 +302,8 @@ async fn run_inner(
             let mut read_state = None;
             let mut result = if tool_disabled {
                 json!({"success":false,"error_code":"tool_disabled","error":super::tool_categories::DISABLED_MESSAGE})
+            } else if target_changed && !super::remote_connection::local_while_connected(&call.name) {
+                json!({"success":false,"error_code":"remote_binding_changed","error":"执行目标已在本轮请求期间变更，请核对当前工作区后重试。"})
             } else if let Some(error) = call.error {
                 error
             } else if call.interaction_denied {
@@ -307,6 +313,12 @@ async fn run_inner(
                     .unwrap_or_else(|| super::tool_loading::failure("当前对话未启用工具加载。"))
             } else if deferred.as_ref().is_some_and(|state| state.pending(&call.name)) {
                 super::tool_loading::blocked(&call.name)
+            } else if workflow && call.name == astrion_remote_device::catalog::CONNECT {
+                if !independent_tool {json!({"success":false,"error":"请在单独的工具批次切换远程工作区。"})} else {
+                    runtime.connect_remote(task_id, &call.id, &call.arguments, &batch, requested_binding.as_ref().map(|binding| binding.id.as_str())).await.unwrap_or_else(|error|json!({"success":false,"error":error}))
+                }
+            } else if let Some(binding)=&remote && !super::remote_connection::local_while_connected(&call.name) {
+                runtime.route_bound_tool(task_id,binding,&call.name,&call.arguments).await
             } else if workflow && call.name == easter_egg::NAME {
                 if runtime.can_edit_settings(task_id).unwrap_or(false) {
                     easter_egg::execute(&call.arguments,super::now())

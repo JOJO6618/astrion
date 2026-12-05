@@ -12,6 +12,7 @@ pub enum ApprovalType {
     FullAccess,
     DirectExecution,
     BrowserAction,
+    RemoteWorkspace,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -40,6 +41,9 @@ pub fn resolve_approval_requirements(
     approval_type: ApprovalType,
     allow_auto_approve_full_access: bool,
 ) -> Result<ApprovalRequirements, ApprovalError> {
+    if approval_type == ApprovalType::RemoteWorkspace {
+        return Ok(ApprovalRequirements {auto_review_required:false,human_approval_required:true});
+    }
     if permission_mode == PermissionMode::ReadOnly {
         return Err(ApprovalError::Invalid(
             "Read-only tasks cannot request tool approval",
@@ -195,6 +199,7 @@ impl ToolRequest {
                     && matches!(self.tool_name.as_str(), "run_command" | "terminal_input" | "terminal_session" | "write_file" | "edit_file")
                     && self.browser_site.is_none()
             }
+            ApprovalType::RemoteWorkspace => self.tool_name == "connect_remote_workspace" && self.browser_site.is_none(),
             ApprovalType::BrowserAction => self
                 .browser_site
                 .as_deref()
@@ -307,6 +312,8 @@ pub struct Approval {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remember_site: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub remember_workspace: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub execution_claimed_at: Option<f64>,
 }
 
@@ -376,6 +383,7 @@ pub enum ExecutionAccess {
     FullAccessOnce,
     Direct,
     BrowserAction,
+    RemoteWorkspace,
 }
 
 /// Tool-specific authority returned after the second, launch-time check.
@@ -400,6 +408,7 @@ impl ExecutionScope {
             ApprovalType::FullAccess => ExecutionAccess::FullAccessOnce,
             ApprovalType::DirectExecution => ExecutionAccess::Direct,
             ApprovalType::BrowserAction => ExecutionAccess::BrowserAction,
+            ApprovalType::RemoteWorkspace => ExecutionAccess::RemoteWorkspace,
         }
     }
 }

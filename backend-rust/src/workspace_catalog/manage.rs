@@ -219,7 +219,7 @@ impl WorkspaceRegistry {
                 && catalog
                     .remote_shares
                     .values()
-                    .filter(|(_, owner)| owner == namespace)
+                    .filter(|(_, owner, _)| owner == namespace)
                     .count()
                     >= 256
             {
@@ -232,6 +232,7 @@ impl WorkspaceRegistry {
                     if enabled {
                         registration_uuid(item);
                         item["remote_enabled_for"] = namespace.into();
+                        item["remote_activation"] = json!(uuid::Uuid::new_v4());
                     } else {
                         item.as_object_mut()
                             .expect("normalized workspace")

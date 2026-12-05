@@ -2515,3 +2515,44 @@ async fn device_pages_are_sandboxed_and_never_served_as_account_pages() {
 // cases while reusing this file's in-process Relay/Host fixtures.
 #[path = "../2026-12-02_AstrionRemote_03/static_asset_burst.rs"]
 mod static_asset_burst;
+
+#[tokio::test]
+async fn pending_workspace_requests_expire_on_withdrawal_or_source_revocation() {
+    let (app, invite) = new_relay();
+    let admin = session_cookie(&signup(&app, "admin", Some(&invite)).await, "admin signup");
+    let (source, source_token) = pair_device(&app, &admin, "controller", "host").await;
+    let (target, target_token) = pair_device(&app, &admin, "project", "host").await;
+    let share = "11111111-1111-4111-8111-111111111111";
+    let shares = json!([{"id":share,"name":"project"}]);
+    for revoke_device in [false, true] {
+        let offered = heartbeat_with_shares(&app, &target_token, shares.clone()).await;
+        expect_status(&offered, 200, "publish the test workspace");
+        let nonce = uuid::Uuid::new_v4().to_string();
+        let call = Call::post("/device/workspace/verify", Some(json!({
+            "source":source,"device":target,"share":share,"nonce":nonce
+        }))).bearer(&source_token).origin(None);
+        let relay = app.clone();
+        let waiting = tokio::spawn(async move { send(&relay, call).await });
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            loop {
+                let tick = heartbeat_with_shares(&app, &target_token, shares.clone()).await;
+                expect_status(&tick, 200, "target heartbeat");
+                if tick.json()["verify"][0]["nonce"] == nonce { break; }
+                tokio::task::yield_now().await;
+            }
+        }).await.expect("challenge must be pending before access is withdrawn");
+        let current = if revoke_device {
+            let revoke = send(&app, Call::post(format!("/api/devices/{source}/revoke"), None).cookie(&admin)).await;
+            expect_status(&revoke, 200, "revoke the controller device");
+            shares.clone()
+        } else {
+            json!([])
+        };
+        let tick = heartbeat_with_shares(&app, &target_token, current).await;
+        expect_status(&tick, 200, "heartbeat after withdrawal");
+        assert!(tick.json().get("verify").is_none());
+        let rejected = tokio::time::timeout(std::time::Duration::from_secs(3), waiting).await
+            .expect("discarded challenge must release its waiter").unwrap();
+        expect_status(&rejected, 403, "in-flight request denied");
+    }
+}

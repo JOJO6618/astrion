@@ -108,6 +108,7 @@ pub(super) struct Task {
     pub cancel: Option<oneshot::Sender<()>>,
     pub approval: Option<TaskApprovalSettings>,
     pub(super) pending_host_modes: bool,
+    pub(super) remote_notices: Vec<Value>,
     pub execution_root: Option<PathBuf>,
     pub goal_run: Option<GoalRun>,
     pub goal_progress: Value,
@@ -382,6 +383,7 @@ impl Store {
         id: &str,
         sequence: usize,
         messages: Vec<Value>,
+        local_only: bool,
     ) -> Result<Vec<Value>, RuntimeError> {
         let task = self
             .tasks
@@ -408,7 +410,7 @@ impl Store {
             self.append_messages(&task.workspace_id, &task.conversation_id, messages.clone(), ts, None, None)?;
             super::guidance::Consumed::default()
         } else {
-            super::guidance::consume(self, task, &messages, ts)?
+            super::guidance::consume(self, task, &messages, ts, local_only)?
         };
         let task = self.tasks.get_mut(id).expect("existing task");
         task.emit_tool_batch(&messages, ts);
@@ -649,6 +651,7 @@ impl Task {
             cancel: Some(cancel),
             approval: None,
             pending_host_modes: false,
+            remote_notices: Vec::new(),
             execution_root: None,
             goal_run: None,
             goal_progress: Value::Null,

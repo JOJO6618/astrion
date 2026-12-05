@@ -77,6 +77,8 @@ impl DeviceStore {
             CREATE TABLE IF NOT EXISTS share_namespace(slot INTEGER PRIMARY KEY CHECK(slot=1), value TEXT NOT NULL);
             INSERT OR IGNORE INTO share_namespace VALUES(1,lower(hex(randomblob(16))));
             CREATE TABLE IF NOT EXISTS grants(source TEXT NOT NULL,relay TEXT NOT NULL,peer_key TEXT NOT NULL,share TEXT NOT NULL,PRIMARY KEY(source,relay,peer_key,share));
+            CREATE TABLE IF NOT EXISTS remote_disconnect_notices(workspace TEXT NOT NULL, conversation TEXT NOT NULL, id TEXT PRIMARY KEY, device TEXT NOT NULL, label TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS remote_bindings(workspace TEXT NOT NULL,conversation TEXT NOT NULL,binding TEXT NOT NULL,PRIMARY KEY(workspace,conversation));
             CREATE TABLE IF NOT EXISTS grant_labels(
               id TEXT UNIQUE NOT NULL DEFAULT(lower(hex(randomblob(16)))),
               source TEXT NOT NULL,relay TEXT NOT NULL,peer_key TEXT NOT NULL,share TEXT NOT NULL,

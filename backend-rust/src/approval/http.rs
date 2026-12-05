@@ -60,6 +60,8 @@ struct DecisionBody {
     decision: String,
     #[serde(default)]
     remember_site: Value,
+    #[serde(default)]
+    remember: bool,
 }
 
 type Reply = (StatusCode, Json<Value>);
@@ -114,7 +116,7 @@ async fn decide(
             &access.principal,
             &id,
             decision,
-            body.remember_site == Value::Bool(true),
+            body.remember || body.remember_site == Value::Bool(true),
         )
     });
     match result {

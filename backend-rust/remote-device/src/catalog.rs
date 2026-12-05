@@ -239,8 +239,9 @@ impl Catalog {
     pub fn revoke_grant(&mut self, store: &DeviceStore, id: &str) -> io::Result<bool> {
         let revoked = {
             use rusqlite::OptionalExtension;
-            store
-                .db()?
+            let mut db = store.db()?;
+            let tx = db.transaction().map_err(io::Error::other)?;
+            let revoked = tx
                 .query_row(
                     "DELETE FROM grants WHERE (source,relay,peer_key,share) IN
                  (SELECT source,relay,peer_key,share FROM grant_labels WHERE id=?)
@@ -256,7 +257,14 @@ impl Catalog {
                     },
                 )
                 .optional()
-                .map_err(io::Error::other)?
+                .map_err(io::Error::other)?;
+            if revoked.is_some() {
+                tx.execute("INSERT OR IGNORE INTO remote_disconnect_notices(workspace,conversation,id,device,label)
+                    SELECT workspace,conversation,'revoked:' || json_extract(binding,'$.id'),json_extract(binding,'$.target.device_name'),json_extract(binding,'$.target.name')
+                    FROM remote_bindings WHERE json_extract(binding,'$.grant_id')=?",[id]).map_err(io::Error::other)?;
+            }
+            tx.commit().map_err(io::Error::other)?;
+            revoked
         };
         let Some((source, relay, fingerprint, share)) = revoked else {
             return Ok(false);

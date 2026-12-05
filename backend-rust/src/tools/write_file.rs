@@ -132,7 +132,7 @@ impl WorkspaceFileWriter {
 
     pub(crate) fn execute_with_host_root(
         &self, scope: ExecutionScope, conversation_id: &str, messages: &[Value],
-        host_root: Option<&super::read_file::HostFileRoot>, injected_memory: bool,
+        host_root: Option<&super::HostFileRoot>, injected_memory: bool,
     ) -> Value {
         if !matches!(scope.access(), ExecutionAccess::SandboxWrite | ExecutionAccess::Direct) {
             return failure(NO_AUTHORITY);
@@ -148,7 +148,7 @@ impl WorkspaceFileWriter {
             };
             let mut result = self.mutate(&reader.0, &scope.call().tool_name, &scope.call().arguments, messages, injected_memory, None)
                 .unwrap_or_else(failure);
-            if !matches!(root, super::read_file::HostFileRoot::Authorized(_)) && result["success"] == true {
+            if !matches!(root, super::HostFileRoot::Authorized(_)) && result["success"] == true {
                 result["path"] = scope.call().arguments["file_path"].clone();
             }
             return result;

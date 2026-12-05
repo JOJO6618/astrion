@@ -59,13 +59,13 @@
             {{ $t('shell.reject') }}
           </button>
           <button
-            v-if="canRememberSite"
+            v-if="canRememberSite || remoteWorkspace"
             type="button"
             class="approval-btn"
             :disabled="busy || terminalStatus || humanApproved"
             @click="$emit('approve', current.approval_id, true)"
           >
-            {{ $t('browser.aiApprovalAlways') }}
+            {{ $t(remoteWorkspace ? 'shell.rememberWorkspace' : 'browser.aiApprovalAlways') }}
           </button>
           <button
             type="button"
@@ -77,7 +77,7 @@
               humanApproved
                 ? $t('shell.humanDecision.approved')
                 : $t(
-                    isFullAccessApproval(current) ? 'shell.allowFullAccessExecution' : 'shell.allow'
+                    remoteWorkspace ? 'shell.allowWorkspaceOnce' : isFullAccessApproval(current) ? 'shell.allowFullAccessExecution' : 'shell.allow'
                   )
             }}
           </button>
@@ -211,6 +211,7 @@ const previewText = computed(() => {
       ''
   );
 });
+const remoteWorkspace = computed(() => current.value?.approval_type === 'remote_workspace');
 const browserSite = computed(() =>
   current.value?.approval_type === 'browser_action' ? String(current.value?.browser_site || '') : ''
 );

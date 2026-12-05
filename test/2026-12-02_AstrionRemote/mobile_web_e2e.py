@@ -661,15 +661,29 @@ def locate_binary(env_name: str, file_name: str, *, required: bool = True) -> Pa
     configured = os.environ.get(env_name)
     if configured:
         candidates.append(Path(configured))
-    candidates.extend(
-        [
-            # Prefer the optimised binaries in this worktree.  The debug Relay
-            # uses scrypt log_n=17 for account passwords, which is slow enough
-            # in an unoptimised build to exceed ordinary request timeouts.
-            ROOT / "backend-rust" / "target" / "release" / file_name,
-            ROOT / "backend-rust" / "target" / "debug" / file_name,
-        ]
-    )
+    if file_name == "astrion-relay":
+        # The Relay side of the remote-workspace protocol changes together
+        # with the Host.  The release binary can be older than the debug Host
+        # and then lacks the device-directory API the Host now requires, so
+        # test fixtures prefer the freshly built debug Relay.
+        candidates.extend(
+            [
+                ROOT / "backend-rust" / "target" / "debug" / file_name,
+                ROOT / "backend-rust" / "target" / "release" / file_name,
+            ]
+        )
+    else:
+        candidates.extend(
+            [
+                # Prefer the optimised binary for ordinary test Hosts.  The
+                # debug Relay uses scrypt log_n=17 for account passwords,
+                # which is slow enough in an unoptimised build to exceed
+                # ordinary request timeouts; that case is handled above now
+                # that the protocol requires the debug Relay.
+                ROOT / "backend-rust" / "target" / "release" / file_name,
+                ROOT / "backend-rust" / "target" / "debug" / file_name,
+            ]
+        )
     for candidate in candidates:
         if candidate.is_file() and os.access(candidate, os.X_OK):
             return candidate
