@@ -77,6 +77,10 @@ async fn enqueue(
         if task.guidance_count >= MAX_QUEUED {
             return Err(RuntimeError::new(409, "Guidance queue is full (max 5)"));
         }
+        if has_attachments(&item) && runtime.attachments_are_local_only(&task.workspace_id, &task.conversation_id)? {
+            item["local_attachments_only"] = json!(true);
+            item["media_paths_only"] = json!(true);
+        }
         let grants = super::file_attachments::prepare(&store, &workspace.path, &task.conversation_id, &payload)?;
         if !grants.is_empty() { item[super::file_attachments::GRANTS] = json!(grants); }
         let path = store.conversation_path(&task.workspace_id,&task.conversation_id)?;
@@ -187,24 +191,25 @@ pub(super) fn has_attachments(payload: &Value) -> bool {
 
 pub(super) fn initial_media(
     payload: &Value, mut user: Value, data: &FsPath, workspace: &FsPath, execution_root: &FsPath,
-    document: &LegacyDocument,
+    document: &LegacyDocument, local_only: bool,
 ) -> Result<(Vec<Value>, Vec<Value>), RuntimeError> {
     let item = guidance_item(payload)?;
     if user["message_id"].is_null() {
         user["message_id"] = json!(format!("msg_{}", Uuid::new_v4().simple()));
     }
     let mut writer = media::Writer::new(data, workspace, execution_root, document.raw());
-    let durable = attachment_messages(&mut writer, user, &item)?;
+    let durable = attachment_messages(&mut writer, user, &item, local_only)?;
     let model = model_media(&durable, data, workspace, execution_root, document.raw());
     writer.publish_index(document.source_id(), &durable).map_err(RuntimeError::storage)?;
     Ok((durable, model))
 }
 
-fn attachment_messages(writer: &mut media::Writer<'_>, mut user: Value, item: &Value) -> Result<Vec<Value>, RuntimeError> {
+fn attachment_messages(writer: &mut media::Writer<'_>, mut user: Value, item: &Value, local_only: bool) -> Result<Vec<Value>, RuntimeError> {
     let images = entries(&item["images"]);
     let videos = entries(&item["videos"]);
     let files = entries(&item["files"]);
-    let paths_only = truthy(&item["media_paths_only"]);
+    let local_only = local_only || item["local_attachments_only"] == true;
+    let paths_only = local_only || truthy(&item["media_paths_only"]);
     if !images.is_empty() {
         user["images"] = json!(images);
     }
@@ -215,6 +220,14 @@ fn attachment_messages(writer: &mut media::Writer<'_>, mut user: Value, item: &V
     user["metadata"]["media_paths_only"] = json!(paths_only);
     writer.store(&mut user, images, videos)?;
     let mut durable = vec![user];
+    if local_only && has_attachments(item) {
+        let mut seen = HashSet::new();
+        let paths = images.iter().chain(videos).map(media_path).chain(files.iter().filter_map(Value::as_str))
+            .filter(|path| !path.is_empty() && !path.starts_with("data:") && seen.insert(*path));
+        let text = format!("本条消息的附件保存在控制电脑上。查看原件请先切回本地工作区。{}", path_lines(paths));
+        durable.push(runtime_message("file_paths", &text, "hidden"));
+        return Ok(durable);
+    }
     let mut seen = HashSet::new();
     let paths = path_lines(images.iter().chain(videos).map(media_path)
         .filter(|path| !path.is_empty() && seen.insert(*path)));
@@ -390,6 +403,7 @@ pub(super) fn consume(
     task: &Task,
     preceding: &[Value],
     ts: f64,
+    local_only: bool,
 ) -> Result<Consumed, RuntimeError> {
     let (document, prior_count) = store.header(&task.workspace_id,&task.conversation_id)?;
     let state = &document["metadata"][QUEUE];
@@ -415,7 +429,7 @@ pub(super) fn consume(
             continue;
         }
         let user = runtime_message("guidance", text, "chat");
-        durable.extend(attachment_messages(&mut media, user, item)?);
+        durable.extend(attachment_messages(&mut media, user, item, local_only)?);
         if let Some(selected) = item["ultra_selected"].as_bool()
             && let Some(notice) = super::ultra::apply(&mut effective, selected)
         {
@@ -481,7 +495,9 @@ impl Runtime {
                 return Ok(Vec::new());
             }
             let preceding: Vec<_> = preceding.into_iter().collect();
-            let consumed = consume(&store, &store.tasks[&id], &preceding, now())
+            let local_only = runtime.attachments_are_local_only(&task.workspace_id, &task.conversation_id)
+                .map_err(|error| error.message)?;
+            let consumed = consume(&store, &store.tasks[&id], &preceding, now(), local_only)
                 .map_err(|error| error.message)?;
             let task = store.tasks.get_mut(&id).expect("task is locked");
             let model = consumed.publish(task);
@@ -492,3 +508,7 @@ impl Runtime {
         .map_err(|_| "Guidance writer exited unexpectedly".to_owned())?
     }
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-02_AstrionRemote/controller_attachments.rs"]
+mod controller_attachment_tests;

@@ -63,6 +63,17 @@ async fn respond(
             })),
         );
     };
+    let params = parameters(query.as_deref());
+    if let Some(conversation) = params.get("conversation_id").filter(|id| !id.is_empty()) {
+        match runtime
+            .remote_git_view(&workspace, conversation, diff, &params)
+            .await
+        {
+            Ok(Some(data)) => return (StatusCode::OK, Json(json!({"success":true,"data":data}))),
+            Err(e) => return error(StatusCode::SERVICE_UNAVAILABLE, &e.to_string()),
+            Ok(None) => {}
+        }
+    }
     match tokio::task::spawn_blocking(move || read(&runtime, &workspace, query.as_deref(), diff))
         .await
     {
@@ -72,12 +83,7 @@ async fn respond(
     }
 }
 
-fn read(
-    runtime: &Runtime,
-    workspace: &RegisteredWorkspace,
-    query: Option<&str>,
-    diff: bool,
-) -> Result<Value, &'static str> {
+fn parameters(query: Option<&str>) -> HashMap<String, String> {
     let mut params = HashMap::new();
     for (key, value) in
         serde_urlencoded::from_str::<Vec<(String, String)>>(query.unwrap_or_default())
@@ -86,6 +92,16 @@ fn read(
         // Flask's MultiDict uses the first value for a repeated parameter.
         params.entry(key).or_insert(value);
     }
+    params
+}
+
+fn read(
+    runtime: &Runtime,
+    workspace: &RegisteredWorkspace,
+    query: Option<&str>,
+    diff: bool,
+) -> Result<Value, &'static str> {
+    let params = parameters(query);
     let metadata = match params.get("conversation_id").filter(|id| !id.is_empty()) {
         Some(id) => runtime
             .web_metadata(&workspace.id, id)
@@ -112,6 +128,24 @@ fn read(
             unavailable(GIT_UNAVAILABLE).unwrap_or_else(|| json!({"has_git": false}))
         });
     };
+    Ok(checkout_data(
+        &checkout,
+        &workspace_root,
+        enabled,
+        binding,
+        diff,
+        &params,
+    ))
+}
+
+fn checkout_data(
+    checkout: &Checkout,
+    workspace_root: &Path,
+    enabled: bool,
+    binding: &Value,
+    diff: bool,
+    params: &HashMap<String, String>,
+) -> Value {
     let branch = checkout.branch();
     let upstream = checkout.upstream();
     let changes = checkout.changes();
@@ -130,7 +164,43 @@ fn read(
         data["git_worktree_enabled"] = json!(enabled);
         data["git_worktree"] = binding.clone();
     }
-    Ok(data)
+    data
+}
+
+/// A shared subdirectory never grants access to the enclosing repository's changes.
+pub(crate) fn shared_git(
+    root: &Path,
+    reader: crate::tools::read_file::ReadFile,
+    diff: bool,
+    params: &HashMap<String, String>,
+) -> Value {
+    let Some(mut checkout) = Checkout::discover(root, root).filter(|c| c.root() == root) else {
+        return json!({"has_git":false,"files":[]});
+    };
+    checkout.shared_reader = Some(reader);
+    let mut result = checkout_data(&checkout, root, false, &Value::Null, diff, params);
+    result.as_object_mut().unwrap().remove("project_path");
+    if let Some(files) = result["files"].as_array_mut() {
+        let mut bytes = 0usize;
+        let mut incomplete = false;
+        files.retain(|file| {
+            let allowed = ["path", "old_path"]
+                .iter()
+                .filter_map(|k| file[*k].as_str())
+                .filter(|p| !p.is_empty())
+                .all(|p| checkout.shared_reader.as_ref().unwrap().checked_relative_path(p).is_ok());
+            let size = serde_json::to_vec(file).map_or(usize::MAX, |v| v.len());
+            if allowed && size <= 256_000usize.saturating_sub(bytes) {
+                bytes += size;
+                true
+            } else {
+                incomplete = true;
+                false
+            }
+        });
+        result["incomplete"] = json!(incomplete);
+    }
+    result
 }
 
 fn execution_root<'a>(

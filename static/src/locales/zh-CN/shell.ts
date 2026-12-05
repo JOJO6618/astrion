@@ -50,6 +50,8 @@ export default {
   requestReason: '申请原因',
   parameters: '参数',
   singleFullAccess: '单次完全访问',
+  rememberWorkspace: '以后都允许连接',
+  allowWorkspaceOnce: '允许一次',
   allow: '允许',
   allowFullAccessExecution: '允许本次完全访问权限执行',
   reviewRecords: '审核记录',

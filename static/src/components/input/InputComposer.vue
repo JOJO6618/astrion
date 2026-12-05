@@ -106,7 +106,7 @@
       <transition name="floating-status-motion">
         <div v-if="floatingStatusVisible" class="floating-status-row" @click.stop>
           <div class="floating-project-status" @click.stop>
-            <span v-if="projectGitSummaryForRender" class="floating-project-status__left">
+            <span v-if="projectGitSummaryForRender || remoteTarget" class="floating-project-status__left">
               <span class="floating-project-status__menu-wrap">
                 <button
                   type="button"
@@ -116,7 +116,7 @@
                   }"
                   @click.stop="toggleProjectGitMenu('project')"
                 >
-                  {{ projectGitSummaryForRender.projectName }}
+                  {{ remoteTarget ? `${remoteTarget.device} · ${remoteTarget.workspace}` : projectGitSummaryForRender?.projectName }}
                 </button>
                 <transition name="composer-pop-down">
                   <div
@@ -125,16 +125,19 @@
                     role="menu"
                     @click.stop
                   >
-                    <button type="button" role="menuitem" @click.stop="openProjectInFileManager">
+                    <button v-if="remoteTarget" type="button" role="menuitem" @click.stop="disconnectRemote">
+                      {{ $t('input.remoteDisconnect') }}
+                    </button>
+                    <button v-else type="button" role="menuitem" @click.stop="openProjectInFileManager">
                       {{ $t('input.openInFileManager') }}
                     </button>
-                    <button type="button" role="menuitem" @click.stop="copyProjectPath">
+                    <button v-if="!remoteTarget" type="button" role="menuitem" @click.stop="copyProjectPath">
                       {{ $t('input.copyPath') }}
                     </button>
                   </div>
                 </transition>
               </span>
-              <span class="floating-project-status__menu-wrap">
+              <span v-if="projectGitSummaryForRender" class="floating-project-status__menu-wrap">
                 <button
                   type="button"
                   class="floating-project-status__button floating-project-status__button--branch"
@@ -156,6 +159,7 @@
                       {{ $t('input.copyBranchName') }}
                     </button>
                     <WorktreeMenu
+                      v-if="!remoteTarget"
                       :busy="streamingMessage || compressing"
                       @open="openWorktreeDialog"
                     />
@@ -650,6 +654,13 @@
                   />
                 </button>
               </div>
+              <RemoteEnvironmentSettings
+                v-if="currentHostWorkspaceId && currentConversationId && !chatMode"
+                :workspace="currentHostWorkspaceId"
+                :conversation="currentConversationId"
+                :locked="executionModeLocked"
+                @resize="updatePermissionMenuPosition"
+              />
             </div>
           </transition>
         </div>
@@ -757,6 +768,7 @@ import WorktreeMenu from '@/components/input/WorktreeMenu.vue';
 import WorktreeDialog from '@/components/input/WorktreeDialog.vue';
 import HostFilePicker from '@/components/input/HostFilePicker.vue';
 import { useGitWorktreeStore } from '@/stores/gitWorktree';
+import RemoteEnvironmentSettings from '@/components/input/RemoteEnvironmentSettings.vue';
 import CompressLimitDialog from '@/components/input/CompressLimitDialog.vue';
 import {
   needsHumanDecision,
@@ -842,6 +854,7 @@ const emit = defineEmits([
   'open-goal-dialog',
   'workflow-activated',
   'open-git-changes-panel',
+  'disconnect-remote',
   'toggle-work-mode-menu',
   'close-work-mode-menu',
   'change-work-mode',
@@ -927,6 +940,7 @@ const props = defineProps<{
     additions?: number;
     deletions?: number;
     binding_error?: string;
+    remote?: { id: string; device: string; workspace: string };
   } | null;
   userQuestionMinimized?: boolean;
   pendingUserQuestionCount?: number;
@@ -1203,6 +1217,12 @@ const applyLineMetrics = (lines: number, multiline: boolean) => {
 
 const gitWorktreeStore = useGitWorktreeStore();
 // 状态栏常驻，不再受个人设置开关控制：有 git 时展示项目/分支/改动，没有 git 时只展示工作区名。
+const remoteTarget = computed(() => props.projectGitSummary?.remote);
+function disconnectRemote() {
+  const id = remoteTarget.value?.id;
+  if (id) emit('disconnect-remote', id);
+  closeProjectGitMenu();
+}
 const projectGitSummaryForRender = computed(() => {
   const summary = props.projectGitSummary;
   if (!summary?.has_git) {
@@ -1218,7 +1238,7 @@ const projectGitSummaryForRender = computed(() => {
     projectPath: String(summary.project_path || '').trim(),
     // detached 工作树没有分支名，必须显式显示 HEAD，不能回退成主仓库分支。
     branch:
-      gitWorktreeStore.enabled && (gitWorktreeStore.branch || gitWorktreeStore.head)
+      !remoteTarget.value && gitWorktreeStore.enabled && (gitWorktreeStore.branch || gitWorktreeStore.head)
         ? gitWorktreeStore.branch || `detached @ ${String(gitWorktreeStore.head).slice(0, 7)}`
         : branch,
     additions: Math.max(0, Number(summary.additions || 0)),
@@ -3023,7 +3043,6 @@ const permissionMenuCenteredLeft = ref('0px');
 async function updatePermissionMenuPosition() {
   permissionMenuCentered.value = false;
   if (!props.permissionMenuOpen) return;
-  if (!window.matchMedia('(max-width: 768px)').matches) return;
   await nextTick();
   const block = permissionBlockEl.value;
   const menu = permissionMenuEl.value;
@@ -3031,7 +3050,13 @@ async function updatePermissionMenuPosition() {
   const anchorRect = block.getBoundingClientRect();
   const menuWidth = menu.offsetWidth;
   const safeMargin = 8;
-  if (anchorRect.right - menuWidth < safeMargin) {
+  if (!window.matchMedia('(max-width: 768px)').matches) {
+    const overflow = anchorRect.left + menuWidth + safeMargin - window.innerWidth;
+    if (overflow > 0) {
+      permissionMenuCenteredLeft.value = `${Math.max(safeMargin - anchorRect.left, -overflow)}px`;
+      permissionMenuCentered.value = true;
+    }
+  } else if (anchorRect.right - menuWidth < safeMargin) {
     const centeredLeft = (window.innerWidth - menuWidth) / 2 - anchorRect.left;
     permissionMenuCenteredLeft.value = `${Math.round(centeredLeft)}px`;
     permissionMenuCentered.value = true;
@@ -3391,7 +3416,7 @@ watch(
 watch(
   () => props.projectGitSummary,
   async () => {
-    if (!projectGitSummaryForRender.value) {
+    if (!projectGitSummaryForRender.value && !remoteTarget.value) {
       closeProjectGitMenu();
     }
     await nextTick();

@@ -1,0 +1,14 @@
+Astrion Remote environment fake-model evidence: PASS
+actor=fake_model
+connect_probe=REMOTE_ENV_CONNECT_PROBE
+connect_tool_sequence=list_remote_workspaces,connect_remote_workspace
+connect_approval_type=remote_workspace
+connect_approval_decision=approved
+connect_result.success=true
+connect_result.device_name=remote-connect-host-b
+connect_result.workspace_name=Remote Connect Host B
+disconnect_probe=REMOTE_ENV_DISCONNECT_PROBE
+disconnect_tool_sequence=connect_remote_workspace
+disconnect_result.success=true
+disconnect_result.disconnected=true
+fake_model_errors=0

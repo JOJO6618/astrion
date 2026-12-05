@@ -14,6 +14,7 @@
     </header>
 
     <div class="git-changes-panel__body">
+      <div v-if="diff?.incomplete" role="status">{{ $t('input.remoteDiffIncomplete') }}</div>
       <div v-if="loading && !diff" class="git-changes-panel__empty">
         {{ $t('shell.loadingGitChanges') }}
       </div>
@@ -52,7 +53,7 @@
       <section v-for="file in files" v-else :key="file.path" class="git-change-file">
         <div class="git-change-file__header">
           <span class="git-change-file__title">
-            <span class="git-change-file__open-wrap">
+            <span v-if="!diff?.remote" class="git-change-file__open-wrap">
               <button
                 type="button"
                 class="git-change-file__open-btn"
@@ -138,6 +139,7 @@
                   'git-change-line--delete': line.kind === 'delete'
                 }"
               >
+                <span v-if="diff?.remote" class="git-change-line__source">{{ diff.remote.device }} · {{ diff.remote.workspace }}</span>
                 <span class="git-change-line__num">{{ formatLineNumber(line) }}</span>
                 <span class="git-change-line__marker">{{ lineMarker(line.kind) }}</span>
                 <span class="git-change-line__text">{{ line.text }}</span>

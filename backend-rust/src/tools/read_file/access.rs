@@ -65,7 +65,7 @@ pub(in crate::tools) struct Workspace {
 }
 
 impl Workspace {
-    pub(super) fn attachment(path: &Path, data: &Path, identity: Option<[u64; 2]>) -> io::Result<Self> {
+    pub(in crate::tools) fn attachment(path: &Path, data: &Path, identity: Option<[u64; 2]>) -> io::Result<Self> {
         let parent = path.parent().filter(|_| path.is_absolute()).ok_or(ErrorKind::InvalidInput)?;
         let name = path.file_name().ok_or(ErrorKind::InvalidInput)?;
         let mut workspace = Self::open(parent, data)?;
@@ -80,15 +80,14 @@ impl Workspace {
     pub(in crate::tools) fn attachment_identity(&self) -> Option<[u64; 2]> {
         self.attachment.as_ref().map(|(_, identity)| *identity)
     }
-    pub(super) fn open_project_memory(project: &Path, data_dir: &Path, create: bool) -> io::Result<Self> {
-        let namespace = crate::knowledge::workspace_namespace(project)?;
+    pub(in crate::tools) fn open_memory_namespace(namespace: String, data_dir: &Path, create: bool, ensure_dir: impl Fn(&Dir, &str) -> io::Result<Dir>) -> io::Result<Self> {
         let data_path = data_dir.to_path_buf();
         let data = open_startup_directory(&data_path)?;
         let private_identity = Identity::of(&data.dir_metadata()?);
         let mut directory = data;
         for name in ["memory", namespace.as_str()] {
             directory = if create {
-                crate::knowledge::storage::ensure_dir(&directory, name)?
+                ensure_dir(&directory, name)?
             } else {
                 directory.open_dir_nofollow(name)?
             };

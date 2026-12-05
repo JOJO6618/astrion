@@ -32,7 +32,7 @@ pub struct HostCatalog {
     pub workspaces: Vec<RegisteredWorkspace>,
     pub default_workspace_id: Option<String>,
     remote_sources: HashMap<uuid::Uuid, String>,
-    remote_shares: HashMap<String, (uuid::Uuid, String)>,
+    remote_shares: HashMap<String, (uuid::Uuid, String, uuid::Uuid)>,
 }
 
 impl HostCatalog {
@@ -67,7 +67,8 @@ impl HostCatalog {
                     {
                         remote_sources.insert(share, workspace.label.clone());
                         if let Some(namespace) = entry["remote_enabled_for"].as_str() {
-                            remote_shares.insert(workspace.id.clone(), (share, namespace.to_owned()));
+                            let activation = entry["remote_activation"].as_str().and_then(|s| uuid::Uuid::parse_str(s).ok()).unwrap_or(share);
+                            remote_shares.insert(workspace.id.clone(), (share, namespace.to_owned(), activation));
                         }
                     }
                     workspaces.push(workspace);
@@ -99,8 +100,12 @@ impl HostCatalog {
     pub fn remote_share(&self, workspace: &str, namespace: &str) -> Option<uuid::Uuid> {
         self.remote_shares
             .get(workspace)
-            .filter(|(_, owner)| owner == namespace)
-            .map(|(id, _)| *id)
+            .filter(|(_, owner, _)| owner == namespace)
+            .map(|(id, _, _)| *id)
+    }
+
+    pub(crate) fn remote_activation(&self, workspace: &str, namespace: &str) -> Option<uuid::Uuid> {
+        self.remote_shares.get(workspace).filter(|(_,owner,_)| owner == namespace).map(|(_,_,activation)| *activation)
     }
 
     pub fn for_directory(&self, path: &Path) -> Option<&RegisteredWorkspace> {

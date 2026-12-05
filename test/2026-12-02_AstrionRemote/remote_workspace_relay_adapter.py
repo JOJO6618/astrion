@@ -469,10 +469,10 @@ def run_checks(
             and fixture.CALL_OPENED in item["results"]
         )
         assert fixture.LIST in opened_request["tools"], opened_request["tools"]
-        assert fixture.CONNECT not in opened_request["tools"], opened_request["tools"]
+        assert fixture.CONNECT in opened_request["tools"], opened_request["tools"]
         assert all(name == fixture.LIST for name in provider.calls), provider.calls
         evidence.append("remote_workspace_opened_device_online_target=ok")
-        evidence.append("remote_workspace_no_connect_or_command=ok")
+        evidence.append("remote_workspace_connect_available_without_command=ok")
         base.step("Opened workspace exposed a target in the same conversation")
 
         fixture.set_share(b, "default", False)

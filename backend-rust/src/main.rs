@@ -197,7 +197,7 @@ async fn serve() -> io::Result<()> {
         )?
         .with_host_data(&config.data);
         host_web::routes(auth, &gateway, &config.data, &paths, &assets, &navigation)?
-            .merge(remote.routes(auth))
+            .merge(remote.routes(auth, gateway.runtime.clone()))
             .merge(auth.protect_api(providers))
             .merge(auth.protect_api(astrion_headless::providers::codex_router(provider_config)))
             .merge(auth.protect_api(desktop_bridge.router()))
@@ -228,7 +228,7 @@ async fn serve() -> io::Result<()> {
         "Astrion Rust server listening on {}",
         listener.local_addr()?
     );
-    let remote_worker = remote.map(|(auth, remote)| remote.start(auth, router.clone()));
+    let remote_worker = remote.map(|(auth, remote)| remote.start(auth, router.clone(), runtime.clone()));
     let result = lifecycle::serve(listener, router, runtime, schedules, catalog, config.model).await;
     if let Some(worker) = remote_worker {
         worker.abort();

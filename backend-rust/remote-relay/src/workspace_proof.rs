@@ -14,14 +14,23 @@ use tokio::sync::oneshot;
 pub(crate) struct Pending(Mutex<HashMap<String, (Challenge, oneshot::Sender<Proof>)>>);
 
 impl Pending {
-    pub(crate) fn for_device(&self, id: &str) -> Result<Vec<Challenge>> {
+    pub(crate) fn for_device(&self, app: &App, id: &str) -> Result<Vec<Challenge>> {
         let mut queue = self.0.lock().map_err(|_| internal())?;
         queue.retain(|_, (_, tx)| !tx.is_closed());
-        Ok(queue
-            .values()
-            .filter(|(c, _)| c.device == id)
-            .map(|(c, _)| c.clone())
-            .collect())
+        let mut requests = Vec::new();
+        let mut revoked = Vec::new();
+        for (challenge, _) in queue.values().filter(|(challenge, _)| challenge.device == id) {
+            // Pairing or publication may have been withdrawn since the request was queued.
+            match available(app, challenge) {
+                Ok(()) => requests.push(challenge.clone()),
+                Err(error) if error.0 == StatusCode::FORBIDDEN => revoked.push(challenge.nonce.clone()),
+                Err(error) => return Err(error),
+            }
+        }
+        for nonce in revoked {
+            queue.remove(&nonce);
+        }
+        Ok(requests)
     }
 }
 
@@ -52,6 +61,20 @@ pub(crate) async fn request(
         return Err(denied());
     }
     available(&app, &c)?;
+    if let Some(body) = &c.read {
+        use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+        let key: Vec<u8> = app.reg.db()?.query_row(
+            "SELECT public_key FROM devices WHERE approved=1 AND id=?",
+            [&c.source],
+            |r| r.get(0),
+        )?;
+        if body.sender != URL_SAFE_NO_PAD.encode(key)
+            || body.nonce.len() != 32
+            || body.ciphertext.len() > 16384
+        {
+            return Err(denied());
+        }
+    }
     let (tx, wait) = oneshot::channel();
     {
         let mut queue = app.proofs.0.lock().map_err(|_| internal())?;

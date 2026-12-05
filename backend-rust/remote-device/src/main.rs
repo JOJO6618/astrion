@@ -1,3 +1,4 @@
+mod tools;
 use astrion_remote_device::{
     ExecutionPolicy,
     identity::DeviceStore,
@@ -81,14 +82,14 @@ async fn main() -> io::Result<()> {
             json!({"forgotten":true})
         }
         (Some("run"), []) => {
-            let link = DeviceLink::new(client()?, store)?;
+            let link = DeviceLink::new(client()?, store.clone())?;
             let mut last_error = None;
             let mut tick = tokio::time::interval(Duration::from_secs(12));
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 tokio::select! {
                     signal=tokio::signal::ctrl_c()=>{signal?;break;},
-                    _=tick.tick()=>{let error=link.heartbeat().await.err().map(|e|e.to_string());if error!=last_error {if let Some(e)=&error{eprintln!("{e}");}last_error=error;}}
+                    _=tick.tick()=>{let error=link.heartbeat(|share,args| runner_read(&store,&dir,share,args)).await.err().map(|e|e.to_string());if error!=last_error {if let Some(e)=&error{eprintln!("{e}");}last_error=error;}}
                 }
             }
             return Ok(());
@@ -97,4 +98,25 @@ async fn main() -> io::Result<()> {
     };
     println!("{result}");
     Ok(())
+}
+
+fn runner_read(
+    store: &DeviceStore,
+    data: &Path,
+    share: &str,
+    args: &serde_json::Value,
+) -> serde_json::Value {
+    let execute = || -> io::Result<serde_json::Value> {
+        let workspace = store
+            .shares()?
+            .into_iter()
+            .find(|s| s.id == share)
+            .ok_or_else(|| io::Error::other("Workspace is no longer shared"))?;
+        let activation = uuid::Uuid::parse_str(&workspace.id).map_err(io::Error::other)?.to_string();
+        if args["operation"] != "workspace_info" && args["activation"] != activation {return Err(io::Error::other("Shared workspace changed"))}
+        let mut result = crate::tools::shared_read(&workspace.path, data, store.policy()?, args)?;
+        if args["operation"] == "workspace_info" {result["activation"] = json!(activation);}
+        Ok(result)
+    };
+    execute().unwrap_or_else(|error| json!({"success":false,"error":error.to_string()}))
 }

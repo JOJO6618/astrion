@@ -114,7 +114,7 @@ pub fn router_with_android(
         .route("/device/prove", post(device::prove))
         .route("/device/heartbeat", post(crate::directory::publish))
         .route("/device/workspace/verify", post(crate::workspace_proof::request))
-        .route("/device/workspace/proof", post(crate::workspace_proof::reply))
+        .route("/device/workspace/proof", post(crate::workspace_proof::reply).layer(DefaultBodyLimit::max(1024*1024)))
         .route("/device/directory", post(crate::directory::list))
         .layer(DefaultBodyLimit::max(128 * 1024))
         .layer(middleware::from_fn_with_state(state.clone(), guard));

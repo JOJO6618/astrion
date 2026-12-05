@@ -1,6 +1,8 @@
 //! UTF-8 read, literal search, and line extraction within the startup workspace.
 
+#[path = "read_file/access.rs"]
 pub(super) mod access;
+#[path = "read_file/text.rs"]
 mod text;
 
 pub(super) use text::normalize_newlines;
@@ -70,23 +72,6 @@ pub fn schema() -> Value {
 /// A read-only capability bound to one workspace at startup.
 #[derive(Debug)]
 pub struct ReadFile(pub(super) Workspace);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum HostFileRoot {
-    Authorized(PathBuf),
-    Attachment { path: PathBuf, identity: [u64; 2] },
-    ProjectMemory { workspace: PathBuf },
-}
-
-impl HostFileRoot {
-    pub(crate) fn open(&self, data: &Path, create: bool) -> io::Result<ReadFile> {
-        match self {
-            Self::Authorized(root) => ReadFile::open(root, data),
-            Self::Attachment { path, identity } => Workspace::attachment(path, data, Some(*identity)).map(ReadFile),
-            Self::ProjectMemory { workspace } => Workspace::open_project_memory(workspace, data, create).map(ReadFile),
-        }
-    }
-}
 
 impl ReadFile {
     pub(crate) fn attachment_identity(path: &Path, data: &Path) -> io::Result<[u64; 2]> {

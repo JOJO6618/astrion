@@ -51,7 +51,7 @@ pub(crate) async fn publish(
         tx.commit()?;
     }
     let mut response = json!({"id":id,"online":true});
-    let pending = app.proofs.for_device(&id)?;
+    let pending = app.proofs.for_device(&app, &id)?;
     if !pending.is_empty() { response["verify"] = json!(pending); }
     Ok(Json(response))
 }

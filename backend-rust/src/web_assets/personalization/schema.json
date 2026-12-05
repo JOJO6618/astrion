@@ -187,7 +187,7 @@
     },
     "remote_workspace": {
       "label": "远程工作区",
-      "tools": ["list_remote_workspaces"],
+      "tools": ["list_remote_workspaces", "connect_remote_workspace"],
       "default_enabled": false
     },
     "git_worktree": {
@@ -269,7 +269,7 @@
     },
     {
       "key": "remote_workspace",
-      "tools": ["list_remote_workspaces"]
+      "tools": ["list_remote_workspaces", "connect_remote_workspace"]
     },
     {
       "key": "git_worktree",

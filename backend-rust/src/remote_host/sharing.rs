@@ -2,7 +2,7 @@ use super::{ApiError, RemoteHost, failure, storage};
 use crate::workspace_catalog::manage::RegistryError;
 use astrion_remote_device::{catalog::Scope, link::AccountDirectory};
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State},
     http::StatusCode,
 };
@@ -34,8 +34,49 @@ pub(super) fn published(host: &RemoteHost) -> io::Result<Vec<Value>> {
         .collect())
 }
 
+pub(super) fn read_shared(host: &RemoteHost, share: &str, args: &Value) -> Value {
+    let read = || -> io::Result<Value> {
+        let catalog = host.0.registry.load()?;
+        let namespace = host.store()?.share_namespace()?;
+        let id = uuid::Uuid::parse_str(share).map_err(io::Error::other)?;
+        let ws = catalog
+            .workspaces
+            .iter()
+            .find(|ws| catalog.remote_share(&ws.id, &namespace) == Some(id))
+            .ok_or_else(|| io::Error::other("Workspace is no longer shared"))?;
+        let activation = catalog.remote_activation(&ws.id, &namespace).ok_or_else(||io::Error::other("Workspace is no longer shared"))?;
+        if args["operation"] != "workspace_info" && args["activation"] != activation.to_string() {
+            return Err(io::Error::other("The shared workspace was closed or reopened"));
+        }
+        let policy = host.store()?.policy()?;
+        let data = host
+            .0
+            .directory
+            .parent()
+            .ok_or_else(|| io::Error::other("Host data directory unavailable"))?;
+        if matches!(args["operation"].as_str(), Some("git_summary" | "git_diff")) {
+            let reader = crate::tools::read_file::ReadFile::open(&ws.path, data)?;
+            let options = serde_json::from_value(args["options"].clone())?;
+            let diff = args["operation"] == "git_diff";
+            let result = crate::project_git::shared_git(&ws.path,reader,diff,&options);
+            if host.0.registry.load()?.remote_activation(&ws.id,&namespace) != Some(activation) {return Err(io::Error::other("Sharing changed during the request"))}
+            return Ok(json!({"success":true,"data":result}));
+        }
+        let name = args["operation"].as_str().unwrap_or_default();
+        let mut result = if crate::knowledge::is_read_only_tool(name) {
+            let environment: astrion_remote_device::session::Environment = serde_json::from_value(args["environment"].clone())?;
+            environment.check(policy)?;
+            crate::knowledge::Knowledge::open(&ws.path, data)?.execute_read_only(name,&args["arguments"]).ok_or_else(||io::Error::other("Unknown knowledge operation"))?
+        } else { crate::tools::shared_read(&ws.path, data, policy, args)? };
+        if host.0.registry.load()?.remote_activation(&ws.id,&namespace) != Some(activation) {return Err(io::Error::other("Sharing changed during the request"))}
+        if name == "workspace_info" {result["activation"] = json!(activation);}
+        Ok(result)
+    };
+    read().unwrap_or_else(|e| json!({"success":false,"error":e.to_string()}))
+}
+
 impl RemoteHost {
-    async fn with_directory<T>(
+    pub(super) async fn with_directory<T>(
         &self,
         consume: impl FnOnce(&str, AccountDirectory) -> io::Result<T>,
     ) -> io::Result<T> {
@@ -220,6 +261,7 @@ pub(super) async fn set(
 
 pub(super) async fn revoke_grant(
     State(host): State<RemoteHost>,
+    Extension(runtime): Extension<crate::runtime::Runtime>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let store = host.store().map_err(storage)?;
@@ -229,5 +271,7 @@ pub(super) async fn revoke_grant(
         .map_err(|_| storage(io::Error::other("Catalog unavailable")))?
         .revoke_grant(&store, &id)
         .map_err(storage)?;
+    runtime.publish_pending_remote_notices()
+        .map_err(|e| failure(StatusCode::SERVICE_UNAVAILABLE, e.message))?;
     host.snapshot().map_err(storage)
 }

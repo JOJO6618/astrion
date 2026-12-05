@@ -9,6 +9,8 @@ use uuid::Uuid;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Challenge {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<crate::private_read::SealedRead>,
     pub source: String,
     pub device: String,
     pub share: String,
@@ -18,6 +20,8 @@ pub struct Challenge {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Proof {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<crate::private_read::SealedRead>,
     pub nonce: String,
     pub public_key: String,
     pub signature: String,
@@ -82,6 +86,7 @@ impl DeviceStore {
             .map_err(io::Error::other)?;
         let key = pair(&secret)?;
         Ok(Proof {
+            read: None,
             nonce: challenge.nonce.clone(),
             public_key: URL_SAFE_NO_PAD.encode(key.public_key().as_ref()),
             signature: URL_SAFE_NO_PAD.encode(key.sign(&message).as_ref()),

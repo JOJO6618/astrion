@@ -46,6 +46,8 @@ export default {
   requestReason: 'Request reason',
   parameters: 'Parameters',
   singleFullAccess: 'One-time full access',
+  rememberWorkspace: 'Always allow this workspace',
+  allowWorkspaceOnce: 'Allow once',
   allow: 'Allow',
   allowFullAccessExecution: 'Allow this execution with full access',
   reviewRecords: 'Review records',

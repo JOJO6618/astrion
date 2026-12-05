@@ -31,6 +31,7 @@ const DIFF: &[&str] = &[
 pub(super) struct Checkout {
     root: PathBuf,
     git_dir: Option<PathBuf>,
+    pub(super) shared_reader: Option<crate::tools::read_file::ReadFile>,
 }
 
 pub(super) struct Changes {
@@ -80,6 +81,7 @@ impl Checkout {
         let mut checkout = Self {
             root: execution.to_owned(),
             git_dir,
+            shared_reader: None,
         };
         let top = checkout
             .read(QUERY_TIMEOUT, ["rev-parse", "--show-toplevel"], &[])
@@ -156,6 +158,9 @@ impl Checkout {
     }
 
     pub(super) fn head_bytes(&self, path: &Path) -> Option<Vec<u8>> {
+        if let Some(reader) = &self.shared_reader {
+            reader.checked_relative_path(path.to_str()?).ok()?;
+        }
         let mut object = OsString::from("HEAD:");
         object.push(path);
         self.read(
@@ -167,6 +172,9 @@ impl Checkout {
     }
 
     pub(super) fn working_bytes(&self, path: &Path) -> Option<Vec<u8>> {
+        if let Some(reader) = &self.shared_reader {
+            return reader.read_bytes(path.to_str()?).ok();
+        }
         if !path
             .components()
             .all(|component| matches!(component, Component::Normal(_)))

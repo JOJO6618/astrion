@@ -30,6 +30,7 @@ mod ultra;
 mod host_policy_setup;
 mod navigation;
 mod remote_directory;
+mod remote_connection;
 mod mcp;
 mod native_browser;
 mod native_browser_files;
@@ -839,6 +840,7 @@ impl Runtime {
                 guidance::initial_media(
                     payload, durable_user, &store.data_dir, workspace,
                     task.execution_root.as_deref().unwrap_or(workspace), &document,
+                    self.attachments_are_local_only(workspace_id, &conversation_id)?,
                 )?
             } else {
                 (vec![durable_user], vec![user])
@@ -1102,9 +1104,11 @@ impl Runtime {
         messages: Vec<Value>,
     ) -> Result<Vec<Value>, String> {
         let mut store = self.store().map_err(|error| error.message)?;
-        writable_task(&mut store, id)?;
+        let task = writable_task(&mut store, id)?;
+        let local_only = task.guidance_count > 0 && self.attachments_are_local_only(&task.workspace_id, &task.conversation_id)
+            .map_err(|error| error.message)?;
         store
-            .commit_tool_batch(id, sequence, messages)
+            .commit_tool_batch(id, sequence, messages, local_only)
             .map_err(|error| error.message)
     }
 

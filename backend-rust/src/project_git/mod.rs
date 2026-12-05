@@ -9,6 +9,7 @@ pub(crate) mod runner;
 mod workspace;
 
 pub use workspace::workspace_router;
+pub(crate) use workspace::shared_git;
 
 use crate::{
     catalog::CatalogSource,

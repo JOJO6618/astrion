@@ -351,7 +351,7 @@ impl Runtime {
                 Ok(root) => root,
                 Err(error) => return Ok(tool_failure("file_authority_denied", &error)),
             };
-            let external_grant = matches!(&external_root, Some(crate::tools::read_file::HostFileRoot::Authorized(_) | crate::tools::read_file::HostFileRoot::Attachment { .. }));
+            let external_grant = matches!(&external_root, Some(crate::tools::HostFileRoot::Authorized(_) | crate::tools::HostFileRoot::Attachment { .. }));
             let approval = match settings.native_write_route(&scope, &request, external_grant) {
                 Err(reason) => return Ok(tool_failure("readonly_denied", reason)),
                 Ok(WriteRoute::Exempt) => None,
@@ -397,7 +397,7 @@ impl Runtime {
             {
                 return Ok(tool_failure("file_authority_denied", "Host file authorization changed before launch"));
             }
-            let external_grant = matches!(&external_root, Some(crate::tools::read_file::HostFileRoot::Authorized(_) | crate::tools::read_file::HostFileRoot::Attachment { .. }));
+            let external_grant = matches!(&external_root, Some(crate::tools::HostFileRoot::Authorized(_) | crate::tools::HostFileRoot::Attachment { .. }));
             let authority = match (settings.native_write_route(&scope, &request, external_grant), resolved) {
                 (Ok(WriteRoute::Exempt), None) => exempt_workspace_write(&scope, &request),
                 (Ok(WriteRoute::Approval), Some(item)) => {
@@ -440,13 +440,13 @@ impl Runtime {
                     }
                     let write = |injected| writer.execute_with_host_root(authority, scope.conversation_id(),
                         &messages, external_root.as_ref(), injected);
-                    if let Some(crate::tools::read_file::HostFileRoot::ProjectMemory { workspace }) = &external_root {
+                    if let Some(crate::tools::HostFileRoot::ProjectMemory { workspace }) = &external_root {
                         let result = super::knowledge_tools::write_workspace_memory(&store, scope.principal().workspace_id(),
                             workspace, scope.conversation_id(), std::path::Path::new(raw), write);
                         return Ok(result.unwrap_or_else(|error| tool_failure("workspace_memory_error", &error)));
                     }
                     let mut result = write(false);
-                    if let Some(crate::tools::read_file::HostFileRoot::Attachment { path, .. }) = &external_root
+                    if let Some(crate::tools::HostFileRoot::Attachment { path, .. }) = &external_root
                         && let Some(identity) = result.as_object_mut().and_then(|value| value.remove("attachment_identity"))
                     {
                         let identity = serde_json::from_value(identity).expect("attachment writer returned a file identity");
@@ -736,7 +736,7 @@ fn process_approval_allowed(settings: &TaskApprovalSettings, request: &ToolReque
     }
 }
 
-fn emit_required(store: &mut Store, item: &Approval) -> Result<(), String> {
+pub(super) fn emit_required(store: &mut Store, item: &Approval) -> Result<(), String> {
     if let Some(event) = item.required_event_payload() {
         writable_task(store, item.scope().task_id())?.emit("tool_approval_required", event);
     }

@@ -1,5 +1,7 @@
 //! Human-operated browser access to this Host from its enrolled Relay.
 mod sharing;
+mod connection;
+mod environment;
 
 use crate::{
     net,
@@ -102,9 +104,11 @@ impl RemoteHost {
         ))
     }
 
-    pub fn routes(&self, auth: &WebAuth) -> Router {
+    pub fn routes(&self, auth: &WebAuth, runtime: crate::runtime::Runtime) -> Router {
         let settings = Router::new()
             .route("/api/remote/device", get(status))
+            .route("/api/remote/workspaces/{workspace}/conversations/{conversation}/disconnect", post(environment::disconnect))
+            .route("/api/remote/workspaces/{workspace}/conversations/{conversation}/environment", get(environment::get).patch(environment::update))
             .route("/api/remote/workspaces", get(sharing::directory))
             .route("/api/remote/workspaces/verify", post(sharing::verify))
             .route(
@@ -115,16 +119,21 @@ impl RemoteHost {
             .route("/api/remote/device/forget", post(forget))
             .route("/api/remote/device/policy", patch(set_policy))
             .route("/api/remote/device/grants/{id}", axum::routing::delete(sharing::revoke_grant))
+            .layer(axum::Extension(runtime))
             .with_state(self.clone());
         Router::new()
             .route(MANIFEST_PATH, get(|| async { Json(manifest("host")) }))
             .merge(auth.protect_api(settings))
     }
 
-    pub fn start(&self, auth: WebAuth, router: Router) -> JoinHandle<()> {
+    pub fn start(&self, auth: WebAuth, router: Router, runtime: crate::runtime::Runtime) -> JoinHandle<()> {
         let host = self.clone();
         let mut changed = self.0.changed.subscribe();
         tokio::spawn(async move {
+            // Recover a committed revocation even if the owner never starts another model turn.
+            if let Err(error) = runtime.publish_pending_remote_notices() {
+                eprintln!("Remote workspace notification recovery: {error}");
+            }
             loop {
                 changed.borrow_and_update();
                 if let Ok(mut link) = host.0.online_link.lock() {
@@ -175,7 +184,7 @@ impl RemoteHost {
                 _ = self.0.shares_changed.notified() => {},
             }
             let success = match sharing::published(self) {
-                Ok(shares) => link.publish_shares(&shares, |id| {
+                Ok(shares) => link.publish_shares(&shares, |share,args| sharing::read_shared(self,share,args), |id| {
                     Ok(sharing::published(self)?.iter().any(|row| row["id"] == id))
                 }).await.is_ok(),
                 Err(_) => false,
