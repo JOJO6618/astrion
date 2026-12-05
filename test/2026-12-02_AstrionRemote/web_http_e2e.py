@@ -718,9 +718,16 @@ def check_shared_workspaces(owner: dict, peer: dict) -> None:
     assert len(listed) == 1
     assert listed[0]["device"] == owner["device_id"] and listed[0]["name"] == owner["label"]
     assert "path" not in listed[0]
+    verify = "/api/remote/workspaces/verify"
+    target = {key: listed[0][key] for key in ("device", "share")}
+    peer_csrf = {"X-CSRF-Token": peer["csrf"]}
+    peer["direct"].request("POST", verify, target, expected=(403,))
+    proof = peer["direct"].request("POST", verify, target, headers=peer_csrf).json()
+    assert proof == {"success": True, "verified": True, **target}, proof
     assert direct.request("GET", "/api/remote/workspaces").json()["workspaces"] == []
     toggle(False)
     base.wait_for("withdrawn Host workspace", lambda: not directory())
+    peer["direct"].request("POST", verify, target, headers=peer_csrf, expected=(404,))
     toggle(True)
     reopened = base.wait_for("reopened Host workspace", directory)
     assert reopened == listed

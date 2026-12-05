@@ -78,3 +78,4 @@ fn hash(value: &str) -> Vec<u8> {
 mod broker;
 mod browser;
 mod directory;
+mod workspace_proof;

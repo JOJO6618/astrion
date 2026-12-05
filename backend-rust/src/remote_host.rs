@@ -106,6 +106,7 @@ impl RemoteHost {
         let settings = Router::new()
             .route("/api/remote/device", get(status))
             .route("/api/remote/workspaces", get(sharing::directory))
+            .route("/api/remote/workspaces/verify", post(sharing::verify))
             .route(
                 "/api/remote/workspaces/{id}/sharing",
                 get(sharing::status).put(sharing::set),
@@ -174,7 +175,9 @@ impl RemoteHost {
                 _ = self.0.shares_changed.notified() => {},
             }
             let success = match sharing::published(self) {
-                Ok(shares) => link.publish_shares(&shares).await.is_ok(),
+                Ok(shares) => link.publish_shares(&shares, |id| {
+                    Ok(sharing::published(self)?.iter().any(|row| row["id"] == id))
+                }).await.is_ok(),
                 Err(_) => false,
             };
             if let Ok(mut last) = self.0.last_seen.lock() {

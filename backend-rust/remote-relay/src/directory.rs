@@ -50,7 +50,10 @@ pub(crate) async fn publish(
         }
         tx.commit()?;
     }
-    Ok(Json(json!({"id":id,"online":true})))
+    let mut response = json!({"id":id,"online":true});
+    let pending = app.proofs.for_device(&id)?;
+    if !pending.is_empty() { response["verify"] = json!(pending); }
+    Ok(Json(response))
 }
 pub(crate) async fn list(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>> {
     let source = authenticated(&app, &headers)?;

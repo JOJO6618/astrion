@@ -188,17 +188,57 @@ impl DeviceLink {
             .into_iter()
             .map(|s| json!({"id":s.id,"name":s.name}))
             .collect::<Vec<_>>();
-        self.publish_shares(&shares).await
+        self.publish_shares(&shares, |id| {
+            Ok(self.store.shares()?.iter().any(|s| s.id == id))
+        })
+        .await
     }
 
-    pub async fn publish_shares(&self, shares: &[Value]) -> io::Result<()> {
-        self.post::<Value>(
-            "/device/heartbeat",
-            &json!({"shares":shares}),
-            CONTROL_LIMIT,
-        )
-        .await?;
+    pub async fn publish_shares(
+        &self,
+        shares: &[Value],
+        still_shared: impl Fn(&str) -> io::Result<bool>,
+    ) -> io::Result<()> {
+        use crate::workspace_proof::Challenge;
+        #[derive(Deserialize)]
+        struct Heartbeat {
+            #[serde(default)]
+            verify: Vec<Challenge>,
+        }
+        let reply = self
+            .post::<Heartbeat>(
+                "/device/heartbeat",
+                &json!({"shares":shares}),
+                CONTROL_LIMIT,
+            )
+            .await?;
+        for challenge in reply.verify.into_iter().take(8) {
+            if challenge.valid()
+                && challenge.device == self.info.id
+                && still_shared(&challenge.share)?
+            {
+                let proof = self.store.workspace_proof(&self.info, &challenge)?;
+                // A controller may have disconnected while this heartbeat was in flight.
+                let _ = self
+                    .post::<Value>("/device/workspace/proof", &proof, CONTROL_LIMIT)
+                    .await;
+            }
+        }
         Ok(())
+    }
+
+    pub async fn verify_workspace(&self, target: &RemoteWorkspace) -> io::Result<()> {
+        use crate::workspace_proof::{Challenge, Proof};
+        let challenge = Challenge {
+            source: self.info.id.clone(),
+            device: target.device.clone(),
+            share: target.share.clone(),
+            nonce: uuid::Uuid::new_v4().simple().to_string(),
+        };
+        let proof: Proof = self
+            .post("/device/workspace/verify", &challenge, CONTROL_LIMIT)
+            .await?;
+        challenge.verify(&self.info.relay, &target.fingerprint, &proof)
     }
 
     pub async fn directory(&self) -> io::Result<Vec<RemoteWorkspace>> {

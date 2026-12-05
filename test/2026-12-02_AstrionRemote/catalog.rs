@@ -247,8 +247,8 @@ fn consent_is_bound_to_the_source_and_the_specific_listed_workspace() {
     assert_eq!(grants.len(), 1);
     assert_eq!(grants[0].device_name, "Computer A");
     assert_eq!(grants[0].workspace_name, "one");
-    assert!(reopened.revoke_grant(&grants[0].id).unwrap());
-    assert!(!reopened.revoke_grant(&grants[0].id).unwrap());
+    assert!(catalog.revoke_grant(&reopened, &grants[0].id).unwrap());
+    assert!(!catalog.revoke_grant(&reopened, &grants[0].id).unwrap());
     assert!(reopened.grants().unwrap().is_empty());
     assert!(matches!(
         catalog
@@ -315,8 +315,8 @@ fn legacy_grants_without_labels_migrate_and_revoke_one_at_a_time() {
         .unwrap()
         .id
         .clone();
-    assert!(reopened.revoke_grant(&first).unwrap());
-    assert!(!reopened.revoke_grant(&first).unwrap());
+    assert!(catalog.revoke_grant(&reopened, &first).unwrap());
+    assert!(!catalog.revoke_grant(&reopened, &first).unwrap());
     let remaining = reopened.grants().unwrap();
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].workspace_name, "two");
@@ -343,7 +343,7 @@ fn legacy_grants_without_labels_migrate_and_revoke_one_at_a_time() {
         Selection::Allowed(_)
     ));
 
-    assert!(reopened.revoke_grant(&remaining[0].id).unwrap());
+    assert!(catalog.revoke_grant(&reopened, &remaining[0].id).unwrap());
     assert!(reopened.grants().unwrap().is_empty());
 }
 
@@ -395,8 +395,8 @@ fn two_remembered_grants_are_revoked_individually_across_reopen() {
         [first_id.clone(), second_id.clone()]
     );
 
-    assert!(reopened.revoke_grant(&first_id).unwrap());
-    assert!(!reopened.revoke_grant(&first_id).unwrap());
+    assert!(catalog.revoke_grant(&reopened, &first_id).unwrap());
+    assert!(!catalog.revoke_grant(&reopened, &first_id).unwrap());
     let remaining = reopened.grants().unwrap();
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].id, second_id);
@@ -442,8 +442,8 @@ fn two_remembered_grants_are_revoked_individually_across_reopen() {
         Selection::Allowed(_)
     ));
 
-    assert!(reopened_again.revoke_grant(&second_id).unwrap());
-    assert!(!reopened_again.revoke_grant(&second_id).unwrap());
+    assert!(catalog.revoke_grant(&reopened_again, &second_id).unwrap());
+    assert!(!catalog.revoke_grant(&reopened_again, &second_id).unwrap());
     assert!(reopened_again.grants().unwrap().is_empty());
     let offers = catalog
         .list(&reopened_again, &source, RELAY, targets)
@@ -544,4 +544,39 @@ fn relay_https_origin_rejects_empty_invalid_ports_and_non_origins() {
             "expected {input:?} to be rejected"
         );
     }
+}
+
+#[test]
+fn revocation_invalidates_outstanding_consent_in_another_conversation() {
+    let f = Fixture::new();
+    let mut catalog = Catalog::default();
+    let targets = vec![workspace("shared")];
+    let mut request = |conversation| {
+        let scope = scope("local-a", conversation);
+        let offers = catalog
+            .list(&f.store, &scope, RELAY, targets.clone())
+            .unwrap();
+        ask(catalog
+            .select(&f.store, &scope, RELAY, &offers[0].target, &targets)
+            .unwrap())
+    };
+    let first = request("first");
+    let second = request("second");
+    catalog
+        .decide(&f.store, &first.scope, &first.id, Consent::Always, &targets)
+        .unwrap();
+    let id = f.store.grants().unwrap().pop().unwrap().id;
+    assert!(catalog.revoke_grant(&f.store, &id).unwrap());
+    assert!(
+        catalog
+            .decide(
+                &f.store,
+                &second.scope,
+                &second.id,
+                Consent::Always,
+                &targets
+            )
+            .is_err()
+    );
+    assert!(f.store.grants().unwrap().is_empty());
 }

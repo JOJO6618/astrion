@@ -3,6 +3,7 @@ pub mod catalog;
 pub mod identity;
 pub mod link;
 pub mod transport;
+pub mod workspace_proof;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

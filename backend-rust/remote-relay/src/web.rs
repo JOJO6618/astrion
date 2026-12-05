@@ -36,6 +36,7 @@ pub(crate) struct App {
     pub flows: Arc<Mutex<HashMap<String, (Instant, Ceremony)>>>,
     pub attempts: Arc<Attempts>,
     pub work: Arc<Semaphore>,
+    pub proofs: Arc<crate::workspace_proof::Pending>,
     pub broker: Arc<crate::broker::Broker>,
 }
 pub fn router(reg: Registry, origin: &str) -> Result<Router> {
@@ -80,6 +81,7 @@ pub fn router_with_android(
         attempts: Default::default(),
         work: Arc::new(Semaphore::new(2)),
         broker: Default::default(),
+        proofs: Default::default(),
     };
     let routes = Router::new()
         .route("/api/devices/{id}/open", post(crate::browser::ticket))
@@ -111,6 +113,8 @@ pub fn router_with_android(
         .route("/device/challenge", post(device::challenge))
         .route("/device/prove", post(device::prove))
         .route("/device/heartbeat", post(crate::directory::publish))
+        .route("/device/workspace/verify", post(crate::workspace_proof::request))
+        .route("/device/workspace/proof", post(crate::workspace_proof::reply))
         .route("/device/directory", post(crate::directory::list))
         .layer(DefaultBodyLimit::max(128 * 1024))
         .layer(middleware::from_fn_with_state(state.clone(), guard));
