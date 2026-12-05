@@ -29,6 +29,8 @@ pub struct DeviceInfo {
 #[derive(Clone, Serialize)]
 pub struct Share {
     pub id: String,
+    #[serde(skip)]
+    pub activation: String,
     pub name: String,
     pub path: PathBuf,
 }
@@ -74,6 +76,7 @@ impl DeviceStore {
             CREATE TABLE IF NOT EXISTS policy(slot INTEGER PRIMARY KEY CHECK(slot=1), direct INTEGER NOT NULL, single INTEGER NOT NULL);
             INSERT OR IGNORE INTO policy VALUES(1,0,0);
             CREATE TABLE IF NOT EXISTS shares(id TEXT PRIMARY KEY,name TEXT NOT NULL,path TEXT UNIQUE NOT NULL);
+            CREATE TABLE IF NOT EXISTS runner_share_ids(path TEXT PRIMARY KEY, id TEXT UNIQUE NOT NULL);
             CREATE TABLE IF NOT EXISTS share_namespace(slot INTEGER PRIMARY KEY CHECK(slot=1), value TEXT NOT NULL);
             INSERT OR IGNORE INTO share_namespace VALUES(1,lower(hex(randomblob(16))));
             CREATE TABLE IF NOT EXISTS grants(source TEXT NOT NULL,relay TEXT NOT NULL,peer_key TEXT NOT NULL,share TEXT NOT NULL,PRIMARY KEY(source,relay,peer_key,share));
@@ -121,7 +124,7 @@ impl DeviceStore {
     pub fn forget(&self) -> Result<()> {
         let mut db = self.db()?;
         let tx = db.transaction().map_err(io::Error::other)?;
-        tx.execute_batch("DELETE FROM grants; DELETE FROM identity; UPDATE policy SET direct=0,single=0; DELETE FROM shares; UPDATE share_namespace SET value=lower(hex(randomblob(16))) WHERE slot=1;").map_err(io::Error::other)?;
+        tx.execute_batch("DELETE FROM grants; DELETE FROM identity; UPDATE policy SET direct=0,single=0; DELETE FROM shares; DELETE FROM runner_share_ids; UPDATE share_namespace SET value=lower(hex(randomblob(16))) WHERE slot=1;").map_err(io::Error::other)?;
         tx.commit().map_err(io::Error::other)
     }
     pub fn info(&self) -> Result<Option<DeviceInfo>> {
@@ -190,10 +193,23 @@ impl DeviceStore {
         let text = path
             .to_str()
             .ok_or_else(|| io::Error::other("Workspace path must be UTF-8"))?;
-        let db = self.db()?;
-        let id=db.query_row("INSERT INTO shares VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET name=excluded.name RETURNING id",params![Uuid::new_v4().simple().to_string(),name,text],|r|r.get(0)).map_err(io::Error::other)?;
+        let mut db = self.db()?;
+        let tx = db.transaction().map_err(io::Error::other)?;
+        let activation: String = tx.query_row(
+            "INSERT INTO shares(id,name,path) VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET name=excluded.name RETURNING id",
+            params![Uuid::new_v4().simple().to_string(), name, text], |r| r.get(0),
+        ).map_err(io::Error::other)?;
+        let id = tx
+            .query_row(
+                "SELECT COALESCE((SELECT id FROM runner_share_ids WHERE path=?), ?)",
+                params![text, activation],
+                |r| r.get(0),
+            )
+            .map_err(io::Error::other)?;
+        tx.commit().map_err(io::Error::other)?;
         Ok(Share {
             id,
+            activation,
             name: name.into(),
             path,
         })
@@ -201,11 +217,12 @@ impl DeviceStore {
     pub fn shares(&self) -> Result<Vec<Share>> {
         let db = self.db()?;
         let mut q = db
-            .prepare("SELECT id,name,path FROM shares ORDER BY name,id")
+            .prepare("SELECT COALESCE(saved.id,s.id),s.name,s.path,s.id FROM shares s LEFT JOIN runner_share_ids saved USING(path) ORDER BY s.name,1")
             .map_err(io::Error::other)?;
         q.query_map([], |r| {
             Ok(Share {
                 id: r.get(0)?,
+                activation: r.get(3)?,
                 name: r.get(1)?,
                 path: PathBuf::from(r.get::<_, String>(2)?),
             })
@@ -215,11 +232,24 @@ impl DeviceStore {
         .map_err(io::Error::other)
     }
     pub fn unshare(&self, id: &str) -> Result<bool> {
-        Ok(self
-            .db()?
-            .execute("DELETE FROM shares WHERE id=?", [id])
-            .map_err(io::Error::other)?
-            == 1)
+        let mut db = self.db()?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(io::Error::other)?;
+        // Keep the first published ID for this registered path. Existing databases
+        // already use the first activation as their public workspace ID.
+        tx.execute(
+            "INSERT INTO runner_share_ids(path,id) SELECT path,id FROM shares WHERE id=? ON CONFLICT(path) DO NOTHING",
+            [id],
+        ).map_err(io::Error::other)?;
+        let removed = tx
+            .execute(
+                "DELETE FROM shares WHERE path=(SELECT path FROM runner_share_ids WHERE id=?)",
+                [id],
+            )
+            .map_err(io::Error::other)?;
+        tx.commit().map_err(io::Error::other)?;
+        Ok(removed == 1)
     }
 }
 pub(crate) fn new_key() -> Result<Vec<u8>> {

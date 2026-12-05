@@ -1140,6 +1140,7 @@ def run_acceptance(root: Path, evidence: Path | None = None) -> list[str]:
             delivered_notice_ids,
         )
 
+        model_requests_before_restore = len(provider.requests)
         third_process = host_processes.pop("a")
         base.stop_process(third_process, process_logs / "host-a.log", "Host A")
         assert third_process.poll() is not None, "Host A did not stop"
@@ -1170,9 +1171,13 @@ def run_acceptance(root: Path, evidence: Path | None = None) -> list[str]:
             )
         assert deleted_conversation not in conversation_ids(a)
         assert_conversation_missing(a, deleted_conversation)
+        assert len(provider.requests) == model_requests_before_restore, (
+            len(provider.requests),
+            model_requests_before_restore,
+        )
         evidence_lines.append("restored_delivered_notice.queue_replayed_while_stopped=ok")
         evidence_lines.append("restored_delivered_notice.acked_without_duplicate=ok")
-        evidence_lines.append("restored_delivered_notice.restart_without_model_turn=ok")
+        evidence_lines.append("restored_delivered_notice.no_model_request_during_recovery=ok")
         base.step("Restored delivered notice was acknowledged without duplicating history")
 
         # A fresh connect attempt after revocation must ask for consent again,

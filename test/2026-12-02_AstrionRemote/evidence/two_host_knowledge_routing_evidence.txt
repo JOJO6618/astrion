@@ -1,0 +1,18 @@
+Astrion Remote two-Host knowledge routing E2E: PASS
+relay_synthetic_account=ok
+two_real_hosts_paired_online=ok
+host_b_open_workspace_visible=ok
+search_skills_remote_b_only=ok
+read_skill_remote_b_only=ok
+search_project_memory_remote_b_only=ok
+recall_project_memory_remote_b_only=ok
+host_a_local_markers_absent=ok
+fake_model_errors=0
+
+Observed tool results from Host A conversation store (conv_20261205_055541_436):
+search_skills: success=true, count=1, skill_id=shared-remote-skill, description="HOST_B_SKILL_MARKER_8F71 shared skill"
+read_skill: success=true, skill_id=shared-remote-skill, content contains HOST_B_SKILL_MARKER_8F71
+search_project_memory: success=true, count=1, memory_name=shared-remote-topic, description="HOST_B_MEMORY_MARKER_A5E2 shared memory"
+recall_project_memory: success=true, memory_name=shared-remote-topic, path contains data-b/memory/workspace-b-*/topics/shared-remote-topic.md, content contains HOST_B_MEMORY_MARKER_A5E2
+A-only markers absent from all four results: HOST_A_SKILL_MARKER_4D2A, HOST_A_MEMORY_MARKER_6C39
+Host A data path absent from recall_project_memory result; Host B data path present

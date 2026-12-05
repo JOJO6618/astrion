@@ -1,0 +1,24 @@
+Astrion Remote workspace reopen E2E: PASS
+relay_synthetic_account=ok
+two_hosts_paired_and_online=ok
+peer_opened_workspace=ok
+initial_remote_read_gen1=ok
+remembered_grant_created=ok
+binding_id.old=f58bed92-4e13-4e29-b12a-2c7972de0eb3
+binding_activation.old=1f5d7bb0-efe9-4375-917d-522057a4bf9c
+share_closed.peer_directory_empty=ok
+stale_binding_while_closed.error=Relay returned 403 Forbidden
+stale_binding_while_closed.fail_closed=ok
+stale_binding_while_closed.no_local_fallback=ok
+share_reopened.peer_directory_visible=ok
+stale_binding_after_reopen.error=The shared workspace was closed or reopened
+stale_binding_after_reopen.fail_closed=ok
+stale_binding_after_reopen.no_local_fallback=ok
+stale_binding.no_local_fallback=ok
+reopened_grant_reused_without_prompt=ok
+new_generation_remote_read_gen2=ok
+binding_id.new=f97a0982-aa41-4c4e-a855-f4deaf3004be
+binding_activation.new=87a70a44-face-42df-8acf-0a237945ac8a
+old_binding_record_retained=ok
+reopened_activation_changed=ok
+fake_model_errors=0
