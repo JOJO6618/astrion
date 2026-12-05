@@ -67,6 +67,7 @@ export default {
   retrySoonTitle: '即将重试',
   retryInSeconds: '将在 {n} 秒后重试（第 {attempt}/{max} 次）\n错误：{error}',
   streamRetrying: '连接中断，正在重试（第 {attempt}/{max} 次）…',
+  streamApplyingGuidance: '正在应用引导消息…',
   streamRetryingGeneric: '连接中断，正在重试…',
   toolCallFailed: '工具调用失败',
   taskFailedTitle: '任务执行失败',

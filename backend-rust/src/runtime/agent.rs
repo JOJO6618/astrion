@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
 
 use super::conversation_review::agent_tools as conversation_tools;
 use super::{AgentTools, ModelConfig, Runtime, approval::workspace_write_request, billing::{BillingScope, ModelPrice, RequestBilling}};
@@ -69,7 +70,9 @@ async fn run_inner(
     let mut rounds: u64 = 0;
     let mut batch_sequence = 0;
     let mut before_first_request = true;
-    loop {
+    'round: loop {
+        let (interrupt, guidance) = runtime.consume_interrupted_guidance(task_id, None)?;
+        messages.extend(guidance);
         rounds += 1;
         if workflow {
             runtime.queue_auto_compression(task_id)?;
@@ -125,7 +128,13 @@ async fn run_inner(
                 model_key: model.key(), model_id: &model.model, identity: &model.price_identity, responses,
             }).await;
             runtime.emit(task_id, "api_request_start", retry.start_event())?;
-            let (result, bill, stream) = stream_completion(runtime, task_id, &model, &request, &round_schemas, &used_ids, &mut budget, bill, workflow, intent_enabled, thinking).await?;
+            let (result, bill, stream) = stream_completion(runtime, task_id, &model, &request, &round_schemas, &used_ids, &mut budget, bill, workflow, intent_enabled, thinking, &interrupt).await?;
+            let Some(result) = result else {
+                let (_, guidance) = runtime.consume_interrupted_guidance(task_id, Some(stream.has_output()))?;
+                messages.extend(guidance);
+                rounds -= 1;
+                continue 'round;
+            };
             match result {
                 Ok(completion) => break (completion, bill, stream),
                 Err(error) => {
@@ -136,10 +145,19 @@ async fn run_inner(
                         return Err(error);
                     };
                     runtime.emit(task_id, "error", retry.error_event(&error))?;
-                    if stream.text_started || stream.thinking_started || stream.tool_started {
+                    if stream.has_output() {
                         runtime.emit(task_id, "stream_reset", retry.reset_event())?;
                     }
-                    retry.wait().await;
+                    tokio::select! {
+                        biased;
+                        _ = interrupt.cancelled() => {
+                            let (_, guidance) = runtime.consume_interrupted_guidance(task_id, Some(false))?;
+                            messages.extend(guidance);
+                            rounds -= 1;
+                            continue 'round;
+                        }
+                        _ = retry.wait() => {}
+                    }
                 }
             }
         };
@@ -265,18 +283,17 @@ async fn run_inner(
         if max_rounds.is_some_and(|limit| rounds >= limit) {
             return Err("Agent reached the model round limit".into());
         }
-        let tool_count = calls.len() as u64;
+        let mut tool_count = 0;
         let mut batch = Vec::with_capacity(calls.len() + 1);
         batch.push(completion.message);
-        let questions = calls.iter().filter(|call| call.error.is_none() && !call.interaction_denied
+        let mut questions = Vec::new();
+        for call in calls.iter().filter(|call| call.error.is_none() && !call.interaction_denied
             && !disabled.contains(&call.name) && call.name == crate::interactions::ASK_USER
-            && interaction_names.contains(&call.name)).collect::<Vec<_>>();
-        for call in &questions {
-            emit_tool_start(runtime, task_id, call, None)?;
+            && interaction_names.contains(&call.name)) {
+            if !start_tool(runtime, task_id, call, None)? { break; }
+            questions.push((call.id.as_str(), &call.arguments));
         }
-        let mut answers = runtime.wait_for_questions(task_id, questions.into_iter().map(|call| {
-            (call.id.as_str(), &call.arguments)
-        })).await?;
+        let mut answers = runtime.wait_for_questions(task_id, questions, &interrupt).await?;
         let mut browser_images = Vec::new();
         let independent_tool = calls.len() == 1;
         for call in calls {
@@ -285,15 +302,20 @@ async fn run_inner(
                 || (workflow && answer.is_none() && !crate::mcp::is_tool(&call.name)
                     && super::tool_categories::disabled_tool_names(&runtime.task_tool_categories(task_id)?.rows)
                         .any(|name| name == call.name));
-            let monitor = (workflow && call.error.is_none() && !call.interaction_denied && !tool_disabled
+            let monitor = (workflow && !interrupt.is_cancelled() && call.error.is_none() && !call.interaction_denied && !tool_disabled
                 && matches!(call.name.as_str(), "read_file" | WRITE_NAME | EDIT_NAME))
                 .then(|| (Runtime::process_monitor_id(), call.arguments.clone()));
             if let Some((id, args)) = &monitor {
                 runtime.capture_process_monitor(task_id, id, MonitorStage::Before, &call.name, args).await;
             }
-            if answer.is_none() {
-                emit_tool_start(runtime, task_id, &call, monitor.as_ref().map(|(id, _)| id.as_str()))?;
+            if answer.is_none()
+                && !start_tool(runtime, task_id, &call, monitor.as_ref().map(|(id, _)| id.as_str()))?
+            {
+                batch.push(json!({"role":"tool","tool_call_id":call.id,"name":call.name,
+                    "content":super::guidance::skipped_tool().to_string()}));
+                continue;
             }
+            tool_count += 1;
             let mut read_state = None;
             let mut result = if tool_disabled {
                 json!({"success":false,"error_code":"tool_disabled","error":super::tool_categories::DISABLED_MESSAGE})
@@ -382,8 +404,9 @@ async fn run_inner(
                     json!({"success":false,"code":"network_disabled","error":"当前对话已禁止联网。","warnings":[]})
                 } else {
                     match runtime.media_roots(task_id, path, &transfer_paths) {
-                        Ok((workspace, execution)) => vlm::execute(media_data.clone(),workspace,execution,transfer_paths.clone(),
-                            path.to_owned(),&call.arguments["prompt"]).await,
+                        Ok((workspace, execution)) => super::guidance::cancellable_tool(&interrupt,
+                            vlm::execute(media_data.clone(), workspace, execution, transfer_paths.clone(),
+                                path.to_owned(), &call.arguments["prompt"])).await,
                         Err(error) => json!({"success":false,"error":error,"warnings":[]}),
                     }
                 }
@@ -407,7 +430,11 @@ async fn run_inner(
                 result
             } else if workflow && call.name == crate::tools::web::SAVE {
                 match (&writer, runtime.web_request_context(task_id)?) {
-                    (Some(writer), Some(data)) if runtime.can_edit_settings(task_id).unwrap_or(false) => match crate::tools::web::prepare_save(&data, &call.arguments).await {
+                    (Some(writer), Some(data)) if runtime.can_edit_settings(task_id).unwrap_or(false) => match tokio::select! {
+                        biased;
+                        _ = interrupt.cancelled() => Err(super::guidance::interrupted_tool()),
+                        result = crate::tools::web::prepare_save(&data, &call.arguments) => result,
+                    } {
                         Ok(save) => {
                             let request = workspace_write_request(&call.id, WRITE_NAME, save.arguments.clone())?;
                             let written = runtime.execute_generated_workspace_write(writer.clone(), task_id, request, &messages, &batch).await?;
@@ -419,7 +446,8 @@ async fn run_inner(
                 }
             } else if workflow && crate::tools::web::supports(&call.name) {
                 match runtime.web_request_context(task_id)? {
-                    Some(data) => crate::tools::web::execute(&data, &call.name, &call.arguments).await,
+                    Some(data) => super::guidance::cancellable_tool(&interrupt,
+                        crate::tools::web::execute(&data, &call.name, &call.arguments)).await,
                     None => json!({"success":false,"code":"network_disabled","error":"当前对话已禁止联网。"}),
                 }
             } else if let Some(answer) = answer {
@@ -508,14 +536,19 @@ async fn run_inner(
     }
 }
 
-fn emit_tool_start(runtime: &Runtime, task_id: &str, call: &ToolCall, execution_id: Option<&str>) -> Result<(), String> {
+fn start_tool(runtime: &Runtime, task_id: &str, call: &ToolCall, execution_id: Option<&str>) -> Result<bool, String> {
+    // Guidance admission and tool dispatch use the same store lock.
+    let mut store = runtime.store().map_err(|error| error.message)?;
+    let task = super::writable_task(&mut store, task_id)?;
+    if task.guidance_interrupt.is_cancelled() { return Ok(false); }
     let mut event = json!({
         "id":call.id,"preparing_id":call.id,"name":call.name,"arguments":call.arguments,
     });
     if let Some(id) = execution_id {
         event["execution_id"] = json!(id);
     }
-    runtime.emit(task_id, "tool_start", event)
+    task.emit("tool_start", event);
+    Ok(true)
 }
 
 struct StreamProgress {
@@ -524,10 +557,15 @@ struct StreamProgress {
     tool_started: bool,
 }
 
+impl StreamProgress {
+    fn has_output(&self) -> bool { self.text_started || self.thinking_started || self.tool_started }
+}
+
 async fn stream_completion(
     runtime: &Runtime, task_id: &str, model: &ModelConfig, request: &[Value], schemas: &[Value], used_ids: &HashSet<String>,
     budget: &mut RoundBudget, mut bill: RequestBilling, track_preview: bool, intent_enabled: bool, work: Option<&super::thinking_auxiliary::ThinkingWork>,
-) -> Result<(Result<Completion, String>, RequestBilling, StreamProgress), String> {
+    interrupt: &CancellationToken,
+) -> Result<(Option<Result<Completion, String>>, RequestBilling, StreamProgress), String> {
     use crate::model::StreamDelta;
 
     let mut text_started = false;
@@ -540,11 +578,12 @@ async fn stream_completion(
     let (abort, failed) = oneshot::channel();
     let mut abort = Some(abort);
     let mut streamed_usage = None;
-    let mut completion = tokio::select! {
+    let completion = tokio::select! {
         biased;
+        _ = interrupt.cancelled() => None,
         failure = failed => return Err(failure.unwrap_or_else(|_| "Text event writer closed".into())),
         completion = model.complete_with_updates(request, schemas, budget, |delta| {
-            if abort.is_none() { return; }
+            if abort.is_none() || interrupt.is_cancelled() { return; }
             let emitted = match delta {
                 StreamDelta::Thinking(delta) => thinking.push(delta),
                 StreamDelta::NativeSummary(summary) => { thinking.native_summary(summary); Ok(()) }
@@ -574,7 +613,12 @@ async fn stream_completion(
             if let Err(error) = emitted {
                 let _ = abort.take().expect("text event writer").send(error);
             }
-        }) => completion,
+        }) => Some(completion),
+    };
+    let progress = StreamProgress { text_started, thinking_started: thinking.started(), tool_started };
+    // Accept the provider response only if guidance did not win while the stream was polled.
+    let Some(mut completion) = completion.filter(|_| !interrupt.is_cancelled()) else {
+        return Ok((None, bill, progress));
     };
     if abort.is_none() { return Err("Could not publish streamed task text".into()); }
     if let Some((usage, duration)) = crate::model::retry::discard_invalid(&mut completion, streamed_usage, |id| used_ids.contains(id))
@@ -594,7 +638,7 @@ async fn stream_completion(
         proposed_targets.extend(preview.feed("", true));
         runtime.record_preview_targets(task_id, proposed_targets)?;
     }
-    Ok((completion, bill, StreamProgress { text_started, thinking_started: thinking.started(), tool_started }))
+    Ok((Some(completion), bill, progress))
 }
 
 fn emit_text(runtime: &Runtime, id: &str, response_id: &str, started: &mut bool, delta: &str) -> Result<(), String> {

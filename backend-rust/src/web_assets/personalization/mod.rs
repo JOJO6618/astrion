@@ -266,6 +266,11 @@ pub(crate) fn agent_path_image_bounds(data: &Path) -> Option<(u32, u32)> {
     }
 }
 
+pub(crate) fn immediate_guidance(data: &Path) -> io::Result<bool> {
+    Ok(store::read_object(&data.join("personalization.json"))?
+        .is_some_and(|config| config.get("guidance_delivery").and_then(Value::as_str) == Some("immediate")))
+}
+
 pub(crate) fn agent_tool_intent_enabled(data: &Path) -> io::Result<bool> {
     Ok(store::read_object(&data.join("personalization.json"))?
         .and_then(|config| config.get("tool_intent_enabled").and_then(Value::as_bool))

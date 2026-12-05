@@ -93,6 +93,7 @@ pub(super) struct Task {
     pub guidance_closed: bool,
     pub guidance_inherited: usize,
     pub guidance_count: usize,
+    pub guidance_interrupt: tokio_util::sync::CancellationToken,
     pub runtime_queue: Value,
     events: VecDeque<Event>,
     pub(super) approval_display: super::approval_display::ApprovalDisplay,
@@ -634,6 +635,7 @@ impl Task {
             guidance_closed: false,
             guidance_inherited: 0,
             guidance_count: 0,
+            guidance_interrupt: Default::default(),
             runtime_queue: json!({"paused":false,"messages":[]}),
             events: VecDeque::new(),
             approval_display: Default::default(),
@@ -676,6 +678,9 @@ impl Task {
                 "completed"
             };
             let mut update = json!({"id":id,"preparing_id":id,"status":status,"result":result});
+            if result["error_code"] == "skipped_by_guidance" {
+                update["name"] = json!(super::tool_loading::target_name(call));
+            }
             if let Some(execution_id) = id.as_str().and_then(|id| self.monitor_execution_ids.remove(id)) {
                 update["execution_id"] = json!(execution_id);
             }
@@ -759,7 +764,11 @@ impl Task {
                     thinking.summary = Some(data.clone());
                 }
             }
-            "stream_reset" => { self.stream = None; self.thinking_stream = None; }
+            "stream_reset" => {
+                self.stream = None;
+                self.thinking_stream = None;
+                self.api_request_pending = false;
+            }
             "tool_start" | "error" | "task_complete" | "task_stopped" => self.api_request_pending = false,
             _ => {}
         }

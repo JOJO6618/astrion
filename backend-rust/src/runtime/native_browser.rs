@@ -340,6 +340,7 @@ impl Runtime {
         arguments: Value,
         batch: &[Value],
     ) -> Result<Value, String> {
+        let interrupt = self.guidance_interrupt(task_id)?;
         let Some(op) = name.strip_prefix("browser_") else {
             return Err("Invalid browser tool".into());
         };
@@ -431,6 +432,9 @@ impl Runtime {
                     create_process_approval(&mut store, task_id, &request)?
                 };
                 let approval = self.resolve_tool_approval(approval, batch).await?;
+                if interrupt.is_cancelled() && matches!(approval.status, ApprovalStatus::Expired | ApprovalStatus::Approved) {
+                    return Ok(super::guidance::interrupted_tool());
+                }
                 if approval.status != ApprovalStatus::Approved {
                     return Ok(failure("approval_rejected", "浏览器操作未获批准。"));
                 }
@@ -495,15 +499,44 @@ impl Runtime {
             };
             payload["download_dir"] = json!(directory);
         }
-        let mut result = match context
-            .bridge
-            .post("call", &payload, Duration::from_secs(150))
-            .await
-        {
+        if interrupt.is_cancelled() {
+            pending.finished = true;
+            return Ok(super::guidance::interrupted_tool());
+        }
+        let request = context.bridge.post("call", &payload, Duration::from_secs(150));
+        tokio::pin!(request);
+        let cancelled = async {
+            interrupt.cancelled().await;
+            let cancel = json!({"call_id":pending.id});
+            // The two HTTP requests may arrive out of order. Retry an unknown ID
+            // briefly while still receiving the actual result of the browser call.
+            for _ in 0..3 {
+                match context.bridge.post("cancel", &cancel, Duration::from_secs(5)).await {
+                    Ok(result) if result["cancelled"] == false => {
+                        tokio::time::sleep(Duration::from_millis(25)).await;
+                    }
+                    _ => break,
+                }
+            }
+        };
+        let response = tokio::select! {
+            biased;
+            result = &mut request => result,
+            _ = cancelled => request.await,
+        };
+        let mut result = match response {
             Ok(result) => result,
             Err(error) => return Ok(failure("browser_unavailable", &error)),
         };
         pending.finished = true;
+        if interrupt.is_cancelled() && result["code"] == "cancelled" {
+            let notice = super::guidance::interrupted_tool();
+            result["error_code"] = notice["error_code"].clone();
+            result["message"] = notice["message"].clone();
+            if can_start_download {
+                result["side_effects_possible"] = json!(true);
+            }
+        }
         let image = result["image_base64"].take();
         result
             .as_object_mut()

@@ -51,8 +51,7 @@ export const guidanceMethods = {
       this.completeComposerDraftSubmission(draft, owns());
       if (owns())
         this.uiPushToast?.({
-          title: t('appMessages.guideSetTitle'),
-          message: t('appMessages.guideSetMessage'),
+          message: t('appMessages.guideSetTitle'),
           type: 'success',
           duration: 1800
         });

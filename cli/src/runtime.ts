@@ -46,6 +46,7 @@ export class ChatRuntime {
   // 同一对话串行审批，仅保存当前请求和最近终结 ID。
   private pendingApproval: PendingApprovalMock | null = null;
   private resolvedApprovalId = '';
+  private readonly toolBlocks = new Map<string, number>();
 
   constructor(
     private readonly gw: GatewayClient,
@@ -62,7 +63,6 @@ export class ChatRuntime {
     try {
       await this.gw.sendGuidance(taskId, text);
       if (this.destroyed || this.taskId !== taskId) return false;
-      this.cb.api.addGuide(text);
       return true;
     } catch (error) {
       if (!this.destroyed && this.taskId === taskId) {
@@ -226,6 +226,19 @@ export class ChatRuntime {
   private handleEvent(type: string, data: any): void {
     const { api } = this.cb;
     switch (type) {
+      case 'api_request_start':
+        api.startResponse();
+        this.toolBlocks.clear();
+        break;
+      case 'stream_reset':
+        if (data.has_output !== false) api.resetResponse();
+        this.toolBlocks.clear();
+        break;
+      case 'user_message':
+        if (data.runtime_guidance && typeof data.runtime_guidance_original === 'string') {
+          api.addGuide(data.runtime_guidance_original);
+        }
+        break;
       case 'thinking_start':
         api.startThinking();
         break;
@@ -244,17 +257,31 @@ export class ChatRuntime {
         break;
       case 'tool_preparing':
       case 'tool_start': {
+        const id = String(data.preparing_id ?? data.id ?? '');
         const name = String(data.name ?? 'tool');
-        api.startTool({ title: this.toolLabel(name), params: toolParamLines(name, data.arguments) });
+        const params = toolParamLines(name, data.arguments);
+        const existing = this.toolBlocks.get(id);
+        if (existing === undefined) {
+          this.toolBlocks.set(id, api.startTool({ title: this.toolLabel(name), params }));
+        } else if (type === 'tool_start') {
+          api.updateTool(existing, { params });
+        }
         break;
       }
       case 'tool_update_action':
       case 'update_action': {
         const status = String(data.status ?? '').toLowerCase();
+        const id = String(data.preparing_id ?? data.id ?? '');
+        let block = this.toolBlocks.get(id);
+        if (block === undefined && data.name && data.result?.error_code === 'skipped_by_guidance') {
+          block = api.startTool({ title: this.toolLabel(data.name) });
+          this.toolBlocks.set(id, block);
+        }
+        if (block === undefined) break;
         if (status === 'completed' || status === 'done' || status === 'success') {
-          api.finishTool(toolResultSummary(data.result));
+          api.updateTool(block, { status: 'done', result: toolResultSummary(data.result) });
         } else if (status === 'failed' || status === 'error') {
-          api.failTool(toolResultSummary(data.result));
+          api.updateTool(block, { status: 'error', result: toolResultSummary(data.result) });
         }
         break;
       }

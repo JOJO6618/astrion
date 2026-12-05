@@ -67,6 +67,7 @@ export default {
   retrySoonTitle: 'Retrying soon',
   retryInSeconds: 'Retrying in {n}s (attempt {attempt}/{max})\nError: {error}',
   streamRetrying: 'Connection interrupted, retrying (attempt {attempt}/{max})…',
+  streamApplyingGuidance: 'Applying guidance…',
   streamRetryingGeneric: 'Connection interrupted, retrying…',
   toolCallFailed: 'Tool call failed',
   taskFailedTitle: 'Task failed',

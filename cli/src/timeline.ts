@@ -30,6 +30,8 @@ export interface TimelineApi {
   addUser(text: string): void;
   addGuide(text: string): void;
   addSystem(text: string): void;
+  startResponse(): void;
+  resetResponse(): void;
   /** 思考块：start 建块（cps=CPS_INSTANT），append 追加 chunk，end 标记折叠计时 */
   startThinking(): number;
   appendThinking(chunk: string): void;
@@ -37,10 +39,8 @@ export interface TimelineApi {
   /** 助手块：start 建块，append 追加 chunk（end 由 task_complete 隐含） */
   startAssistant(): number;
   appendAssistant(chunk: string): void;
-  /** 工具块：start 建块（running），finish/fail 落定结果 */
   startTool(init: { title: string; params?: string[] }): number;
-  finishTool(result: string, resultLines?: string[]): void;
-  failTool(result: string, resultLines?: string[]): void;
+  updateTool(id: number, patch: { params?: string[]; status?: ToolStatus; result?: string }): void;
 }
 
 export const THINK_COLLAPSE_DELAY = 1200;

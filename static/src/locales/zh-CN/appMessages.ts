@@ -51,8 +51,7 @@ export default {
   guideMessageNotSent: '引导消息未发出，请稍后重试',
   cannotGuideTitle: '暂不可引导',
   submitGuideFailed: '提交引导失败',
-  guideSetTitle: '已设为引导对话',
-  guideSetMessage: '将在下一次工具结果后插入到当前对话',
+  guideSetTitle: '已接收引导消息',
   guideFailedTitle: '引导失败',
 
   // ── 消息：发送/停止（message/send.ts） ──

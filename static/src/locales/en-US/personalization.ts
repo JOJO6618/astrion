@@ -454,6 +454,11 @@ export default {
   subscriptionQuotaTitle: 'Show subscription quota',
   subscriptionQuotaDesc: 'See remaining subscription quota in the token ring',
   subscriptionQuotaSourceTitle: 'Quota source',
+  guidanceDeliveryTitle: 'When guidance takes effect',
+  guidanceDeliveryAfterStep: 'After the current step',
+  guidanceDeliveryImmediate: 'Immediately',
+  guidanceDeliveryAfterStepDesc: 'Wait for the current model response or tool batch to finish. Guidance may arrive late.',
+  guidanceDeliveryImmediateDesc: 'Interrupt the current response or tool batch. An unfinished model request may be wasted.',
   sendShortcutTitle: 'Send message',
   sendShortcutDesc:
     'With Enter to send, Shift+Enter or {mod}+Enter adds a new line. Applies to the main input and the quick window; on touch devices Enter always adds a new line',

@@ -30,6 +30,7 @@ let idCounter = 0;
 function makeApi(setBlocks: React.Dispatch<React.SetStateAction<Block[]>>, getElapsed: () => number): TimelineApi {
   let thinkingId: number | null = null;
   let assistantId: number | null = null;
+  let responseStart = idCounter;
 
   const patchById = (id: number, fn: (b: Block) => Block) => {
     setBlocks((prev) => prev.map((b) => (b.id === id ? fn(b) : b)));
@@ -39,6 +40,7 @@ function makeApi(setBlocks: React.Dispatch<React.SetStateAction<Block[]>>, getEl
     reset() {
       thinkingId = null;
       assistantId = null;
+      responseStart = idCounter;
       setBlocks([]);
     },
     addUser(text) {
@@ -49,6 +51,17 @@ function makeApi(setBlocks: React.Dispatch<React.SetStateAction<Block[]>>, getEl
     },
     addSystem(text) {
       setBlocks((prev) => [...prev, { kind: 'system', id: idCounter++, text }]);
+    },
+    startResponse() {
+      thinkingId = null;
+      assistantId = null;
+      responseStart = idCounter;
+    },
+    resetResponse() {
+      const start = responseStart;
+      api.startResponse();
+      setBlocks((prev) => prev.filter((block) => block.id < start ||
+        block.kind === 'user' || block.kind === 'guide' || block.kind === 'system'));
     },
     startThinking() {
       const id = idCounter++;
@@ -90,27 +103,11 @@ function makeApi(setBlocks: React.Dispatch<React.SetStateAction<Block[]>>, getEl
       ]);
       return id;
     },
-    finishTool(result, resultLines = []) {
-      setBlocks((prev) => patchLastTool(prev, { status: 'done', result, resultLines }));
-    },
-    failTool(result, resultLines = []) {
-      setBlocks((prev) => patchLastTool(prev, { status: 'error', result, resultLines }));
+    updateTool(id, patch) {
+      patchById(id, (block) => block.kind === 'tool' ? { ...block, ...patch } : block);
     },
   };
   return api;
-}
-
-/** 落定最近一个运行中的工具块（单线程模型顺序执行；按 tool_call_id 精确对应留待后续） */
-function patchLastTool(blocks: Block[], patch: Partial<Extract<Block, { kind: 'tool' }>>): Block[] {
-  for (let i = blocks.length - 1; i >= 0; i--) {
-    const b = blocks[i]!;
-    if (b.kind === 'tool' && b.status === 'running') {
-      const next = blocks.slice();
-      next[i] = { ...b, ...patch } as Block;
-      return next;
-    }
-  }
-  return blocks;
 }
 
 /** 子智能体端点状态 → 面板状态（running/idle 直通，失败类归 error，其余终态归 terminated） */

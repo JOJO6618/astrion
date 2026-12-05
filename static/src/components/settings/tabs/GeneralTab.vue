@@ -113,6 +113,19 @@ const sendShortcutItems = [
   { value: 'enter', label: t('personalization.sendShortcutEnter') }
 ];
 
+const guidanceDeliveryItems = [
+  {
+    value: 'after_step',
+    label: t('personalization.guidanceDeliveryAfterStep'),
+    description: t('personalization.guidanceDeliveryAfterStepDesc')
+  },
+  {
+    value: 'immediate',
+    label: t('personalization.guidanceDeliveryImmediate'),
+    description: t('personalization.guidanceDeliveryImmediateDesc')
+  }
+];
+
 function updateThinkingSummaryInterval(event: Event) {
   const input = event.target as HTMLInputElement;
   const parsed = input.value.trim() ? Number(input.value) : NaN;
@@ -268,7 +281,7 @@ onMounted(() => {
     <HostPasswordSettings />
     <CrossPetSettings />
     <div class="stg-section-divider">
-      <span class="stg-section-divider__label">{{ $t('settings.cardGeneralShortcuts') }}</span>
+      <span class="stg-section-divider__label">{{ $t('settings.cardGeneralMessaging') }}</span>
     </div>
     <div class="stg-card">
       <div class="stg-select-row">
@@ -289,6 +302,25 @@ onMounted(() => {
                 value: normalizeSendShortcut(value)
               })
           "
+        />
+      </div>
+      <div class="stg-select-row">
+        <span class="stg-row-copy">
+          <span class="stg-row-title">{{ $t('personalization.guidanceDeliveryTitle') }}</span>
+          <span class="stg-row-desc">{{
+            $t(
+              form.guidance_delivery === 'immediate'
+                ? 'personalization.guidanceDeliveryImmediateDesc'
+                : 'personalization.guidanceDeliveryAfterStepDesc'
+            )
+          }}</span>
+        </span>
+        <UiSelect
+          :model-value="form.guidance_delivery"
+          :label="$t('personalization.guidanceDeliveryTitle')"
+          :options="guidanceDeliveryItems"
+          align-end
+          @update:model-value="(value) => personalization.updateField({ key: 'guidance_delivery', value })"
         />
       </div>
     </div>

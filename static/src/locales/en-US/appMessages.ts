@@ -53,8 +53,7 @@ export default {
   guideMessageNotSent: 'The guide message was not sent, please try again later',
   cannotGuideTitle: 'Cannot guide',
   submitGuideFailed: 'Failed to submit the guide',
-  guideSetTitle: 'Set as guide conversation',
-  guideSetMessage: 'Will be inserted into the current conversation after the next tool result',
+  guideSetTitle: 'Guidance received',
   guideFailedTitle: 'Guide failed',
 
   // ── Messages: send/stop (message/send.ts) ──

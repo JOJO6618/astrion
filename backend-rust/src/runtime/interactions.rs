@@ -2,6 +2,7 @@ use std::{collections::HashMap, time::Duration};
 
 use serde_json::{Value, json};
 use tokio::time::{Instant, timeout_at};
+use tokio_util::sync::CancellationToken;
 
 use crate::{
     approval::{ApprovalPrincipal, TaskScope},
@@ -71,6 +72,7 @@ impl Runtime {
         &self,
         task_id: &str,
         calls: impl IntoIterator<Item = (&'a str, &'a Value)>,
+        interrupt: &CancellationToken,
     ) -> Result<HashMap<String, Value>, String> {
         let mut results = HashMap::new();
         let mut questions = Vec::new();
@@ -96,9 +98,15 @@ impl Runtime {
             publish(&mut store, task_id, events);
             wait
         };
-        for row in self.wait_for_interaction(task_id, wait).await? {
+        let (rows, interrupted) = self.wait_for_interaction(task_id, wait, interrupt).await?;
+        for row in rows {
             if let Some(id) = row["tool_call_id"].as_str() {
-                results.insert(id.to_owned(), interactions::question_result(&row));
+                let result = if interrupted && row["status"] == "expired" {
+                    super::guidance::interrupted_tool()
+                } else {
+                    interactions::question_result(&row)
+                };
+                results.insert(id.to_owned(), result);
             }
         }
         Ok(results)
@@ -107,6 +115,7 @@ impl Runtime {
     pub(super) async fn submit_plan(
         &self, task_id: &str, call_id: &str, arguments: &Value,
     ) -> Result<Value, String> {
+        let interrupt = self.guidance_interrupt(task_id)?;
         let (scope, data) = {
             let store = self.store().map_err(|error| error.message)?;
             let (scope, settings) = task_scope(&store, task_id)?;
@@ -143,7 +152,10 @@ impl Runtime {
             publish(&mut store, task_id, events);
             wait
         };
-        let mut resolved = self.wait_for_interaction(task_id, wait).await?;
+        let (mut resolved, interrupted) = self.wait_for_interaction(task_id, wait, &interrupt).await?;
+        if interrupted {
+            return Ok(super::guidance::interrupted_tool());
+        }
         let row = resolved.pop().ok_or("Missing plan decision")?;
         let approved = row["status"] == "approved";
         let message = match row["status"].as_str() {
@@ -159,20 +171,30 @@ impl Runtime {
         Ok(result)
     }
 
-    async fn wait_for_interaction(&self, task_id: &str, wait: Wait) -> Result<Vec<Value>, String> {
+    async fn wait_for_interaction(
+        &self, task_id: &str, wait: Wait, interrupt: &CancellationToken,
+    ) -> Result<(Vec<Value>, bool), String> {
         let deadline = Instant::now() + WAIT;
+        let mut interrupted = false;
         loop {
             {
                 let store = self.store().map_err(|error| error.message)?;
                 if let Some(rows) = store.interactions.resolved(&wait).map_err(|_| "Interaction lost")? {
-                    return Ok(rows.to_vec());
+                    return Ok((rows.to_vec(), interrupted));
                 }
             }
-            if timeout_at(deadline, wait.notify.notified()).await.is_err() {
-                let mut store = self.store().map_err(|error| error.message)?;
-                let event = store.interactions.expire_wait(&wait, true);
-                publish(&mut store, task_id, event);
-            }
+            let timeout = tokio::select! {
+                biased;
+                _ = interrupt.cancelled() => false,
+                ready = timeout_at(deadline, wait.notify.notified()) => {
+                    if ready.is_ok() { continue; }
+                    true
+                }
+            };
+            let mut store = self.store().map_err(|error| error.message)?;
+            let event = store.interactions.expire_wait(&wait, timeout);
+            interrupted = !timeout && event.is_some();
+            publish(&mut store, task_id, event);
         }
     }
 }

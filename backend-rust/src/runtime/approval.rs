@@ -295,7 +295,11 @@ impl Runtime {
             let item = create_process_approval(&mut store, task_id, &request).map_err(|error| denied(&error))?;
             (request, item)
         };
+        let interrupt = self.guidance_interrupt(task_id).map_err(|error| denied(&error))?;
         let item = self.resolve_tool_approval(item, batch).await.map_err(|error| denied(&error))?;
+        if interrupt.is_cancelled() && matches!(item.status, Status::Expired | Status::Approved) {
+            return Err(super::guidance::interrupted_tool());
+        }
         if item.status != Status::Approved {
             return Err(denied(item.reason.as_deref().unwrap_or("工具调用未获批准。")));
         }
@@ -366,8 +370,12 @@ impl Runtime {
             };
             (approval, external_root)
         };
+        let interrupt = self.guidance_interrupt(task_id)?;
         let resolved = if let Some(item) = approval {
             let item = self.resolve_tool_approval(item, batch).await?;
+            if item.status == Status::Expired && interrupt.is_cancelled() {
+                return Ok(super::guidance::interrupted_tool());
+            }
             if item.status != Status::Approved {
                 let code = item
                     .review_error_code
@@ -390,6 +398,9 @@ impl Runtime {
         let messages = if writer.requires_read()? { history.iter().chain(&batch).cloned().collect::<Vec<_>>() } else { Vec::new() };
         tokio::task::spawn_blocking(move || {
             let mut store = runtime.store().map_err(|error| error.message)?;
+            if interrupt.is_cancelled() {
+                return Ok(super::guidance::interrupted_tool());
+            }
             let (scope, settings) = task_scope(&store, &task_id)?;
             let raw = request.arguments.get("file_path").and_then(Value::as_str).unwrap_or_default();
             if !super::host_policy::native_file_root(&store, &task_id, raw, true)
@@ -471,6 +482,7 @@ impl Runtime {
         item: Approval,
         batch: &[Value],
     ) -> Result<Approval, String> {
+        let interrupt = self.guidance_interrupt(item.scope().task_id())?;
         let automatic = item.requirements.auto_review_required();
         let audit=if automatic {
             let data=self.store().map_err(|e|e.message)?.data_dir.clone();
@@ -492,7 +504,14 @@ impl Runtime {
             }
             self.wait_for_approval(&item).await
         };
-        let waited = if automatic { Ok(wait.await) } else { tokio::time::timeout(APPROVAL_WAIT, wait).await };
+        let waited = tokio::select! {
+            biased;
+            _ = interrupt.cancelled() => Ok(self.store().map_err(|error| error.message)?.approvals
+                .expire(item.scope(), &item.approval_id).map_err(|error| error.to_string())),
+            result = async {
+                if automatic { Ok(wait.await) } else { tokio::time::timeout(APPROVAL_WAIT, wait).await }
+            } => result,
+        };
         let result = match waited {
             Ok(result) => result?,
             Err(_) => {
