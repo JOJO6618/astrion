@@ -318,6 +318,7 @@ export default {
   toolLoadingEnabledDesc: 'When on, the tools selected below load on demand',
   toolLoadingCat: {
     schedules: 'Scheduled tasks',
+    remote_workspace: 'Remote workspaces',
     git_worktree: 'Git worktree',
     workflow: 'Workflows',
     sub_agent: 'Sub-agents',

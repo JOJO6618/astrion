@@ -59,10 +59,10 @@ async fn serve() -> io::Result<()> {
     let paths = host_paths::HostPaths::resolve(&config.data, config.static_root.as_deref())?;
     let _writer = InstanceLock::acquire(&config.data)?;
     let listener = TcpListener::bind(config.address()).await?;
+    let registry = astrion_headless::workspace_catalog::manage::WorkspaceRegistry::new(
+        paths.workspace_config.clone(), paths.resources.clone(),
+    );
     if config.web {
-        let registry = astrion_headless::workspace_catalog::manage::WorkspaceRegistry::new(
-            paths.workspace_config.clone(), paths.resources.clone(),
-        );
         // A non-writable home may prevent creating Default. Keep serving the
         // normal empty-workspace screen; never replace an unreadable catalog.
         let _ = registry.ensure_default_workspace();
@@ -72,8 +72,10 @@ async fn serve() -> io::Result<()> {
         &paths.workspace_config,
         &paths.resources,
     )?;
+    let remote_host = config.web.then(|| astrion_headless::remote_host::RemoteHost::new(&config.data, registry));
     let runtime = Runtime::open(&config.data)
         .map_err(io::Error::other)?
+        .with_remote_host(remote_host.clone())
         .with_pricing(paths.resources.join("config"));
     runtime.configure_host_processes(&paths.deploy).map_err(io::Error::other)?;
     runtime.configure_desktop_browser(desktop_browser).map_err(io::Error::other)?;
@@ -181,7 +183,7 @@ async fn serve() -> io::Result<()> {
         token,
         web,
     });
-    let remote = gateway.web.clone().map(|auth| (auth, astrion_headless::remote_host::RemoteHost::new(&config.data)));
+    let remote = gateway.web.clone().zip(remote_host);
     let project_storage = astrion_headless::project_storage::ProjectStorage::from_env(
         paths.workspace_config.clone(), paths.resources.clone(), config.data.clone(),
     )?;

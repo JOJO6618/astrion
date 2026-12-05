@@ -30,6 +30,10 @@ pub(in crate::runtime) fn workflow_schemas(
     let worktree_enabled = !worktree_schemas.is_empty();
     schemas.append(&mut worktree_schemas);
     schemas.extend(conversation_tools::definitions());
+    if runtime.remote_host.is_some() {
+        let [list, _] = astrion_remote_device::catalog::definitions();
+        schemas.push(list);
+    }
     schemas.push(crate::tools::easter_egg::definition());
     if runtime.schedules_available() {
         schemas.extend(super::super::schedule_tools::definitions());

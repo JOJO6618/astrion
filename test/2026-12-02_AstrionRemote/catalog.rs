@@ -18,6 +18,47 @@ impl Drop for Fixture {
         let _ = std::fs::remove_dir_all(&self.directory);
     }
 }
+
+struct LegacyFixture {
+    store: DeviceStore,
+    directory: PathBuf,
+}
+impl LegacyFixture {
+    fn new() -> Self {
+        let directory =
+            std::env::temp_dir().join(format!("astrion-legacy-grants-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        {
+            let db = rusqlite::Connection::open(directory.join("device.sqlite3")).unwrap();
+            db.execute_batch(
+                "CREATE TABLE grants(source TEXT NOT NULL, relay TEXT NOT NULL, peer_key TEXT NOT NULL, share TEXT NOT NULL, PRIMARY KEY(source,relay,peer_key,share));",
+            )
+            .unwrap();
+            for (source, relay, peer_key, share) in [
+                ("legacy-source", RELAY, "key-a", "one"),
+                ("legacy-source", RELAY, "key-a", "two"),
+            ] {
+                db.execute(
+                    "INSERT INTO grants VALUES(?1,?2,?3,?4)",
+                    rusqlite::params![source, relay, peer_key, share],
+                )
+                .unwrap();
+            }
+        }
+        let store = DeviceStore::open(&directory).unwrap();
+        Self { store, directory }
+    }
+}
+impl Drop for LegacyFixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.directory);
+    }
+}
 fn scope(source: &str, conversation: &str) -> Scope {
     Scope {
         source: source.into(),
@@ -202,7 +243,13 @@ fn consent_is_bound_to_the_source_and_the_specific_listed_workspace() {
             .iter()
             .all(|offer| !offer.remembered)
     );
-    reopened.clear_grants(&source.source).unwrap();
+    let grants = reopened.grants().unwrap();
+    assert_eq!(grants.len(), 1);
+    assert_eq!(grants[0].device_name, "Computer A");
+    assert_eq!(grants[0].workspace_name, "one");
+    assert!(reopened.revoke_grant(&grants[0].id).unwrap());
+    assert!(!reopened.revoke_grant(&grants[0].id).unwrap());
+    assert!(reopened.grants().unwrap().is_empty());
     assert!(matches!(
         catalog
             .select(&reopened, &source, RELAY, &fresh[0].target, &targets)
@@ -214,6 +261,194 @@ fn consent_is_bound_to_the_source_and_the_specific_listed_workspace() {
         saved_schema.map(|d| d["function"]["name"].as_str().unwrap().to_owned()),
         [LIST, CONNECT]
     );
+}
+
+#[test]
+fn legacy_grants_without_labels_migrate_and_revoke_one_at_a_time() {
+    let f = LegacyFixture::new();
+    let grants = f.store.grants().unwrap();
+    assert_eq!(grants.len(), 2);
+    assert!(grants.iter().all(|grant| grant.source == "legacy-source"));
+    assert!(grants.iter().all(|grant| grant.device_name == "key-a"));
+    assert_eq!(
+        grants
+            .iter()
+            .map(|grant| grant.workspace_name.as_str())
+            .collect::<Vec<_>>(),
+        ["one", "two"]
+    );
+    let original_ids = grants
+        .iter()
+        .map(|grant| grant.id.clone())
+        .collect::<Vec<_>>();
+
+    let reopened = DeviceStore::open(&f.directory).unwrap();
+    let migrated = reopened.grants().unwrap();
+    assert_eq!(migrated.len(), 2);
+    assert_eq!(
+        migrated
+            .iter()
+            .map(|grant| grant.id.clone())
+            .collect::<Vec<_>>(),
+        original_ids
+    );
+
+    let mut catalog = Catalog::default();
+    let source = scope("legacy-source", "legacy-conversation");
+    let targets = vec![workspace("one"), workspace("two")];
+    let offers = catalog
+        .list(&reopened, &source, RELAY, targets.clone())
+        .unwrap();
+    assert!(offers.iter().all(|offer| offer.remembered));
+    for offer in &offers {
+        assert!(matches!(
+            catalog
+                .select(&reopened, &source, RELAY, &offer.target, &targets)
+                .unwrap(),
+            Selection::Allowed(_)
+        ));
+    }
+
+    let first = migrated
+        .iter()
+        .find(|grant| grant.workspace_name == "one")
+        .unwrap()
+        .id
+        .clone();
+    assert!(reopened.revoke_grant(&first).unwrap());
+    assert!(!reopened.revoke_grant(&first).unwrap());
+    let remaining = reopened.grants().unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].workspace_name, "two");
+    assert_eq!(remaining[0].device_name, "key-a");
+
+    let first = offers
+        .iter()
+        .find(|offer| offer.workspace.name == "one")
+        .unwrap();
+    let second = offers
+        .iter()
+        .find(|offer| offer.workspace.name == "two")
+        .unwrap();
+    assert!(matches!(
+        catalog
+            .select(&reopened, &source, RELAY, &first.target, &targets)
+            .unwrap(),
+        Selection::Ask(_)
+    ));
+    assert!(matches!(
+        catalog
+            .select(&reopened, &source, RELAY, &second.target, &targets)
+            .unwrap(),
+        Selection::Allowed(_)
+    ));
+
+    assert!(reopened.revoke_grant(&remaining[0].id).unwrap());
+    assert!(reopened.grants().unwrap().is_empty());
+}
+
+#[test]
+fn two_remembered_grants_are_revoked_individually_across_reopen() {
+    let f = Fixture::new();
+    let mut catalog = Catalog::default();
+    let source = scope("local-two", "conversation-two");
+    let targets = vec![workspace("one"), workspace("two")];
+    let offers = catalog
+        .list(&f.store, &source, RELAY, targets.clone())
+        .unwrap();
+    for offer in &offers {
+        let req = ask(catalog
+            .select(&f.store, &source, RELAY, &offer.target, &targets)
+            .unwrap());
+        assert!(
+            catalog
+                .decide(&f.store, &source, &req.id, Consent::Always, &targets)
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    let grants = f.store.grants().unwrap();
+    assert_eq!(grants.len(), 2);
+    let first = grants
+        .iter()
+        .find(|grant| grant.workspace_name == "one")
+        .unwrap();
+    let second = grants
+        .iter()
+        .find(|grant| grant.workspace_name == "two")
+        .unwrap();
+    assert_ne!(first.id, second.id);
+    assert_eq!(first.device_name, "Computer A");
+    assert_eq!(second.device_name, "Computer A");
+    let first_id = first.id.clone();
+    let second_id = second.id.clone();
+
+    let reopened = DeviceStore::open(&f.directory).unwrap();
+    let before = reopened.grants().unwrap();
+    assert_eq!(before.len(), 2);
+    assert_eq!(
+        before
+            .iter()
+            .map(|grant| grant.id.clone())
+            .collect::<Vec<_>>(),
+        [first_id.clone(), second_id.clone()]
+    );
+
+    assert!(reopened.revoke_grant(&first_id).unwrap());
+    assert!(!reopened.revoke_grant(&first_id).unwrap());
+    let remaining = reopened.grants().unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].id, second_id);
+    assert_eq!(remaining[0].workspace_name, "two");
+
+    let reopened_again = DeviceStore::open(&f.directory).unwrap();
+    assert_eq!(reopened_again.grants().unwrap().len(), 1);
+    let offers = catalog
+        .list(&reopened_again, &source, RELAY, targets.clone())
+        .unwrap();
+    let first_offer = offers
+        .iter()
+        .find(|offer| offer.workspace.name == "one")
+        .unwrap();
+    let second_offer = offers
+        .iter()
+        .find(|offer| offer.workspace.name == "two")
+        .unwrap();
+    assert!(!first_offer.remembered);
+    assert!(second_offer.remembered);
+    assert!(matches!(
+        catalog
+            .select(
+                &reopened_again,
+                &source,
+                RELAY,
+                &first_offer.target,
+                &targets
+            )
+            .unwrap(),
+        Selection::Ask(_)
+    ));
+    assert!(matches!(
+        catalog
+            .select(
+                &reopened_again,
+                &source,
+                RELAY,
+                &second_offer.target,
+                &targets
+            )
+            .unwrap(),
+        Selection::Allowed(_)
+    ));
+
+    assert!(reopened_again.revoke_grant(&second_id).unwrap());
+    assert!(!reopened_again.revoke_grant(&second_id).unwrap());
+    assert!(reopened_again.grants().unwrap().is_empty());
+    let offers = catalog
+        .list(&reopened_again, &source, RELAY, targets)
+        .unwrap();
+    assert!(offers.iter().all(|offer| !offer.remembered));
 }
 
 #[test]

@@ -175,6 +175,75 @@ impl WorkspaceRegistry {
         })
     }
 
+    /// A deleted registration can have its display ID and path reused. Its grants must not be reused.
+    pub fn remote_source_id(&self, id: &str, root: &Path) -> Result<String, RegistryError> {
+        let change = self.update(|raw| {
+            for (index, item) in entries_mut(raw).iter_mut().enumerate() {
+                let Some(ws) = normalize_entry(item, index, &self.resources)? else {
+                    continue;
+                };
+                if ws.id != id {
+                    continue;
+                }
+                if ws.path != root {
+                    return Err(RegistryError::Invalid("Workspace registration changed"));
+                }
+                let (identity, created) = registration_uuid(item);
+                return Ok((json!(identity), created));
+            }
+            Err(RegistryError::Missing)
+        })?;
+        Ok(change
+            .details
+            .as_str()
+            .expect("registration UUID")
+            .to_owned())
+    }
+
+    pub fn set_remote_shared(
+        &self,
+        id: &str,
+        expected_path: &Path,
+        namespace: &str,
+        enabled: bool,
+    ) -> Result<RegistryChange, RegistryError> {
+        self.update(|raw| {
+            let catalog = HostCatalog::from_raw(raw, &self.resources)?;
+            if catalog.by_id(id).ok_or(RegistryError::Missing)?.path != expected_path {
+                return Err(RegistryError::Invalid("Workspace registration changed"));
+            }
+            if catalog.remote_share(id, namespace).is_some() == enabled {
+                return Ok((json!({"enabled":enabled}), false));
+            }
+            if enabled
+                && catalog
+                    .remote_shares
+                    .values()
+                    .filter(|(_, owner)| owner == namespace)
+                    .count()
+                    >= 256
+            {
+                return Err(RegistryError::Invalid("Relay workspace limit reached"));
+            }
+            for (index, item) in entries_mut(raw).iter_mut().enumerate() {
+                if normalize_entry(item, index, &self.resources)?
+                    .is_some_and(|entry| entry.id == id)
+                {
+                    if enabled {
+                        registration_uuid(item);
+                        item["remote_enabled_for"] = namespace.into();
+                    } else {
+                        item.as_object_mut()
+                            .expect("normalized workspace")
+                            .remove("remote_enabled_for");
+                    }
+                    return Ok((json!({"enabled":enabled}), true));
+                }
+            }
+            Err(RegistryError::Missing)
+        })
+    }
+
     pub fn delete(&self, id: &str) -> Result<RegistryChange, RegistryError> {
         self.update(|raw| {
             let entries = entries_mut(raw);
@@ -246,6 +315,18 @@ impl WorkspaceRegistry {
         }
         Ok(RegistryChange { catalog, details })
     }
+}
+
+fn registration_uuid(item: &mut Value) -> (Uuid, bool) {
+    if let Some(id) = item["remote_share_id"]
+        .as_str()
+        .and_then(|id| Uuid::parse_str(id).ok())
+    {
+        return (id, false);
+    }
+    let id = Uuid::new_v4();
+    item["remote_share_id"] = json!(id);
+    (id, true)
 }
 
 pub(super) fn normalize_entry(

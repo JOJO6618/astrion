@@ -37,10 +37,12 @@ import json
 import re
 import secrets
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import traceback
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -692,6 +694,79 @@ def write_workspace_catalog(path: Path, workspace: Path, label: str) -> None:
     )
 
 
+def check_shared_workspaces(owner: dict, peer: dict) -> None:
+    direct = owner["direct"]
+    csrf = {"X-CSRF-Token": owner["csrf"]}
+    endpoint = "/api/remote/workspaces/default/sharing"
+    status = direct.request("GET", endpoint).json()
+    assert status["enabled"] is False
+    path = status["path"]
+
+    def toggle(enabled: bool) -> None:
+        result = direct.request("PUT", endpoint, {"path": path, "enabled": enabled}, headers=csrf).json()
+        assert result["enabled"] is enabled
+        assert direct.request("GET", endpoint).json()["enabled"] is enabled
+
+    def directory() -> list[dict]:
+        return peer["direct"].request("GET", "/api/remote/workspaces").json()["workspaces"]
+
+    assert directory() == []
+    direct.request("PUT", endpoint, {"path": path, "enabled": True}, expected=(403,))
+    direct.request("PUT", endpoint, {"path": path + "-other", "enabled": True}, headers=csrf, expected=(409,))
+    toggle(True)
+    listed = base.wait_for("published Host workspace", directory)
+    assert len(listed) == 1
+    assert listed[0]["device"] == owner["device_id"] and listed[0]["name"] == owner["label"]
+    assert "path" not in listed[0]
+    assert direct.request("GET", "/api/remote/workspaces").json()["workspaces"] == []
+    toggle(False)
+    base.wait_for("withdrawn Host workspace", lambda: not directory())
+    toggle(True)
+    reopened = base.wait_for("reopened Host workspace", directory)
+    assert reopened == listed
+    toggle(False)
+    base.wait_for("withdrawn reopened workspace", lambda: not directory())
+
+
+def seed_legacy_grants(host: dict) -> str:
+    # Seed the old schema before this isolated Host starts. Production must migrate it on open.
+    source = str(uuid.uuid4())
+    catalog_path = host["catalog"]
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    catalog["workspaces"][0]["remote_share_id"] = source
+    catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+    directory = host["data"] / "remote-device"
+    directory.mkdir(mode=0o700)
+    db = sqlite3.connect(directory / "device.sqlite3")
+    try:
+        with db:
+            db.execute("CREATE TABLE grants(source TEXT,relay TEXT,peer_key TEXT,share TEXT,"
+                       "PRIMARY KEY(source,relay,peer_key,share))")
+            db.executemany("INSERT INTO grants VALUES(?,?,?,?)", [
+                (source, "https://retired.example.invalid", "old-peer", share) for share in ("first", "second")
+            ])
+    finally:
+        db.close()
+    return source
+
+
+def check_grant_revocation(host: dict, peer: dict, source: str) -> None:
+    client = host["direct"]
+    endpoint = "/api/remote/device"
+    snapshot = client.request("GET", endpoint).json()
+    first, second = snapshot["grants"]
+    assert first["id"] != second["id"]
+    assert all(row["source"] == source and row["source_name"] == host["label"] for row in (first, second))
+    assert peer["direct"].request("GET", endpoint).json()["grants"] == []
+    revoke = f"{endpoint}/grants/{first['id']}"
+    client.request("DELETE", revoke, expected=(403,))
+    assert client.request("GET", endpoint).json()["grants"] == [first, second]
+    headers = {"X-CSRF-Token": host["csrf"]}
+    for _ in range(2):
+        assert client.request("DELETE", revoke, headers=headers).json()["grants"] == [second]
+    assert client.request("GET", endpoint).json()["grants"] == [second]
+
+
 def run_acceptance(root: Path, *, evidence: Path | None = None) -> list[str]:
     host_binary = base.locate_binary("ASTRION_HEADLESS_BIN", "astrion-headless")
     relay_binary = base.locate_binary("ASTRION_RELAY_BIN", "astrion-relay")
@@ -746,6 +821,7 @@ def run_acceptance(root: Path, *, evidence: Path | None = None) -> list[str]:
             "env": host_env,
         }
 
+    grant_source = seed_legacy_grants(hosts["a"])
     tls = base.TlsAuthority(root / "tls")
     env.update(
         {
@@ -865,6 +941,12 @@ def run_acceptance(root: Path, *, evidence: Path | None = None) -> list[str]:
             wait_online(relay, hosts[key]["device_id"], hosts[key]["label"])
         evidence_lines.append(f"paired_and_online_hosts={len(hosts)}")
         base.step("Both Hosts are approved and online at the Relay")
+
+        check_grant_revocation(hosts["a"], hosts["b"], grant_source)
+        evidence_lines.append("legacy_grant_http_revoke_isolated_and_idempotent=ok")
+        check_shared_workspaces(hosts["a"], hosts["b"])
+        evidence_lines.append("remote_workspace_publish_withdraw_reopen=ok")
+        base.step("Workspace sharing, peer directory and stable identity passed")
 
         # Each Host has its own direct content, independent of Relay.
         for key in ("a", "b"):

@@ -1,0 +1,344 @@
+{
+  "fixture": "test/2026-12-02_AstrionRemote_04_share_grants/index.html",
+  "scope": "real ConversationSidebar + real RemoteDeviceSettings; synthetic /api only",
+  "started_at": "2026-12-04T17:52:30.382Z",
+  "checks": [
+    {
+      "name": "settings initial failure exposes retry",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "sidebar entry exposes retry after GET failure",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "sidebar entry loads status after retry",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "sidebar GET failure is surfaced as a toast",
+      "status": "pass",
+      "detail": "[\"synthetic sharing read failure\"]"
+    },
+    {
+      "name": "sidebar share toggles workspace on",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "sidebar share calls CSRF priming once",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "sidebar menu reopen reflects shared state",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "workspace switcher reflects sidebar share state",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "workspace switcher shares its own workspace",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "workspace switcher reopen reflects its shared state",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "workspace switcher can unshare a workspace shared from entry 1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "sidebar entry reflects unshare done from workspace switcher",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "settings retry loads both remembered grants",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "failed grant revoke is surfaced",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "failed grant revoke keeps both rows",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "retry after failed grant revoke removes only the selected grant",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "grant deletion targets only the selected id",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "settings reopen keeps only the remaining grant",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "sidebar share state survives page reload",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "workspace switcher share state survives page reload",
+      "status": "pass",
+      "detail": ""
+    }
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/conversations",
+      "query": "?workspace_id=ws-sidebar&limit=25&offset=0",
+      "body": null,
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/conversations",
+      "query": "?workspace_id=ws-third&limit=25&offset=0",
+      "body": null,
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/conversations",
+      "query": "?workspace_id=ws-switcher&limit=25&offset=0",
+      "body": null,
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/session-status",
+      "query": "",
+      "body": null,
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/remote/device",
+      "query": "",
+      "body": null,
+      "status": 503
+    },
+    {
+      "method": "GET",
+      "path": "/api/remote/workspaces/ws-sidebar/sharing",
+      "query": "",
+      "body": null,
+      "status": 503
+    },
+    {
+      "method": "GET",
+      "path": "/api/remote/workspaces/ws-sidebar/sharing",
+      "query": "",
+      "body": null,
+      "status": 200
+    },
+    {
+      "method": "PUT",
+      "path": "/api/remote/workspaces/ws-sidebar/sharing",
+      "query": "",
+      "body": {
+        "path": "/fixture/ws-sidebar",
+        "enabled": true
+      },
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/remote/workspaces/ws-sidebar/sharing",
+      "query": "",
+      "body": null,
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/remote/workspaces/ws-sidebar/sharing",
+      "query": "",
+      "body": null,
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/remote/workspaces/ws-switcher/sharing",
+      "query": "",
+      "body": null,
+      "status": 200
+    },
+    {
+      "method": "PUT",
+      "path": "/api/remote/workspaces/ws-switcher/sharing",
+      "query": "",
+      "body": {
+        "path": "/fixture/ws-switcher",
+        "enabled": true
+      },
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/remote/workspaces/ws-switcher/sharing",
+      "query": "",
+      "body": null,
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/remote/workspaces/ws-sidebar/sharing",
+      "query": "",
+      "body": null,
+      "status": 200
+    },
+    {
+      "method": "PUT",
+      "path": "/api/remote/workspaces/ws-sidebar/sharing",
+      "query": "",
+      "body": {
+        "path": "/fixture/ws-sidebar",
+        "enabled": false
+      },
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/remote/workspaces/ws-sidebar/sharing",
+      "query": "",
+      "body": null,
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/remote/device",
+      "query": "",
+      "body": null,
+      "status": 200
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/remote/device/grants/grant-a",
+      "query": "",
+      "body": null,
+      "status": 500
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/remote/device/grants/grant-a",
+      "query": "",
+      "body": null,
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/conversations",
+      "query": "?workspace_id=ws-sidebar&limit=25&offset=0",
+      "body": null,
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/conversations",
+      "query": "?workspace_id=ws-third&limit=25&offset=0",
+      "body": null,
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/conversations",
+      "query": "?workspace_id=ws-switcher&limit=25&offset=0",
+      "body": null,
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/session-status",
+      "query": "",
+      "body": null,
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/remote/device",
+      "query": "",
+      "body": null,
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/remote/workspaces/ws-sidebar/sharing",
+      "query": "",
+      "body": null,
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/remote/workspaces/ws-switcher/sharing",
+      "query": "",
+      "body": null,
+      "status": 200
+    }
+  ],
+  "external_requests": [],
+  "console_errors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "加载工作区对话失败: fixture has no such endpoint",
+    "加载工作区对话失败: fixture has no such endpoint",
+    "加载工作区对话失败: fixture has no such endpoint",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "加载工作区对话失败: fixture has no such endpoint",
+    "加载工作区对话失败: fixture has no such endpoint",
+    "加载工作区对话失败: fixture has no such endpoint"
+  ],
+  "final_state": {
+    "shares": {
+      "ws-sidebar": {
+        "enabled": false,
+        "path": "/fixture/ws-sidebar"
+      },
+      "ws-switcher": {
+        "enabled": true,
+        "path": "/fixture/ws-switcher"
+      },
+      "ws-third": {
+        "enabled": false,
+        "path": "/fixture/ws-third"
+      }
+    },
+    "grants": [
+      {
+        "id": "grant-b",
+        "source": "Bob",
+        "device_name": "Tablet B",
+        "workspace_name": "beta"
+      }
+    ]
+  },
+  "duration_ms": 7157,
+  "status": "pass"
+}

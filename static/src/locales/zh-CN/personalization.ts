@@ -312,6 +312,7 @@ export default {
   toolLoadingEnabledDesc: '开启后，下方选中的工具改为按需加载',
   toolLoadingCat: {
     schedules: '定时任务',
+    remote_workspace: '远程工作区',
     git_worktree: 'Git worktree',
     workflow: '工作流',
     sub_agent: '子智能体',

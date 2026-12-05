@@ -1,7 +1,10 @@
 //! Human-operated browser access to this Host from its enrolled Relay.
+mod sharing;
+
 use crate::{
     net,
     web_auth::{WebAuth, remote::RemoteBrowsers},
+    workspace_catalog::manage::WorkspaceRegistry,
 };
 use astrion_remote_device::{
     ExecutionPolicy, MANIFEST_PATH,
@@ -35,6 +38,10 @@ use tokio::{
 pub struct RemoteHost(Arc<HostState>);
 struct HostState {
     directory: PathBuf,
+    registry: WorkspaceRegistry,
+    shares_changed: tokio::sync::Notify,
+    online_link: Mutex<Option<DeviceLink>>,
+    catalog: Mutex<astrion_remote_device::catalog::Catalog>,
     store: Mutex<Option<DeviceStore>>,
     last_seen: Mutex<Option<(String, Instant)>>,
     pairing: AsyncMutex<()>,
@@ -42,9 +49,13 @@ struct HostState {
 }
 
 impl RemoteHost {
-    pub fn new(data: &Path) -> Self {
+    pub fn new(data: &Path, registry: WorkspaceRegistry) -> Self {
         Self(Arc::new(HostState {
             directory: data.join("remote-device"),
+            registry,
+            shares_changed: Default::default(),
+            online_link: Default::default(),
+            catalog: Default::default(),
             store: Default::default(),
             last_seen: Default::default(),
             pairing: Default::default(),
@@ -69,6 +80,14 @@ impl RemoteHost {
     fn snapshot(&self) -> io::Result<Json<Value>> {
         let store = self.store()?;
         let device = store.info()?;
+        let saved = store.grants()?;
+        // Names are presentation data. Missing registrations must still be revocable by grant ID.
+        let catalog = if saved.is_empty() { None } else { self.0.registry.load().ok() };
+        let grants: Vec<_> = saved.into_iter().map(|grant| {
+            let name = catalog.as_ref().and_then(|catalog| catalog.remote_source_label(&grant.source));
+            json!({"id":grant.id, "source":grant.source, "source_name":name,
+                "device_name":grant.device_name, "workspace_name":grant.workspace_name})
+        }).collect();
         let last = self
             .0
             .last_seen
@@ -79,16 +98,22 @@ impl RemoteHost {
             .zip(last.as_ref())
             .is_some_and(|(d, (id, time))| d.id == *id && time.elapsed() < Duration::from_secs(45));
         Ok(Json(
-            json!({"success":true, "device":device, "online":online, "policy":store.policy()?}),
+            json!({"success":true, "device":device, "online":online, "policy":store.policy()?,"grants":grants}),
         ))
     }
 
     pub fn routes(&self, auth: &WebAuth) -> Router {
         let settings = Router::new()
             .route("/api/remote/device", get(status))
+            .route("/api/remote/workspaces", get(sharing::directory))
+            .route(
+                "/api/remote/workspaces/{id}/sharing",
+                get(sharing::status).put(sharing::set),
+            )
             .route("/api/remote/device/pair", post(pair))
             .route("/api/remote/device/forget", post(forget))
             .route("/api/remote/device/policy", patch(set_policy))
+            .route("/api/remote/device/grants/{id}", axum::routing::delete(sharing::revoke_grant))
             .with_state(self.clone());
         Router::new()
             .route(MANIFEST_PATH, get(|| async { Json(manifest("host")) }))
@@ -101,6 +126,9 @@ impl RemoteHost {
         tokio::spawn(async move {
             loop {
                 changed.borrow_and_update();
+                if let Ok(mut link) = host.0.online_link.lock() {
+                    *link = None;
+                }
                 let run = async {
                     // A Host that was never paired performs no network or device store writes at startup.
                     if !host.0.directory.join("device.sqlite3").try_exists()? {
@@ -111,6 +139,12 @@ impl RemoteHost {
                         return pending().await;
                     };
                     let link = DeviceLink::new(relay_client()?, store)?;
+                    *host
+                        .0
+                        .online_link
+                        .lock()
+                        .map_err(|_| io::Error::other("Device link unavailable"))? =
+                        Some(link.clone());
                     let browsers = RemoteBrowsers::new(auth.clone(), router.clone());
                     tokio::join!(
                         host.heartbeat(&info, &link),
@@ -135,8 +169,14 @@ impl RemoteHost {
         let mut ticks = tokio::time::interval(Duration::from_secs(12));
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
-            ticks.tick().await;
-            let success = link.heartbeat().await.is_ok();
+            tokio::select! {
+                _ = ticks.tick() => {},
+                _ = self.0.shares_changed.notified() => {},
+            }
+            let success = match sharing::published(self) {
+                Ok(shares) => link.publish_shares(&shares).await.is_ok(),
+                Err(_) => false,
+            };
             if let Ok(mut last) = self.0.last_seen.lock() {
                 *last = success.then(|| (info.id.clone(), Instant::now()));
             }
@@ -255,6 +295,7 @@ async fn forget(
     let store = host.store().map_err(storage)?;
     check_device(&store, &form.id)?;
     store.forget().map_err(storage)?;
+    *host.0.catalog.lock().map_err(|_| storage(io::Error::other("Catalog unavailable")))? = Default::default();
     host.0.changed.send_replace(());
     host.snapshot().map_err(storage)
 }

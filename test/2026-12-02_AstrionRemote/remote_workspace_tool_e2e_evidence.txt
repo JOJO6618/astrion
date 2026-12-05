@@ -1,0 +1,12 @@
+Astrion Remote two-Host remote workspace tool E2E: PASS
+relay_synthetic_account=ok
+two_hosts_paired_and_online=ok
+remote_workspace_default_off_rejected=ok
+remote_workspace_unshared_device_online_empty=ok
+peer_directory_only_open_workspace=ok
+remote_workspace_opened_device_online_target=ok
+remote_workspace_only_open_workspace=ok
+remote_workspace_no_connect_or_command=ok
+remote_workspace_revoked_device_online_empty=ok
+remote_workspace_same_conversation_disabled_rejected=ok
+fake_model_errors=0

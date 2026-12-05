@@ -177,6 +177,8 @@ export default {
     fingerprint: '设备指纹',
     forget: '解除配对',
     forgetMessage: '解除「{name}」与中转的连接，并清除这台电脑的共享和远程访问授权？',
+    grants: '已记住的连接授权',
+    revokeGrant: '撤销授权',
     allowDirect: '允许控制电脑切换到完全访问',
     allowSingle: '允许控制电脑为单次命令申请完全访问',
     retry: '重试'

@@ -2,9 +2,10 @@
 //!
 //! Every case drives the real [`astrion_relay::router`] through `tower::oneshot`
 //! requests, so the Host/Origin guard, session cookie handling and JSON
-//! contracts are exercised without a network listener. All state lives in an
-//! in-memory SQLite registry and every credential is generated inside the test
-//! process; nothing touches the user's data directory.
+//! contracts are exercised without a network listener. Most state lives in an
+//! in-memory SQLite registry; the directory aging case uses a temporary on-disk
+//! registry only to age a device's presence mark. Every credential is generated
+//! inside the test process; nothing touches the user's data directory.
 
 use astrion_relay::{Registry, router, router_with_android};
 use axum::{
@@ -208,6 +209,22 @@ fn new_relay() -> (Router, String) {
     let invite = registry.bootstrap().expect("bootstrap relay");
     let app = router(registry, RELAY_ORIGIN).expect("build relay router");
     (app, invite)
+}
+
+/// A file-backed registry is needed only to age `devices.seen` deterministically.
+fn new_directory_relay() -> (Router, String, std::path::PathBuf) {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "astrion-relay-directory-{}-{nonce}",
+        std::process::id()
+    ));
+    let registry = Registry::open(&root).expect("create directory registry");
+    let invite = registry.bootstrap().expect("bootstrap relay");
+    let app = router(registry, RELAY_ORIGIN).expect("build relay router");
+    (app, invite, root)
 }
 
 fn new_android_relay(
@@ -747,6 +764,36 @@ fn assert_public_workspace(
     );
 }
 
+fn assert_public_device(entry: &Value, device: &str, device_name: &str, online: bool) {
+    assert_eq!(entry["device"], device);
+    assert_eq!(entry["device_name"], device_name);
+    assert_eq!(
+        entry["online"].as_bool(),
+        Some(online),
+        "device online: {entry}"
+    );
+    let mut keys = entry
+        .as_object()
+        .expect("device entry object")
+        .keys()
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        vec!["device", "device_name", "online"],
+        "directory devices must expose only public device identity: {entry}"
+    );
+}
+
+fn assert_devices(reply: &Value, expected: &[(&str, &str, bool)]) {
+    let devices = reply["devices"].as_array().expect("devices array");
+    assert_eq!(devices.len(), expected.len(), "unexpected devices: {reply}");
+    for (entry, (device, name, online)) in devices.iter().zip(expected) {
+        assert_public_device(entry, device, name, *online);
+    }
+}
+
 /// Enrolls, approves and proves one synthetic device, then refreshes its online mark.
 async fn pair_device(
     app: &Router,
@@ -800,6 +847,23 @@ async fn pair_device(
         .to_owned();
     expect_status(&heartbeat(app, &token).await, 200, "paired heartbeat");
     (device_id, token)
+}
+
+/// Enrolls a device without approving it, so it must never enter the directory.
+async fn enroll_unapproved_device(
+    app: &Router,
+    account_cookie: &str,
+    name: &str,
+    kind: &str,
+) -> String {
+    let code = enrollment_code(app, account_cookie).await;
+    let public_key = URL_SAFE_NO_PAD.encode([0x5Au8; 32]);
+    let enrolled = enroll(app, &code, name, kind, &public_key).await;
+    expect_status(&enrolled, 200, "unapproved device enroll");
+    enrolled.json()["id"]
+        .as_str()
+        .expect("unapproved device id")
+        .to_owned()
 }
 
 /// Runs one web request whose Host reply is empty, returning the web handle the relay assigned.
@@ -1028,7 +1092,9 @@ async fn cross_account_actions_are_denied() {
 
 #[tokio::test]
 async fn device_directory_lists_only_public_shares_from_the_same_account() {
-    let (app, invite) = new_relay();
+    // A file-backed registry lets the test age one device deterministically
+    // without sleeping for the 45-second online window.
+    let (app, invite, relay_root) = new_directory_relay();
     let admin = session_cookie(&signup(&app, "admin", Some(&invite)).await, "admin signup");
 
     // A second account is needed to prove the directory never crosses owners.
@@ -1047,16 +1113,23 @@ async fn device_directory_lists_only_public_shares_from_the_same_account() {
         "member signup",
     );
 
-    // Both same-account devices go through the normal enroll, approve, prove and
-    // heartbeat path; the member's device must stay outside their directory.
+    // Same-account devices cover the directory's three visibility states:
+    // online with shares, online without shares, and offline with shares.
     let (device_a, token_a) = pair_device(&app, &admin, "Alpha device", "host").await;
     let (device_b, token_b) = pair_device(&app, &admin, "Beta device", "host").await;
-    let (_device_c, token_c) = pair_device(&app, &member, "Other account device", "host").await;
+    let (device_c, token_c) = pair_device(&app, &member, "Other account device", "host").await;
+    let (device_d, _) = pair_device(&app, &admin, "Delta device", "host").await;
+    let (device_e, token_e) = pair_device(&app, &admin, "Echo device", "host").await;
+    let device_f = enroll_unapproved_device(&app, &admin, "Foxtrot device", "host").await;
 
     let share_a = "11111111-1111-4111-8111-111111111111";
     let share_b = "22222222-2222-4222-8222-222222222222";
+    let share_c = "33333333-3333-4333-8333-333333333333";
+    let share_e = "55555555-5555-4555-8555-555555555555";
     let local_path_a = "/Users/astrion-e2e/private/alpha";
     let local_path_b = "/Users/astrion-e2e/private/beta";
+    let local_path_c = "/Users/astrion-e2e/private/other";
+    let local_path_e = "/Users/astrion-e2e/private/echo";
 
     // Heartbeats carry only the public share id/name. The local paths stay in
     // the test process, and the response scans below prove the relay does not
@@ -1081,6 +1154,49 @@ async fn device_directory_lists_only_public_shares_from_the_same_account() {
         200,
         "publish Beta share",
     );
+    expect_status(
+        &heartbeat_with_shares(
+            &app,
+            &token_c,
+            json!([{"id": share_c, "name": "Other account workspace"}]),
+        )
+        .await,
+        200,
+        "publish foreign-account share",
+    );
+    expect_status(
+        &heartbeat_with_shares(
+            &app,
+            &token_e,
+            json!([{"id": share_e, "name": "Echo workspace"}]),
+        )
+        .await,
+        200,
+        "publish offline share",
+    );
+
+    // Echo's share remains stored, but its presence mark is older than the
+    // 45-second online cutoff. Direct SQL avoids a 45-second test sleep.
+    let db = rusqlite::Connection::open(relay_root.join("relay.sqlite3"))
+        .expect("open directory registry database");
+    db.busy_timeout(std::time::Duration::from_secs(5))
+        .expect("set sqlite busy timeout");
+    let aged = db
+        .execute("UPDATE devices SET seen=0 WHERE id=?1", [&device_e])
+        .expect("age offline device");
+    assert_eq!(aged, 1, "offline fixture must update exactly one device");
+    drop(db);
+
+    // Foxtrot is enrolled but not approved: it exists in the account, but the
+    // device directory must not expose pending devices.
+    let admin_profile = me(&app, &admin).await.json();
+    let pending = admin_profile["devices"]
+        .as_array()
+        .expect("admin devices array")
+        .iter()
+        .find(|entry| entry["id"] == device_f.as_str())
+        .expect("pending device must remain listed in account settings");
+    assert_eq!(pending["approved"], false);
 
     let seen_by_b = directory(&app, &token_b).await;
     expect_status(&seen_by_b, 200, "same-account directory from Beta");
@@ -1091,7 +1207,7 @@ async fn device_directory_lists_only_public_shares_from_the_same_account() {
     assert_eq!(
         entries.len(),
         1,
-        "Beta must see exactly Alpha's share: {seen_by_b}"
+        "Beta must see exactly Alpha's online share: {seen_by_b}"
     );
     assert_public_workspace(
         &entries[0],
@@ -1100,10 +1216,34 @@ async fn device_directory_lists_only_public_shares_from_the_same_account() {
         share_a,
         "Alpha workspace",
     );
+    assert_devices(
+        &seen_by_b,
+        &[
+            (device_a.as_str(), "Alpha device", true),
+            (device_d.as_str(), "Delta device", true),
+            (device_e.as_str(), "Echo device", false),
+        ],
+    );
     let body = seen_by_b.to_string();
     assert!(
         !body.contains(local_path_a),
         "directory leaked Alpha's local path: {body}"
+    );
+    assert!(
+        !body.contains(local_path_e),
+        "directory leaked Echo's local path: {body}"
+    );
+    assert!(
+        !body.contains(share_c),
+        "directory leaked another account's share: {body}"
+    );
+    assert!(
+        !body.contains(&device_c),
+        "directory leaked another account's device: {body}"
+    );
+    assert!(
+        !body.contains(&device_f),
+        "directory exposed an unapproved device: {body}"
     );
     assert!(
         !body.contains("\"path\""),
@@ -1128,10 +1268,30 @@ async fn device_directory_lists_only_public_shares_from_the_same_account() {
         share_b,
         "Beta workspace",
     );
+    assert_devices(
+        &seen_by_a,
+        &[
+            (device_b.as_str(), "Beta device", true),
+            (device_d.as_str(), "Delta device", true),
+            (device_e.as_str(), "Echo device", false),
+        ],
+    );
     let body = seen_by_a.to_string();
     assert!(
         !body.contains(local_path_b),
         "directory leaked Beta's local path: {body}"
+    );
+    assert!(
+        !body.contains(local_path_e),
+        "directory leaked Echo's local path: {body}"
+    );
+    assert!(
+        !body.contains(&device_c),
+        "directory leaked another account's device: {body}"
+    );
+    assert!(
+        !body.contains(&device_f),
+        "directory exposed an unapproved device: {body}"
     );
     assert!(
         !body.contains("\"path\""),
@@ -1140,15 +1300,27 @@ async fn device_directory_lists_only_public_shares_from_the_same_account() {
 
     let seen_by_c = directory(&app, &token_c).await;
     expect_status(&seen_by_c, 200, "foreign-account directory");
+    let seen_by_c = seen_by_c.json();
     assert!(
-        seen_by_c.json()["workspaces"]
+        seen_by_c["workspaces"]
             .as_array()
             .expect("workspaces array")
             .is_empty(),
         "another account must not see the shared directories"
     );
+    assert_devices(&seen_by_c, &[]);
+    let body = seen_by_c.to_string();
+    assert!(
+        !body.contains(local_path_c),
+        "foreign-account directory leaked its own local path: {body}"
+    );
+    assert!(
+        !body.contains(share_a) && !body.contains(share_b) && !body.contains(share_e),
+        "another account must not see the admin shares: {body}"
+    );
 
-    // A heartbeat with an empty share list withdraws the published workspace.
+    // A heartbeat with an empty share list withdraws the published workspace,
+    // but Alpha remains a visible online peer with no workspaces.
     expect_status(
         &heartbeat_with_shares(&app, &token_a, json!([])).await,
         200,
@@ -1156,12 +1328,21 @@ async fn device_directory_lists_only_public_shares_from_the_same_account() {
     );
     let after_withdraw = directory(&app, &token_b).await;
     expect_status(&after_withdraw, 200, "directory after withdrawal");
+    let after_withdraw = after_withdraw.json();
     assert!(
-        after_withdraw.json()["workspaces"]
+        after_withdraw["workspaces"]
             .as_array()
             .expect("workspaces array")
             .is_empty(),
         "withdrawing a share must remove it from the peer directory"
+    );
+    assert_devices(
+        &after_withdraw,
+        &[
+            (device_a.as_str(), "Alpha device", true),
+            (device_d.as_str(), "Delta device", true),
+            (device_e.as_str(), "Echo device", false),
+        ],
     );
 
     // Republish so the following revoke assertion starts from a visible share.
@@ -1177,13 +1358,22 @@ async fn device_directory_lists_only_public_shares_from_the_same_account() {
     );
     let republished = directory(&app, &token_b).await;
     expect_status(&republished, 200, "directory after republish");
+    let republished = republished.json();
     assert_eq!(
-        republished.json()["workspaces"]
+        republished["workspaces"]
             .as_array()
             .expect("workspaces array")
             .len(),
         1,
         "republished share must be visible again"
+    );
+    assert_devices(
+        &republished,
+        &[
+            (device_a.as_str(), "Alpha device", true),
+            (device_d.as_str(), "Delta device", true),
+            (device_e.as_str(), "Echo device", false),
+        ],
     );
 
     let revoked = send(
@@ -1194,18 +1384,29 @@ async fn device_directory_lists_only_public_shares_from_the_same_account() {
     expect_status(&revoked, 200, "revoke Alpha device");
     let after_revoke = directory(&app, &token_b).await;
     expect_status(&after_revoke, 200, "directory after device revoke");
+    let after_revoke = after_revoke.json();
     assert!(
-        after_revoke.json()["workspaces"]
+        after_revoke["workspaces"]
             .as_array()
             .expect("workspaces array")
             .is_empty(),
         "revoking the provider device must remove its shares from the peer directory"
+    );
+    assert_devices(
+        &after_revoke,
+        &[
+            (device_d.as_str(), "Delta device", true),
+            (device_e.as_str(), "Echo device", false),
+        ],
     );
     expect_status(
         &directory(&app, &token_a).await,
         403,
         "revoked provider directory token",
     );
+
+    drop(app);
+    std::fs::remove_dir_all(&relay_root).expect("remove temporary directory registry");
 }
 
 #[tokio::test]
