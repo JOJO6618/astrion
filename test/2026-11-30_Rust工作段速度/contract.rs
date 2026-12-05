@@ -143,10 +143,13 @@ fn speed_events(task: &Value) -> Vec<&Value> {
 #[tokio::test]
 async fn agent_work_speed_is_weighted_and_published_before_completion() {
     let scratch = Scratch::new();
-    let runtime = Runtime::open(scratch.path("data")).unwrap();
-    runtime.bind_workspace("fixture", scratch.root()).unwrap();
+    let data = scratch.path("data");
+    let runtime = Runtime::open(&data).unwrap();
+    let tools = crate::tools::ToolSet::for_workspace(scratch.root(), &data).unwrap();
+    runtime.bind_workspace_with_tools("fixture", scratch.root(), tools).unwrap();
+    std::fs::write(scratch.path("fixture.txt"), "fixture").unwrap();
     let tool = json!({"tool_calls":[{"index":0,"id":"fixture_call","type":"function",
-        "function":{"name":"astrion_echo","arguments":"{\"text\":\"fixture\"}"}}]});
+        "function":{"name":"read_file","arguments":r#"{"path":"fixture.txt","type":"read"}"#}}]});
     let (model, server) = upstream(
         "chat/completions",
         vec![

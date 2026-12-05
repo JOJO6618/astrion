@@ -4,10 +4,11 @@ import { closeServer, listenOnLoopback } from './gateway_harness.mjs';
 
 export const SCENARIO = Object.freeze({
   model: 'gateway-offline-model',
-  tool: 'astrion_echo',
-  toolCallId: 'call_gateway_echo',
-  echo: '回声 "gateway" \\ 续轮',
-  firstPrompt: '用回声工具验证离线续轮。',
+  tool: 'read_file',
+  toolCallId: 'call_gateway_read',
+  toolArguments: Object.freeze({ path: 'gateway-fixture.txt', type: 'read' }),
+  fileContent: '文件内容 "gateway" \\ 续轮',
+  firstPrompt: '读取文件以验证离线续轮。',
   answerStart: '工具完成。',
   answerEnd: '离线验收通过。',
   cancelPrompt: '开始输出一段可以取消的回答。',
@@ -45,8 +46,10 @@ function assertToolRound(messages) {
   assert.equal(call.id, SCENARIO.toolCallId);
   assert.equal(call.type, 'function');
   assert.equal(call.function.name, SCENARIO.tool);
-  assert.deepEqual(JSON.parse(call.function.arguments), { text: SCENARIO.echo });
-  assert.equal(messages[toolIndex].content, SCENARIO.echo, 'The model must receive the exact echoed value');
+  assert.deepEqual(JSON.parse(call.function.arguments), SCENARIO.toolArguments);
+  const result = JSON.parse(messages[toolIndex].content);
+  assert.equal(result.success, true);
+  assert.equal(result.content, SCENARIO.fileContent);
   return toolIndex;
 }
 
@@ -73,8 +76,8 @@ export async function startOpenAiMock() {
         assert.equal(messages.at(-1).content, SCENARIO.firstPrompt);
         const tool = payload.tools?.find((entry) => entry.function?.name === SCENARIO.tool);
         assert.equal(tool?.type, 'function');
-        assert.equal(tool.function.parameters.properties.text.type, 'string');
-        assert.ok(tool.function.parameters.required.includes('text'));
+        assert.equal(tool.function.parameters.properties.path.type, 'string');
+        assert.ok(tool.function.parameters.required.includes('path'));
       } else if (callNumber === 2) {
         assert.equal(assertToolRound(messages), messages.length - 1);
         assert.ok(messages.some((message) => message.role === 'user' && message.content === SCENARIO.firstPrompt));
@@ -92,8 +95,8 @@ export async function startOpenAiMock() {
       response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
       writeChunk(response, { role: 'assistant' });
       if (callNumber === 1) {
-        const args = JSON.stringify({ text: SCENARIO.echo });
-        const split = args.indexOf('\\') + 1;
+        const args = JSON.stringify(SCENARIO.toolArguments);
+        const split = args.indexOf(':') + 1;
         writeChunk(response, { tool_calls: [{
           index: 0,
           id: SCENARIO.toolCallId,

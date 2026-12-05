@@ -13,6 +13,7 @@ from knowledge_media_http import Browser, HERE, LocalServices, ROOT, call, fixtu
 
 PLUGIN = 'format_fixture'
 TEXT = 'Built-in tool result'
+FILE = 'tool-fixture.txt'
 LEGACY_ATTEMPT = 'Attempt to call a retired tool'
 
 
@@ -20,14 +21,15 @@ class Services(LocalServices):
     def calls(self, body):
         definitions = {tool['function']['name']:tool['function'] for tool in body['tools']}
         assert PLUGIN not in definitions, definitions.keys()
-        assert 'astrion_echo' in definitions, definitions.keys()
+        assert 'read_file' in definitions, definitions.keys()
         messages = body['messages']
         if any(message['role'] == 'user' and message['content'] == LEGACY_ATTEMPT for message in messages):
             return [call(PLUGIN, 'retired', {'left':8, 'right':9, 'text':TEXT})]
         results = {message['tool_call_id']:message['content'] for message in messages if message['role'] == 'tool'}
-        if 'echo' not in results:
-            return [call('astrion_echo', 'echo', {'text':TEXT})]
-        assert results['echo'] == TEXT, results
+        if 'read' not in results:
+            return [call('read_file', 'read', {'path':FILE, 'type':'read'})]
+        result = json.loads(results['read'])
+        assert result['success'] and result['content'] == TEXT, result
         return 'The built-in tool returned its result'
 
 
@@ -52,6 +54,7 @@ def run():
         root = Path(temporary)
         env = fixture_environment(root)
         env.update(ASTRION_RESOURCE_ROOT=str(ROOT))
+        Path(env['HOST_PROJECT_PATH'], FILE).write_text(TEXT, encoding='utf-8')
         data = Path(env['DATA_DIR'])
         directory = data/'custom_tools'/PLUGIN
         directory.mkdir(parents=True)

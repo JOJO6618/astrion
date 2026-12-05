@@ -60,7 +60,7 @@ def seed_python_conversations() -> None:
             document['messages'].append({
                 'role': 'assistant', 'content': '', 'message_id': 'msg_tool', 'timestamp': created,
                 'tool_calls': [{'id': 'call_fixture', 'type': 'function',
-                                'function': {'name': 'astrion_echo', 'arguments': '{"text":"fixture"}'}}],
+                                'function': {'name': 'read_file', 'arguments': '{"path":"fixture.txt","type":"read"}'}}],
             })
             document['metadata'].update(status='archived', thinking_mode=True, run_mode='thinking',
                                         total_messages=len(document['messages']), total_tools=1)

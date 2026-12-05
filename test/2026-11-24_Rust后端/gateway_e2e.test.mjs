@@ -52,7 +52,11 @@ async function assertWorkspaceBinding(gateway) {
 }
 
 test('real GatewayClient drives Rust through SSE tool continuation, history, cancellation, and recovery', { timeout: 45_000 }, async (t) => {
-  const { gateway, mock, restart } = await startGatewayFixture(t, { model: SCENARIO.model, startMock: startOpenAiMock });
+  const { gateway, mock, restart } = await startGatewayFixture(t, {
+    model: SCENARIO.model,
+    startMock: startOpenAiMock,
+    prepare: ({ workspace }) => writeFile(join(workspace, SCENARIO.toolArguments.path), SCENARIO.fileContent),
+  });
   try {
     await assertWorkspaceBinding(gateway);
     const { conversation_id: conversationId } = await gateway.createSession();
@@ -71,10 +75,12 @@ test('real GatewayClient drives Rust through SSE tool continuation, history, can
     const firstText = first.events.findIndex((event) => event.type === 'text_chunk');
     assert.ok(toolStart >= 0 && toolStart < toolComplete && toolComplete < textStart && textStart < firstText,
       'Tool start and completion must precede the CLI-renderable continued text');
-    assert.deepEqual(first.events[toolStart].data.arguments, { text: SCENARIO.echo });
+    assert.deepEqual(first.events[toolStart].data.arguments, SCENARIO.toolArguments);
     assert.equal(first.events[toolStart].data.id, SCENARIO.toolCallId);
     assert.equal(first.events[toolComplete].data.id, SCENARIO.toolCallId);
-    assert.equal(first.events[toolComplete].data.result, SCENARIO.echo);
+    const toolResult = first.events[toolComplete].data.result;
+    assert.equal(toolResult.success, true);
+    assert.equal(toolResult.content, SCENARIO.fileContent);
     const toolCompletedAt = first.events[toolComplete].ts;
     const nextRequestAt = first.events.slice(toolComplete + 1).find((event) => event.type === 'api_request_start')?.ts;
     if (Number.isFinite(toolCompletedAt) && Number.isFinite(nextRequestAt)) {
@@ -99,7 +105,7 @@ test('real GatewayClient drives Rust through SSE tool continuation, history, can
     assert.equal(history.messages[0].content, SCENARIO.firstPrompt);
     assert.equal(history.messages[1].tool_calls[0].id, SCENARIO.toolCallId);
     assert.equal(history.messages[2].tool_call_id, SCENARIO.toolCallId);
-    assert.equal(history.messages[2].content, SCENARIO.echo);
+    assert.deepEqual(JSON.parse(history.messages[2].content), toolResult);
     assert.equal(history.messages[3].content, SCENARIO.answerStart + SCENARIO.answerEnd);
 
     const cancel = await createTask(gateway, conversationId, SCENARIO.cancelPrompt);

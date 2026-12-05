@@ -32,9 +32,13 @@ impl DataDir {
 
     fn runtime(&self) -> Runtime {
         let project = self.0.join("project");
+        let data = self.0.join("data");
         fs::create_dir_all(&project).unwrap();
-        let runtime = Runtime::open(self.0.join("data")).unwrap();
-        runtime.bind_workspace(WORKSPACE, project).unwrap();
+        fs::write(project.join("first.txt"), "first").unwrap();
+        fs::write(project.join("second.txt"), "second").unwrap();
+        let runtime = Runtime::open(&data).unwrap();
+        let tools = crate::tools::ToolSet::for_workspace(&project, &data).unwrap();
+        runtime.bind_workspace_with_tools(WORKSPACE, project, tools).unwrap();
         runtime
     }
 
@@ -175,11 +179,15 @@ fn tool(index: u64, name: &str, arguments: &str) -> Value {
         "function":{"name":name,"arguments":arguments}})
 }
 
-fn echo_round(socket: &mut TcpStream, multi: bool) {
+fn read_call(index: u64, path: &str) -> Value {
+    tool(index, "read_file", &json!({"path":path,"type":"read"}).to_string())
+}
+
+fn read_round(socket: &mut TcpStream, multi: bool) {
     stream_head(socket);
-    let mut calls = vec![tool(0, "astrion_echo", r#"{"text":"first"}"#)];
+    let mut calls = vec![read_call(0, "first.txt")];
     if multi {
-        calls.push(tool(1, "astrion_echo", r#"{"text":"second"}"#));
+        calls.push(read_call(1, "second.txt"));
     }
     delta(socket, json!({"tool_calls":calls}), Some("tool_calls"));
     usage(socket, 5, 2);
@@ -255,17 +263,17 @@ async fn imported_python_document_keeps_metadata_and_updates_sql_summary() {
             body["messages"][3],
             json!({"role":"user","content":"continue"})
         );
-        echo_round(&mut socket, true);
+        read_round(&mut socket, true);
         drop(socket);
         let (mut socket, body) = request(&server);
-        assert_eq!(
-            body["messages"][5],
-            json!({"role":"tool","tool_call_id":"call_0","content":"first"})
-        );
-        assert_eq!(
-            body["messages"][6],
-            json!({"role":"tool","tool_call_id":"call_1","content":"second"})
-        );
+        for (index, expected) in ["first", "second"].into_iter().enumerate() {
+            let message = &body["messages"][5 + index];
+            assert_eq!(message["role"], "tool");
+            assert_eq!(message["tool_call_id"], format!("call_{index}"));
+            let result: Value = serde_json::from_str(message["content"].as_str().unwrap()).unwrap();
+            assert_eq!(result["success"], true);
+            assert_eq!(result["content"], expected);
+        }
         stream_head(&mut socket);
         delta(&mut socket, json!({"content":"finished"}), Some("stop"));
         usage(&mut socket, 7, 4);
@@ -288,6 +296,8 @@ async fn imported_python_document_keeps_metadata_and_updates_sql_summary() {
             .collect::<Vec<_>>(),
         [
             "api_request_start",
+            "tool_preparing",
+            "tool_preparing",
             "token_update",
             "tool_start",
             "tool_start",
@@ -305,8 +315,8 @@ async fn imported_python_document_keeps_metadata_and_updates_sql_summary() {
         assert_eq!(event["idx"], i);
         assert_eq!(event["data"]["conversation_id"], LEGACY_ID);
     }
-    assert_eq!(events[6]["data"]["attempt"], 1);
-    assert_eq!(events[6]["data"]["max_attempts"], 1);
+    assert_eq!(events[8]["data"]["attempt"], 1);
+    assert_eq!(events[8]["data"]["max_attempts"], events[0]["data"]["max_attempts"]);
     let drained = runtime
         .poll_task(WORKSPACE, &task, events.len() as u64)
         .unwrap();
@@ -387,12 +397,14 @@ async fn next_model_failure_preserves_the_durable_complete_tool_batch() {
     let (model, server) = model();
     let mock = thread::spawn(move || {
         let (mut socket, _) = request(&server);
-        echo_round(&mut socket, true);
+        read_round(&mut socket, true);
         drop(socket);
         let (mut socket, body) = request(&server);
         assert_eq!(body["messages"][4]["tool_call_id"], "call_1");
         stream_head(&mut socket);
         delta(&mut socket, json!({"content":"uncommitted followup"}), None);
+        let error = json!({"error":{"code":"invalid_api_key","message":"fixture rejected the request"}});
+        write!(socket, "data: {error}\n\n").unwrap();
     });
     let (id, task) = accept(&runtime, json!({"message":"start"}), model);
     assert_eq!(terminal(&runtime, &task).await["status"], "failed");
@@ -421,7 +433,7 @@ async fn unknown_tool_in_a_batch_prevents_all_results_from_reaching_disk() {
         delta(
             &mut socket,
             json!({"tool_calls":[
-                tool(0,"astrion_echo", r#"{"text":"must not checkpoint"}"#), tool(1,"unknown_tool","{}")
+                read_call(0, "first.txt"), tool(1,"unknown_tool","{}")
             ]}),
             Some("tool_calls"),
         );
@@ -433,7 +445,11 @@ async fn unknown_tool_in_a_batch_prevents_all_results_from_reaching_disk() {
     assert_eq!(failed["status"], "failed");
     assert_eq!(failed["error"], "Unknown tool: unknown_tool");
     assert_eq!(roles(&dir.disk(&id)["messages"]), ["user"]);
-    assert_eq!(failed["events"].as_array().unwrap().len(), 2);
+    let events = failed["events"].as_array().unwrap();
+    assert_eq!(
+        events.iter().map(|event| event["type"].as_str().unwrap()).collect::<Vec<_>>(),
+        ["api_request_start", "tool_preparing", "tool_preparing", "error"]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -444,7 +460,7 @@ async fn cancel_drops_pending_upstream_after_checkpoint_and_releases_session_gat
     let (server_ready, ready) = mpsc::channel();
     let mock = thread::spawn(move || {
         let (mut socket, _) = request(&server);
-        echo_round(&mut socket, false);
+        read_round(&mut socket, false);
         drop(socket);
         let (mut socket, _) = request(&server);
         server_ready.send(()).unwrap();
@@ -493,7 +509,7 @@ fn restart_recovers_index_and_preserves_checkpoint_without_resuming_task() {
     let (model, server) = model();
     let mock = thread::spawn(move || {
         let (mut socket, _) = request(&server);
-        echo_round(&mut socket, false);
+        read_round(&mut socket, false);
         drop(socket);
         let (mut socket, _) = request(&server);
         stream_head(&mut socket);
@@ -579,8 +595,8 @@ fn checkpoint_retry_is_idempotent_and_event_window_stays_in_memory() {
     let id = session["conversation_id"].as_str().unwrap();
     let task = manual_task(&runtime, id);
     let mut batch = vec![
-        json!({"role":"assistant","tool_calls":[tool(0,"astrion_echo", r#"{"text":"echo"}"#)]}),
-        json!({"role":"tool","tool_call_id":"call_0","content":"echo"}),
+        json!({"role":"assistant","tool_calls":[read_call(0, "first.txt")]}),
+        json!({"role":"tool","tool_call_id":"call_0","content":r#"{"success":true,"content":"first"}"#}),
     ];
     assert!(
         runtime
@@ -634,7 +650,7 @@ async fn a_failed_sql_transaction_preserves_the_document_and_releases_failed_tas
         let (mut socket, _) = request(&server);
         server_ready.send(()).unwrap();
         release_mock.recv_timeout(TIMEOUT).unwrap();
-        echo_round(&mut socket, false);
+        read_round(&mut socket, false);
     });
     let (_, task) = accept(&runtime, payload, model);
     tokio::task::spawn_blocking(move || ready.recv_timeout(TIMEOUT).unwrap())
