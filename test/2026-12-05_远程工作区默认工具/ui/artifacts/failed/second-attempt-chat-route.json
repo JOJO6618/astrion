@@ -1,0 +1,31 @@
+{
+  "attempt": "second",
+  "status": "FAIL",
+  "pathname": "/chat/20261205_083001_945",
+  "error": "TimeoutError: locator.click: Timeout 30000ms exceeded.",
+  "failedRequests": [
+    {
+      "url": "http://127.0.0.1:53653/api/chat/conversations/conv_20261205_083001_945/presentation",
+      "status": 404
+    }
+  ],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "passed_checks": [
+    "login csrf status",
+    "login csrf token present",
+    "host-login status",
+    "host-login success",
+    "authenticated request after host-login",
+    "loopback login reached /new",
+    "settings remote_workspace initially off",
+    "settings remote_workspace visibly on",
+    "settings API persisted enabled_tool_categories",
+    "new conversation draft menu remote_workspace on",
+    "conversation creation accepted",
+    "conversation id present"
+  ],
+  "root_cause": "Used the chat-mode route /chat/<id>; the frontend requested /api/chat/conversations/<id>/presentation which returned 404, so ConversationOpening stayed failed and intercepted pointer events.",
+  "resolution": "Switched to the normal agent route /<id>; final run passed 29/29."
+}
