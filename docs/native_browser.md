@@ -11,6 +11,10 @@ main 分支的 macOS 与 Windows 共用 Electron 浏览器，Windows 迁移已�
 
 当 A 上的 Agent 对话连接到带浏览器控制桥的 B 时，可由 B 的 Electron 执行浏览器工具。B 为远程连接分配独立浏览器标签，在隐藏的 Chromium 视图使用 `1280 × 800`。远程标签共用 B 的桌面浏览器资料，包括 Cookie、缓存及站点存储。销毁连接只回收该连接的标签和活动下载。A 显示工具结果和目标路径。截图、下载及页面运行状态保存在 B。网页动作使用 A 的审批和 B 的站点复核，文件 URL 每次使用时在 B 校验。远程 `browser_evaluate` 和 `browser_fill_saved_login` 需要 A 每次人工批准，B 在执行前复核站点。保存的密码只在 B 填入登录框。
 
+远程 `file://` 页面的外链 JS、CSS、图片等资源允许位于同一共享工作区的可读范围内。B 的会话资源服务逐次通过 `read_file` 同一注册根、隐私路径和 no-follow 文件句柄校验读取，支持 CSS 相对导入、模块相对导入及工具返回后的延迟加载。资源 query 不参与文件路径解析。Electron 仅为已校验的 file 文档及其 file 框架转送资源；HTTP 页面或 HTTP iframe 不能借用该资源能力。主文档导航与动作仍使用精确文件清单和单文件审批，不把外链资源读取当成另一个文件的动作批准。
+
+资源服务只监听 B 的回环随机端口，按连接使用随机能力路径，响应不缓存，单文件上限 100 MiB。正常连接沿用每 20 秒续租；暂停或连续 60 秒失联后拒绝新资源读取，恢复连接后可继续，销毁、撤权、关闭连接标签或文件清单清空时停止服务。页面保留 30 分钟与暂停时的资源读取权限是两个独立状态。该功能需要 B 同时更新 Rust Host 和 Electron 源码，Relay 无需变更。
+
 `connect_remote_workspace` 在 B 确认旧会话仍存在时返回 `connection_state: resumed`，新分配时返回 `new`。默认暂停保留 30 分钟，`destroy_previous: true` 请求销毁。A 每 20 秒尝试向 B 续租，B 到连续 60 秒未收到联系时才开始计算失联保留期。连接参数、销毁回执与使用方式见 [Astrion Remote](astrion_remote.md#远程浏览器和连接保留)。
 
 ## 结构和职责
@@ -192,7 +196,7 @@ macOS Electron 回归覆盖启动配色、三主题切换、普通网页画布�
 ### 权限与站点审批
 
 - 工具分读取类与动作类；`readonly`／`plan` 只能用读取类。读取类不审批，站点第一次有动作时审批。站点按域名（含子域名），localhost／IP 按主机＋端口。
-- 已校验的 `file://` 页面使用去掉 query/hash 后的单文件 URL 作为审批标识；审批预检和执行时都复核本次 `file_urls`。批准一个文件不授权其他文件，也不替代目标 Host 的共享目录校验。
+- 已校验的 `file://` 页面使用去掉 query/hash 后的单文件 URL 作为审批标识；审批预检和执行时都复核本次 `file_urls`。批准一个文件的动作不批准其他文件的动作，也不替代目标 Host 的共享目录校验。同共享范围的外链资源独立走上面的资源读取校验。
   - 读取类：`navigate`、`snapshot`、`find`、`take_screenshot`、`wait_for`、`console_messages`、`network_requests`、`network_request`、`downloads`、`tabs`（含新建／切换／关闭；关闭触发的离开提示交给 `handle_dialog`）、`scroll`、`hover`、`emulate_media`。
   - 动作类：`click`、`type`、`fill_form`、`select_option`、`press_key`、`drag`、`drop`、`file_upload`、`evaluate` 与 `fill_saved_login`（这两个另需每次审批，人工审批也不提供「以后都允许」）。
   - `handle_dialog` 按回答拆分：确认 alert、取消／关闭任意对话框属读取类（避免只读模式被页面加载时的 alert 卡住）；确认 confirm、提交 prompt、确认离开页面属动作类。

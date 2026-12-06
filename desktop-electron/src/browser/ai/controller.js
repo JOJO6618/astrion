@@ -31,6 +31,7 @@ export class BrowserAI {
     this.drivers = new Map(); // tabId -> TabDriver
     this.calls = new Map(); // callId -> AbortController
     this.remoteFileURLs = new Map(); // owner -> files checked on B for the active call
+    this.remoteFileResources = new Map(); // owner -> session capability and validated documents
   }
   ownerState(owner) {
     let state = this.state.get(owner);
@@ -102,6 +103,7 @@ export class BrowserAI {
     this.cancelOwner(owner);
     this.state.delete(owner);
     this.remoteFileURLs.delete(owner);
+    this.remoteFileResources.delete(owner);
   }
   tabInfo(owner, tab) {
     const wc = tab.view?.webContents;
@@ -130,7 +132,13 @@ export class BrowserAI {
     const controller = new AbortController();
     const { owner } = aiOwner(payload.identity);
     const files = payload.identity.remote === true && new Set((payload.file_urls || []).map(TabDriver.fileKey));
-    if (files) this.remoteFileURLs.set(owner, files);
+    if (files) {
+      this.remoteFileURLs.set(owner, files);
+      const base = payload.file_resource_base;
+      if (typeof base === 'string' && /^http:\/\/127\.0\.0\.1:[0-9]+\/[a-f0-9]{32}\/$/.test(base)) {
+        this.remoteFileResources.set(owner, { base, files });
+      } else this.remoteFileResources.delete(owner);
+    }
     controller.owner = owner;
     this.calls.set(payload.call_id, controller);
     try { return await this.dispatch(payload, controller.signal); }

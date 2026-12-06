@@ -3,6 +3,7 @@ mod sharing;
 mod connection;
 mod environment;
 mod browser;
+mod browser_assets;
 
 use crate::{
     net,
