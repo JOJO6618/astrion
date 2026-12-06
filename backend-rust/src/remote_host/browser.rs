@@ -1,5 +1,5 @@
 //! Desktop browser calls scoped to the authenticated controller and shared workspace.
-use super::RemoteHost;
+use super::{RemoteHost, browser_assets::BrowserAssets};
 use crate::{
     runtime::{Runtime, native_browser_files, remote_browser},
     project_git::command::path_spelling,
@@ -40,12 +40,13 @@ impl Scope {
 }
 
 pub(super) const RETAIN_SECONDS: u64 = 30 * 60;
-const CONTACT_GRACE: Duration = Duration::from_secs(60);
+pub(super) const CONTACT_GRACE: Duration = Duration::from_secs(60);
 
 struct Session {
     last_contact: Instant,
     paused_at: Option<Instant>,
     files: HashSet<String>,
+    assets: Option<BrowserAssets>,
     job: Option<Job>,
     release: Option<Job>,
 }
@@ -121,6 +122,7 @@ impl BrowserSessions {
         let now = Instant::now();
         let operation = request["operation"].as_str().unwrap_or_default();
         if operation == "browser_close_tabs" {
+            if let Some(session) = sessions.get_mut(&scope) { session.assets = None; }
             let bridge = runtime
                 .desktop_browser_bridge()
                 .ok_or_else(|| io::Error::other("目标机内置浏览器不可用。"))?;
@@ -137,6 +139,7 @@ impl BrowserSessions {
                 return Ok(json!({"success":true}));
             };
             session.job = None;
+            session.assets = None;
             let job = session
                 .release
                 .get_or_insert_with(|| start_release(runtime, &scope));
@@ -153,17 +156,22 @@ impl BrowserSessions {
             match operation {
                 "browser_pause" => {
                     session.paused_at.get_or_insert(now);
+                    if let Some(assets) = &session.assets { assets.contact(false); }
                     return Ok(json!({"success":true}));
                 }
                 "browser_resume" => {
                     session.paused_at = None;
                     session.last_contact = now;
+                    if let Some(assets) = &session.assets { assets.contact(true); }
                     return Ok(json!({"success":true,"resumed":true}));
                 }
                 _ if session.paused_at.is_some() => {
                     return Ok(failure("远程浏览器会话已暂停。"));
                 }
-                _ => session.last_contact = now,
+                _ => {
+                    session.last_contact = now;
+                    if let Some(assets) = &session.assets { assets.contact(true); }
+                }
             }
         }
         match operation {
@@ -252,6 +260,7 @@ impl BrowserSessions {
             last_contact: now,
             paused_at: None,
             files: HashSet::new(),
+            assets: None,
             job: None,
             release: None,
         });
@@ -261,6 +270,12 @@ impl BrowserSessions {
             .retain(|url| browser_file(root, data, url).is_ok());
         session.files.extend(file_url);
         payload["file_urls"] = json!(session.files);
+        if !session.files.is_empty() {
+            if session.assets.is_none() { session.assets = Some(BrowserAssets::new(root, data)?); }
+            payload["file_resource_base"] = json!(session.assets.as_ref().unwrap().base);
+        } else {
+            session.assets = None;
+        }
         let (send, response) = oneshot::channel();
         let root = root.to_owned();
         let task = tokio::spawn(async move {
@@ -325,6 +340,7 @@ impl BrowserSessions {
                     return true;
                 }
                 session.job = None;
+                session.assets = None;
                 let Some(job) = session.release.as_mut() else {
                     session.release = Some(start_release(runtime, scope));
                     return true;

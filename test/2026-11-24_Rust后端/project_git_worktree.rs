@@ -128,6 +128,74 @@ fn creates_managed_worktree_with_fixed_start_and_copies_each_change_layer() {
 }
 
 #[test]
+fn enters_worktree_by_branch_directory_or_matching_pair() {
+    let temp = Temp::new();
+    let repo = temp.repo();
+    let service = Worktree::new(&repo).unwrap();
+    let directory = temp.0.join("selected");
+    git(
+        &repo,
+        &["worktree", "add", "-b", "task", directory.to_str().unwrap()],
+    );
+    git(&repo, &["tag", "task"]);
+    let prepare = |args| service.prepare(target(args), &repo, "execute", "approval");
+
+    for args in [
+        json!({"action":"enter","branch_name":"task"}),
+        json!({"action":"enter","directory":directory}),
+        json!({"action":"enter","branch_name":"task","directory":directory}),
+    ] {
+        let binding = prepare(args).unwrap();
+        assert_eq!(binding.directory, directory);
+        assert_eq!(binding.branch, "task");
+    }
+    assert!(prepare(json!({"action":"enter"})).is_err());
+    assert!(prepare(json!({"action":"enter","branch_name":"main","directory":directory})).is_err());
+
+    git(&directory, &["checkout", "--detach"]);
+    let detached = prepare(json!({"action":"enter","directory":directory})).unwrap();
+    assert!(detached.branch.is_empty());
+    assert!(prepare(json!({"action":"enter","branch_name":"task","directory":directory})).is_err());
+    assert!(prepare(json!({"action":"enter","branch_name":"","directory":directory})).is_err());
+}
+
+#[test]
+fn worktree_tool_exposes_each_enter_shape_to_responses() {
+    for child in [false, true] {
+        let tools = super::tools::definitions(child);
+        let response_tools = crate::responses::flatten_tools(&tools);
+        let choices = &response_tools[0]["parameters"]["properties"]["target"]["anyOf"];
+        assert_eq!(
+            choices,
+            &tools[0]["function"]["parameters"]["properties"]["target"]["anyOf"]
+        );
+        let enter_choices = choices
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|choice| choice["properties"]["action"]["enum"] == json!(["enter"]));
+        let required: Vec<_> = enter_choices
+            .map(|choice| {
+                assert_eq!(choice["additionalProperties"], false);
+                assert_eq!(
+                    choice["properties"].as_object().unwrap().len(),
+                    choice["required"].as_array().unwrap().len()
+                );
+                choice["required"].clone()
+            })
+            .collect();
+        assert_eq!(
+            required,
+            [
+                json!(["action", "branch_name"]),
+                json!(["action", "directory"]),
+                json!(["action", "branch_name", "directory"]),
+            ]
+        );
+    }
+}
+
+#[test]
 fn scoped_restore_validates_external_worktree_and_preserves_missing_binding() {
     let temp = Temp::new();
     let repo = temp.repo();
@@ -212,3 +280,6 @@ mod exit_contract;
 
 #[path = "../2026-12-06_RemoteWindowsVerification/worktree.rs"]
 mod portable_marker_regressions;
+
+#[path = "../2026-12-06_RemoteFileResources/shared_entry.rs"]
+mod main_sync_remote_entry;

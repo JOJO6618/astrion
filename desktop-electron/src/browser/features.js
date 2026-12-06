@@ -14,11 +14,28 @@ export class BrowserFeatures {
     this.pending = new Map(); this.items = new Map(); this.grants = new Set();
     this.downloadTimer = null;
     const ses = profile.session;
-    ses.webRequest.onBeforeRequest({ urls: ['file:///*'] }, ({ url, webContentsId }, done) => {
+    ses.webRequest.onBeforeRequest({ urls: ['file:///*', 'http://127.0.0.1/*'] }, ({ url, webContentsId, resourceType, frame }, done) => {
       const tab = webContentsId && manager.byContents(webContents.fromId(webContentsId));
-      if (!tab?.remote) { done({ cancel: false }); return; }
-      try { done({ cancel: !manager.ai.remoteFileURLs.get(tab.owner)?.has(TabDriver.fileKey(url)) }); }
-      catch { done({ cancel: true }); }
+      const resources = manager.ai?.remoteFileResources;
+      const capability = [...(resources?.values() || [])].find(value => url.startsWith(value.base));
+      if (!tab?.remote && !capability) { done({ cancel: false }); return; }
+      try {
+        const document = ['mainFrame', 'subFrame'].includes(resourceType);
+        const access = resources?.get(tab?.owner);
+        const currentURL = tab?.view?.webContents.getURL() || '';
+        const frameURL = frame && !frame.detached ? frame.url : '';
+        const localPage = [currentURL, frameURL].every(value => /^file:/i.test(value) && access?.files.has(TabDriver.fileKey(value)));
+        if (capability) {
+          done({ cancel: document || access !== capability || !localPage });
+        } else if (url.startsWith('file:')) {
+          if (document) done({ cancel: !manager.ai.remoteFileURLs.get(tab.owner)?.has(TabDriver.fileKey(url)) });
+          else if (localPage) {
+            const file = new URL(url);
+            if (file.host && file.host !== 'localhost') { done({ cancel: true }); return; }
+            done({ redirectURL: access.base + file.pathname.replace(/^\//, '') + file.search });
+          } else done({ cancel: true });
+        } else done({ cancel: false });
+      } catch { done({ cancel: true }); }
     });
     ses.setPermissionCheckHandler((wc, permission, origin) => {
       const tab = manager.byContents(wc);

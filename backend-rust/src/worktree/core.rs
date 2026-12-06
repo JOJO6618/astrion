@@ -120,15 +120,23 @@ impl Worktree {
         let permission = if work_mode == "plan" { "readonly" } else { permission };
         match target {
             Target::Enter {
-                branch_name: None,
+                branch_name,
                 directory: Some(directory),
-            } => self.prepare_enter(self.inspect(&directory)?, permission),
+            } => {
+                let binding = self.inspect(&directory)?;
+                if branch_name
+                    .is_some_and(|branch| binding.branch.is_empty() || branch != binding.branch)
+                {
+                    return Err(Error::invalid("该工作树目录与提供的分支名不匹配。"));
+                }
+                self.prepare_enter(binding, permission)
+            }
             Target::Enter {
                 branch_name: Some(branch),
                 directory: None,
             } => self.prepare_enter(self.enter_branch(&branch, false)?, permission),
             Target::Enter { .. } => Err(Error::invalid(
-                "enter 只能提供 branch_name 或 directory 其中一个。",
+                "enter 至少需要提供 branch_name 或 directory。",
             )),
             Target::Create {
                 branch_name,
@@ -155,12 +163,12 @@ impl Worktree {
                 directory: None,
             } => self.prepare_enter(self.enter_branch(&branch, true)?, "approval"),
             Target::Enter {
-                branch_name: None,
+                branch_name,
                 directory: Some(directory),
             } => {
                 let directory = self.workspace.join(directory);
                 self.require_shared_tree(&directory)?;
-                self.prepare_enter(self.inspect(&directory)?, "approval")
+                self.prepare(Target::Enter { branch_name, directory: Some(directory) }, source, "execute", "approval")
             }
             target => self.prepare(target, source, "execute", "approval"),
         }

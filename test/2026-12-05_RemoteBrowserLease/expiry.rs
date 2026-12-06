@@ -23,6 +23,7 @@ fn session(now: Instant) -> Session {
         last_contact: now,
         paused_at: None,
         files: HashSet::new(),
+        assets: None,
         job: None,
         release: None,
     }

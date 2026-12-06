@@ -28,14 +28,18 @@ pub(crate) fn open_download(root: &Path, data: &Path, path: &str) -> io::Result<
 }
 
 pub(crate) fn verify_shared_browser_file(root: &Path, data: &Path, path: &str) -> io::Result<()> {
+    open_shared_browser_file(root, data, path).map(drop)
+}
+
+/// Keep the checked handle: browser assets must not reopen a validated path by name.
+pub(crate) fn open_shared_browser_file(root: &Path, data: &Path, path: &str) -> io::Result<std::fs::File> {
     let workspace = Workspace::open_registered(root, data)?;
     if path.trim() != path {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let relative = workspace.relative_path(path)
         .map_err(|error| io::Error::new(io::ErrorKind::PermissionDenied, error))?;
-    workspace.open_regular(&relative)?;
-    Ok(())
+    Ok(workspace.open_regular(&relative)?.into_std())
 }
 
 /// Chat tool definition. The Responses adapter flattens its function wrapper.
