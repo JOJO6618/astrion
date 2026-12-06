@@ -945,6 +945,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--sdk-root", type=Path, default=default_sdk())
     p.add_argument("--java-home", type=Path, default=default_java())
     p.add_argument("--relay-url", type=relay_origin, default=None)
+    p.add_argument("--gpu", default="swiftshader_indirect")
     p.add_argument("--image", default=IMAGE)
     p.add_argument("--image-dir", type=Path, default=None)
     p.add_argument("--writable-system", action="store_true")

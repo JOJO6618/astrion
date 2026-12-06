@@ -300,6 +300,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--image-dir', type=Path)
     parser.add_argument('--relay-bin', type=Path)
     parser.add_argument('--headless-bin', type=Path, default=FINAL_HEADLESS if FINAL_HEADLESS.is_file() else None)
+    parser.add_argument('--gpu', default='swiftshader_indirect')
     parser.add_argument('--timeout', type=int, default=1800)
     parser.add_argument('--boot-timeout', type=int, default=600)
     parser.add_argument('--relay-timeout', type=int, default=90)
