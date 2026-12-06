@@ -1,5 +1,23 @@
 use super::*;
 
+#[test]
+fn remote_file_url_uses_registered_root_and_preserves_file_boundaries() {
+    let base = std::env::temp_dir().join(format!("astrion-browser-file-{}", Uuid::new_v4()));
+    let workspace = base.join("share");
+    let data = workspace.join("private-data");
+    std::fs::create_dir_all(&data).unwrap();
+    let root = workspace.canonicalize().unwrap();
+    std::fs::write(root.join("shared page.html"), "fixture").unwrap();
+    std::fs::write(data.join("private.html"), "private").unwrap();
+    std::fs::write(base.join("outside.html"), "outside").unwrap();
+    let url = |path: PathBuf| reqwest::Url::from_file_path(path).unwrap().to_string();
+    let allowed = url(path_spelling(&root).join("shared page.html")) + "#heading";
+    assert_eq!(browser_file(&root, &data, &allowed).unwrap(), allowed);
+    assert!(browser_file(&root, &data, &url(data.join("private.html"))).is_err());
+    assert!(browser_file(&root, &data, &url(base.join("outside.html"))).is_err());
+    std::fs::remove_dir_all(base).unwrap();
+}
+
 fn session(now: Instant) -> Session {
     Session {
         last_contact: now,

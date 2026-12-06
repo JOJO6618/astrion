@@ -62,6 +62,21 @@ fn target(data: Value) -> Target {
 }
 
 #[test]
+fn remote_worktree_resolves_git_spelling_under_the_registered_root() {
+    let temp = Temp::new();
+    let root = temp.repo().canonicalize().unwrap();
+    let git_root = crate::project_git::command::path_spelling(&root);
+    let tree = Worktree::new(&root).unwrap().prepare_shared(
+        target(json!({"action":"create","branch_name":"remote-test","start_ref":"HEAD","include_uncommitted":false})),
+        &git_root,
+    ).unwrap();
+    let relative = tree.directory.strip_prefix(&git_root).unwrap();
+    let resolved = crate::tools::shared_worktree::execution_root(&root, &json!({"worktree":relative})).unwrap();
+    assert_eq!(resolved, root.join(relative));
+    assert_eq!(crate::project_git::command::path_spelling(&resolved), tree.directory);
+}
+
+#[test]
 fn creates_managed_worktree_with_fixed_start_and_copies_each_change_layer() {
     let temp = Temp::new();
     let repo = temp.repo();

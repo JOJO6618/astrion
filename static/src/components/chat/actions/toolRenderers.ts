@@ -165,6 +165,10 @@ function renderByTool(
       return renderEasterEgg(result, args);
     case 'load_tools':
       return renderLoadTools(result, args);
+    case 'list_remote_workspaces':
+      return renderRemoteWorkspaceList(result);
+    case 'connect_remote_workspace':
+      return renderRemoteWorkspaceConnection(result);
     case 'enter_worktree':
     case 'exit_worktree':
       return renderWorktreeResult(result, args);
@@ -209,6 +213,71 @@ function renderDefaultResult(result: any, args: any): string {
     html += empty(t('toolResults.sentences.emptyResult'));
   }
   return html;
+}
+
+interface RemoteWorkspaceDevice {
+  device_name: string;
+  online: boolean;
+  workspaces: { name: string; remembered: boolean }[];
+}
+
+function renderRemoteWorkspaceList(result: {
+  success?: boolean;
+  devices?: RemoteWorkspaceDevice[];
+}): string {
+  const status = meta(pendingStatus(result));
+  if (result.success !== true || !Array.isArray(result.devices)) return status;
+  if (!result.devices.length) return status + empty(t('toolResults.remote.noDevices'));
+
+  const devices = result.devices.map((device) => {
+    const availability = t(
+      device.online ? 'toolResults.remote.online' : 'toolResults.remote.offline'
+    );
+    const heading = `${device.device_name} · ${availability}`;
+    if (!device.online) return heading;
+    if (!device.workspaces?.length) return `${heading}\n  ${t('toolResults.remote.noWorkspaces')}`;
+
+    const workspaces = device.workspaces.map((workspace) => {
+      const permission = workspace.remembered ? ` · ${t('toolResults.remote.remembered')}` : '';
+      return `  ${workspace.name}${permission}`;
+    });
+    return [heading, ...workspaces].join('\n');
+  });
+  return status + preBox(devices.join('\n\n'));
+}
+
+function renderRemoteWorkspaceConnection(result: {
+  success?: boolean;
+  disconnected?: boolean;
+  device_name?: string;
+  workspace_name?: string;
+  connection_state?: 'new' | 'resumed';
+  previous_resources?: 'none' | 'paused' | 'destroyed' | 'destroy_pending';
+  worktree?: string;
+}): string {
+  const status = meta(pendingStatus(result));
+  if (result.success !== true) return status;
+
+  const resources = {
+    none: '',
+    paused: 'toolResults.remote.resourcesPaused',
+    destroyed: 'toolResults.remote.resourcesDestroyed',
+    destroy_pending: 'toolResults.remote.resourcesPending'
+  } as const;
+  const resourceLabel = result.previous_resources && resources[result.previous_resources];
+  const connection = result.disconnected
+    ? t('toolResults.remote.disconnected')
+    : t(
+        result.connection_state === 'resumed'
+          ? 'toolResults.remote.resumed'
+          : 'toolResults.remote.connected'
+      );
+  const lines = [
+    [result.device_name, result.workspace_name].filter(Boolean).join(' · '),
+    result.worktree ? lv(L('worktreeDirectory'), result.worktree) : '',
+    resourceLabel ? t(resourceLabel) : ''
+  ];
+  return status + summary(connection) + preBox(lines.filter(Boolean).join('\n'));
 }
 
 // 网络检索类渲染函数

@@ -1,6 +1,6 @@
 //! Git worktree operations confined to the registered remote share.
 use crate::{
-    project_git::repository_root::validated_gitdir,
+    project_git::{command::path_spelling, repository_root::validated_gitdir},
     worktree::{Target, Worktree},
 };
 use astrion_remote_device::identity::DeviceStore;
@@ -13,21 +13,23 @@ use std::{
 use super::shared_edit::{authorize, request_binding};
 
 fn shared_checkout(root: &Path) -> io::Result<Worktree> {
-    if !validated_gitdir(root, root)
+    let root = path_spelling(root);
+    if !validated_gitdir(&root, &root)
         .map_err(io::Error::other)?
-        .is_some_and(|directory| directory.starts_with(root))
+        .is_some_and(|directory| directory.starts_with(&root))
     {
         return Err(io::Error::other("共享工作区需要有自己的 Git 仓库。"));
     }
-    Worktree::new(root).map_err(io::Error::other)
+    Worktree::new(&root).map_err(io::Error::other)
 }
 
 pub(crate) fn execution_root(root: &Path, request: &Value) -> io::Result<PathBuf> {
     match &request["worktree"] {
         Value::Null => Ok(root.to_owned()),
-        Value::String(relative) => shared_checkout(root)?
-            .shared_tree(Path::new(relative))
-            .map_err(io::Error::other),
+        Value::String(relative) => {
+            shared_checkout(root)?.shared_tree(Path::new(relative)).map_err(io::Error::other)?;
+            Ok(root.join(relative))
+        }
         _ => Err(io::Error::other("无效的远程工作树绑定。")),
     }
 }
@@ -63,12 +65,13 @@ pub(super) fn child_directory(root: &Path, request: &Value, create: bool) -> io:
 
 pub(super) fn view(root: &Path, request: &Value) -> io::Result<Value> {
     let checkout = shared_checkout(root)?;
-    let current = execution_root(root, request)?;
+    let current = path_spelling(&execution_root(root, request)?);
+    let root = path_spelling(root);
     let mut view = checkout.view(&json!({"git_worktree_enabled":true,"git_worktree":{"directory":current,"active":current != root}}))
         .map_err(io::Error::other)?;
     let mut trees = view["worktrees"].take().as_array().cloned().unwrap_or_default();
     trees.retain_mut(|entry| {
-        let Some(path) = entry["directory"].as_str().map(Path::new).and_then(|path| path.strip_prefix(root).ok()) else {
+        let Some(path) = entry["directory"].as_str().map(Path::new).and_then(|path| path.strip_prefix(&root).ok()) else {
             return false;
         };
         if path.as_os_str().is_empty() {
@@ -79,7 +82,7 @@ pub(super) fn view(root: &Path, request: &Value) -> io::Result<Value> {
         }
         true
     });
-    let relative = current.strip_prefix(root).map_err(io::Error::other)?;
+    let relative = current.strip_prefix(&root).map_err(io::Error::other)?;
     view["directory"] = if relative.as_os_str().is_empty() { json!(".") } else { json!(relative) };
     view["worktrees"] = json!(trees);
     view["remote"] = json!(true);
@@ -99,7 +102,7 @@ pub(super) fn execute(
         let checkout = shared_checkout(root)?;
         let mut state = if proof.tool == "enter_worktree" {
             let target = serde_json::from_value::<Target>(request["arguments"]["target"].clone())?;
-            let source = execution_root(root, request)?;
+            let source = path_spelling(&execution_root(root, request)?);
             checkout
                 .prepare_shared(target, &source)
                 .map_err(io::Error::other)?
@@ -108,7 +111,7 @@ pub(super) fn execute(
         };
         let relative = state
             .directory
-            .strip_prefix(root)
+            .strip_prefix(path_spelling(root))
             .map_err(io::Error::other)?;
         let selected = state
             .active

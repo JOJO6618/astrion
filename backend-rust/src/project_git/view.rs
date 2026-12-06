@@ -50,15 +50,17 @@ pub(crate) fn shared_git(
     diff: bool,
     params: &HashMap<String, String>,
 ) -> Value {
-    let Some(mut checkout) = repository_root::validated_gitdir(share, root)
+    let share = command::path_spelling(share);
+    let root = command::path_spelling(root);
+    let Some(mut checkout) = repository_root::validated_gitdir(&share, &root)
         .ok()
         .flatten()
-        .and_then(|git_dir| Checkout::open(root, Some(git_dir), true))
+        .and_then(|git_dir| Checkout::open(&root, Some(git_dir), true))
     else {
         return json!({"has_git":false,"files":[]});
     };
     checkout.shared_reader = Some(reader);
-    let mut result = checkout_data(&checkout, root, false, &Value::Null, diff, params);
+    let mut result = checkout_data(&checkout, &root, false, &Value::Null, diff, params);
     result.as_object_mut().unwrap().remove("project_path");
     if let Some(files) = result["files"].as_array_mut() {
         let mut bytes = 0usize;

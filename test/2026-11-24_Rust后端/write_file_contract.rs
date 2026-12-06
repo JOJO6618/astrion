@@ -170,6 +170,9 @@ fn native_write_and_grouped_edit_match_python_fixtures() {
         if cfg!(windows) {
             expected["path"] = expected["path"].as_str().unwrap().replace('/', "\\").into();
         }
+        if expected["success"] == true {
+            expected["file_size"] = json!(fs::metadata(fixture.workspace.join(path)).unwrap().len());
+        }
         assert_eq!(actual, expected, "{}", case["name"]);
         let read = fixture.reader.execute(&json!({"path":path,"type":"read"}));
         assert_eq!(read["content"], case["after"], "{}", case["name"]);

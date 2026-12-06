@@ -79,9 +79,15 @@ pub(crate) fn archive(
     fs::create_dir_all(library)?;
     let private = open_canonical_dir(library)?;
     require_absent(&private, id)?;
+    // Windows directory handles opened by cap-std deny rename and removal.
+    drop(source);
     match parent.rename(id, &private, id) {
         Ok(()) => {}
         Err(error) if error.kind() == ErrorKind::CrossesDevices => {
+            let source = parent.open_dir_nofollow(id)?;
+            if inspect_tree(&source, &check)? != source_before {
+                return Err(io::Error::other("归档前技能目录发生变化，请重试。"));
+            }
             copy_atomic(&source, &private, id, &check)?;
             // A source modified during a cross-volume copy remains available for recovery.
             let source_now = inspect_tree(&source, &check)?;
@@ -94,6 +100,7 @@ pub(crate) fn archive(
                     "复制期间技能目录发生变化，已保留原目录和归档副本。",
                 ));
             }
+            drop(source);
             parent.remove_dir_all(id)?;
         }
         Err(error) => return Err(error),
@@ -187,6 +194,7 @@ pub(crate) fn copy_atomic(
             &mut snapshot,
             check,
         )?;
+        drop(folder);
         require_absent(target, id)?;
         target.rename(&staging, target, id)
     })();

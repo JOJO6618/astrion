@@ -176,6 +176,20 @@ export default {
     replyContent: '回复内容'
   },
 
+  remote: {
+    online: '在线',
+    offline: '离线',
+    remembered: '已保存连接许可',
+    noDevices: '当前账号下没有其他已配对设备。',
+    noWorkspaces: '没有开放的工作区。',
+    connected: '已连接远程工作区',
+    resumed: '已恢复远程连接',
+    disconnected: '已返回本机工作区',
+    resourcesPaused: '上一个连接的资源已暂停，保留 30 分钟。',
+    resourcesDestroyed: '上一个连接的资源已释放。',
+    resourcesPending: '上一个连接的资源正在释放。'
+  },
+
   // —— 结构性字段名映射（renderDefaultResult 的 labelMap 等，名词不带冒号）——
   browser: {
     element: '元素：',

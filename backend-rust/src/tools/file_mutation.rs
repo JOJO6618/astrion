@@ -114,6 +114,7 @@ impl<'a> Operation<'a> {
                         after: FileText::capture(Some(&output)),
                     });
                 }
+                let file_size = output.len();
                 let after = decoded(output.into_owned()).unwrap_or_else(|| content.to_owned());
                 let mut result = write_result(
                     &path_display,
@@ -121,6 +122,7 @@ impl<'a> Operation<'a> {
                     mode,
                     before.and_then(decoded),
                     after,
+                    file_size,
                 );
                 if workspace.attachment_identity().is_some() {
                     result["attachment_identity"] = json!(identity);
@@ -145,9 +147,10 @@ impl<'a> Operation<'a> {
                         after: FileText::capture(Some(&bytes)),
                     });
                 }
+                let file_size = bytes.len();
                 let after = decoded(bytes.into_owned()).expect("UTF-8 text written by edit_file");
                 let mut result =
-                    write_result(&path_display, &edited.content, "w", Some(original), after);
+                    write_result(&path_display, &edited.content, "w", Some(original), after, file_size);
                 if workspace.attachment_identity().is_some() {
                     result["attachment_identity"] = json!(identity);
                 }
@@ -167,8 +170,9 @@ fn write_result(
     mode: &str,
     before: Option<String>,
     after: String,
+    file_size: usize,
 ) -> Value {
-    json!({"success": true, "path": path, "size": written.chars().count(),
+    json!({"success": true, "path": path, "size": written.chars().count(), "file_size": file_size,
         "mode": mode, "original_file": before, "new_file": after})
 }
 

@@ -27,6 +27,17 @@ pub(crate) fn open_download(root: &Path, data: &Path, path: &str) -> io::Result<
     Ok(workspace.open_regular(&relative)?.into_std())
 }
 
+pub(crate) fn verify_shared_browser_file(root: &Path, data: &Path, path: &str) -> io::Result<()> {
+    let workspace = Workspace::open_registered(root, data)?;
+    if path.trim() != path {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let relative = workspace.relative_path(path)
+        .map_err(|error| io::Error::new(io::ErrorKind::PermissionDenied, error))?;
+    workspace.open_regular(&relative)?;
+    Ok(())
+}
+
 /// Chat tool definition. The Responses adapter flattens its function wrapper.
 pub fn schema() -> Value {
     json!({

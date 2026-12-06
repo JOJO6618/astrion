@@ -2,7 +2,8 @@
 use super::RemoteHost;
 use crate::{
     runtime::{Runtime, native_browser_files, remote_browser},
-    tools::read_file::open_download,
+    project_git::command::path_spelling,
+    tools::read_file::verify_shared_browser_file,
 };
 use serde_json::{Value, json};
 use std::{
@@ -375,7 +376,9 @@ fn browser_file(root: &Path, data: &Path, url: &str) -> io::Result<String> {
         return Err(invalid());
     }
     let path = url.to_file_path().map_err(|_| invalid())?;
-    open_download(root, data, path.to_str().ok_or_else(invalid)?)?;
+    let relative = path.strip_prefix(path_spelling(root))
+        .map_err(|_| io::Error::new(io::ErrorKind::PermissionDenied, "本地文件不在远程工作区内。"))?;
+    verify_shared_browser_file(root, data, relative.to_str().ok_or_else(invalid)?)?;
     let mut destination = reqwest::Url::from_file_path(path).map_err(|_| invalid())?;
     destination.set_fragment(url.fragment());
     Ok(destination.to_string())
@@ -399,7 +402,7 @@ fn browser_paths(root: &Path, data: &Path, args: &mut Value) -> io::Result<Vec<P
             {
                 return Err(io::Error::other("请使用目标工作区相对路径。"));
             }
-            open_download(root, data, raw)?;
+            verify_shared_browser_file(root, data, raw)?;
             Ok(root.join(path))
         })
         .collect::<io::Result<Vec<_>>>()?;
