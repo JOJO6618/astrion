@@ -209,3 +209,6 @@ fn unsafe_refs_and_untracked_path_conflicts_preserve_the_source() {
 
 #[path = "../2026-11-27_Rust工作树活动退出/worktree_exit_contract.rs"]
 mod exit_contract;
+
+#[path = "../2026-12-06_RemoteWindowsVerification/worktree.rs"]
+mod portable_marker_regressions;

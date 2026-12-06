@@ -187,7 +187,7 @@ app.whenReady().then(async () => {
     const downloadDir = path.join(temp, 'downloads');
     fs.mkdirSync(downloadDir);
     fs.writeFileSync(path.join(downloadDir, 'same.txt'), 'existing');
-    const remoteCall = (op, args = {}) => call(op, args, { identity: remote, download_dir: downloadDir, allowed_sites: [new URL(origin).host] });
+    const remoteCall = (op, args = {}) => call(op, args, { identity: remote, download_dir: path.toNamespacedPath(downloadDir), allowed_sites: [new URL(origin).host] });
     const remotePage = await remoteCall('navigate', { url: `${origin}/remote-downloads` });
     for (const [index, kind] of ['data', 'blob', 'http'].entries()) {
       const label = `${kind === 'http' ? 'HTTP' : kind[0].toUpperCase() + kind.slice(1)} download`;
@@ -207,6 +207,22 @@ app.whenReady().then(async () => {
     check('remote downloads preserve existing files and remove staging',
       fs.readFileSync(path.join(downloadDir, 'same.txt'), 'utf8') === 'existing'
       && fs.readdirSync(downloadDir).length === 4);
+    const localFile = path.join(temp, 'approved.html');
+    const otherFile = path.join(temp, 'other.html');
+    fs.writeFileSync(localFile, '<!doctype html><title>Approved file</title><input aria-label="Local input">');
+    fs.writeFileSync(otherFile, '<!doctype html><title>Other file</title>');
+    const fileURL = pathToFileURL(localFile).href, otherURL = pathToFileURL(otherFile).href;
+    const fileCall = (op, args = {}, extra = {}) => call(op, args, { identity: remote,
+      file_urls: [fileURL, otherURL], allowed_sites: [fileURL], ...extra });
+    const filePage = await fileCall('navigate', { url: fileURL });
+    const fileSite = await fileCall('site');
+    check('remote file approval identifies the exact validated file', fileSite.success && fileSite.site === fileURL, JSON.stringify(fileSite));
+    const typedFile = await fileCall('type', { target: refOf(filePage.snapshot?.text, 'Local input'), text: 'file-approved' });
+    check('remote validated file permits approved input', typedFile.success && JSON.stringify(typedFile.snapshot).includes('file-approved'), JSON.stringify(typedFile));
+    const deniedFile = await fileCall('type', { target: refOf(filePage.snapshot?.text, 'Local input'), text: 'wrong-file' }, { allowed_sites: [otherURL] });
+    check('remote file approval does not authorize another file', !deniedFile.success && deniedFile.code === 'site_not_approved', JSON.stringify(deniedFile));
+    const missingFile = await fileCall('site', {}, { file_urls: [] });
+    check('remote file preflight requires current read authorization', !missingFile.success && missingFile.code === 'path_not_allowed', JSON.stringify(missingFile));
     nb.ai.call({ call_id: 'cancel-me', op: 'wait_for', args: { time: 10 }, identity, epoch: 2, any_site: true }).then(x => { check('取消等待', !x.success || x.code === 'cancelled', JSON.stringify(x)); }, e => check('取消等待', e.code === 'cancelled', e.message));
     await sleep(300); nb.ai.cancel('cancel-me'); await sleep(500);
   } catch (error) {

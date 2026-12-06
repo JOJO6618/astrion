@@ -25,6 +25,13 @@ win.contentView.addChildView(view);
 view.setBounds({ x: 0, y: 0, width: 1100, height: 660 });
 let browser;
 const server = http.createServer(async (request, response) => {
+  if (request.url === '/download') {
+    const body = Buffer.from('Remote HTTP download\n');
+    response.writeHead(200, { 'Content-Type': 'text/plain',
+      'Content-Disposition': 'attachment; filename="remote-http.txt"', 'Content-Length': body.length });
+    response.end(body);
+    return;
+  }
   if (request.url === '/fixture') {
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
     response.end(`<!doctype html><title>Remote Desktop Browser Fixture</title>

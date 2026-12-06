@@ -14,12 +14,36 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Semaphore};
 
 const CONTROL_LIMIT: usize = 256 * 1024;
 
 async fn json_reply<T: DeserializeOwned>(request: RequestBuilder, limit: usize) -> io::Result<T> {
-    let mut response = request.send().await.map_err(io::Error::other)?;
+    json_reply_with_busy_retry(request, limit, 0).await
+}
+
+async fn json_reply_with_busy_retry<T: DeserializeOwned>(mut request: RequestBuilder, limit: usize, retries: u32) -> io::Result<T> {
+    let mut attempt = 0;
+    let mut response = loop {
+        let next = (attempt < retries).then(|| request.try_clone()).flatten();
+        let response = request.send().await.map_err(io::Error::other)?;
+        // 429 is a definite rejection before admission. Never replay a request
+        // after a transport failure or an ambiguous timeout.
+        if response.status() != StatusCode::TOO_MANY_REQUESTS
+            || response.headers().get("x-astrion-rejection").and_then(|value| value.to_str().ok()) != Some("workspace-pre-admission")
+            || attempt >= retries || next.is_none()
+        {
+            break response;
+        }
+        let seconds = response.headers().get(reqwest::header::RETRY_AFTER)
+            .and_then(|value| value.to_str().ok()).and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(1 << attempt).clamp(1, 10);
+        drop(response);
+        let jitter = (uuid::Uuid::new_v4().as_u128() % 250) as u64;
+        tokio::time::sleep(Duration::from_millis(seconds * 1000 + jitter)).await;
+        request = next.unwrap();
+        attempt += 1;
+    };
     let status = response.status();
     if !status.is_success() {
         let kind = match status {
@@ -97,6 +121,8 @@ pub struct DeviceLink {
     store: DeviceStore,
     info: DeviceInfo,
     token: Arc<Mutex<Option<(Instant, String)>>>,
+    workspace_requests: Arc<Semaphore>,
+    background_requests: Arc<Semaphore>,
 }
 
 impl DeviceLink {
@@ -109,6 +135,8 @@ impl DeviceLink {
             store,
             info,
             token: Default::default(),
+            workspace_requests: Arc::new(Semaphore::new(6)),
+            background_requests: Arc::new(Semaphore::new(1)),
         })
     }
 
@@ -161,9 +189,10 @@ impl DeviceLink {
     ) -> io::Result<T> {
         let token = self.session().await?;
         let endpoint = format!("{}{path}", self.info.relay);
-        let result = json_reply(
+        let result = json_reply_with_busy_retry(
             self.client.post(endpoint).bearer_auth(&token).json(body),
             limit,
+            if path == "/device/workspace/verify" { 3 } else { 0 },
         )
         .await;
         if result
@@ -208,42 +237,52 @@ impl DeviceLink {
             #[serde(default)]
             verify: Vec<Challenge>,
         }
-        let reply = self
-            .post::<Heartbeat>(
-                "/device/heartbeat",
-                &json!({"shares":shares}),
-                CONTROL_LIMIT,
-            )
-            .await?;
-        for challenge in reply.verify.into_iter().take(8) {
-            if challenge.valid()
-                && challenge.device == self.info.id
-                && still_shared(&challenge.share)?
-            {
-                let mut proof = self.store.workspace_proof(&self.info, &challenge)?;
-                if let Some(packet) = &challenge.read {
-                    let cipher = self.store.read_cipher(&self.info, &packet.sender)?;
-                    let mut args = cipher.open(&self.info.relay, &challenge, false, packet)?;
-                    let context = args.as_object_mut().ok_or_else(|| io::Error::other("Invalid project request"))?;
-                    context.insert("_peer".into(), json!(packet.sender));
-                    context.insert("_recipient".into(), json!(self.info.id));
-                    let value = read(&challenge.share, &args);
-                    if !still_shared(&challenge.share)? {
-                        continue;
+        // Drain a full batch immediately instead of waiting another 12s Host tick.
+        // Bound one turn to the Relay's per-device queue capacity.
+        for _ in 0..8 {
+            let reply = self
+                .post::<Heartbeat>(
+                    "/device/heartbeat",
+                    &json!({"shares":shares}),
+                    CONTROL_LIMIT,
+                )
+                .await?;
+            let received = reply.verify.len();
+            for challenge in reply.verify.into_iter().take(8) {
+                if challenge.valid()
+                    && challenge.device == self.info.id
+                    && still_shared(&challenge.share)?
+                {
+                    let mut proof = self.store.workspace_proof(&self.info, &challenge)?;
+                    if let Some(packet) = &challenge.read {
+                        let cipher = self.store.read_cipher(&self.info, &packet.sender)?;
+                        let mut args = cipher.open(&self.info.relay, &challenge, false, packet)?;
+                        let context = args.as_object_mut().ok_or_else(|| io::Error::other("Invalid project request"))?;
+                        context.insert("_peer".into(), json!(packet.sender));
+                        context.insert("_recipient".into(), json!(self.info.id));
+                        let value = read(&challenge.share, &args);
+                        if !still_shared(&challenge.share)? {
+                            continue;
+                        }
+                        proof.read = Some(cipher.seal(&self.info.relay, &challenge, true, &value)?);
                     }
-                    proof.read = Some(cipher.seal(&self.info.relay, &challenge, true, &value)?);
+                    // A controller may have disconnected while this heartbeat was in flight.
+                    if let Err(error) = self.post::<Value>("/device/workspace/proof", &proof, CONTROL_LIMIT).await
+                        && error.kind() != io::ErrorKind::PermissionDenied
+                    {
+                        return Err(error);
+                    }
                 }
-                // A controller may have disconnected while this heartbeat was in flight.
-                let _ = self
-                    .post::<Value>("/device/workspace/proof", &proof, CONTROL_LIMIT)
-                    .await;
             }
+            if received < 8 { break; }
+            tokio::task::yield_now().await;
         }
         Ok(())
     }
 
     pub async fn verify_workspace(&self, target: &RemoteWorkspace) -> io::Result<String> {
         use crate::workspace_proof::{Challenge, Proof};
+        let _permit = self.workspace_requests.acquire().await.map_err(io::Error::other)?;
         let challenge = Challenge {
             read: None,
             source: self.info.id.clone(),
@@ -265,6 +304,11 @@ impl DeviceLink {
         args: &Value,
     ) -> io::Result<Value> {
         use crate::workspace_proof::{Challenge, Proof};
+        // Background cleanup waits here before it can consume an interactive slot.
+        let _background = if matches!(args["operation"].as_str(), Some("browser_keepalive" | "browser_release" | "browser_close_tabs")) {
+            Some(self.background_requests.acquire().await.map_err(io::Error::other)?)
+        } else { None };
+        let _permit = self.workspace_requests.acquire().await.map_err(io::Error::other)?;
         let mut challenge = Challenge {
             source: self.info.id.clone(),
             device: target.device.clone(),
@@ -339,3 +383,7 @@ pub struct RemoteWorkspace {
     pub device_name: String,
     pub name: String,
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-06_RemoteWindowsVerification/link_retry.rs"]
+mod busy_retry_tests;

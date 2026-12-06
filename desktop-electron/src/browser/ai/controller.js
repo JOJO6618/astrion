@@ -118,7 +118,12 @@ export class BrowserAI {
     const { owner } = aiOwner(payload.identity);
     const tab = this.current(owner, payload.args?.tab_id);
     const url = tab.view?.webContents.getURL() || tab.url;
-    return { success: true, site: siteOf(url), url, tab: this.tabInfo(owner, tab) };
+    TabDriver.checkFileURL(url, payload.file_urls);
+    return { success: true, site: this.approvalSite(url), url, tab: this.tabInfo(owner, tab) };
+  }
+  approvalSite(url) {
+    // Local file approval is scoped to this exact validated file, never all files.
+    return /^file:/i.test(url || '') ? TabDriver.fileKey(url) : siteOf(url);
   }
   async call(payload) {
     if (typeof payload?.call_id !== 'string' || !payload.call_id) throw new BrowserToolError('invalid_call', '缺少调用 ID。');
@@ -221,7 +226,9 @@ export class BrowserAI {
       if (payload.any_site === true) return;
       throw new BrowserToolError('site_not_approved', '该操作没有站点授权。');
     }
-    const site = siteOf(tab.view.webContents.getURL() || tab.url);
+    const url = tab.view.webContents.getURL() || tab.url;
+    TabDriver.checkFileURL(url, payload.file_urls);
+    const site = this.approvalSite(url);
     if (!Array.isArray(allowed) || !allowed.includes(site)) {
       throw new BrowserToolError('site_not_approved', `页面当前在 ${site || '空白页'}，与批准的站点不一致，未执行。请查看当前页面后重新操作。`, { site });
     }

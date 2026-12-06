@@ -146,3 +146,31 @@ pub(super) fn argument(prefix: &str, value: &Path) -> OsString {
     arg.push(value);
     arg
 }
+
+/// Keep the checkout's forward pointer usable by both Windows Git and WSL Git.
+/// The native Git backlink remains authoritative for worktree maintenance.
+pub(super) fn write_portable_marker(workspace: &Path, directory: &Path, common: &Path) -> Result<()> {
+    use std::io::Write;
+    use cap_fs_ext::{FollowSymlinks, MetadataExt, OpenOptionsFollowExt};
+    // A linked workspace can have its admin directory on a different volume.
+    if !common.starts_with(workspace) { return Ok(()); }
+    let admin = canonical_git_path(directory, "--absolute-git-dir")?;
+    if admin.parent() != Some(common.join("worktrees").as_path()) {
+        return Err(Error::invalid("工作树元数据不属于当前仓库。"));
+    }
+    let mut relative = PathBuf::new();
+    for _ in directory.strip_prefix(workspace).map_err(|_| Error::invalid("工作树超出工作区。"))?.components() {
+        relative.push("..");
+    }
+    relative.push(admin.strip_prefix(workspace).map_err(|_| Error::invalid("工作树元数据超出工作区。"))?);
+    let pointer = format!("gitdir: {}\n", relative.to_string_lossy().replace('\\', "/"));
+    let checkout = crate::knowledge::storage::open_canonical_dir(directory)?;
+    let mut options = cap_std::fs::OpenOptions::new();
+    options.write(true).follow(FollowSymlinks::No);
+    let mut marker = checkout.open_with(".git", &options)?;
+    let metadata = marker.metadata()?;
+    if !metadata.is_file() || metadata.nlink() != 1 { return Err(Error::invalid("工作树指针必须是无硬链接的普通文件。")); }
+    marker.set_len(0)?;
+    marker.write_all(pointer.as_bytes())?;
+    Ok(())
+}

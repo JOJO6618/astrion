@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { app, shell, webContents } from 'electron';
 import { safeFilename } from './policy.js';
 import { TabDriver } from './ai/driver.js';
-import { createStagedDownload, publishStagedDownload } from './downloadDestination.js';
+import { chromiumDownloadPath, createStagedDownload, publishStagedDownload } from './downloadDestination.js';
 
 const SPEED_STALL_MS = 3000;
 
@@ -42,7 +42,7 @@ export class BrowserFeatures {
     if (!tab || tab.profile !== this.profile) { item.cancel(); return; }
     const ai = [tab.aiDownload, tab.openingDownload].find(call => call && Date.now() < call.until);
     if (tab.remote && !ai) { item.cancel(); return; }
-    const directory = ai ? ai.dir : path.join(app.getPath('downloads'), 'Astrion');
+    const directory = chromiumDownloadPath(ai ? ai.dir : path.join(app.getPath('downloads'), 'Astrion'));
     const id = randomUUID(), name = safeFilename(item.getFilename());
     let target, staged;
     try {

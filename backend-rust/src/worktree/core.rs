@@ -117,15 +117,16 @@ impl Worktree {
         work_mode: &str,
         permission: &str,
     ) -> Result<Binding> {
+        let permission = if work_mode == "plan" { "readonly" } else { permission };
         match target {
             Target::Enter {
                 branch_name: None,
                 directory: Some(directory),
-            } => self.inspect(&directory),
+            } => self.prepare_enter(self.inspect(&directory)?, permission),
             Target::Enter {
                 branch_name: Some(branch),
                 directory: None,
-            } => self.enter_branch(&branch, false),
+            } => self.prepare_enter(self.enter_branch(&branch, false)?, permission),
             Target::Enter { .. } => Err(Error::invalid(
                 "enter 只能提供 branch_name 或 directory 其中一个。",
             )),
@@ -152,17 +153,30 @@ impl Worktree {
             Target::Enter {
                 branch_name: Some(branch),
                 directory: None,
-            } => self.enter_branch(&branch, true),
+            } => self.prepare_enter(self.enter_branch(&branch, true)?, "approval"),
             Target::Enter {
                 branch_name: None,
                 directory: Some(directory),
             } => {
                 let directory = self.workspace.join(directory);
                 self.require_shared_tree(&directory)?;
-                self.inspect(&directory)
+                self.prepare_enter(self.inspect(&directory)?, "approval")
             }
             target => self.prepare(target, source, "execute", "approval"),
         }
+    }
+
+    fn prepare_enter(&self, binding: Binding, permission: &str) -> Result<Binding> {
+        // Migrate old native absolute pointers only during an authorized switch,
+        // never while a panel, readonly task or bootstrap inspects a checkout.
+        if binding.directory.starts_with(&self.workspace)
+            && matches!(permission, "approval" | "auto_approval" | "unrestricted")
+        {
+            let _guard = PREPARATION.lock().map_err(|_| Error::invalid("工作树准备服务不可用。"))?;
+            self.inspect(&binding.directory)?;
+            git::write_portable_marker(&self.workspace, &binding.directory, &self.common)?;
+        }
+        Ok(binding)
     }
 
     pub(crate) fn shared_tree(&self, relative: &Path) -> Result<PathBuf> {
@@ -480,6 +494,7 @@ impl Worktree {
             head.as_str().into(),
         ];
         git::run_edit(&self.workspace, &filters, command)?;
+        git::write_portable_marker(&self.workspace, &directory, &self.common)?;
         let apply = carry.map_or(Ok(()), |carry| carry.apply(&directory, &managed, &filters));
         if let Err(error) = apply {
             return Err(Error::invalid(format!(
