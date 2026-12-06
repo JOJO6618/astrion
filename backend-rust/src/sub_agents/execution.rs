@@ -220,7 +220,7 @@ impl SubAgents {
             let prompt = super::worktree::initial_prompt(prompt, binding.as_ref());
             let (prompt, user) = if let Some(remote) = &remote {
                 let place = remote.display_path();
-                let system = SYSTEM_TEMPLATE.replace("{execution_env_section}", "## 执行环境\n\n工具由绑定的目标设备执行。")
+                let system = SYSTEM_TEMPLATE.replace("{execution_env_section}", "## 执行环境\n\n工具由绑定的目标设备执行。文件工具的相对路径从你的工作目录解析。`read_file` 也可以用 `/workspace/文件路径` 从绑定的工作树根读取。`working_dir_write` 只允许在自己的工作目录内写入。")
                     .replace("{workspace_path}", &place).replace("{system_info}", "远程目标设备")
                     .replace("{current_time}", &Timestamp::from_second(time as i64).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(TimeZone::system()).to_string());
                 let prompt = format!("{system}\n\n你的名称：{name}\n远程目标：{} · {}\n工作目录（相对目标共享根）：{place}\n你的工具以该目标执行，父对话随后切换不会改变此绑定。",

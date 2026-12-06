@@ -79,6 +79,14 @@ CALL_SAVE = "knowledge_save_webpage"
 CALL_VLM = "knowledge_analyze_remote_image"
 BROWSER_PROBE = "REMOTE_BROWSER_TARGET_PROBE"
 BROWSER_FILE_PROBE = "BROWSER_FILE_PROBE"
+WORKFLOW_PROBE = "REMOTE_WORKFLOW_PROBE"
+WORKFLOW_NAME = "remote-workflow-fixture"
+WORKFLOW_CALLS = (
+    ("activate_workflow", {"name": WORKFLOW_NAME}),
+    ("report_workflow_stage", {"summary": "Fixture stage completed"}),
+    ("choose_workflow_branch", {"target_node_id": "next"}),
+    ("deactivate_workflow", {"reason": "Fixture completed"}),
+)
 CALL_BROWSER_NAVIGATE = "remote_browser_navigate"
 CALL_BROWSER_REJECT = "remote_browser_click_rejected"
 CALL_BROWSER_CLICK = "remote_browser_click_approved"
@@ -196,6 +204,13 @@ class KnowledgeModel(BaseHTTPRequestHandler):
         elif user in {"BROWSER_OTHER_TABS", "BROWSER_RESUMED_TABS", "BROWSER_FRESH_TABS"}:
             if user in results: self.answer("tab state received")
             else: self.tool_call("browser_tabs", {"action":"list","intent":"核对目标标签"}, user)
+        elif user == WORKFLOW_PROBE:
+            for tool, args in WORKFLOW_CALLS:
+                call_id = f"remote_{tool}"
+                if call_id not in results:
+                    self.tool_call(tool, args, call_id)
+                    return
+            self.answer("workflow transitions observed")
         elif user == "REMOTE_CHILDREN_CREATE":
             for name in ("child-a", "child-b"):
                 if name not in results:
@@ -206,7 +221,9 @@ class KnowledgeModel(BaseHTTPRequestHandler):
         elif "REMOTE_CHILD_FIXTURE child-" in user:
             name = re.search(r"REMOTE_CHILD_FIXTURE (child-[ab])", user).group(1)
             assert self.server.children_continue.wait(150), "parent did not pause the fixture"
-            if f"{name}_write" not in results:
+            if f"{name}_root_read" not in results:
+                self.tool_call("read_file", {"path": "/workspace/child-root.txt", "type": "read"}, f"{name}_root_read")
+            elif f"{name}_write" not in results:
                 self.tool_call("write_file", {"file_path":"child.txt","content":name}, f"{name}_write")
             elif f"{name}_cwd" not in results:
                 self.tool_call("run_command", {"command":"pwd","timeout":12}, f"{name}_cwd")
@@ -774,6 +791,32 @@ def run_acceptance(root: Path, evidence: Path | None = None, browser: bool = Fal
         analyzed = fixture.wait_result(provider, CALL_VLM, ARCHIVE_PROBE)
         assert analyzed["success"] is True and analyzed["content"] == VLM_RESULT, analyzed
         evidence_lines.extend(["host_b_skill_archive_and_read=ok", "page_saved_in_b_only=ok", "vlm_received_b_image_bytes=ok"])
+        host = hosts["a"]
+        workflow = {
+            "name": WORKFLOW_NAME, "description": "Remote routing fixture", "reviewMode": "readonly",
+            "endConditions": "Second stage is reached", "maxStageRounds": 8,
+            "nodes": [
+                {"id": "start", "kind": "start", "next": "draft"},
+                {"id": "draft", "kind": "stage", "name": "Draft", "goal": "Prepare", "next": "choice"},
+                {"id": "choice", "kind": "branch", "name": "Choose", "next": [
+                    {"target": "next", "condition": "Proceed"}, {"target": "finish", "condition": "Finish"},
+                ]},
+                {"id": "next", "kind": "stage", "name": "Next", "goal": "Review routing", "next": "finish"},
+                {"id": "finish", "kind": "end", "name": "Done"},
+            ],
+        }
+        saved_workflow = host["direct"].request(
+            "PUT", f"/api/workflows/{WORKFLOW_NAME}?workspace_id=default", {"workflow": workflow},
+            headers={"X-CSRF-Token": host["csrf"]},
+        ).json()
+        assert saved_workflow["ok"] is True, saved_workflow
+        workflow_task = connect.start_probe(host, conversation, WORKFLOW_PROBE)
+        assert connect.wait_task(host, workflow_task, timeout=100)["status"] == "succeeded"
+        for tool, _ in WORKFLOW_CALLS:
+            outcome = fixture.wait_result(provider, f"remote_{tool}", WORKFLOW_PROBE)
+            assert outcome["success"] is True and "remote_source" not in outcome, (tool, outcome)
+        assert not (hosts["b"]["data"] / "workflow_states" / conversation).exists()
+        evidence_lines.append("controller_workflow_transitions_while_connected=ok")
         if processes:
             host = hosts["a"]
             for category in ("terminal_command", "terminal_realtime"):
@@ -858,6 +901,7 @@ def run_acceptance(root: Path, evidence: Path | None = None, browser: bool = Fal
         if children:
             host = hosts["a"]
             message = "REMOTE_CHILDREN_CREATE"
+            (hosts["b"]["workspace"] / "child-root.txt").write_text("B-only workspace root")
             task = connect.start_probe(host, conversation, message)
             for name in ("child-a", "child-b"):
                 child = fixture.wait_result(provider, name, message)
@@ -875,6 +919,10 @@ def run_acceptance(root: Path, evidence: Path | None = None, browser: bool = Fal
                         outcomes = [row["results"].get(f"{name}_cwd") for row in provider.requests if f"REMOTE_CHILD_FIXTURE {name}" in row["user"]]
                     if any(outcomes): break
                     time.sleep(1)
+                with provider.lock:
+                    read = next(row["results"][f"{name}_root_read"] for row in provider.requests
+                        if f"REMOTE_CHILD_FIXTURE {name}" in row["user"] and f"{name}_root_read" in row["results"])
+                assert read["success"] is True and read["content"] == "B-only workspace root", read
                 assert (target / "child.txt").read_text() == name
                 assert any(result and result["success"] and str(target) in result["output"] for result in outcomes), outcomes
                 assert not (host["workspace"] / name).exists()
@@ -883,7 +931,7 @@ def run_acceptance(root: Path, evidence: Path | None = None, browser: bool = Fal
             host["direct"].request("DELETE", f"/api/remote/device/grants/{grant['id']}", headers={"X-CSRF-Token":host["csrf"]})
             rows = host["direct"].request("GET", f"/api/sub_agents?workspace_id=default&conversation_id={conversation}").json()["data"]
             assert len(rows) == 2 and all(row["status"] == "terminated" for row in rows), rows
-            evidence_lines.extend(["remote_two_children_pinned_after_parent_pause=ok", "remote_paused_children_terminated_on_grant_revoke=ok"])
+            evidence_lines.extend(["remote_two_children_pinned_after_parent_pause=ok", "remote_children_read_shared_root_at_working_dir_write=ok", "remote_paused_children_terminated_on_grant_revoke=ok"])
 
         if browser:
             host = hosts["a"]

@@ -188,7 +188,12 @@ impl Runtime {
                 }
                 let poll = json!({"operation":"process_result","binding_id":binding.id,"job":job});
                 let mut response = Err(io::Error::other("远程进程结果不可用。"));
-                for _ in 0..3 {
+                for delay in [0, 1, 3] {
+                    if delay > 0 { tokio::time::sleep(std::time::Duration::from_secs(delay)).await; }
+                    {
+                        let store = self.store().map_err(|error| error.message)?;
+                        task_scope(&store, task_id)?;
+                    }
                     response = host.request_bound(&workspace, &root, &conversation, binding, &poll).await;
                     if response.is_ok() { break; }
                 }

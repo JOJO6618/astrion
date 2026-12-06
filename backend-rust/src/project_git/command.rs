@@ -253,21 +253,24 @@ impl From<io::Error> for GitError {
 }
 
 pub(crate) fn canonicalize(path: &Path) -> io::Result<PathBuf> {
-    let path = path.canonicalize()?;
-    // Keep the same Windows path spelling as the legacy workspace/repository IDs.
+    Ok(path_spelling(&path.canonicalize()?))
+}
+
+/// Match the Windows path spelling used by the existing Git workspace IDs.
+pub(crate) fn path_spelling(path: &Path) -> PathBuf {
     #[cfg(windows)]
     if let Some(path) = path.to_str() {
         if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
-            return Ok(PathBuf::from(format!(r"\\{share}")));
+            return PathBuf::from(format!(r"\\{share}"));
         }
         if let Some(disk) = path
             .strip_prefix(r"\\?\")
             .filter(|disk| disk.as_bytes().get(1) == Some(&b':'))
         {
-            return Ok(PathBuf::from(disk));
+            return PathBuf::from(disk);
         }
     }
-    Ok(path)
+    path.to_path_buf()
 }
 
 pub(crate) fn git_path(bytes: &[u8]) -> GitResult<PathBuf> {
