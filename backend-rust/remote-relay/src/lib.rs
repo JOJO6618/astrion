@@ -34,7 +34,14 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {}
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
-        (self.0, Json(json!({"error": self.1}))).into_response()
+        let mut response = (self.0, Json(json!({"error": self.1}))).into_response();
+        if self.0 == StatusCode::TOO_MANY_REQUESTS {
+            response.headers_mut().insert(axum::http::header::RETRY_AFTER, axum::http::HeaderValue::from_static("1"));
+            if self.1 == "Too many pending workspace verifications" {
+                response.headers_mut().insert("x-astrion-rejection", axum::http::HeaderValue::from_static("workspace-pre-admission"));
+            }
+        }
+        response
     }
 }
 impl From<rusqlite::Error> for Error {

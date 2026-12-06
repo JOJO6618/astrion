@@ -42,6 +42,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "test/2026-12-06_RemoteWindowsVerification"))
+import windows_browser_probe  # noqa: E402
 sys.path.insert(0, str(HERE))
 import mobile_web_e2e as base  # noqa: E402
 import remote_workspace_connect_e2e as connect  # noqa: E402
@@ -193,7 +195,9 @@ class KnowledgeModel(BaseHTTPRequestHandler):
                 pass
 
     def respond(self, user: str, results: dict[str, dict | None]) -> None:
-        if user in {"BROWSER_PAUSE", "BROWSER_DESTROY", "BROWSER_DESTROY_OFFLINE"}:
+        if user == windows_browser_probe.PROBE:
+            windows_browser_probe.respond(self, results)
+        elif user in {"BROWSER_PAUSE", "BROWSER_DESTROY", "BROWSER_DESTROY_OFFLINE"}:
             if user in results: self.answer("returned to controller")
             else: self.tool_call(fixture.CONNECT, {"target":"@disconnect", "intent":"返回本机", "destroy_previous":user != "BROWSER_PAUSE"}, user)
         elif user in {"BROWSER_CONNECT_OTHER", "BROWSER_RESUME", "BROWSER_CONNECT_FRESH"}:
@@ -215,7 +219,7 @@ class KnowledgeModel(BaseHTTPRequestHandler):
             for name in ("child-a", "child-b"):
                 if name not in results:
                     self.tool_call("create_sub_agent", {"name":name,"summary":"Isolated target test", "task":f"REMOTE_CHILD_FIXTURE {name}",
-                        "intelligence":"low","access_level":"working_dir_write","working_dir":name}, name)
+                        "intelligence":"low","access_level":"working_dir_write","working_dir":name,"worktree":None}, name)
                     return
             self.answer("two target actors started")
         elif "REMOTE_CHILD_FIXTURE child-" in user:
@@ -1055,6 +1059,8 @@ def run_acceptance(root: Path, evidence: Path | None = None, browser: bool = Fal
             denied = fixture.wait_result(provider, "file_denied", BROWSER_FILE_PROBE)
             assert denied["success"] is False, denied
             evidence_lines.extend(["remote_browser_file_snapshot_reload_back_and_boundary=ok", "remote_browser_shared_target_cookie_across_connections_and_destroy=ok"])
+            evidence_lines.extend(windows_browser_probe.verify(
+                hosts, conversation, provider, browser_file, connect, fixture, approval_fixture))
 
             released.unlink(missing_ok=True)
             relay_process.send_signal(signal.SIGSTOP)
@@ -1105,7 +1111,9 @@ def main() -> int:
     parser.add_argument("--browser", action="store_true", help="run the real macOS Electron browser transport checks")
     args = parser.parse_args()
     TMP_ROOT.mkdir(parents=True, exist_ok=True)
-    root = Path(tempfile.mkdtemp(prefix="astrion-remote-knowledge-", dir=TMP_ROOT))
+    # Shared Cargo targets may be symlinked from a task worktree. Compare the
+    # same canonical fixture paths that the production Host returns.
+    root = Path(tempfile.mkdtemp(prefix="astrion-remote-knowledge-", dir=TMP_ROOT)).resolve()
     keep = args.keep
     print(f"isolated root: {root}", flush=True)
     try:

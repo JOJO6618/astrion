@@ -206,7 +206,8 @@ impl RemoteHost {
     }
 
     pub(super) async fn renew_browser_bindings(&self, link: &DeviceLink, runtime: &crate::runtime::Runtime) {
-        let mut ticks = tokio::time::interval(Duration::from_secs(20));
+        let period = Duration::from_secs(20);
+        let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             ticks.tick().await;
@@ -232,7 +233,8 @@ impl RemoteHost {
                 if !runtime.web_metadata(&workspace, &conversation).is_ok_and(|metadata| {
                     binding.process_available || (metadata["browser_tools_enabled"] == true && metadata["pending_browser_tools"] != "off")
                 }) { continue; }
-                if renewals.len() >= 6 {
+                // Leave capacity for interactive tools and panel refreshes.
+                if renewals.len() >= 2 {
                     renewals.join_next().await;
                 }
                 let host = self.clone();

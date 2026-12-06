@@ -192,6 +192,7 @@ macOS Electron 回归覆盖启动配色、三主题切换、普通网页画布�
 ### 权限与站点审批
 
 - 工具分读取类与动作类；`readonly`／`plan` 只能用读取类。读取类不审批，站点第一次有动作时审批。站点按域名（含子域名），localhost／IP 按主机＋端口。
+- 已校验的 `file://` 页面使用去掉 query/hash 后的单文件 URL 作为审批标识；审批预检和执行时都复核本次 `file_urls`。批准一个文件不授权其他文件，也不替代目标 Host 的共享目录校验。
   - 读取类：`navigate`、`snapshot`、`find`、`take_screenshot`、`wait_for`、`console_messages`、`network_requests`、`network_request`、`downloads`、`tabs`（含新建／切换／关闭；关闭触发的离开提示交给 `handle_dialog`）、`scroll`、`hover`、`emulate_media`。
   - 动作类：`click`、`type`、`fill_form`、`select_option`、`press_key`、`drag`、`drop`、`file_upload`、`evaluate` 与 `fill_saved_login`（这两个另需每次审批，人工审批也不提供「以后都允许」）。
   - `handle_dialog` 按回答拆分：确认 alert、取消／关闭任意对话框属读取类（避免只读模式被页面加载时的 alert 卡住）；确认 confirm、提交 prompt、确认离开页面属动作类。
@@ -215,6 +216,7 @@ macOS Electron 回归覆盖启动配色、三主题切换、普通网页画布�
 
 ### 下载回执与进度
 
+- Windows 下载目录传入 Chromium 前，将 Rust canonicalize 的 `\\?\E:\...`／`\\?\UNC\...` 转为普通盘符／UNC 路径。继续使用独立 staging 目录接收，完成后发布到不覆盖同名文件的目标；路径转换不扩大可读写目录授权。真实 Windows 新包下载仍需单独验收。
 - 收到 Electron 的 `will-download` 并登记文件后，触发操作返回下载 ID、路径和状态。网页快照失败时，已登记的下载仍随回执返回。新标签直接返回附件时继承发起操作的归属。动作结束后保留 5 秒接收延迟启动的下载，标签收到手动输入或导航时结束归属窗口。
 - `browser_downloads` 即时查询。传 `download_id` 查单条，省略则返回本对话由模型触发的最近 10 条记录。查询按可信对话身份过滤，可在相关标签关闭后执行。回执和查询返回实际下载地址、保存路径、状态、字节数、速度，以及预计或实际完成时间。
 - 下载浮层和完整下载页共用 Electron 进度快照。主进程每秒采样 Chromium 的当前下载速度，并用剩余字节和速度估算完成时间。总大小未知时省略预计完成时间，3 秒没有收到新字节时隐藏速度及预计时间。实际完成时间在收到 `done` 的 `completed` 状态时记录。

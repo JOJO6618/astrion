@@ -2556,3 +2556,6 @@ async fn pending_workspace_requests_expire_on_withdrawal_or_source_revocation() 
         expect_status(&rejected, 403, "in-flight request denied");
     }
 }
+
+#[path = "../2026-12-06_RemoteWindowsVerification/relay_burst.rs"]
+mod workspace_burst_regressions;

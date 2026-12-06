@@ -1,6 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// Chromium's download service expects drive/UNC spelling rather than the
+// extended-length spelling returned by Rust's Windows canonicalize.
+export function chromiumDownloadPath(value) {
+  if (/^\\\\\?\\[a-z]:\\/i.test(value)) return value.slice(4);
+  if (value.startsWith('\\\\?\\UNC\\')) return '\\\\' + value.slice(8);
+  return value;
+}
+
 export function createStagedDownload(directory, name) {
   const staging = fs.mkdtempSync(path.join(directory, '.astrion-download-'));
   // Give Chromium a fresh pathname. The final name is claimed only after the transfer.
