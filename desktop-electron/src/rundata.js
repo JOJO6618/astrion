@@ -89,8 +89,18 @@ export async function getRunDataInfo(env = process.env) {
   };
 }
 
+async function ensureDirectory(directory, options = {}) {
+  try {
+    // Windows rejects mkdir on an existing drive root, even with recursive: true.
+    if ((await fs.stat(directory)).isDirectory()) return;
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+  await fs.mkdir(directory, { recursive: true, ...options });
+}
+
 async function writeSettings(settings) {
-  await fs.mkdir(path.dirname(SETTINGS_FILE), { recursive: true, mode: 0o700 });
+  await ensureDirectory(path.dirname(SETTINGS_FILE), { mode: 0o700 });
   const tempPath = `${SETTINGS_FILE}.${process.pid}.${randomUUID()}.tmp`;
   await fs.writeFile(tempPath, `${JSON.stringify(settings, null, 2)}\n`, {
     encoding: 'utf8',
@@ -182,7 +192,7 @@ export async function applyRunDataRoot(payload = {}, env = process.env) {
     }
     if (!(await directoryIsEmpty(target))) throw new Error('target_not_empty');
   } else {
-    await fs.mkdir(target, { recursive: true });
+    await ensureDirectory(target);
   }
 
   await writeSettings({
@@ -224,7 +234,7 @@ export async function runPendingMigration() {
     }
     if (!(await directoryIsEmpty(target))) throw new Error('target_not_empty');
 
-    await fs.mkdir(path.dirname(target), { recursive: true });
+    await ensureDirectory(path.dirname(target));
     stage = path.join(path.dirname(target), `.${path.basename(target)}.astrion-migration-${randomUUID()}`);
     await fs.mkdir(stage, { recursive: false });
     setMigrationProgress('copying', {
