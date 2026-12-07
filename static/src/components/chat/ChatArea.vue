@@ -987,7 +987,7 @@ const compactMessageDisplay = computed(() => {
   return (
     personalization.form.compact_message_display ||
     personalization.experiments.compactMessageDisplay ||
-    'full'
+    'hide_all'
   );
 });
 const stackedBlocksEnabled = computed(() => {
@@ -1412,6 +1412,12 @@ const isHiddenUserMessage = (message: any) => {
   if (getMessageVisibility(message) === 'hidden') {
     return true;
   }
+  if (compactMessageDisplay.value === 'hide_all') {
+    return (
+      isMultiAgentMessage(message) ||
+      !['user', 'presend', 'guidance'].includes(userHeaderSource(message))
+    );
+  }
   if (compactMessageDisplay.value !== 'hidden' || isMultiAgentMessage(message)) {
     return false;
   }
@@ -1453,8 +1459,8 @@ const filteredMessages = computed(() => {
       return false;
     }
     if (isHiddenUserMessage(m)) {
-      // Keep hidden work anchors until assistant messages have been grouped.
-      return messageStartsWork(m);
+      // 全部隐藏时，隐藏的工作锚点也不能切断连续摘要；旧选项保留原有分段。
+      return compactMessageDisplay.value !== 'hide_all' && messageStartsWork(m);
     }
     if (isEmptyAssistantMessage(m)) {
       userMDebug('ChatArea.filteredMessages:drop-empty-assistant', {
@@ -1472,9 +1478,10 @@ const filteredMessages = computed(() => {
       dropped: source.length - result.length
     });
   }
-  const grouped = props.chatMode || compactMessageDisplay.value === 'hidden'
-    ? mergeAssistantDisplayRuns(result)
-    : result;
+  const grouped =
+    props.chatMode || ['hidden', 'hide_all'].includes(compactMessageDisplay.value)
+      ? mergeAssistantDisplayRuns(result)
+      : result;
   return grouped.filter((message) => !isHiddenUserMessage(message));
 });
 const getFilteredMessagesSafe = () =>
