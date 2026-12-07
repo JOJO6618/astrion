@@ -4,7 +4,7 @@
 mod discovery;
 mod view;
 pub(crate) use view::{command, repository_root};
-pub(crate) use view::command::{GitError, GitResult, canonicalize};
+pub(crate) use view::command::{GitError, GitResult, canonicalize, path_for_git};
 mod history;
 mod review_tools;
 mod reviews;

@@ -104,6 +104,8 @@ fn creates_managed_worktree_with_fixed_start_and_copies_each_change_layer() {
     assert!(
         binding
             .directory
+            .canonicalize()
+            .unwrap()
             .starts_with(repo.join(".astrion/worktrees"))
     );
     assert_eq!(
@@ -213,6 +215,7 @@ fn scoped_restore_validates_external_worktree_and_preserves_missing_binding() {
     let worktree = Worktree::new(&repo).unwrap();
     assert!(worktree.inspect(&repo).is_err());
     let binding = worktree.inspect(&external).unwrap();
+    let external = crate::project_git::canonicalize(&external).unwrap();
     let metadata = json!({"git_worktree_enabled":true,"git_worktree":binding});
     assert_eq!(metadata["git_worktree"]["grant"]["path"], json!(external));
     assert_eq!(worktree.execution_root(&metadata).unwrap(), external);

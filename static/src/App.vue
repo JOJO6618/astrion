@@ -22,6 +22,10 @@
       :check-on-mount="!persistentDesktopSidebar"
       @migrated="refreshAfterConversationMigration"
     />
+    <!-- store 驱动的跨路由弹窗：必须挂在路由分支之外，
+         否则设置页等独立视图（v-if settingsRoute 等）下组件不渲染，点按钮无反应。 -->
+    <SandboxSetupDialog />
+    <CommandBlockingDialog />
     <SettingsShell v-if="settingsRoute" @close="closeSettingsPage" />
     <SchedulesShell v-else-if="schedulesRoute" @close="closeSettingsPage" />
     <GitShell v-else-if="gitRoute" :workspace-id="currentHostWorkspaceId" @close="closeGitPage" />
@@ -431,8 +435,6 @@
         @close="closePathAuthorizationDialog"
         @save="savePathAuthorization"
       />
-      <!-- 指令拦截规则窗口：store 驱动，与设置页共用同一实例（settingsRoute 下也可见） -->
-      <CommandBlockingDialog />
       <ImageLightbox />
       <transition name="overlay-fade">
         <ConversationReviewDialog
@@ -492,7 +494,6 @@
         @submit="submitPlanApproval"
         @minimize="minimizePlanApprovalDialog"
       />
-      <SandboxSetupDialog />
       <VersioningDialog
         :open="versioningDialogOpen"
         :has-conversation="!!currentConversationId"

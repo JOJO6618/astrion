@@ -560,7 +560,9 @@ fn platform_applicable(raw: &str) -> bool {
 }
 
 pub(crate) fn forbidden_path(path: &Path, policy: &Value) -> io::Result<bool> {
-    let text = path.to_string_lossy().replace('\\', "/");
+    use crate::project_git::path_for_git;
+
+    let text = path_for_git(path).to_string_lossy().replace('\\', "/");
     let normalized = text.to_lowercase();
     let mut blocked = strings(policy.get("macos_deny_read_paths"))?;
     blocked.extend(DEFAULT_DENY_PATHS.iter().map(|path| (*path).to_owned()));
@@ -581,7 +583,7 @@ pub(crate) fn forbidden_path(path: &Path, policy: &Value) -> io::Result<bool> {
             Err(error) => return Err(io::Error::other(error)),
         };
         for root in std::iter::once(&root).chain(canonical.as_ref()) {
-            let root = root.to_string_lossy().replace('\\', "/").to_lowercase();
+            let root = path_for_git(root).to_string_lossy().replace('\\', "/").to_lowercase();
             let root = root.trim_end_matches('/');
             if normalized == root || normalized.strip_prefix(root).is_some_and(|tail| tail.starts_with('/')) {
                 return Ok(true);

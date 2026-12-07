@@ -253,24 +253,29 @@ impl From<io::Error> for GitError {
 }
 
 pub(crate) fn canonicalize(path: &Path) -> io::Result<PathBuf> {
-    Ok(path_spelling(&path.canonicalize()?))
+    Ok(path_for_git(&path.canonicalize()?).into_owned())
+}
+
+/// Match Git and persisted worktree paths without reopening the directory.
+pub(crate) fn path_for_git(path: &Path) -> std::borrow::Cow<'_, Path> {
+    #[cfg(windows)]
+    if let Some(text) = path.to_str() {
+        if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+            return std::borrow::Cow::Owned(PathBuf::from(format!(r"\\{share}")));
+        }
+        if let Some(disk) = text
+            .strip_prefix(r"\\?\")
+            .filter(|disk| disk.as_bytes().get(1) == Some(&b':'))
+        {
+            return std::borrow::Cow::Borrowed(Path::new(disk));
+        }
+    }
+    std::borrow::Cow::Borrowed(path)
 }
 
 /// Match the Windows path spelling used by the existing Git workspace IDs.
 pub(crate) fn path_spelling(path: &Path) -> PathBuf {
-    #[cfg(windows)]
-    if let Some(path) = path.to_str() {
-        if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
-            return PathBuf::from(format!(r"\\{share}"));
-        }
-        if let Some(disk) = path
-            .strip_prefix(r"\\?\")
-            .filter(|disk| disk.as_bytes().get(1) == Some(&b':'))
-        {
-            return PathBuf::from(disk);
-        }
-    }
-    path.to_path_buf()
+    path_for_git(path).into_owned()
 }
 
 pub(crate) fn git_path(bytes: &[u8]) -> GitResult<PathBuf> {
