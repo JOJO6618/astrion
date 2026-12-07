@@ -23,6 +23,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import { browserLocation } from '@/utils/browserLocation';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { chatApi, command, operationId } from '@/chat/api';
 import { handledHandoff } from '@/chat/handoff';
@@ -71,7 +72,7 @@ async function apply(value: Handoff) {
           conversationId: value.agent_conversation_id!,
           workspaceId: value.workspace_id!
         });
-      else window.location.assign(value.agent_url);
+      else browserLocation.assign(value.agent_url);
     } catch (cause) {
       if (!disposed) emit('error', cause);
     }

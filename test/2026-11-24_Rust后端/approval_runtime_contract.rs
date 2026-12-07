@@ -419,3 +419,5 @@ async fn execution_root_is_rebound_without_changing_workspace_ownership() {
     assert!(root.join("rebound.txt").is_file());
     assert!(!fixture.workspace.join("rebound.txt").exists());
 }
+
+include!("../2026-12-07_RemotePermissionsNavigation/runtime_evidence.rs");

@@ -36,6 +36,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { browserLocation } from '@/utils/browserLocation';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useConversationTabsStore } from '@/stores/conversationTabs';
 
@@ -46,7 +47,7 @@ const modes = ['agent', 'chat'] as const;
 const switching = ref(false);
 
 function fallback(mode: 'chat' | 'agent') {
-  window.location.assign(mode === 'chat' ? '/chat/new' : '/new');
+  browserLocation.assign(mode === 'chat' ? '/chat/new' : '/new');
 }
 
 async function choose(mode: 'chat' | 'agent') {

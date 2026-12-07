@@ -136,3 +136,5 @@ async fn unsupported_evidence_calls_and_provider_failure_cannot_approve() {
     .unwrap_err();
     assert_eq!(error.code, "review_round_limit");
 }
+
+include!("../2026-12-07_RemotePermissionsNavigation/review_tools.rs");

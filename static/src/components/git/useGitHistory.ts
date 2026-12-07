@@ -1,3 +1,4 @@
+import { browserLocation } from '@/utils/browserLocation';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { t } from '@/locales';
 import { useUiStore } from '@/stores/ui';
@@ -271,7 +272,7 @@ export function useGitHistory(workspaceSource: () => string) {
     (id) => {
       if (!id || workspaceId.value) return;
       workspaceId.value = id;
-      const url = new URL(window.location.href);
+      const url = new URL(browserLocation.href);
       url.searchParams.set('workspace_id', id);
       window.history.replaceState(window.history.state, '', url);
       void scan();

@@ -35,6 +35,7 @@ pub(super) fn public_asset(path: &str, method: &Method) -> Option<Response> {
     }
     let (mime, content) = match path {
         "/assets/open.js" => ("text/javascript", include_str!("../../site/open.js")),
+        "/assets/navigation.js" => ("text/javascript", include_str!("../../site/navigation.js")),
         "/assets/view.js" => ("text/javascript", include_str!("../../site/view.js")),
         "/assets/frame.js" => ("text/javascript", include_str!("../../site/frame.js")),
         "/assets/view.css" => ("text/css", include_str!("../../site/view.css")),

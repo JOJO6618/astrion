@@ -79,7 +79,8 @@ fn name(value: &str) -> Result<String> {
 }
 fn login_response(app: &App, id: &str) -> Result<Response> {
     let session = app.reg.session(id)?;
-    Ok(([(SET_COOKIE,format!("__Host-astrion_relay={session}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=43200"))], Json(json!({"ok":true}))).into_response())
+    let lifetime = crate::store::SESSION_IDLE_SECONDS;
+    Ok(([(SET_COOKIE,format!("__Host-astrion_relay={session}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={lifetime}"))], Json(json!({"ok":true}))).into_response())
 }
 pub(crate) async fn password(State(app): State<App>, Json(body): Json<Start>) -> Result<Response> {
     let username = name(&body.name)?;

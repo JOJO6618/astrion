@@ -127,13 +127,28 @@ impl ProcessSessions {
         let binding_id = Uuid::parse_str(request["binding_id"].as_str().ok_or_else(missing)?)
             .map_err(io::Error::other)?;
         let peer = request["_peer"].as_str().ok_or_else(missing)?;
+        let review_id = if request["operation"] == "remote_process" {
+            &request["arguments"]["review_id"]
+        } else {
+            &request["review_id"]
+        };
+        let review_id = if review_id.is_null() {
+            None
+        } else {
+            Some(
+                Uuid::parse_str(review_id.as_str().ok_or_else(missing)?)
+                    .map_err(io::Error::other)?
+                    .to_string(),
+            )
+        };
+        let review = review_id.is_some();
         let key = Key {
             owner: Owner {
                 user: "remote".into(),
                 workspace_id: workspace.into(),
                 workspace: root.to_owned(),
                 conversation: format!("remote-{peer}-{activation}-{binding_id}"),
-                actor: None,
+                actor: review_id.as_ref().map(|id| format!("review-{id}")),
             },
             share: share.into(),
             activation,
@@ -145,9 +160,11 @@ impl ProcessSessions {
             resources,
         } = &mut *state;
         if operation == "browser_release" {
-            if sessions.remove(&key).is_some() {
-                resources.close_conversation(workspace, Some(&key.owner.conversation));
-            }
+            sessions.retain(|other, _| {
+                other.owner.workspace_id != workspace
+                    || other.owner.conversation != key.owner.conversation
+            });
+            resources.close_conversation(workspace, Some(&key.owner.conversation));
             return Ok(json!({"success":true}));
         }
         let now = Instant::now();
@@ -156,7 +173,7 @@ impl ProcessSessions {
             .is_some_and(|session| expired(session, now))
         {
             sessions.remove(&key);
-            resources.close_conversation(workspace, Some(&key.owner.conversation));
+            close_owner(resources, &key.owner);
             return Ok(if controls(operation) {
                 json!({"success":true,"resumed":false})
             } else {
@@ -196,11 +213,15 @@ impl ProcessSessions {
             .get_mut(&key)
             .and_then(|session| session.job.as_mut());
         if operation == "process_cancel" {
-            if let Some(job) = previous.filter(|job| job.id == job_id)
-                && job.poll(resources)["pending"] == true
-            {
-                job.task.abort();
-                job.result = Some(failure("目标进程请求已取消。"));
+            if let Some(job) = previous.filter(|job| job.id == job_id) {
+                if job.poll(resources)["pending"] == true {
+                    job.task.abort();
+                    job.result = Some(failure("目标进程请求已取消。"));
+                }
+                if review {
+                    sessions.remove(&key);
+                    close_owner(resources, &key.owner);
+                }
             }
             return Ok(json!({"success":true}));
         }
@@ -224,9 +245,18 @@ impl ProcessSessions {
                 ..
             }
         );
-        let direct = binding.environment.execution_mode == "direct";
+        let direct = !review && binding.environment.execution_mode == "direct";
         binding.policy.check(direct, full)?;
         let write = arguments["write"] == true;
+        if review
+            && (write
+                || !matches!(&invocation, Invocation::Command {
+            timeout, background: false, full_access: false, modified_files, ..
+        } if *timeout <= Duration::from_secs(60) && modified_files.is_empty())
+                || !arguments["child_access"].is_null())
+        {
+            return Err(io::Error::other("审核取证仅允许60秒内的前台只读沙箱命令。"));
+        }
         if direct && full || invocation.declares_writes() && !write {
             return Err(io::Error::other("目标进程调用超出已批准的写入范围。"));
         }
@@ -267,7 +297,11 @@ impl ProcessSessions {
             execution_root: cwd,
             access: SandboxAccess {
                 write,
-                network: Network::from_metadata(&json!(binding.environment.network_access))?,
+                network: if review {
+                    Network::Restricted
+                } else {
+                    Network::from_metadata(&json!(binding.environment.network_access))?
+                },
             },
             mode: if direct || full {
                 ExecutionMode::Direct
@@ -328,11 +362,18 @@ impl ProcessSessions {
                     return true;
                 }
                 session.job = None;
-                resources
-                    .close_conversation(&key.owner.workspace_id, Some(&key.owner.conversation));
+                close_owner(resources, &key.owner);
                 false
             });
         }
+    }
+}
+
+fn close_owner(resources: &mut ProcessResources, owner: &Owner) {
+    if let Some(actor) = &owner.actor {
+        resources.close_child(&owner.workspace_id, &owner.conversation, actor);
+    } else {
+        resources.close_conversation(&owner.workspace_id, Some(&owner.conversation));
     }
 }
 
@@ -435,3 +476,7 @@ fn truncate_output(result: &mut Value, limit: usize) {
         result["output"] = json!(format!("[输出已截断]\n{}", &output[cut..]));
     }
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-07_RemotePermissionsNavigation/target_review_process.rs"]
+mod remote_review_tests;

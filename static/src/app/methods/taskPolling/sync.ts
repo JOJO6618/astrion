@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { browserLocation } from '@/utils/browserLocation';
 import { debugLog } from '../common';
 import { useResourceStore } from '../../../stores/resource';
 import { invalidateAuxiliaryRequest } from '../auxiliaryOwnership';
@@ -107,7 +108,7 @@ export const syncMethods = {
       this.promoteConversationToTop(data.conversation_id);
 
       const pathFragment = this.stripConversationPrefix(data.conversation_id);
-      const currentPath = window.location.pathname.replace(/^\/+/, '');
+      const currentPath = browserLocation.pathname.replace(/^\/+/, '');
       // 对话类型不再是路由概念，统一裸路径 /<id>
       const targetPath = `/${pathFragment}`;
       if (data.created) {

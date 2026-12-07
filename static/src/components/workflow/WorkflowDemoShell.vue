@@ -24,6 +24,7 @@
 </template>
 
 <script setup lang="ts">
+import { browserLocation } from '@/utils/browserLocation';
 import { computed, onMounted, ref } from 'vue';
 import { t } from '@/locales';
 import { useConversationTabsStore } from '@/stores/conversationTabs';
@@ -162,7 +163,7 @@ function exitDemo() {
     void tabs.leavePage().catch((error) => showError(error, t('workflow.loadFailed')));
     return;
   }
-  window.location.assign('/new');
+  browserLocation.assign('/new');
 }
 
 onMounted(async () => {
