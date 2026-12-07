@@ -469,6 +469,8 @@
         :open="goalDialogOpen"
         :progress="goalProgress"
         :task-busy="taskInProgress || streamingMessage"
+        :submitting="goalSubmitting"
+        @update="handleUpdateGoal"
         @close="goalDialogOpen = false"
         @start="handleStartGoal"
         @continue="handleContinueGoal"

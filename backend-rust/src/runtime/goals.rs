@@ -33,13 +33,34 @@ impl Runtime {
         if document.kind() != LegacyKind::Agent { return Err(RuntimeError::session_not_found()); }
         verify_conversation_root(&workspace.path, document.raw())?;
         verify_goal_identity(&store, &workspace.id, conversation_id)?;
-        let progress = self.goals.control(conversation_id, Control::parse(payload)?)?;
-        if let Some(task) = store.tasks.values_mut().find(|task| {
+        let task_id = store.tasks.values().find(|task| {
             task.workspace_id == workspace.id && task.conversation_id == conversation_id && task.status == Status::Running
-        }) {
+        }).map(|task| task.start.id.clone());
+        let mut message = None;
+        let mut queued = false;
+        let progress = if payload["action"] == "update" {
+            let update = crate::goals::GoalUpdate::parse(payload)?;
+            self.goals.update(conversation_id, update, |notice| -> Result<(), RuntimeError> {
+                if let Some(id) = &task_id {
+                    super::guidance::enqueue_goal_notice(&store, &store.tasks[id], notice)?;
+                    queued = true;
+                } else {
+                    store.append_messages(&workspace.id, conversation_id, vec![notice.clone()], now(), None, None)?;
+                    let mut event = super::user_message_event(notice["content"].as_str().unwrap_or_default(), notice["metadata"].clone());
+                    event["message_id"] = notice["message_id"].clone();
+                    message = Some(event);
+                }
+                Ok(())
+            })?
+        } else {
+            self.goals.control(conversation_id, Control::parse(payload)?)?
+        };
+        if let Some(id) = task_id {
+            let task = store.tasks.get_mut(&id).expect("task is locked");
+            if queued { task.guidance_count += 1; }
             task.emit("goal_progress", progress.clone());
         }
-        Ok(json!({"success":true,"data":progress}))
+        Ok(json!({"success":true,"data":progress,"message":message}))
     }
 
     pub fn conversation_running_status(
@@ -94,9 +115,9 @@ impl Runtime {
     }
 
     pub(super) async fn review_goal_turn(
-        &self, run: &GoalRun, assistant: &Value, messages: &[Value],
-    ) -> Result<Option<Value>, String> {
-        let preparation = {
+        &self, run: &GoalRun, goal_version: u64, assistant: &Value, messages: &[Value],
+    ) -> Result<Vec<Value>, String> {
+        let (preparation, guidance) = {
             let runtime = self.clone();
             let task_id = run.task_id.clone();
             let assistant = assistant.clone();
@@ -107,14 +128,23 @@ impl Runtime {
                 let conversation_id = task.conversation_id.clone();
                 let work_root = task.execution_root.clone().or_else(|| store.workspaces.get(&workspace_id).cloned())
                     .ok_or("Workspace binding changed before goal review")?;
-                store.append_messages(&workspace_id, &conversation_id, vec![assistant], now(), None, None)
-                    .map_err(|error| error.message)?;
+                let guidance = if store.tasks[&task_id].guidance_count > 0 {
+                    let local_only = runtime.attachments_are_local_only(&workspace_id, &conversation_id).map_err(|error| error.message)?;
+                    let consumed = super::guidance::consume(&store, &store.tasks[&task_id], &[assistant], now(), local_only)
+                        .map_err(|error| error.message)?;
+                    consumed.publish(store.tasks.get_mut(&task_id).expect("task is locked"))
+                } else {
+                    store.append_messages(&workspace_id, &conversation_id, vec![assistant], now(), None, None)
+                        .map_err(|error| error.message)?;
+                    Vec::new()
+                };
                 writable_task(&mut store, &task_id)?.checkpoint_events();
-                Ok::<_, String>(work_root)
+                Ok::<_, String>((work_root, guidance))
             }).await.map_err(|_| "Goal checkpoint writer exited unexpectedly")??
         };
+        if !guidance.is_empty() { return Ok(guidance); }
         let content = assistant["content"].as_str().unwrap_or_default();
-        let result = self.goals.review_turn(run, content, messages, self.goal_reviewer.as_ref(), &preparation, |kind, data| {
+        let result = self.goals.review_turn(run, goal_version, content, messages, self.goal_reviewer.as_ref(), &preparation, |kind, data| {
             let mut store = self.store().map_err(|error| GoalError::new(error.status, error.message))?;
             let task = writable_task(&mut store, &run.task_id).map_err(|message| GoalError::new(409, message))?;
             if kind == "goal_progress" {
@@ -126,7 +156,7 @@ impl Runtime {
             }
             Ok(())
         }).await.map_err(|error| error.message)?;
-        let Some(reviewed) = result else { return Ok(None) };
+        let Some(reviewed) = result else { return Ok(Vec::new()) };
         let runtime = self.clone();
         let run = run.clone();
         tokio::task::spawn_blocking(move || {
@@ -143,7 +173,7 @@ impl Runtime {
             match result {
                 TurnResult::Stop { event, progress } => {
                     if let Some(progress) = progress { task.emit(event, progress); }
-                    Ok(None)
+                    Ok(Vec::new())
                 }
                 TurnResult::Continue { mut user, progress } => {
                     if let Some((message_id, summary)) = speed {
@@ -158,7 +188,7 @@ impl Runtime {
                     task.emit("user_message", event);
                     task.checkpoint_events();
                     task.emit("goal_progress", progress);
-                    Ok(Some(user))
+                    Ok(vec![user])
                 }
             }
         }).await.map_err(|_| "Goal review writer exited unexpectedly")?.map_err(|error: RuntimeError| error.message)

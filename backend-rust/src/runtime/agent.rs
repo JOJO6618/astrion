@@ -104,6 +104,7 @@ async fn run_inner(
         };
         let goal_prompt = goal.as_ref().map(|run| runtime.goals.prompt(run)).transpose()
             .map_err(|error| error.message)?.flatten();
+        let goal_version = goal_prompt.as_ref().and_then(|prompt| prompt["metadata"]["goal_version"].as_u64()).unwrap_or_default();
         let with_instructions = if workflow_prompt.is_some() || goal_prompt.is_some() {
             let mut request = messages.clone();
             if let Some(prompt) = workflow_prompt {
@@ -251,8 +252,9 @@ async fn run_inner(
             if let Some(run) = &goal {
                 messages.push(completion.message);
                 let assistant = messages.last().expect("goal assistant message");
-                if let Some(user) = runtime.review_goal_turn(run, assistant, &messages).await? {
-                    messages.push(user);
+                let continuation = runtime.review_goal_turn(run, goal_version, assistant, &messages).await?;
+                if !continuation.is_empty() {
+                    messages.extend(continuation);
                     rounds = 0;
                     continue;
                 }

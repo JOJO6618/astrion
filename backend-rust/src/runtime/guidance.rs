@@ -135,6 +135,26 @@ async fn enqueue(
     }
 }
 
+/// Queue a server-authored goal notice without interrupting the model/tool batch.
+/// The Runtime writer lock also protects the matching guidance_count increment.
+pub(super) fn enqueue_goal_notice(store: &Store, task: &Task, notice: &Value) -> Result<(), RuntimeError> {
+    if task.kind != "chat" || task.status != Status::Running || task.cancel_requested || task.guidance_closed {
+        return Err(RuntimeError::new(409, "当前任务正在结束或压缩，请稍后修改目标"));
+    }
+    if task.guidance_count >= MAX_QUEUED {
+        return Err(RuntimeError::new(409, "待处理消息已满，请稍后修改目标"));
+    }
+    let path = store.conversation_path(&task.workspace_id, &task.conversation_id)?;
+    let mut db = crate::conversation_db::Database::open(path.parent().unwrap()).map_err(RuntimeError::storage)?;
+    let mut state = db.field(&task.conversation_id, "metadata", QUEUE).map_err(RuntimeError::storage)?.unwrap_or_default();
+    if !state.is_object() { state = json!({"pending":[],"guidance":[],"paused":false}); }
+    ensure_array(&mut state["guidance"]).push(json!({
+        "id":notice["message_id"], "source":"goal_update", "created_at":now(),
+        "text":notice["content"], "notice":notice,
+    }));
+    db.set_field(&task.conversation_id, "metadata", QUEUE, &state).map_err(RuntimeError::storage)
+}
+
 fn failed(error: RuntimeError) -> Reply {
     (
         StatusCode::from_u16(error.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
@@ -317,8 +337,15 @@ fn truthy(value: &Value) -> bool {
     }
 }
 
-/// Python carries older text guidance entries without IDs. Keep their draft recovery IDs stable.
+/// Goal edits are accepted notifications, never recoverable composer drafts.
 pub fn queue_snapshot(state: &Value, include_guidance: bool) -> Value {
+    let mut snapshot = persisted_queue_snapshot(state, include_guidance);
+    ensure_array(&mut snapshot["messages"]).retain(|item| item["source"] != "goal_update");
+    snapshot
+}
+
+/// Python carries older text guidance entries without IDs. Keep their draft recovery IDs stable.
+fn persisted_queue_snapshot(state: &Value, include_guidance: bool) -> Value {
     let mut messages = entries(&state["pending"]).to_vec();
     if include_guidance {
         for (index, raw) in entries(&state["guidance"]).iter().enumerate() {
@@ -351,32 +378,54 @@ pub fn queue_snapshot(state: &Value, include_guidance: bool) -> Value {
 }
 
 /// Keep previous tasks' guidance recoverable while the current writer injects its own items.
-pub(super) fn admit(document: &Value, task: &mut Task) {
-    let state = &document["metadata"][QUEUE];
+pub(super) fn admit(document: &mut Value, task: &mut Task) -> Vec<Value> {
+    let state = &mut document["metadata"][QUEUE];
+    let mut recovered = Vec::new();
+    for key in ["pending", "guidance"] {
+        if let Some(items) = state[key].as_array_mut() {
+            items.retain(|item| {
+                if item["source"] == "goal_update" && item["notice"].is_object() {
+                    recovered.push(item["notice"].clone());
+                    false
+                } else { true }
+            });
+        }
+    }
     task.guidance_inherited = entries(&state["guidance"]).len();
     task.runtime_queue = queue_snapshot(state, false);
+    recovered
 }
 
 pub(super) fn finish(
     store: &Store,
     task: &Task,
     paused: bool,
-    messages: Vec<Value>,
+    mut messages: Vec<Value>,
     ts: f64,
     speed: Option<(&str, &Value)>,
-) -> Result<Value, RuntimeError> {
+) -> Result<(Value, Vec<Value>), RuntimeError> {
+    let mut notices = Vec::new();
     let has_queue = task.guidance_count != 0
         || task.guidance_inherited != 0
         || !entries(&task.runtime_queue["messages"]).is_empty()
         || truthy(&task.runtime_queue["paused"]);
     let queue = if has_queue {
         let (header, _) = store.header(&task.workspace_id, &task.conversation_id)?;
-        let mut queue = queue_snapshot(&header["metadata"][QUEUE], true);
+        let mut queue = persisted_queue_snapshot(&header["metadata"][QUEUE], true);
+        // A saved goal edit is a durable notification, not an unsent draft. If
+        // cancellation wins the boundary, append it once when the writer finishes.
+        ensure_array(&mut queue["messages"]).retain(|item| {
+            if item["source"] == "goal_update" && item["notice"].is_object() {
+                notices.push(item["notice"].clone());
+                false
+            } else { true }
+        });
         queue["paused"] = json!(paused);
         queue
     } else {
         task.runtime_queue.clone()
     };
+    messages.extend(notices.iter().cloned());
     let main_task = task.kind == "chat";
     if main_task || has_queue || !messages.is_empty() {
         store.append_with_metadata(&task.workspace_id, &task.conversation_id, messages, ts, None, None, speed, |meta| {
@@ -388,7 +437,7 @@ pub(super) fn finish(
             }
         })?;
     }
-    Ok(queue)
+    Ok((queue, notices))
 }
 
 #[derive(Default)]
@@ -446,6 +495,10 @@ pub(super) fn consume(
     let grants = super::file_attachments::queued(store, workspace, &task.conversation_id, accepted)?;
     let mut effective = document["metadata"]["ultra_effective"] == true;
     for item in accepted {
+        if item["source"] == "goal_update" && item["notice"].is_object() {
+            durable.push(item["notice"].clone());
+            continue;
+        }
         let text = item
             .as_str()
             .or_else(|| item["text"].as_str())

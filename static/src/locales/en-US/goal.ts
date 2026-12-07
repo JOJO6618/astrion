@@ -4,6 +4,8 @@ export default {
   placeholder: 'Describe the goal and any acceptance requirements…',
   start: 'Start',
   resume: 'Continue',
+  edit: 'Edit goal',
+  save: 'Save changes',
   closeGoal: 'Close goal mode',
   pause: 'Pause',
   newGoal: 'New goal',

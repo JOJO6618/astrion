@@ -111,7 +111,8 @@ export const computed = {
     'goalModeArmed',
     'goalRunning',
     'goalProgress',
-    'goalDialogOpen'
+    'goalDialogOpen',
+    'goalSubmitting'
   ]),
   resolvedRunMode() {
     // 历史值 deep 映射为 thinking

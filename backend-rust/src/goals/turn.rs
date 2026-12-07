@@ -15,6 +15,7 @@ use super::{
 pub struct ReviewedTurn {
     run: GoalRun,
     turn: u64,
+    goal_version: u64,
     output: String,
     verdict: Verdict,
 }
@@ -31,13 +32,14 @@ impl Goals {
     pub async fn review_turn(
         &self,
         run: &GoalRun,
+        expected_goal_version: u64,
         assistant_output: &str,
         messages: &[Value],
         reviewer: Option<&GoalReviewer>,
         workspace: &Path,
         publish: impl Fn(&str, Value) -> Result<(), GoalError>,
     ) -> Result<Option<ReviewedTurn>, GoalError> {
-        let Some((turn, mode, payload, progress)) = self.begin_review(run, assistant_output, messages)? else {
+        let Some((turn, goal_version, mode, payload, progress)) = self.begin_review(run, expected_goal_version, assistant_output, messages)? else {
             return Ok(None);
         };
         publish("goal_progress", progress)?;
@@ -49,7 +51,7 @@ impl Goals {
             let request = ReviewRequest { conversation_id: &run.conversation_id, workspace, mode, payload: &payload };
             let decision = tokio::select! {
                 biased;
-                inactive = self.wait_for_inactive(run, turn) => { inactive?; return Ok(None); }
+                inactive = self.wait_for_inactive(run, turn, goal_version) => { inactive?; return Ok(None); }
                 result = reviewer.evaluate(request, &publish) => result?,
             };
             match decision {
@@ -60,7 +62,7 @@ impl Goals {
                 Err(error) => {
                     failures += 1;
                     let delay = retry_delay(failures, None);
-                    let Some(progress) = self.update_review(run, turn, |next| {
+                    let Some(progress) = self.update_review(run, turn, goal_version, |next| {
                         next.status = Status::Retrying;
                         next.next_retry_at = Some(now() + delay.as_secs_f64());
                         next.stopped_reason = Some("review_network_error".into());
@@ -69,10 +71,10 @@ impl Goals {
                     publish("goal_progress", progress)?;
                     tokio::select! {
                         biased;
-                        inactive = self.wait_for_inactive(run, turn) => { inactive?; return Ok(None); }
+                        inactive = self.wait_for_inactive(run, turn, goal_version) => { inactive?; return Ok(None); }
                         () = tokio::time::sleep(delay) => {}
                     }
-                    let Some(progress) = self.update_review(run, turn, |next| {
+                    let Some(progress) = self.update_review(run, turn, goal_version, |next| {
                         next.status = Status::Reviewing;
                         next.next_retry_at = None;
                     })? else { return Ok(None) };
@@ -80,17 +82,19 @@ impl Goals {
                 }
             }
         };
-        Ok(Some(ReviewedTurn { run: run.clone(), turn, output: assistant_output.into(), verdict }))
+        Ok(Some(ReviewedTurn { run: run.clone(), turn, goal_version, output: assistant_output.into(), verdict }))
     }
 
     fn begin_review(
         &self,
         run: &GoalRun,
+        expected_goal_version: u64,
         output: &str,
         history: &[Value],
-    ) -> Result<Option<(u64, ReviewMode, String, Value)>, GoalError> {
+    ) -> Result<Option<(u64, u64, ReviewMode, String, Value)>, GoalError> {
         let state = self.store.transaction(&run.conversation_id, |transaction| {
-            if !run.active(&transaction.state) || transaction.state.status != Status::Running {
+            if !run.active(&transaction.state) || transaction.state.status != Status::Running
+                || transaction.state.goal_version != expected_goal_version {
                 return Ok::<_, GoalError>(None);
             }
             let mut next = transaction.state.clone();
@@ -100,13 +104,13 @@ impl Goals {
             transaction.replace(next)?;
             Ok(Some(transaction.state.clone()))
         })?;
-        Ok(state.map(|state| (state.turn_count, state.review_mode,
+        Ok(state.map(|state| (state.turn_count, state.goal_version, state.review_mode,
             review_payload(&state, output, history), state.progress(&run.conversation_id))))
     }
 
-    fn update_review(&self, run: &GoalRun, turn: u64, update: impl FnOnce(&mut GoalState)) -> Result<Option<Value>, GoalError> {
+    fn update_review(&self, run: &GoalRun, turn: u64, goal_version: u64, update: impl FnOnce(&mut GoalState)) -> Result<Option<Value>, GoalError> {
         self.store.transaction(&run.conversation_id, |transaction| {
-            if !run.active(&transaction.state) || transaction.state.turn_count != turn {
+            if !run.active(&transaction.state) || transaction.state.turn_count != turn || transaction.state.goal_version != goal_version {
                 return Ok(None);
             }
             let mut next = transaction.state.clone();
@@ -116,10 +120,10 @@ impl Goals {
         })
     }
 
-    async fn wait_for_inactive(&self, run: &GoalRun, turn: u64) -> Result<(), GoalError> {
+    async fn wait_for_inactive(&self, run: &GoalRun, turn: u64, goal_version: u64) -> Result<(), GoalError> {
         loop {
             let active = self.store.transaction(&run.conversation_id, |transaction| {
-                Ok::<_, GoalError>(run.active(&transaction.state) && transaction.state.turn_count == turn)
+                Ok::<_, GoalError>(run.active(&transaction.state) && transaction.state.turn_count == turn && transaction.state.goal_version == goal_version)
             })?;
             if !active { return Ok(()); }
             tokio::time::sleep(Duration::from_millis(500)).await;
@@ -135,7 +139,8 @@ impl Goals {
     ) -> Result<TurnResult, E> {
         self.store.transaction(&reviewed.run.conversation_id, |transaction| {
             let current = &transaction.state;
-            if !reviewed.run.matches(current) || current.status != Status::Reviewing || current.turn_count != reviewed.turn {
+            if !reviewed.run.matches(current) || current.status != Status::Reviewing
+                || current.turn_count != reviewed.turn || current.goal_version != reviewed.goal_version {
                 return Ok(TurnResult::Stop { event: "goal_progress", progress: None });
             }
             let mut next = current.clone();
@@ -236,3 +241,7 @@ fn evidence(messages: &[Value]) -> String {
     rows.reverse();
     rows.join("\n")
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-08_目标模式编辑/goal_edit_contract.rs"]
+mod goal_edit_contract;
