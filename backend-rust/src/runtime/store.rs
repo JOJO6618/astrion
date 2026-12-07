@@ -476,8 +476,13 @@ impl Store {
         task.guidance_closed = true;
         task.guidance_count = 0;
         let result = match queue {
-            Ok(queue) => {
+            Ok((queue, notices)) => {
                 task.runtime_queue = queue;
+                for notice in notices {
+                    let mut event = super::user_message_event(notice["content"].as_str().unwrap_or_default(), notice["metadata"].clone());
+                    event["message_id"] = notice["message_id"].clone();
+                    task.emit_at("user_message", event, ts);
+                }
                 if let Some(speed_event) = speed_event {
                     task.emit_at("token_update", speed_event, ts);
                 }
