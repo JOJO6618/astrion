@@ -65,7 +65,7 @@
     "deep_compress_trigger_tokens": null,
     "omit_disabled_tools": false,
     "enhanced_tool_display": true,
-    "compact_message_display": "full",
+    "compact_message_display": "hide_all",
     "block_display_mode": "minimal",
     "show_status_avatar": true,
     "stacked_hide_borders": false,

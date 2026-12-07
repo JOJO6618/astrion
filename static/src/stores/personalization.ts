@@ -21,7 +21,7 @@ const TONE_PRESET_KEYS = [
 ] as const;
 
 export type BlockDisplayMode = 'traditional' | 'stacked' | 'minimal';
-export type CompactMessageDisplay = 'full' | 'brief' | 'hidden';
+export type CompactMessageDisplay = 'full' | 'brief' | 'hidden' | 'hide_all';
 type RunMode = 'fast' | 'thinking';
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 type PermissionMode = 'readonly' | 'approval' | 'auto_approval' | 'unrestricted';
@@ -360,7 +360,7 @@ const defaultForm = (): PersonalForm => ({
   require_read_before_edit: false,
   omit_disabled_tools: false,
   enhanced_tool_display: true,
-  compact_message_display: 'full',
+  compact_message_display: 'hide_all',
   block_display_mode: loadCachedBlockDisplayMode(),
   show_status_avatar: true,
   show_git_status_bar: true,
@@ -428,7 +428,7 @@ const defaultForm = (): PersonalForm => ({
 
 const defaultExperimentState = (): ExperimentState => ({
   blockDisplayMode: 'minimal',
-  compactMessageDisplay: 'full'
+  compactMessageDisplay: 'hide_all'
 });
 
 const loadExperimentState = (): ExperimentState => {
@@ -458,7 +458,7 @@ const loadExperimentState = (): ExperimentState => {
       defaultExperimentState().compactMessageDisplay;
     if (
       typeof parsed?.compactMessageDisplay === 'string' &&
-      ['full', 'brief', 'hidden'].includes(parsed.compactMessageDisplay)
+      ['full', 'brief', 'hidden', 'hide_all'].includes(parsed.compactMessageDisplay)
     ) {
       compactMessageDisplay = parsed.compactMessageDisplay;
     }
@@ -640,9 +640,11 @@ export const usePersonalizationStore = defineStore('personalization', {
         omit_disabled_tools: data.omit_disabled_tools === true,
         enhanced_tool_display: data.enhanced_tool_display !== false,
         compact_message_display:
-          data.compact_message_display === 'brief' || data.compact_message_display === 'hidden'
+          data.compact_message_display === 'full' ||
+          data.compact_message_display === 'brief' ||
+          data.compact_message_display === 'hidden'
             ? data.compact_message_display
-            : 'full',
+            : 'hide_all',
         block_display_mode:
           data.block_display_mode === 'traditional' ||
           data.block_display_mode === 'stacked' ||
@@ -1262,7 +1264,8 @@ export const usePersonalizationStore = defineStore('personalization', {
       this.scheduleAutoSave('block_display_mode');
     },
     setCompactMessageDisplay(mode: CompactMessageDisplay) {
-      const target: CompactMessageDisplay = mode === 'brief' || mode === 'hidden' ? mode : 'full';
+      const target: CompactMessageDisplay =
+        mode === 'full' || mode === 'brief' || mode === 'hidden' ? mode : 'hide_all';
       this.form = {
         ...this.form,
         compact_message_display: target

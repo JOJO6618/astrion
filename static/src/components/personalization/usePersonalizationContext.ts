@@ -2,7 +2,11 @@ import { ref, computed, watch, onBeforeUnmount, provide } from 'vue';
 import type { Ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { usePersonalizationStore } from '@/stores/personalization';
-import type { ReviewAgentKey, ReviewAgentSetting } from '@/stores/personalization';
+import type {
+  CompactMessageDisplay,
+  ReviewAgentKey,
+  ReviewAgentSetting
+} from '@/stores/personalization';
 import { useUiStore } from '@/stores/ui';
 import { usePolicyStore } from '@/stores/policy';
 import { useModelStore } from '@/stores/model';
@@ -304,14 +308,16 @@ export function usePersonalizationContext(activeSection: Ref<SettingsSection>) {
     return found ? t(found.labelKey) : t('personalization.blockDisplayStacked');
   });
 
-  const currentCompactMessageDisplay = computed(() => form.value.compact_message_display || 'full');
+  const currentCompactMessageDisplay = computed(
+    () => form.value.compact_message_display || 'hide_all'
+  );
 
   const compactMessageDisplayLabel = computed(() => {
     void currentLocale.value;
     const found = compactMessageDisplayOptions.find(
       (option) => option.value === currentCompactMessageDisplay.value
     );
-    return found ? t(found.labelKey) : t('personalization.compactMessageFull');
+    return found ? t(found.labelKey) : t('personalization.compactMessageHideAll');
   });
 
   // ----- 子智能体管理 -----
@@ -615,10 +621,16 @@ export function usePersonalizationContext(activeSection: Ref<SettingsSection>) {
       labelKey: 'personalization.compactMessageHidden',
       descKey: 'personalization.compactMessageHiddenDesc',
       value: 'hidden' as const
+    },
+    {
+      id: 'hide_all',
+      labelKey: 'personalization.compactMessageHideAll',
+      descKey: 'personalization.compactMessageHideAllDesc',
+      value: 'hide_all' as const
     }
   ];
 
-  const selectCompactMessageDisplay = (mode: 'full' | 'brief' | 'hidden') => {
+  const selectCompactMessageDisplay = (mode: CompactMessageDisplay) => {
     personalization.setCompactMessageDisplay(mode);
   };
 

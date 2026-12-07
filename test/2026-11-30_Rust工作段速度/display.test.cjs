@@ -6,6 +6,7 @@ const ts = require('typescript');
 const { compile } = require('../2026-10-07_运行对话快照/ts_fixture.cjs');
 
 const { syncMethods } = compile('static/src/app/methods/taskPolling/sync.ts', {
+  '@/utils/browserLocation': {},
   '../common': {},
   '../../../stores/resource': {},
   '../auxiliaryOwnership': {}

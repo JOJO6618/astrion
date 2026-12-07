@@ -107,7 +107,7 @@ pub(super) fn normalize(
             "subscription_quota_source" => exact(raw, &["auto", "opencode", "chatgpt"], default),
             "compact_message_display" => exact(
                 &json!(strtolower(raw)),
-                &["full", "brief", "hidden"],
+                &["full", "brief", "hidden", "hide_all"],
                 default,
             ),
             "block_display_mode" => exact(
@@ -419,3 +419,7 @@ pub(super) fn compression(config: &Object, catalog: &Catalog) -> Value {
         "context_window_tokens": model_window.unwrap_or(actual).min(actual)
     })
 }
+
+#[cfg(test)]
+#[path = "../../../../test/2026-12-08_全部隐藏消息/preferences_contract.rs"]
+mod compact_display_tests;

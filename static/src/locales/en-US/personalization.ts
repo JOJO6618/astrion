@@ -204,6 +204,9 @@ export default {
   compactMessageHidden: 'Hide',
   compactMessageHiddenDesc:
     'Hide notices, compression and other system messages; keep user messages and sub-agent messages',
+  compactMessageHideAll: 'Hide all',
+  compactMessageHideAllDesc:
+    'Keep only user input and guidance; hide other user-role messages without splitting summary lines',
   themeClassic: 'Classic',
   themeClassicDesc: 'Beige tones, soft and high-contrast',
   themeLight: 'Light',
