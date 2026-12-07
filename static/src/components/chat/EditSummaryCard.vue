@@ -363,7 +363,6 @@ function lineNumber(line: any): string {
               <template v-for="(line, i) in activeFile.lines" :key="i">
                 <div v-if="line.type === 'sep'" class="es-diff-sep" aria-hidden="true">⋮</div>
                 <div v-else class="es-diff-line" :class="lineClass(line)">
-                  <span v-if="activeFile.remote_source" class="es-source">{{ activeFile.remote_source.device }} · {{ activeFile.remote_source.workspace }}</span>
                   <span class="es-diff-line-number">{{ lineNumber(line) }}</span>
                   <span class="es-diff-marker">{{ lineMarker(line) }}</span>
                   <span class="es-diff-content">{{ line.content }}</span>
