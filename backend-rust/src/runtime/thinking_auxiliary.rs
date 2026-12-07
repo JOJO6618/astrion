@@ -52,10 +52,16 @@ impl ThinkingWork {
         if key.is_empty() { return None; }
         let catalog = store.title_catalog.as_ref()?.load();
         let selected = catalog.select(Some(catalog.auxiliary_key(key)?), false).ok()?;
-        let model = ModelConfig::from_catalog(selected).ok()?.with_session(&task.conversation_id, false);
+        let model = ModelConfig::from_catalog(selected).ok()?;
         let interval = settings["thinking_summary_interval_seconds"].as_u64().filter(|seconds| (1..=3600).contains(seconds)).unwrap_or(20);
-        Some(Self { job: SummaryJob { runtime: runtime.clone(), task: task_id.into(), conversation: task.conversation_id.clone(),
-            input: task.start.message.clone(), model, interval: Duration::from_secs(interval), published: Arc::default() },
+        let conversation = task.conversation_id.clone();
+        let workspace = task.workspace_id.clone();
+        let input = task.start.message.clone();
+        // Session resolution reads the runtime store; release this guard first.
+        drop(store);
+        let model = runtime.with_conversation_session(model, &workspace, &conversation, false);
+        Some(Self { job: SummaryJob { runtime: runtime.clone(), task: task_id.into(), conversation,
+            input, model, interval: Duration::from_secs(interval), published: Arc::default() },
             workers: Mutex::default() })
     }
 
@@ -168,18 +174,15 @@ impl SummaryJob {
         if completion.is_some() || received_output || usage.is_some() {
             let _ = bill.settle_success(usage.as_ref(), None).await;
         }
-        clean_summary(completion?.message["content"].as_str()?)
+        normalize_summary(completion?.message["content"].as_str()?)
     }
 }
 
-fn clean_summary(text: &str) -> Option<String> {
-    let normalized: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars()
-        .filter(|ch| !ch.is_ascii_punctuation() && !"，。！？：；（）【】《》「」『』、…—".contains(*ch)).collect();
-    let text = normalized.trim();
-    if text.is_empty() { return None; }
-    if text.chars().any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch)) {
-        (text.chars().count() <= 15).then(|| text.to_owned())
-    } else {
-        (!text.is_ascii() || (2..=4).contains(&text.split_whitespace().count())).then(|| text.to_owned())
-    }
+fn normalize_summary(text: &str) -> Option<String> {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!text.is_empty()).then_some(text)
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-08_思考摘要修复/summary.rs"]
+mod tests;
