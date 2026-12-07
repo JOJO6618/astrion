@@ -123,6 +123,7 @@ fn returns_the_complete_public_schema_and_never_serializes_connection_fields() {
     assert_eq!(fast.key, "internal-key");
     assert_eq!(fast.model_id, "upstream-fast");
     assert_eq!(thinking.model_id, "upstream-think");
+    assert_eq!(fast.prompt_description, "展示名\n\n公开描述");
     assert_eq!(fast.endpoint, "https://custom.invalid/v1/chat/completions");
     assert_eq!(fast.api_key.as_deref(), Some("fixture-custom-secret"));
     assert_eq!(fast.extra_params["temperature"], 0);
@@ -261,6 +262,9 @@ fn merges_provider_connections_in_registry_order_and_enriches_capabilities() {
     let first = &models[0];
     assert_eq!(first["provider_name"], "Provider-2");
     assert_eq!(first["description"], "Provider-2");
+    let named = catalog.select(Some("connection/a"), false).unwrap();
+    assert_eq!(named.prompt_description, first["name"].as_str().unwrap());
+    assert_eq!(named.model_id, "a");
     assert_eq!(first["provider_id"], "connection");
     assert_eq!(first["provider_type"], "provider");
     assert_eq!(first["api_protocol"], "chat_completions");
@@ -290,6 +294,7 @@ fn merges_provider_connections_in_registry_order_and_enriches_capabilities() {
         assert!(!serialized.contains(secret));
     }
     let selected = catalog.select(Some("connection/b"), false).unwrap();
+    assert_eq!(selected.prompt_description, "b");
     assert_eq!(selected.endpoint, "https://provider.invalid/v1/responses");
     assert_eq!(selected.headers["X-Private"], "fixture-header-secret");
     assert_eq!(selected.api_key.as_deref(), Some("fixture-provider-secret"));
@@ -408,6 +413,7 @@ fn projects_connected_codex_cache_metadata_without_exposing_tokens() {
     for account in ["openai-codex", "account-on"] {
         let selected = catalog.select(Some(&format!("{account}/model-id")), true).unwrap();
         assert!(selected.api_key.is_none());
+        assert_eq!(selected.prompt_description, "Codex model\n\nShown");
         let subscription = selected.codex.unwrap();
         assert_eq!(subscription.account_id, account);
         assert!(subscription.instructions().starts_with("fixture-private-instruction\n\n"));
