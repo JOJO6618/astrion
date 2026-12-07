@@ -149,3 +149,31 @@ pub(super) fn active(app: &App, device: &str, handle: &str) -> Result<bool> {
         params![handle, device, now()], |r| r.get(0),
     )?)
 }
+
+/// Renew only cookies presented by a currently authenticated browser. Device heartbeats
+/// and static capability URLs cannot keep an absent user's login alive.
+pub(super) fn renew(app: &App, headers: &HeaderMap, response: &mut Response) -> Result<()> {
+    let token = cookie(headers, "__Host-astrion_relay").ok_or_else(denied)?;
+    // A login, logout or rotation response owns its new cookie values.
+    if response.headers().get_all(SET_COOKIE).iter().any(|value| value.to_str().is_ok_and(|v| v.starts_with("__Host-astrion_relay="))) {
+        return Ok(());
+    }
+    app.reg.user(headers)?;
+    let lifetime = crate::store::SESSION_IDLE_SECONDS;
+    let value = format!("__Host-astrion_relay={token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={lifetime}");
+    response.headers_mut().append(SET_COOKIE, value.parse().map_err(|_| invalid())?);
+    let db = app.reg.db()?;
+    let mut query = db.prepare("SELECT w.device FROM web_sessions w JOIN devices d ON d.id=w.device WHERE w.login=? AND d.approved=1")?;
+    let devices = query.query_map([hash(token)], |row| row.get::<_,String>(0))?;
+    for device in devices {
+        let name = cookie_name(&device?);
+        let Some(value) = cookie(headers, &name) else { continue; };
+        let valid:bool = db.query_row("SELECT EXISTS(SELECT 1 FROM web_sessions WHERE device=? AND login=? AND code=?)",
+            params![name.trim_start_matches("__Host-astrion_web_"),hash(token),hash(value)], |r|r.get(0))?;
+        if valid && !response.headers().get_all(SET_COOKIE).iter().any(|v| v.to_str().is_ok_and(|v|v.starts_with(&format!("{name}=")))) {
+            response.headers_mut().append(SET_COOKIE,
+                format!("{name}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={lifetime}").parse().map_err(|_|invalid())?);
+        }
+    }
+    Ok(())
+}

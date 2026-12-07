@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { browserLocation } from '@/utils/browserLocation';
 import { t } from '@/locales';
 import { useConversationTabsStore } from '../../../stores/conversationTabs';
 import { usePersonalizationStore } from '../../../stores/personalization';
@@ -22,7 +23,7 @@ async function restoreRouteDraft(host, reason) {
 
 export const routeMethods = {
   async bootstrapRoute() {
-    let path = window.location.pathname.replace(/^\/+|\/+$/g, '');
+    let path = browserLocation.pathname.replace(/^\/+|\/+$/g, '');
     const independent = this.isConversationIndependentRoute();
     const explicitNew = this.isExplicitNewConversationRoute();
     const blankRoute = !path || explicitNew || independent;
@@ -149,7 +150,7 @@ export const routeMethods = {
     const convId = state.conversationId;
     if (!convId) {
       const workspaceId =
-        new URLSearchParams(window.location.search).get('workspace_id') ||
+        new URLSearchParams(browserLocation.search).get('workspace_id') ||
         this.currentHostWorkspaceId;
       return this.enterNewConversationPage({ workspaceId });
     }
@@ -169,11 +170,11 @@ export const routeMethods = {
     })
       .catch(() => {})
       .finally(() => {
-        window.location.reload();
+        browserLocation.reload();
       });
   },
   isExplicitNewConversationRoute() {
-    const normalizedPath = window.location.pathname.replace(/^\/+|\/+$/g, '');
+    const normalizedPath = browserLocation.pathname.replace(/^\/+|\/+$/g, '');
     // 多智能体旧路由在 bootstrapRoute 已被重定向到 /new，这里只判裸新建路由
     return normalizedPath === 'new';
   },
@@ -185,7 +186,7 @@ export const routeMethods = {
    * 这是唯一判定入口，新增同类路由（全屏独立页）时在此登记。
    */
   isConversationIndependentRoute() {
-    const normalizedPath = window.location.pathname.replace(/^\/+|\/+$/g, '');
+    const normalizedPath = browserLocation.pathname.replace(/^\/+|\/+$/g, '');
     return (
       normalizedPath === 'git' ||
       normalizedPath === 'schedules' ||
@@ -199,12 +200,12 @@ export const routeMethods = {
   openSchedulesPage() {
     if (useConversationTabsStore().enabled) return this.openDesktopPage('/schedules');
     this.leaveConversationView();
-    window.location.assign('/schedules');
+    browserLocation.assign('/schedules');
   },
   openWorkflowsPage() {
     if (useConversationTabsStore().enabled) return this.openDesktopPage('/workflows');
     this.leaveConversationView();
-    window.location.assign('/workflows');
+    browserLocation.assign('/workflows');
   },
   openGitPage() {
     const workspaceId = this.currentHostWorkspaceId;
@@ -218,7 +219,7 @@ export const routeMethods = {
     if (useConversationTabsStore().enabled)
       return this.openDesktopPage(`/git?workspace_id=${encodeURIComponent(workspaceId)}`);
     this.leaveConversationView();
-    window.location.assign(`/git?workspace_id=${encodeURIComponent(workspaceId)}`);
+    browserLocation.assign(`/git?workspace_id=${encodeURIComponent(workspaceId)}`);
   },
   closeGitPage() {
     const workspaceId = this.currentHostWorkspaceId;
@@ -229,16 +230,16 @@ export const routeMethods = {
   openSettingsPage() {
     if (useConversationTabsStore().enabled) return this.openDesktopPage('/settings');
     this.leaveConversationView();
-    window.location.assign('/settings');
+    browserLocation.assign('/settings');
   },
   closeSettingsPage(fallback = '/new') {
     // 桌面：页面标签常驻，「返回」= 激活 opener（否则右侧/左侧相邻），不关闭页面标签。
     if (useConversationTabsStore().enabled) return this.leaveDesktopPage();
-    if (new URLSearchParams(window.location.search).get('from') === 'chat') {
-      window.location.assign('/chat/new');
+    if (new URLSearchParams(browserLocation.search).get('from') === 'chat') {
+      browserLocation.assign('/chat/new');
       return;
     }
-    window.location.assign(typeof fallback === 'string' ? fallback : '/new');
+    browserLocation.assign(typeof fallback === 'string' ? fallback : '/new');
   },
   stripConversationPrefix(conversationId) {
     if (!conversationId) return '';

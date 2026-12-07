@@ -26,6 +26,9 @@ use crate::{
     tools::write_file::{EDIT_NAME, WRITE_NAME, WorkspaceFileWriter},
 };
 
+#[path = "review_evidence.rs"]
+mod evidence;
+
 const APPROVAL_WAIT: Duration = Duration::from_secs(3600);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -592,7 +595,7 @@ impl Runtime {
         for attempt in 0..2 {
             let (settings, snapshot, ticket) = {
                 let mut store = self.store().map_err(|error| error.message)?;
-                let (scope, settings) = task_scope(&store, id)?;
+                let (scope, settings) = process_approval_scope(&store, id, item.request())?;
                 let current = store
                     .approvals
                     .get(scope.principal(), &item.approval_id)
@@ -635,9 +638,12 @@ impl Runtime {
             let reviewer = Arc::new(reviewer.with_opencode_headers(session.as_deref(), false));
             let item_ref = Arc::new(item.clone());
             let mut seen = 0;
-            let reviewing = review::run(
+            let evidence = evidence::Evidence::new(self, item)?;
+            let reviewing = review::run_with_evidence(
                 &snapshot,
                 settings.max_review_rounds,
+                Some(&evidence),
+                item.scope().workspace_root(),
                 |messages, tools, round| {
                     let reviewer = reviewer.clone();
                     let item = item_ref.clone();
@@ -750,11 +756,16 @@ pub(super) fn create_process_approval(
     let auto_full = request.approval_type == ApprovalType::FullAccess
         && super::store::read_json(&store.data_dir.join("personalization.json"))
             .map_err(|error| error.message)?.is_some_and(|settings| settings["allow_auto_approve_full_access"] == true);
-    let manual_browser = request.approval_type == ApprovalType::BrowserAction
-        && request.preview.contains_key("remote_source")
-        && matches!(request.tool_name.as_str(), "browser_evaluate" | "browser_fill_saved_login");
-    let permission = if manual_browser { PermissionMode::Approval } else { settings.permission };
-    let item = store.approvals.create(&scope, request, permission, auto_full).map_err(|error| error.to_string())?;
+    let mut request = request.clone();
+    if request.preview.contains_key("remote_source") {
+        let binding = astrion_remote_device::identity::DeviceStore::open(&store.data_dir.join("remote-device"))
+            .and_then(|device| device.binding(scope.principal().workspace_id(), scope.conversation_id()))
+            .map_err(|e| e.to_string())?.ok_or("远程执行连接已结束。")?;
+        if request.preview["remote_source"]["binding"] != binding.id { return Err("远程执行连接已变更。".into()); }
+        request.preview["remote_source"]["execution_root"] = json!(binding.worktree.as_deref().unwrap_or("."));
+        request.preview.insert("remote_binding".into(), serde_json::to_value(&binding).map_err(|e|e.to_string())?);
+    }
+    let item = store.approvals.create(&scope, &request, settings.permission, auto_full).map_err(|error| error.to_string())?;
     emit_required(store, &item)?;
     Ok(item)
 }
@@ -766,6 +777,7 @@ pub(super) fn claim_process_approval(
     if !process_approval_allowed(&settings, &scope, request) {
         return Err("任务权限已变化，请重新申请。".into());
     }
+    validate_remote_binding(store, item)?;
     let snapshot = item.requirements.auto_review_required().then(|| capture(store, item, batch)).transpose()?;
     let fingerprint = snapshot.as_ref().map(|snapshot|snapshot.fingerprint());
     let grant = store.approvals.claim_execution(&item.approval_id, &scope, request, fingerprint)
@@ -844,9 +856,23 @@ pub(super) struct CachedReview {
     snapshot:Arc<ReviewSnapshot>,
 }
 
+fn validate_remote_binding(store: &Store, item: &Approval) -> Result<(), String> {
+    let scope = item.scope();
+    if let Some(expected) = item.request().preview.get("remote_binding") {
+        let current = astrion_remote_device::identity::DeviceStore::open(&store.data_dir.join("remote-device"))
+            .and_then(|device| device.binding(scope.principal().workspace_id(), scope.conversation_id()))
+            .map_err(|e|e.to_string())?;
+        if serde_json::to_value(current).map_err(|e|e.to_string())? != *expected {
+            return Err("审核的远程设备、工作区或执行环境已变更。".into());
+        }
+    }
+    Ok(())
+}
+
 fn capture(store: &Store, item: &Approval, batch: &[Value]) -> Result<Arc<ReviewSnapshot>, String> {
     let scope = item.scope();
-    let (current, _) = task_scope(store, scope.task_id())?;
+    validate_remote_binding(store, item)?;
+    let (current, _) = process_approval_scope(store, scope.task_id(), item.request())?;
     if &current != scope {
         return Err("Approval task scope changed".into());
     }

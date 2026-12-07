@@ -11,6 +11,46 @@
       <p id="status" role="status">正在连接电脑…</p>
       <a href="/">返回设备列表</a>
     </main>
+    <nav id="remote-navigation" class="remote-navigation" aria-label="Remote 导航">
+      <button
+        id="remote-navigation-toggle"
+        class="remote-navigation__toggle"
+        type="button"
+        aria-label="Remote 操作"
+        aria-expanded="false"
+        aria-controls="remote-navigation-actions"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="5" cy="12" r="1" />
+          <circle cx="12" cy="12" r="1" />
+          <circle cx="19" cy="12" r="1" />
+        </svg>
+      </button>
+      <div
+        id="remote-navigation-actions"
+        class="remote-navigation__actions"
+        aria-hidden="true"
+        inert
+      >
+        <a class="remote-navigation__action" href="/" aria-label="返回设备列表">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7M19 12H5" /></svg
+          ><span>设备列表</span>
+        </a>
+        <button
+          id="remote-navigation-refresh"
+          class="remote-navigation__action"
+          type="button"
+          aria-label="刷新当前页面"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5m5 4a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"
+            /></svg
+          ><span>刷新页面</span>
+        </button>
+      </div>
+    </nav>
+    <script src="/assets/navigation.js" defer></script>
     <script src="/assets/view.js" type="module"></script>
   </body>
 </html>

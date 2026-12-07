@@ -13,6 +13,11 @@ const allowedHeaders = new Set([
 ]);
 let context;
 let active;
+let displayed;
+
+function live(page) {
+  return page && (page === active || page === displayed);
+}
 
 function hostUrl(path) {
   if (
@@ -35,16 +40,22 @@ function pagePath(path) {
 function visiblePath() {
   return '/' + location.pathname.slice(mount.length) + location.search + location.hash;
 }
-function closePage() {
-  if (!active) return;
-  clearTimeout(active.loadTimer);
-  active.lifetime.abort();
-  active.port?.close();
-  active.frame?.remove();
-  active = null;
+function closePage(page = active) {
+  if (!page) return;
+  clearTimeout(page.loadTimer);
+  page.lifetime.abort();
+  page.port?.close();
+  page.frame?.remove();
+  if (active === page) active = null;
+  if (displayed === page) displayed = null;
 }
 function showError(message) {
-  closePage();
+  if (active !== displayed) closePage(active);
+  active = displayed;
+  if (displayed) {
+    displayed.frame.inert = false;
+    writeAddress(displayed.path, false, displayed);
+  }
   status.textContent = message;
   notice.hidden = false;
 }
@@ -122,17 +133,29 @@ function legacyPage(path) {
     path
   );
 }
-function writeAddress(path, push) {
+function writeAddress(path, push, page = active) {
   const address = mount + pagePath(path).slice(1);
-  if (address !== location.pathname + location.search + location.hash) {
-    history[push ? 'pushState' : 'replaceState'](null, '', address);
-  }
+  const changed = address !== location.pathname + location.search + location.hash;
+  history[push && changed ? 'pushState' : 'replaceState'](
+    { remote_document: page?.documentId, host_state: page?.state ?? null },
+    '',
+    address
+  );
 }
-async function navigate(path, push = false) {
-  closePage();
-  notice.hidden = false;
-  status.textContent = '正在连接电脑…';
-  const page = { lifetime: new AbortController(), requests: new Map() };
+async function navigate(path, push = false, state = null) {
+  if (active !== displayed) closePage(active);
+  if (displayed) displayed.frame.inert = true;
+  else {
+    notice.hidden = false;
+    status.textContent = '正在连接电脑…';
+  }
+  const page = {
+    lifetime: new AbortController(),
+    requests: new Map(),
+    documentId: crypto.randomUUID(),
+    push,
+    state
+  };
   active = page;
   try {
     let current = pagePath(path);
@@ -146,7 +169,8 @@ async function navigate(path, push = false) {
       current = pagePath(reply.headers.get('x-astrion-host-location'));
     }
     if (
-      !reply.ok || !(hostStatus >= 200 && hostStatus < 300) ||
+      !reply.ok ||
+      !(hostStatus >= 200 && hostStatus < 300) ||
       !reply.headers.get('content-type')?.startsWith('text/html') ||
       (reply.headers.get('x-astrion-application-page') !== '1' &&
         !legacyPage(hostUrl(current).pathname))
@@ -158,7 +182,6 @@ async function navigate(path, push = false) {
     page.html = await reply.text();
     if (page !== active) return;
     page.path = current;
-    writeAddress(current, push);
     const frame = document.createElement('iframe');
     frame.id = 'device-frame';
     frame.title = '设备上的 Astrion';
@@ -192,7 +215,7 @@ async function forward(page, message) {
       throw new Error('无效的网页请求');
     const reply = await hostRequest(path, method, headers, body, controller.signal);
     const data = await reply.arrayBuffer();
-    if (page !== active) return;
+    if (!live(page)) return;
     const resultHeaders = [...reply.headers].filter(([name]) =>
       [
         'content-type',
@@ -216,7 +239,7 @@ async function forward(page, message) {
       [data]
     );
   } catch (error) {
-    if (page === active) page.port.postMessage({ type: 'error', id, message: error.message });
+    if (live(page)) page.port.postMessage({ type: 'error', id, message: error.message });
   } finally {
     page.lifetime.signal.removeEventListener('abort', cancel);
     page.requests.delete(id);
@@ -252,40 +275,54 @@ window.addEventListener('message', (event) => {
   page.nonce = null;
   const port = event.ports[0];
   page.port = port;
-  status.textContent = '正在载入电脑界面…';
+  if (!displayed) status.textContent = '正在载入电脑界面…';
   waitForFrame(page, 90000, '等待电脑界面启动超时，请刷新重试或返回设备列表。');
   port.onmessage = ({ data }) => {
-    if (active !== page || !data) return;
+    if (!live(page) || !data) return;
     if (data.type === 'fetch') void forward(page, data);
     if (data.type === 'cancel') page.requests.get(data.id)?.abort();
     if (data.type === 'download' && typeof window.astrionSaveDocument === 'function') {
       window.astrionSaveDocument(data.name, data.bytes);
     }
     if (data.type === 'storage') save(data);
-    if (data.type === 'path' || data.type === 'navigate') {
+    if (
+      data.type === 'traverse' &&
+      page === displayed &&
+      page === active &&
+      Number.isSafeInteger(data.delta) &&
+      data.delta !== 0
+    )
+      history.go(data.delta);
+    if ((data.type === 'path' || data.type === 'navigate') && page === active) {
       try {
         const path = pagePath(data.path);
         if (data.type === 'navigate') void navigate(path, data.push === true);
         else {
           page.path = path;
-          writeAddress(path, false);
+          page.state = data.state ?? null;
+          if (page === displayed) writeAddress(path, data.push === true, page);
         }
       } catch {
         /* Invalid device path. */
       }
     }
-    if (data.type === 'mounted') {
+    if (data.type === 'mounted' && page === active) {
       clearTimeout(page.loadTimer);
+      if (displayed && displayed !== page) closePage(displayed);
+      displayed = page;
+      writeAddress(page.path, page.push, page);
       notice.hidden = true;
+      page.frame.inert = false;
       page.frame.hidden = false;
     }
-    if (data.type === 'failed')
+    if (data.type === 'failed' && page === active)
       showError('设备界面加载失败。' + String(data.message).slice(0, 200));
   };
   port.postMessage({
     type: 'init',
     html: page.html,
     path: page.path,
+    state: page.state,
     assets: context.assets,
     saveFiles: typeof window.astrionSaveDocument === 'function',
     local: entries('local'),
@@ -293,8 +330,21 @@ window.addEventListener('message', (event) => {
   });
   page.html = null;
 });
-window.addEventListener('popstate', () => {
-  if (context && visiblePath() !== active?.path) void navigate(visiblePath());
+window.addEventListener('popstate', (event) => {
+  if (!context) return;
+  const path = visiblePath();
+  if (displayed && event.state?.remote_document === displayed.documentId) {
+    if (active !== displayed) closePage(active);
+    active = displayed;
+    displayed.frame.inert = false;
+    displayed.path = path;
+    displayed.state = event.state.host_state ?? null;
+    notice.hidden = true;
+    displayed.port.postMessage({ type: 'history', path, state: displayed.state });
+  } else void navigate(path, false, event.state?.host_state ?? null);
+});
+window.addEventListener('astrion.remote.refresh', () => {
+  if (context) void navigate(displayed?.path || visiblePath());
 });
 
 try {

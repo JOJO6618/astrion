@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { browserLocation } from '@/utils/browserLocation';
 import { useConversationTabsStore } from '../../../stores/conversationTabs';
 import { startDesktopView, stopDesktopView, desktopCreationTab } from './desktopView';
 import { currentConversationSession } from '../conversation/session';
@@ -114,7 +115,7 @@ export const conversationTabsMethods = {
       return this.handleTabNew({ workspaceId });
     }
     if (this.isConversationIndependentRoute?.()) {
-      window.location.assign(
+      browserLocation.assign(
         `/new${workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : ''}`
       );
       return;

@@ -16,6 +16,7 @@
 </template>
 
 <script setup lang="ts">
+import { browserLocation } from '@/utils/browserLocation';
 import { computed, onMounted } from 'vue';
 import { useScheduleNotifications } from '@/composables/useScheduleNotifications';
 import ConfirmDialog from '@/components/shell/ConfirmDialog.vue';
@@ -37,7 +38,7 @@ onMounted(() => {
 const browser = useNativeBrowserStore();
 const browserAvailable = nativeBrowserAvailable();
 const browserVisible = computed(
-  () => browser.open && browserAvailable && browserConversationPage(window.location.pathname)
+  () => browser.open && browserAvailable && browserConversationPage(browserLocation.pathname)
 );
 
 defineProps<{

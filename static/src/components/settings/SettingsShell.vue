@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { browserLocation } from '@/utils/browserLocation';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Component } from 'vue';
 import { storeToRefs } from 'pinia';
@@ -238,7 +239,7 @@ const onSearchKeydown = (event: KeyboardEvent) => {
 // 桌面设置页常驻，重复打开时从当前页签快照接收新的定位请求。
 const personalizationFocus = computed(() => {
   const route = tabs.isSettingsView ? tabs.viewTab?.route : '';
-  const url = new URL(route || window.location.href, window.location.origin);
+  const url = new URL(route || browserLocation.href, browserLocation.origin);
   if (!/^\/settings\/personalization\/?$/.test(url.pathname)) return '';
   return url.searchParams.get('focus_request') || 'personalization';
 });
@@ -262,7 +263,7 @@ onMounted(() => {
   void (async () => {
     await settingsStore.fetchSessionStatus();
     if (handledPersonalizationFocus) return;
-    const match = window.location.pathname.match(/^\/settings\/([^/]+)\/?$/);
+    const match = browserLocation.pathname.match(/^\/settings\/([^/]+)\/?$/);
     if (!match) return;
     const target = match[1] as SettingsSection;
     if (NAV_ITEMS.some((item) => item.id === target) && canShowSection(target)) {
