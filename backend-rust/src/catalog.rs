@@ -284,6 +284,18 @@ impl Catalog {
                  "https://chatgpt.com/backend-api/codex/responses".to_owned(), None, Map::new(), params, Some(selected.clone()))
             }
         };
+        let model_name = &profile.public.name;
+        let description = if profile.public.provider_id.is_some() && codex.is_none() {
+            // Discovered API-key models use this public field for the connection label.
+            ""
+        } else {
+            profile.public.description.trim()
+        };
+        let prompt_description = if description.is_empty() || description == model_name {
+            model_name.clone()
+        } else {
+            format!("{model_name}\n\n{description}")
+        };
         Ok(SelectedModel {
             key: key.into(),
             model_id,
@@ -296,7 +308,7 @@ impl Catalog {
             max_output_tokens: profile.public.max_output_tokens.clone(),
             context_window: profile.public.context_window.as_u64().filter(|limit| *limit > 0),
             chat_default_max_output_tokens: self.chat_default_max_output_tokens.unwrap_or(32_768),
-            prompt_description: profile.public.description.clone(),
+            prompt_description,
             prompt_multimodal: profile.public.multimodal,
             price_identity: PriceIdentity {
                 provider_id: profile.public.provider_id.clone(),
