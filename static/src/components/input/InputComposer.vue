@@ -757,6 +757,7 @@
 
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref, watch, nextTick, computed } from 'vue';
+import { browserLocation } from '@/utils/browserLocation';
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/vue-3';
 import StarterKit from '@tiptap/starter-kit';
 import Mention from '@tiptap/extension-mention';
@@ -1795,7 +1796,7 @@ const rootSlashMenuItems = computed<SlashMenuItem[]>(() => {
           void tabs.openPage(`${route}?focus_request=${navigationId()}`).catch(() => {});
           return;
         }
-        window.location.assign(props.chatMode ? `${route}?from=chat` : route);
+        browserLocation.assign(props.chatMode ? `${route}?from=chat` : route);
       }
     },
     {

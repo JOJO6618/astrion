@@ -1040,6 +1040,7 @@
 defineOptions({ name: 'ConversationSidebar' });
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { browserLocation } from '@/utils/browserLocation';
 import { storeToRefs } from 'pinia';
 import { t } from '@/locales';
 import RemoteWorkspaceMenuItem from './RemoteWorkspaceMenuItem.vue';
@@ -1203,7 +1204,7 @@ function openSettingsPage() {
     void tabs.openPage(props.chatMode ? '/settings/chat' : '/settings').catch(() => {});
     return;
   }
-  window.location.assign(props.chatMode ? '/settings/chat?from=chat' : '/settings');
+  browserLocation.assign(props.chatMode ? '/settings/chat?from=chat' : '/settings');
 }
 function handleLogout() {
   closePersonalMenu();

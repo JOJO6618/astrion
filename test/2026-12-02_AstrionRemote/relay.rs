@@ -1814,7 +1814,9 @@ async fn web_ticket_claim_requires_relay_login_origin_and_binds_device() {
     // The same ticket cannot be claimed twice, even by its owner.
     let replay = claim_with(&app, &admin, &host_a, &code, Some(&session.device_cookie)).await;
     expect_status(&replay, 403, "ticket replay");
-    assert!(replay.cookie(&device_web_cookie_name(&host_a)).is_none());
+    // Authenticated use may renew the existing cookie, but replay must never
+    // issue a new device session or rotate its authority.
+    assert_eq!(replay.cookie(&device_web_cookie_name(&host_a)).as_deref(), Some(session.device_cookie.as_str()));
 
     // The device cookie is bound to host A and cannot be replayed on host B.
     expect_status(
@@ -2010,7 +2012,13 @@ async fn host_redirects_are_relayed_without_leaking_device_cookies() {
         Some("/login?next=1")
     );
     assert_eq!(redirected.header("location"), None);
-    assert_eq!(redirected.header("set-cookie"), None);
+    assert_eq!(redirected.cookie("host_device"), None);
+    assert_eq!(redirected.cookie("__Host-astrion_relay").as_deref(), Some(admin.as_str()));
+    assert_eq!(redirected.cookie(&device_web_cookie_name(&host)).as_deref(), Some(session.device_cookie.as_str()));
+    for (_, cookie) in redirected.headers.iter().filter(|(name, _)| name == "set-cookie") {
+        assert!(cookie.starts_with("__Host-astrion_relay=") || cookie.starts_with(&format!("{}=", device_web_cookie_name(&host))));
+        assert!(cookie.contains("Max-Age=2592000"));
+    }
     assert_eq!(redirected.text(), "redirecting");
 }
 

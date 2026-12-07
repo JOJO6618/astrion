@@ -7,7 +7,7 @@ use std::net::IpAddr;
 use std::time::{Duration, Instant};
 use subtle::ConstantTimeEq;
 
-pub(super) const WEB_SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
+pub(super) const WEB_SESSION_LIFETIME: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 pub(super) const CHALLENGE_LIFETIME: Duration = Duration::from_secs(15 * 60);
 const MAX_CHALLENGES: usize = 4096;
 const MAX_SOURCE_CHALLENGES: usize = 64;
@@ -39,6 +39,10 @@ impl Session {
     pub(super) fn is_expired(&self, now: Instant) -> bool {
         self.expires.is_some_and(|deadline| deadline <= now)
     }
+
+    pub(super) fn persistent(&self) -> bool {
+        self.authenticated.is_some() && self.expires.is_some()
+    }
 }
 
 #[derive(Default)]
@@ -48,11 +52,13 @@ pub(super) struct Sessions {
 
 impl Sessions {
     pub fn get(&mut self, id: &str) -> Option<Session> {
-        let session = self.sessions.get(id)?;
-        if session.is_expired(Instant::now()) {
+        let session = self.sessions.get_mut(id)?;
+        let now = Instant::now();
+        if session.is_expired(now) {
             self.sessions.remove(id);
             return None;
         }
+        if session.persistent() { session.expires = Some(now + WEB_SESSION_LIFETIME); }
         Some(session.clone())
     }
 
@@ -225,3 +231,7 @@ pub(super) fn new_secret() -> io::Result<String> {
     }
     Ok(value)
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-07_RemotePermissionsNavigation/host_sessions.rs"]
+mod remote_idle_tests;

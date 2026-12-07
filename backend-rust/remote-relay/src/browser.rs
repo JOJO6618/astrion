@@ -46,6 +46,9 @@ pub(crate) async fn dispatch(State(app): State<App>, req: Request<Body>, next: N
         return denied().into_response();
     }
     let path = req.uri().path();
+    let renewal = (!path.starts_with("/device/") && !path.starts_with("/assets/")
+        && !path.contains("/.astrion/assets/") && trusted_request(&app, &req, false).is_ok())
+        .then(|| req.headers().clone());
     let result = if let Some(rest) = path.strip_prefix("/d/") {
         let (id, route) = rest.split_once('/').unwrap_or((rest, ""));
         if id.len() != 32
@@ -75,9 +78,12 @@ pub(crate) async fn dispatch(State(app): State<App>, req: Request<Body>, next: N
     } else if let Some(response) = pages::public_asset(path, req.method()) {
         Ok(response)
     } else {
-        return next.run(req).await;
+        let mut response = next.run(req).await;
+        if let Some(headers) = &renewal { let _ = session::renew(&app, headers, &mut response); }
+        return response;
     };
     let mut response = result.unwrap_or_else(IntoResponse::into_response);
+    if let Some(headers) = &renewal { let _ = session::renew(&app, headers, &mut response); }
     let headers = response.headers_mut();
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));

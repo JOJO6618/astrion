@@ -1,3 +1,4 @@
+import { browserLocation } from '@/utils/browserLocation';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { t } from '@/locales';
 import { useChat } from './useChat';
@@ -21,7 +22,7 @@ import { filterModelGroups, groupModelOptions } from '@/utils/modelGroups';
 import { reasoningCapabilityFor, type ReasoningChange } from '@/utils/reasoningStops';
 
 function routeConversationId() {
-  const id = window.location.pathname.split('/')[2];
+  const id = browserLocation.pathname.split('/')[2];
   return id && id !== 'new' ? `conv_${id.replace(/^conv_/, '')}` : '';
 }
 
@@ -149,7 +150,7 @@ export function useChatPage() {
   function openSettings(section = 'chat') {
     const path = `/settings/${section}`;
     if (tabs.enabled) void run(() => tabs.openPage(path));
-    else window.location.assign(`${path}?from=chat`);
+    else browserLocation.assign(`${path}?from=chat`);
   }
   const messagesById = computed(
     () => new Map(chat.messages.map((message) => [message.message_id, message]))

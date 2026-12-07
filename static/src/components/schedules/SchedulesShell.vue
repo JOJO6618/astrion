@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { browserLocation } from '@/utils/browserLocation';
 import { t } from '@/locales';
 import { useUiStore } from '@/stores/ui';
 import { useConversationTabsStore } from '@/stores/conversationTabs';
@@ -547,7 +548,7 @@ function openConversation(run: ScheduleRun) {
   if (tabs.enabled)
     void tabs.openConversationTab({ conversationId: run.conversation_id, workspaceId: workspace });
   else
-    window.location.assign(`/${run.conversation_id}?workspace_id=${encodeURIComponent(workspace)}`);
+    browserLocation.assign(`/${run.conversation_id}?workspace_id=${encodeURIComponent(workspace)}`);
 }
 
 // ---------------- 新建 / 导入 / 重命名 ----------------

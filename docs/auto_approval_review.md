@@ -35,8 +35,9 @@
 
 ## 审核工具与政策
 
-- 政策唯一文本：`modules/approval_policy.py`，保留授权、证据可信度、复合命令实际效果、外部代码及调查原则。工具能力本来不允许的操作，不在提示词重复罗列禁令。
-- `run_command`继续以独立只读沙箱取证，不继承主对话direct。
+- 当前 Rust 审核政策文本：`backend-rust/src/approval/review.rs` 的 `SYSTEM`，保留授权、证据可信度、复合命令实际效果、外部代码及调查原则。工具能力本来不允许的操作，不在提示词重复罗列禁令。
+- `run_command` 以独立只读沙箱取证，不继承主对话 direct 或待审单次完全访问；仅接受 command 和可选 intent，固定前台 60 秒、受限网络（本地回环可用），不能自选 cwd、后台、写入清单或完全访问。
+- 远程取证固定发往审批快照中的目标设备和工作区，在目标共享目录或绑定工作树执行；提示词标明远程位置、目标环境与能力。连接或工作树变化后拒绝旧审核，绝不回落控制端。本地审核同样校验冻结的任务目录。每条远程取证命令拥有独立 actor，完成/取消后回收，不影响主任务资源。
 - `read_review_history`补查本次冻结的同一对话历史，支持关键词、offset与count（1–20），由近及远返回纯文本；不读取其他会话或任意文件。
 - 正常决策仍为approved／rejected＋简短理由，不增加needs_human。证据不足时自动查证，风险拒绝交主模型调整实质方案，不以改写命令或间接执行绕过。
 - 审核请求统一通过 Rust `ModelConfig::complete`，固定思考，审核费用计入所属对话的 `review_agent` 账本。
@@ -52,10 +53,10 @@
 
 ## 代码归属
 
-- `approval_context_text.py`：来源分类、原始结果解析、紧凑文本。
-- `approval_history.py`：5条用户／5条工具窗口、固定计划／触发消息和只读补查。
-- `approval_request.py`：输入快照、当前目标、执行条件、文本请求及输入指纹。
-- `approval_agent.py`：审核工具与模型轮次；`auto_approval_service.py`：自动审核接续；`full_access_review.py`：双批准与单次授权汇合。
-- `tool_approval_manager.py`／`tool_execution_authority.py`：批准状态、参数绑定、单次领取与过期依据校验。
+- `backend-rust/src/approval/review.rs`：冻结历史、输入指纹、审核提示、三个工具和模型轮次。
+- `backend-rust/src/runtime/approval.rs`：自动审核接续、人工与自动双批准、目标快照与消费前复核。
+- `backend-rust/src/runtime/review_evidence.rs`：本地或固定远程目标的只读命令执行与回收。
+- `backend-rust/src/tools/shared_process.rs`：目标侧签名核对、审核命令限制、只读沙箱和独立资源归属。
+- `backend-rust/src/approval/`：批准状态、参数绑定、单次领取与输入过期校验。
 
-回归：`test/2026-11-06_自动审核上下文/`。真实模型审核质量、原生平台和视觉效果需实机验收，离线用例不代替这些验收。
+旧 Python 实现与历史回归保留在 `modules/` 和 `test/2026-11-06_自动审核上下文/`。本轮回归见 `test/2026-12-07_RemotePermissionsNavigation/`；实际模型审核质量与跨系统实机体验仍需验收。

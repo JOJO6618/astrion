@@ -723,6 +723,7 @@
 
 <script setup lang="ts">
 import { defineAsyncComponent, onBeforeUnmount, onMounted } from 'vue';
+import { browserLocation } from '@/utils/browserLocation';
 import appOptions from './app';
 import ConversationModelHeader from './components/chat/ConversationModelHeader.vue';
 import ConversationTitle from './components/chat/ConversationTitle.vue';
@@ -791,7 +792,7 @@ const openInNativeBrowser = async (url: string) => {
     return;
   }
   const browser = useNativeBrowserStore();
-  const scope = browserScopeForNavigation(useConversationTabsStore(), window.location.pathname);
+  const scope = browserScopeForNavigation(useConversationTabsStore(), browserLocation.pathname);
   // 非对话页（设置/Git/工作流）没有浏览器作用域，退回系统浏览器
   if (!scope) {
     void openExternal(url);

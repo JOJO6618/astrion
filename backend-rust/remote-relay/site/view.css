@@ -8,9 +8,13 @@ body {
   margin: 0;
 }
 .notice {
+  position: relative;
+  z-index: 2;
   margin: 10vh auto;
   max-width: 32rem;
-  padding: 0 1.25rem;
+  padding: 12px 20px;
+  background: Canvas;
+  color: CanvasText;
 }
 .notice a {
   color: inherit;
@@ -30,4 +34,115 @@ body {
 #device-frame[hidden] {
   display: block;
   visibility: hidden;
+}
+.remote-navigation {
+  position: fixed;
+  z-index: 3;
+  width: 48px;
+  height: 48px;
+  --nav-surface: Canvas;
+  --nav-text: CanvasText;
+  --nav-border: color-mix(in srgb, CanvasText 24%, Canvas);
+  color: var(--nav-text);
+}
+.remote-navigation button,
+.remote-navigation a {
+  box-sizing: border-box;
+  appearance: none;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--nav-border);
+  background: var(--nav-surface);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.remote-navigation svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.remote-navigation__toggle {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  padding: 0;
+  touch-action: none;
+  user-select: none;
+}
+.remote-navigation__toggle svg {
+  transition: transform 160ms ease;
+}
+.remote-navigation.is-open .remote-navigation__toggle svg {
+  transform: rotate(90deg);
+}
+.remote-navigation__actions {
+  position: absolute;
+  right: 0;
+  bottom: 58px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(12px) scale(0.94);
+  transform-origin: bottom right;
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease,
+    visibility 160ms;
+  pointer-events: none;
+}
+.remote-navigation[data-side='left'] .remote-navigation__actions {
+  right: auto;
+  left: 0;
+  transform-origin: bottom left;
+}
+.remote-navigation[data-vertical='down'] .remote-navigation__actions {
+  bottom: auto;
+  top: 58px;
+  transform: translateY(-12px) scale(0.94);
+  transform-origin: top right;
+}
+.remote-navigation[data-vertical='down'][data-side='left'] .remote-navigation__actions {
+  transform-origin: top left;
+}
+.remote-navigation.is-open .remote-navigation__actions {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+.remote-navigation__action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  text-decoration: none;
+  white-space: nowrap;
+  font-size: 14px !important;
+}
+.remote-navigation button:hover,
+.remote-navigation a:hover {
+  background: color-mix(in srgb, var(--nav-text) 8%, var(--nav-surface));
+}
+.remote-navigation button:focus-visible,
+.remote-navigation a:focus-visible {
+  outline: 2px solid Highlight;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .remote-navigation__actions,
+  .remote-navigation__toggle svg {
+    transition: none;
+  }
 }

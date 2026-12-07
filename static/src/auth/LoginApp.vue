@@ -33,6 +33,7 @@
 </template>
 
 <script setup lang="ts">
+import { browserLocation } from '@/utils/browserLocation';
 import { computed, onMounted, ref } from 'vue';
 import { t } from '@/locales';
 import { applyTheme, loadTheme } from './theme';
@@ -97,7 +98,7 @@ async function hostLogin() {
     const data = await response.json();
     if (response.ok && data.success) {
       password.value = '';
-      window.location.href = '/';
+      browserLocation.href = '/';
       return;
     }
     // The script can enable/reset protection while this page is already open.

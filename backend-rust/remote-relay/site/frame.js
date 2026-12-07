@@ -1,7 +1,8 @@
 (() => {
   if (window.parent === window) return;
   const relay = location.origin;
-  const route = () => location.pathname + location.search + location.hash;
+  let logicalUrl = new URL(location.href);
+  const route = () => logicalUrl.pathname + logicalUrl.search + logicalUrl.hash;
   const nonce = /^#astrion-frame=([a-f0-9-]{36})$/.exec(location.hash)?.[1];
   if (!nonce) {
     parent.postMessage({ type: 'astrion.navigate', path: route() }, relay);
@@ -64,7 +65,8 @@
   }
   function installFetch(assets) {
     window.fetch = async (input, init) => {
-      const original = new Request(input, init);
+      const resolved = typeof input === 'string' ? new URL(input, logicalUrl.href).href : input;
+      const original = new Request(resolved, init);
       let url = new URL(original.url);
       if (
         url.origin !== relay ||
@@ -119,33 +121,78 @@
       throw new TypeError('Too many device redirects');
     };
   }
+  let logicalState = null;
+  function targetUrl(target) {
+    const url = new URL(target ?? logicalUrl.href, logicalUrl.href);
+    if (url.origin !== relay || /^\/(?:d|\.astrion)(?:\/|$)/.test(url.pathname))
+      throw new DOMException('Invalid device URL', 'SecurityError');
+    return url;
+  }
+  function navigate(target, replace = false) {
+    const url = targetUrl(target);
+    port.postMessage({
+      type: 'navigate',
+      path: url.pathname + url.search + url.hash,
+      push: !replace
+    });
+  }
   function syncHistory() {
+    // Path changes are forbidden by native history in an opaque-origin sandbox.
+    // The viewer owns the real history; the Host keeps the same live Vue document.
+    Object.defineProperty(history, 'state', { configurable: true, get: () => logicalState });
     for (const key of ['pushState', 'replaceState']) {
-      const original = history[key].bind(history);
-      history[key] = function (state, title, target) {
-        const url = new URL(target ?? location.href, location.href);
-        if (url.origin !== relay) throw new DOMException('Invalid device URL', 'SecurityError');
-        try {
-          original(state, title, target);
-        } catch (error) {
-          if (error.name !== 'SecurityError' || !target) throw error;
-          port.postMessage({
-            type: 'navigate',
-            path: url.pathname + url.search + url.hash,
-            push: key === 'pushState'
-          });
-          return;
-        }
-        port.postMessage({ type: 'path', path: route(), push: key === 'pushState' });
+      history[key] = function (state, _title, target) {
+        const url = targetUrl(target);
+        const copied = structuredClone(state);
+        port.postMessage({
+          type: 'path',
+          path: url.pathname + url.search + url.hash,
+          push: key === 'pushState',
+          state: copied
+        });
+        logicalUrl = url;
+        logicalState = copied;
+        window.__ASTRION_REMOTE_NAVIGATION__.href = url.href;
       };
     }
-    addEventListener('popstate', () => port.postMessage({ type: 'path', path: route() }));
-    addEventListener('hashchange', () => port.postMessage({ type: 'path', path: route() }));
+    history.go = (delta = 0) => {
+      delta = Math.trunc(Number(delta)) || 0;
+      if (!delta) navigate(logicalUrl.href, true);
+      else port.postMessage({ type: 'traverse', delta });
+    };
+    history.back = () => history.go(-1);
+    history.forward = () => history.go(1);
+    document.addEventListener('click', (event) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      const link = event.target.closest?.('a[href]');
+      if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self'))
+        return;
+      const url = new URL(link.getAttribute('href'), logicalUrl.href);
+      if (url.origin !== relay) return;
+      event.preventDefault();
+      if (
+        url.pathname === logicalUrl.pathname &&
+        url.search === logicalUrl.search &&
+        url.hash !== logicalUrl.hash
+      ) {
+        const oldURL = logicalUrl.href;
+        history.pushState(logicalState, '', url.href);
+        window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: url.href }));
+      } else navigate(url.href);
+    });
   }
   function loadMedia(element, objects) {
     if (!element.matches?.('img[src], audio[src], video[src], source[src]')) return;
     const original = element.getAttribute('src');
-    const url = new URL(original, location.href);
+    const url = new URL(original, logicalUrl.href);
     const previous = objects.get(element);
     if (previous?.source === original || previous?.blob === original) return;
     if (previous?.blob) URL.revokeObjectURL(previous.blob);
@@ -222,7 +269,7 @@
     }
     function resourceName(address) {
       try {
-        const url = new URL(address, location.href);
+        const url = new URL(address, logicalUrl.href);
         const name = url.pathname.split('/').pop();
         if (
           url.origin === relay &&
@@ -273,9 +320,14 @@
     };
   }
   function install(message) {
-    history.replaceState(null, '', message.path);
+    logicalUrl = new URL(message.path, relay);
+    logicalState = message.state ?? null;
     // Replacing the bootstrap document leaves the iframe's enforced opaque origin intact.
     document.open();
+    Object.defineProperty(window, '__ASTRION_REMOTE_NAVIGATION__', {
+      value: { href: logicalUrl.href, navigate },
+      configurable: false
+    });
     Object.defineProperty(window, 'localStorage', { value: deviceStorage('local', message.local) });
     Object.defineProperty(window, 'sessionStorage', {
       value: deviceStorage('session', message.session)
@@ -285,26 +337,30 @@
     syncHistory();
     installMedia();
     if (message.saveFiles) {
-      document.addEventListener('click', async (event) => {
-        const link = event.target.closest?.('a[download]');
-        if (!link || !link.href.startsWith('blob:')) return;
-        event.preventDefault();
-        const file = await (await nativeFetch(link.href)).blob();
-        if (file.size > 16 * 1024 * 1024) return;
-        const bytes = await file.arrayBuffer();
-        port.postMessage({ type: 'download', name: link.download, bytes }, [bytes]);
-      }, true);
+      document.addEventListener(
+        'click',
+        async (event) => {
+          const link = event.target.closest?.('a[download]');
+          if (!link || !link.href.startsWith('blob:')) return;
+          event.preventDefault();
+          const file = await (await nativeFetch(link.href)).blob();
+          if (file.size > 16 * 1024 * 1024) return;
+          const bytes = await file.arrayBuffer();
+          port.postMessage({ type: 'download', name: link.download, bytes }, [bytes]);
+        },
+        true
+      );
     }
     document.addEventListener('submit', (event) => {
       if (event.defaultPrevented || !(event.target instanceof HTMLFormElement)) return;
       const form = event.target,
-        url = new URL(form.action || location.href, location.href);
+        url = new URL(form.getAttribute('action') || logicalUrl.href, logicalUrl.href);
       event.preventDefault();
       if (url.origin !== relay) return;
       const data = new FormData(form, event.submitter);
       if (form.method.toLowerCase() === 'get') {
         url.search = new URLSearchParams(data);
-        location.assign(url.href);
+        navigate(url.href);
       } else {
         window
           .fetch(url, {
@@ -312,7 +368,7 @@
             body: form.enctype === 'multipart/form-data' ? data : new URLSearchParams(data)
           })
           .then((response) => {
-            if (response.ok) location.assign(response.url);
+            if (response.ok) navigate(response.url);
           });
       }
     });
@@ -329,6 +385,19 @@
         install(data);
       } catch (error) {
         port.postMessage({ type: 'failed', message: error.message });
+      }
+    } else if (data.type === 'history' && installed) {
+      try {
+        const url = targetUrl(data.path);
+        const oldURL = logicalUrl.href;
+        logicalUrl = url;
+        logicalState = data.state ?? null;
+        window.__ASTRION_REMOTE_NAVIGATION__.href = url.href;
+        window.dispatchEvent(new PopStateEvent('popstate', { state: logicalState }));
+        if (new URL(oldURL).hash !== url.hash)
+          window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: url.href }));
+      } catch {
+        /* Reject paths outside this Host. */
       }
     } else if (data.type === 'reply' || data.type === 'error') {
       const finish = waiting.get(data.id);

@@ -1,3 +1,4 @@
+import { browserLocation } from '@/utils/browserLocation';
 import { defineStore } from 'pinia';
 import { useFileStore } from './file';
 import { useSubAgentStore } from './subAgent';
@@ -149,7 +150,7 @@ interface QuickDockState {
  */
 const loadInitialAssumedContent = (): boolean => {
   if (typeof window !== 'undefined') {
-    const path = window.location.pathname.replace(/\/+$/, '') || '/';
+    const path = browserLocation.pathname.replace(/\/+$/, '') || '/';
     if (path === '/' || path === '/new') {
       return false;
     }

@@ -28,6 +28,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { browserLocation } from '@/utils/browserLocation';
 import { isViewVisible, onViewVisibilityChange } from '@/app/methods/ui/viewVisibility';
 import { useConversationTabsStore } from '@/stores/conversationTabs';
 import { avatarOutline, createCompositedOpeningMotion } from './conversationOpeningMotion';
@@ -88,7 +89,7 @@ function updatePlayback() {
 }
 
 function retry() {
-  window.location.reload();
+  browserLocation.reload();
 }
 
 watch([motionReady, viewVisible, avatar], updatePlayback, { flush: 'post' });

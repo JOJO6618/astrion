@@ -1,3 +1,4 @@
+import { browserLocation } from '@/utils/browserLocation';
 import { useConversationTabsStore } from '@/stores/conversationTabs';
 export interface Workspace {
   workspace_id: string;
@@ -115,7 +116,7 @@ export function openReview(review: Pick<Review, 'conversation_id' | 'workspace_i
     return;
   }
   const id = review.conversation_id.replace(/^conv_/, '');
-  window.location.assign(
+  browserLocation.assign(
     `/${encodeURIComponent(id)}?workspace_id=${encodeURIComponent(review.workspace_id)}`
   );
 }

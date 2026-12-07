@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { browserLocation } from '@/utils/browserLocation';
 import { t } from '@/locales';
 import { workspaceScopedFetch as fetch } from '../workspaceRequestScope';
 import { bindWorkspaceRequestHost } from '../workspaceRequestScope';
@@ -8,7 +9,7 @@ import { selectWorkspaceIdentity } from './workspaceSelection';
 /** Resolve real selection before the route creates scoped sessions or reads drafts. */
 export async function prepareInitialWorkspaceIdentity(host, owns) {
   bindWorkspaceRequestHost(host);
-  const explicitWorkspace = new URLSearchParams(window.location.search).get('workspace_id') || '';
+  const explicitWorkspace = new URLSearchParams(browserLocation.search).get('workspace_id') || '';
   if (host.currentHostWorkspaceId && host.composerDraftOwner && !explicitWorkspace)
     return { success: true };
   // An explicit deep link is validated by the server before selecting or loading.
