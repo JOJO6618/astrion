@@ -213,6 +213,7 @@ impl Fixture {
             .create(
                 &parent,
                 Create {
+                    remote: None,
                     model: &ModelConfig::fixed(
                         "http://127.0.0.1:1/chat/completions".into(),
                         None,

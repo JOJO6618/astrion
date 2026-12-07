@@ -18,6 +18,7 @@
     "tone": "",
     "considerations": [],
     "disabled_tool_categories": [],
+    "enabled_tool_categories": [],
     "enabled_skills": null,
     "skills_catalog_snapshot": null,
     "hidden_models": [],
@@ -186,6 +187,11 @@
       ],
       "default_enabled": true
     },
+    "remote_workspace": {
+      "label": "远程工作区",
+      "tools": ["list_remote_workspaces", "connect_remote_workspace"],
+      "default_enabled": false
+    },
     "git_worktree": {
       "label": "Git worktree",
       "tools": [
@@ -262,6 +268,10 @@
         "query_schedules",
         "manage_schedule"
       ]
+    },
+    {
+      "key": "remote_workspace",
+      "tools": ["list_remote_workspaces", "connect_remote_workspace"]
     },
     {
       "key": "git_worktree",

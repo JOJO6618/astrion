@@ -30,6 +30,8 @@ export class BrowserAI {
     this.state = new Map(); // owner -> { seq, ids: Map<tabId, short>, current }
     this.drivers = new Map(); // tabId -> TabDriver
     this.calls = new Map(); // callId -> AbortController
+    this.remoteFileURLs = new Map(); // owner -> files checked on B for the active call
+    this.remoteFileResources = new Map(); // owner -> session capability and validated documents
   }
   ownerState(owner) {
     let state = this.state.get(owner);
@@ -63,10 +65,6 @@ export class BrowserAI {
     if (!fallback) throw new BrowserToolError('no_tab', '本对话还没有浏览器标签。先用 browser_navigate 打开网址或 browser_tabs action=new。');
     state.current = fallback.id;
     return fallback;
-  }
-  profileFor(username) {
-    const manager = this.manager;
-    return manager.ensureProfile(username);
   }
   /** 网页应有的尺寸：显示该对话的宿主面板（Windows 共享脚本的 manager 代理没有宿主，回退原逻辑）。 */
   panelBounds(owner) { return this.manager.boundsFor ? this.manager.boundsFor(owner) : browserBounds(this.manager); }
@@ -104,6 +102,8 @@ export class BrowserAI {
   deleteOwner(owner) {
     this.cancelOwner(owner);
     this.state.delete(owner);
+    this.remoteFileURLs.delete(owner);
+    this.remoteFileResources.delete(owner);
   }
   tabInfo(owner, tab) {
     const wc = tab.view?.webContents;
@@ -120,15 +120,32 @@ export class BrowserAI {
     const { owner } = aiOwner(payload.identity);
     const tab = this.current(owner, payload.args?.tab_id);
     const url = tab.view?.webContents.getURL() || tab.url;
-    return { success: true, site: siteOf(url), url, tab: this.tabInfo(owner, tab) };
+    TabDriver.checkFileURL(url, payload.file_urls);
+    return { success: true, site: this.approvalSite(url), url, tab: this.tabInfo(owner, tab) };
+  }
+  approvalSite(url) {
+    // Local file approval is scoped to this exact validated file, never all files.
+    return /^file:/i.test(url || '') ? TabDriver.fileKey(url) : siteOf(url);
   }
   async call(payload) {
     if (typeof payload?.call_id !== 'string' || !payload.call_id) throw new BrowserToolError('invalid_call', '缺少调用 ID。');
     const controller = new AbortController();
-    controller.owner = aiOwner(payload.identity).owner;
+    const { owner } = aiOwner(payload.identity);
+    const files = payload.identity.remote === true && new Set((payload.file_urls || []).map(TabDriver.fileKey));
+    if (files) {
+      this.remoteFileURLs.set(owner, files);
+      const base = payload.file_resource_base;
+      if (typeof base === 'string' && /^http:\/\/127\.0\.0\.1:[0-9]+\/[a-f0-9]{32}\/$/.test(base)) {
+        this.remoteFileResources.set(owner, { base, files });
+      } else this.remoteFileResources.delete(owner);
+    }
+    controller.owner = owner;
     this.calls.set(payload.call_id, controller);
     try { return await this.dispatch(payload, controller.signal); }
-    finally { this.calls.delete(payload.call_id); }
+    finally {
+      this.calls.delete(payload.call_id);
+      if (files && this.remoteFileURLs.get(owner) === files) this.remoteFileURLs.delete(owner);
+    }
   }
   navigationTarget(value, payload, profile) {
     let url;
@@ -141,7 +158,7 @@ export class BrowserAI {
     const op = String(payload.op || ''), args = payload.args && typeof payload.args === 'object' ? payload.args : {};
     if (op === 'site') return this.site(payload);
     const { owner, username } = aiOwner(payload.identity);
-    const profile = this.profileFor(username);
+    const profile = this.manager.ensureProfile(username);
     const manager = this.manager;
     if (op === 'tabs') return this.tabsOp(owner, profile, args, payload, signal);
     if (op === 'downloads') {
@@ -155,7 +172,7 @@ export class BrowserAI {
     }
     if (op === 'navigate' && !args.tab_id && !this.ownerTabs(owner).length) {
       if (!args.url) throw new BrowserToolError('no_tab', '本对话还没有浏览器标签，请提供 url。');
-      const tab = manager.registry.create('about:blank', { owner, profile, ai: true, select: false });
+      const tab = manager.registry.create('about:blank', { owner, profile, ai: true, select: false, remote: payload.identity.remote === true });
       this.ownerState(owner).current = tab.id;
       manager.follow(owner, tab);
     }
@@ -177,10 +194,12 @@ export class BrowserAI {
       // 先跟随再修正视口：标签已可见时 fixViewport 直接用真实尺寸，不再反复设置/清除模拟视口。
       manager.follow(owner, tab);
       const panel = this.panelBounds(owner), zoom = wc.getZoomFactor() || 1;
-      await driver.fixViewport(panel ? { width: panel.width / zoom, height: panel.height / zoom } : null);
+      const remote = payload.identity.remote === true;
+      const viewport = remote ? DEFAULT_SIZE : panel ? { width: panel.width / zoom, height: panel.height / zoom } : null;
+      await driver.fixViewport(viewport, remote);
       signal.throwIfAborted();
       this.reveal(owner, tab, payload);
-      if (ACTION_OPS.has(op)) this.guardSite(tab, payload);
+      if (ACTION_OPS.has(op) || (remote && op === 'handle_dialog' && args.accept === true)) this.guardSite(tab, payload);
       const previousDownload = tab.aiDownload;
       const download = payload.download_dir && DOWNLOAD_OPS.has(op) ? { dir: payload.download_dir, until: Infinity, items: [] } : null;
       if (download) tab.aiDownload = download;
@@ -215,7 +234,9 @@ export class BrowserAI {
       if (payload.any_site === true) return;
       throw new BrowserToolError('site_not_approved', '该操作没有站点授权。');
     }
-    const site = siteOf(tab.view.webContents.getURL() || tab.url);
+    const url = tab.view.webContents.getURL() || tab.url;
+    TabDriver.checkFileURL(url, payload.file_urls);
+    const site = this.approvalSite(url);
     if (!Array.isArray(allowed) || !allowed.includes(site)) {
       throw new BrowserToolError('site_not_approved', `页面当前在 ${site || '空白页'}，与批准的站点不一致，未执行。请查看当前页面后重新操作。`, { site });
     }
@@ -230,7 +251,7 @@ export class BrowserAI {
     if (action === 'new') {
       if (this.ownerTabs(owner).length >= 48) throw new BrowserToolError('tab_limit', '本对话浏览器标签数量已达上限（48），请先关闭不用的标签。');
       const url = args.url ? this.navigationTarget(args.url, payload, profile) : 'about:blank';
-      const tab = manager.registry.create('about:blank', { owner, profile, ai: true, select: false });
+      const tab = manager.registry.create('about:blank', { owner, profile, ai: true, select: false, remote: payload.identity.remote === true });
       state.current = tab.id;
       manager.follow(owner, tab);
       if (url === 'about:blank') return { success: true, tab: this.tabInfo(owner, tab), message: '已新建空白标签。' };
@@ -384,7 +405,7 @@ export class BrowserAI {
         try { text = typeof value === 'string' ? value : JSON.stringify(value, null, 2); } catch { text = String(value); }
         return { result: truncate(text ?? 'undefined', 20000).text };
       }
-      case 'fill_saved_login': return this.fillSavedLogin(tab, driver, args, ref, settleAndSnap);
+      case 'fill_saved_login': return this.fillSavedLogin(tab, driver, args, ref, settleAndSnap, payload);
       case 'console_messages': return { messages: driver.consoleMessages(args.level || 'info').slice(-200) };
       case 'network_requests': return { requests: driver.networkList(args.include_static === true).slice(-200).map(row => ({ id: row.seq, method: row.method, url: row.url.slice(0, 500), type: row.type, status: row.status, failed: row.failed, done: row.done })) };
       case 'network_request': return { request: await driver.networkDetail(Number(args.id)) };
@@ -399,11 +420,14 @@ export class BrowserAI {
     }
   }
   /** 用浏览器已保存的账号密码填写登录框；密码只经 CDP 送入页面，不出现在任何返回值里。 */
-  async fillSavedLogin(tab, driver, args, ref, settleAndSnap) {
+  async fillSavedLogin(tab, driver, args, ref, settleAndSnap, payload) {
     const passwordRef = ref(args.password_target);
     const usernameRef = args.username_target ? ref(args.username_target) : undefined;
     let origin;
     try { origin = passwordOrigin(tab.view.webContents.getURL()); } catch { throw new BrowserToolError('no_saved_login', '当前页面不是 http/https 网页。'); }
+    if (payload.identity.remote === true && origin !== passwordOrigin(payload.approved_url)) {
+      throw new BrowserToolError('site_not_approved', '登录页面与本次批准的来源不一致。');
+    }
     let matches;
     try { matches = this.manager.credentials.vault(tab.profile).matches(origin); }
     catch (error) { throw new BrowserToolError('vault_locked', `密码库无法读取：${error.message}`); }
@@ -420,6 +444,9 @@ export class BrowserAI {
     if (usernameRef) {
       if (!account.username) throw new BrowserToolError('no_username', '这条保存记录没有用户名，请省略 username_target。');
       await driver.type(usernameRef, account.username);
+    }
+    if (passwordOrigin(tab.view.webContents.getURL()) !== origin) {
+      throw new BrowserToolError('site_not_approved', '登录页面的来源已变化，请重新批准。');
     }
     await driver.type(passwordRef, account.password);
     return settleAndSnap({ notes: [`已用浏览器保存的账号「${account.username || '(无用户名)'}」填写登录信息（密码不会显示），尚未提交。`] });

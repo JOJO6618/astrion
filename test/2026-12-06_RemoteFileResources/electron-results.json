@@ -1,0 +1,30 @@
+[
+  {
+    "name": "external classic JS",
+    "ok": true
+  },
+  {
+    "name": "CSS and relative import",
+    "ok": true
+  },
+  {
+    "name": "CSS relative image",
+    "ok": true
+  },
+  {
+    "name": "module relative import",
+    "ok": true
+  },
+  {
+    "name": "delayed script after tool return",
+    "ok": true
+  },
+  {
+    "name": "HTTP iframe cannot inherit file access",
+    "ok": true
+  },
+  {
+    "name": "HTTP page cannot use local capability",
+    "ok": true
+  }
+]

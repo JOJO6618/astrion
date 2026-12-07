@@ -1,0 +1,13 @@
+Astrion Remote two-Host knowledge routing E2E: PASS
+relay_synthetic_account=ok
+two_real_hosts_paired_online=ok
+host_b_open_workspace_visible=ok
+host_b_skill_archive_and_read=ok
+page_saved_in_b_only=ok
+vlm_received_b_image_bytes=ok
+search_skills_remote_b_only=ok
+read_skill_remote_b_only=ok
+search_project_memory_remote_b_only=ok
+recall_project_memory_remote_b_only=ok
+host_a_local_markers_absent=ok
+fake_model_errors=0

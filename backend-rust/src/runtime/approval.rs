@@ -307,6 +307,31 @@ impl Runtime {
         claim_process_approval(&mut store, task_id, &request, &item, batch).map_err(|error| denied(&error))
     }
 
+    pub(in crate::runtime) async fn approve_mutation_request(
+        &self, task_id: &str, request: &ToolRequest, batch: &[Value],
+    ) -> Result<(), Value> {
+        let denied = |reason: &str| tool_failure("approval_authority_denied", reason);
+        let item = {
+            let mut store = self.store().map_err(|error| denied(&error.message))?;
+            let (_, settings) = task_scope(&store, task_id).map_err(|error| denied(&error))?;
+            match settings.process_modes() {
+                Some((PermissionMode::Unrestricted, _)) => return Ok(()),
+                Some((PermissionMode::Approval | PermissionMode::AutoApproval, _)) => {}
+                _ => return Err(denied("当前任务没有写入权限。")),
+            }
+            create_process_approval(&mut store, task_id, request).map_err(|error| denied(&error))?
+        };
+        let item = self.resolve_tool_approval(item, batch).await.map_err(|error| denied(&error))?;
+        if item.status != Status::Approved {
+            return Err(tool_failure(
+                item.review_error_code.as_deref().unwrap_or(if item.status == Status::Expired {"approval_expired"} else {"approval_rejected"}),
+                item.reason.as_deref().unwrap_or("该工具调用未获批准。"),
+            ));
+        }
+        let mut store = self.store().map_err(|error| denied(&error.message))?;
+        claim_process_approval(&mut store, task_id, request, &item, batch).map_err(|error| denied(&error))
+    }
+
     pub(super) async fn execute_workspace_write(
         &self,
         writer: Arc<WorkspaceFileWriter>,
@@ -355,7 +380,7 @@ impl Runtime {
                 Ok(root) => root,
                 Err(error) => return Ok(tool_failure("file_authority_denied", &error)),
             };
-            let external_grant = matches!(&external_root, Some(crate::tools::read_file::HostFileRoot::Authorized(_) | crate::tools::read_file::HostFileRoot::Attachment { .. }));
+            let external_grant = matches!(&external_root, Some(crate::tools::HostFileRoot::Authorized(_) | crate::tools::HostFileRoot::Attachment { .. }));
             let approval = match settings.native_write_route(&scope, &request, external_grant) {
                 Err(reason) => return Ok(tool_failure("readonly_denied", reason)),
                 Ok(WriteRoute::Exempt) => None,
@@ -408,7 +433,7 @@ impl Runtime {
             {
                 return Ok(tool_failure("file_authority_denied", "Host file authorization changed before launch"));
             }
-            let external_grant = matches!(&external_root, Some(crate::tools::read_file::HostFileRoot::Authorized(_) | crate::tools::read_file::HostFileRoot::Attachment { .. }));
+            let external_grant = matches!(&external_root, Some(crate::tools::HostFileRoot::Authorized(_) | crate::tools::HostFileRoot::Attachment { .. }));
             let authority = match (settings.native_write_route(&scope, &request, external_grant), resolved) {
                 (Ok(WriteRoute::Exempt), None) => exempt_workspace_write(&scope, &request),
                 (Ok(WriteRoute::Approval), Some(item)) => {
@@ -451,13 +476,13 @@ impl Runtime {
                     }
                     let write = |injected| writer.execute_with_host_root(authority, scope.conversation_id(),
                         &messages, external_root.as_ref(), injected);
-                    if let Some(crate::tools::read_file::HostFileRoot::ProjectMemory { workspace }) = &external_root {
+                    if let Some(crate::tools::HostFileRoot::ProjectMemory { workspace }) = &external_root {
                         let result = super::knowledge_tools::write_workspace_memory(&store, scope.principal().workspace_id(),
                             workspace, scope.conversation_id(), std::path::Path::new(raw), write);
                         return Ok(result.unwrap_or_else(|error| tool_failure("workspace_memory_error", &error)));
                     }
                     let mut result = write(false);
-                    if let Some(crate::tools::read_file::HostFileRoot::Attachment { path, .. }) = &external_root
+                    if let Some(crate::tools::HostFileRoot::Attachment { path, .. }) = &external_root
                         && let Some(identity) = result.as_object_mut().and_then(|value| value.remove("attachment_identity"))
                     {
                         let identity = serde_json::from_value(identity).expect("attachment writer returned a file identity");
@@ -718,14 +743,18 @@ impl Runtime {
 pub(super) fn create_process_approval(
     store: &mut Store, task_id: &str, request: &ToolRequest,
 ) -> Result<Approval, String> {
-    let (scope, settings) = task_scope(store, task_id)?;
-    if !process_approval_allowed(&settings, request) {
+    let (scope, settings) = process_approval_scope(store, task_id, request)?;
+    if !process_approval_allowed(&settings, &scope, request) {
         return Err("当前任务的权限档位不可申请此进程操作。".into());
     }
     let auto_full = request.approval_type == ApprovalType::FullAccess
         && super::store::read_json(&store.data_dir.join("personalization.json"))
             .map_err(|error| error.message)?.is_some_and(|settings| settings["allow_auto_approve_full_access"] == true);
-    let item = store.approvals.create(&scope, request, settings.permission, auto_full).map_err(|error| error.to_string())?;
+    let manual_browser = request.approval_type == ApprovalType::BrowserAction
+        && request.preview.contains_key("remote_source")
+        && matches!(request.tool_name.as_str(), "browser_evaluate" | "browser_fill_saved_login");
+    let permission = if manual_browser { PermissionMode::Approval } else { settings.permission };
+    let item = store.approvals.create(&scope, request, permission, auto_full).map_err(|error| error.to_string())?;
     emit_required(store, &item)?;
     Ok(item)
 }
@@ -733,8 +762,8 @@ pub(super) fn create_process_approval(
 pub(super) fn claim_process_approval(
     store: &mut Store, task_id: &str, request: &ToolRequest, item: &Approval, batch: &[Value],
 ) -> Result<(), String> {
-    let (scope, settings) = task_scope(store, task_id)?;
-    if !process_approval_allowed(&settings, request) {
+    let (scope, settings) = process_approval_scope(store, task_id, request)?;
+    if !process_approval_allowed(&settings, &scope, request) {
         return Err("任务权限已变化，请重新申请。".into());
     }
     let snapshot = item.requirements.auto_review_required().then(|| capture(store, item, batch)).transpose()?;
@@ -746,8 +775,20 @@ pub(super) fn claim_process_approval(
     Ok(())
 }
 
-fn process_approval_allowed(settings: &TaskApprovalSettings, request: &ToolRequest) -> bool {
-    match settings.process_modes() {
+fn process_approval_scope(store: &Store, task: &str, request: &ToolRequest) -> Result<(TaskScope, TaskApprovalSettings), String> {
+    let (scope, settings) = task_scope(store, task)?;
+    if !request.preview.contains_key("remote_source") || request.approval_type == ApprovalType::BrowserAction {
+        return Ok((scope, settings));
+    }
+    let mode = if request.approval_type == ApprovalType::DirectExecution { ExecutionMode::Direct } else { ExecutionMode::Sandbox };
+    let scope = scope.with_execution_mode(mode);
+    Ok((scope, settings))
+}
+
+fn process_approval_allowed(settings: &TaskApprovalSettings, scope: &TaskScope, request: &ToolRequest) -> bool {
+    match settings.process_modes().map(|(permission, _)| (permission, scope.execution_mode())) {
+        Some((PermissionMode::Unrestricted, _)) if request.approval_type == ApprovalType::BrowserAction
+            && request.preview.contains_key("remote_source") => true,
         Some((PermissionMode::Approval | PermissionMode::AutoApproval | PermissionMode::Unrestricted, ExecutionMode::Sandbox))
             if request.approval_type == ApprovalType::FullAccess => true,
         Some((PermissionMode::Approval | PermissionMode::AutoApproval, _)) => request.approval_type != ApprovalType::FullAccess,
@@ -755,7 +796,7 @@ fn process_approval_allowed(settings: &TaskApprovalSettings, request: &ToolReque
     }
 }
 
-fn emit_required(store: &mut Store, item: &Approval) -> Result<(), String> {
+pub(super) fn emit_required(store: &mut Store, item: &Approval) -> Result<(), String> {
     if let Some(event) = item.required_event_payload() {
         writable_task(store, item.scope().task_id())?.emit("tool_approval_required", event);
     }

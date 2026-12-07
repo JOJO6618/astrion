@@ -1,0 +1,15 @@
+Astrion Remote real Runner + Host shared-read E2E: PASS
+relay_synthetic_account=ok
+runner_cli_pair_approve_share_run=ok
+host_pair_online=ok
+host_sees_runner_workspace=ok
+runner_real_workspace_read=ok
+runner_real_workspace_search=ok
+runner_real_workspace_extract=ok
+runner_relative_path=ok
+runner_symlink_rejected=ok
+runner_hardlink_rejected=ok
+runner_private_file_rejected=ok
+runner_device_data_traversal_rejected=ok
+runner_absolute_path_rejected=ok
+runner_direct_binding_rejected=ok

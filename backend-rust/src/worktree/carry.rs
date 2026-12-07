@@ -11,7 +11,7 @@ use cap_std::{
 };
 use uuid::Uuid;
 
-use crate::project_git::runner::object_id;
+use crate::project_git::command::object_id;
 
 use super::{Error, MANAGED, Result, git};
 

@@ -1,0 +1,257 @@
+{
+  "base": "http://127.0.0.1:54373",
+  "conversation_id": "conv_20261205_083350_116",
+  "checks": [
+    {
+      "name": "login csrf status",
+      "status": "pass",
+      "detail": "200"
+    },
+    {
+      "name": "login csrf token present",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "host-login status",
+      "status": "pass",
+      "detail": "200 {\"success\":true,\"workspace_required\":false}"
+    },
+    {
+      "name": "host-login success",
+      "status": "pass",
+      "detail": "{\"success\":true,\"workspace_required\":false}"
+    },
+    {
+      "name": "authenticated request after host-login",
+      "status": "pass",
+      "detail": "200 {\"success\":true,\"categories\":[{\"id\":\"network\",\"label\":\"网络检索\",\"tools\":[\"web_search\",\"extract_webpage\",\"save_webpage\"],\"default_enabled\":true,\"enabled\":true,\"locked\":false,\"locked_state\":null},{\"id\":\"mcp\",\"label\":\"MCP 工具\",\"tools\":[\"list_mcp_servers\"],\"default_enabled\":true,\"enabled\":true,\"locked\":fals"
+    },
+    {
+      "name": "loopback login reached /new",
+      "status": "pass",
+      "detail": "http://127.0.0.1:54373/new"
+    },
+    {
+      "name": "settings remote_workspace initially off",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "settings remote_workspace visibly on",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "settings API persisted enabled_tool_categories",
+      "status": "pass",
+      "detail": "[\"remote_workspace\"]"
+    },
+    {
+      "name": "new conversation draft menu remote_workspace on",
+      "status": "pass",
+      "detail": "aria-pressed=true"
+    },
+    {
+      "name": "conversation creation accepted",
+      "status": "pass",
+      "detail": "201 {\"success\":true,\"conversation_id\":\"conv_20261205_083350_116\"}"
+    },
+    {
+      "name": "conversation id present",
+      "status": "pass",
+      "detail": "conv_20261205_083350_116"
+    },
+    {
+      "name": "new conversation tool menu inherits global on",
+      "status": "pass",
+      "detail": "aria-pressed=true"
+    },
+    {
+      "name": "GET tool-settings conversation status",
+      "status": "pass",
+      "detail": "200"
+    },
+    {
+      "name": "GET tool-settings conversation has remote_workspace",
+      "status": "pass",
+      "detail": "{\"success\":true,\"categories\":[{\"id\":\"network\",\"label\":\"网络检索\",\"tools\":[\"web_search\",\"extract_webpage\",\"save_webpage\"],\"default_enabled\":true,\"enabled\":true,\"locked\":false,\"locked_state\":null},{\"id\":\"mcp\",\"label\":\"MCP 工具\",\"tools\":[\"list_mcp_servers\"],\"default_enabled\":true,\"enabled\":true,\"locked\":fals"
+    },
+    {
+      "name": "new conversation API inherits global on",
+      "status": "pass",
+      "detail": "{\"id\":\"remote_workspace\",\"label\":\"远程工作区\",\"tools\":[\"list_remote_workspaces\",\"connect_remote_workspace\"],\"default_enabled\":false,\"enabled\":true,\"locked\":false,\"locked_state\":null}"
+    },
+    {
+      "name": "conversation explicitly closed",
+      "status": "pass",
+      "detail": "aria-pressed=false"
+    },
+    {
+      "name": "GET tool-settings conversation status",
+      "status": "pass",
+      "detail": "200"
+    },
+    {
+      "name": "GET tool-settings conversation has remote_workspace",
+      "status": "pass",
+      "detail": "{\"success\":true,\"categories\":[{\"id\":\"network\",\"label\":\"网络检索\",\"tools\":[\"web_search\",\"extract_webpage\",\"save_webpage\"],\"default_enabled\":true,\"enabled\":true,\"locked\":false,\"locked_state\":null},{\"id\":\"mcp\",\"label\":\"MCP 工具\",\"tools\":[\"list_mcp_servers\"],\"default_enabled\":true,\"enabled\":true,\"locked\":fals"
+    },
+    {
+      "name": "conversation explicit off persisted",
+      "status": "pass",
+      "detail": "{\"id\":\"remote_workspace\",\"label\":\"远程工作区\",\"tools\":[\"list_remote_workspaces\",\"connect_remote_workspace\"],\"default_enabled\":false,\"enabled\":false,\"locked\":false,\"locked_state\":null}"
+    },
+    {
+      "name": "GET tool-settings draft status",
+      "status": "pass",
+      "detail": "200"
+    },
+    {
+      "name": "GET tool-settings draft has remote_workspace",
+      "status": "pass",
+      "detail": "{\"success\":true,\"categories\":[{\"id\":\"network\",\"label\":\"网络检索\",\"tools\":[\"web_search\",\"extract_webpage\",\"save_webpage\"],\"default_enabled\":true,\"enabled\":true,\"locked\":false,\"locked_state\":null},{\"id\":\"mcp\",\"label\":\"MCP 工具\",\"tools\":[\"list_mcp_servers\"],\"default_enabled\":true,\"enabled\":true,\"locked\":fals"
+    },
+    {
+      "name": "draft global default still on",
+      "status": "pass",
+      "detail": "{\"id\":\"remote_workspace\",\"label\":\"远程工作区\",\"tools\":[\"list_remote_workspaces\",\"connect_remote_workspace\"],\"default_enabled\":false,\"enabled\":true,\"locked\":false,\"locked_state\":null}"
+    },
+    {
+      "name": "conversation explicit off retained after reload",
+      "status": "pass",
+      "detail": "aria-pressed=false"
+    },
+    {
+      "name": "GET tool-settings conversation status",
+      "status": "pass",
+      "detail": "200"
+    },
+    {
+      "name": "GET tool-settings conversation has remote_workspace",
+      "status": "pass",
+      "detail": "{\"success\":true,\"categories\":[{\"id\":\"network\",\"label\":\"网络检索\",\"tools\":[\"web_search\",\"extract_webpage\",\"save_webpage\"],\"default_enabled\":true,\"enabled\":true,\"locked\":false,\"locked_state\":null},{\"id\":\"mcp\",\"label\":\"MCP 工具\",\"tools\":[\"list_mcp_servers\"],\"default_enabled\":true,\"enabled\":true,\"locked\":fals"
+    },
+    {
+      "name": "conversation API off after reload",
+      "status": "pass",
+      "detail": "{\"id\":\"remote_workspace\",\"label\":\"远程工作区\",\"tools\":[\"list_remote_workspaces\",\"connect_remote_workspace\"],\"default_enabled\":false,\"enabled\":false,\"locked\":false,\"locked_state\":null}"
+    },
+    {
+      "name": "no static 404s",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "name": "no page errors",
+      "status": "pass",
+      "detail": "[]"
+    }
+  ],
+  "loginEvidence": {
+    "diagnostic": {
+      "pathname": "/login",
+      "search": "",
+      "title": "登录 - Astrion",
+      "buttons": [
+        {
+          "text": "宿主机模式（免登录）",
+          "id": "",
+          "className": "auth-button",
+          "disabled": false,
+          "type": "submit"
+        }
+      ],
+      "inputs": []
+    },
+    "login": {
+      "success": true,
+      "workspace_required": false
+    }
+  },
+  "apiSnapshots": [
+    {
+      "route": "/api/personalization?workspace_id=default",
+      "status": 200,
+      "enabled_tool_categories": [
+        "remote_workspace"
+      ],
+      "disabled_tool_categories": []
+    },
+    {
+      "route": "/api/tool-settings?workspace_id=default&conversation_id=conv_20261205_083350_116",
+      "status": 200,
+      "remote_workspace": {
+        "id": "remote_workspace",
+        "label": "远程工作区",
+        "tools": [
+          "list_remote_workspaces",
+          "connect_remote_workspace"
+        ],
+        "default_enabled": false,
+        "enabled": true,
+        "locked": false,
+        "locked_state": null
+      }
+    },
+    {
+      "route": "/api/tool-settings?workspace_id=default&conversation_id=conv_20261205_083350_116",
+      "status": 200,
+      "remote_workspace": {
+        "id": "remote_workspace",
+        "label": "远程工作区",
+        "tools": [
+          "list_remote_workspaces",
+          "connect_remote_workspace"
+        ],
+        "default_enabled": false,
+        "enabled": false,
+        "locked": false,
+        "locked_state": null
+      }
+    },
+    {
+      "route": "/api/tool-settings?workspace_id=default",
+      "status": 200,
+      "remote_workspace": {
+        "id": "remote_workspace",
+        "label": "远程工作区",
+        "tools": [
+          "list_remote_workspaces",
+          "connect_remote_workspace"
+        ],
+        "default_enabled": false,
+        "enabled": true,
+        "locked": false,
+        "locked_state": null
+      }
+    },
+    {
+      "route": "/api/tool-settings?workspace_id=default&conversation_id=conv_20261205_083350_116",
+      "status": 200,
+      "remote_workspace": {
+        "id": "remote_workspace",
+        "label": "远程工作区",
+        "tools": [
+          "list_remote_workspaces",
+          "connect_remote_workspace"
+        ],
+        "default_enabled": false,
+        "enabled": false,
+        "locked": false,
+        "locked_state": null
+      }
+    }
+  ],
+  "consoleErrors": [],
+  "failedRequests": [],
+  "screenshots": [
+    "01-settings-enabled.png",
+    "02-new-draft-tool-menu-on.png",
+    "03-conversation-inherited-on.png",
+    "04-conversation-explicit-off.png",
+    "05-after-reload-retained-off.png"
+  ],
+  "sanitized": "Full personalization bodies and empty credential-shaped fields removed; no session or CSRF secret stored.",
+  "status": "PASS"
+}

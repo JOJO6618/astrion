@@ -437,7 +437,18 @@ fn optional_params_nullable(mut params: Value) -> Value {
             {
                 kinds.push(json!("null"));
             }
-            _ => {}
+            _ => {
+                // Union-only schemas (for example optional worktree selections)
+                // have no `type`. Responses must still be able to omit them via null.
+                for keyword in ["anyOf", "oneOf"] {
+                    if let Some(choices) = spec.get_mut(keyword).and_then(Value::as_array_mut) {
+                        if !choices.iter().any(|choice| choice["type"] == "null") {
+                            choices.push(json!({"type":"null"}));
+                        }
+                        break;
+                    }
+                }
+            }
         }
         let description = string_or_empty(&spec["description"]);
         if !description.contains("null") {
@@ -524,3 +535,7 @@ pub fn sanitize_tool_arguments(
     parsed.retain(|key, value| !value.is_null() || required.contains(key));
     python_json(&Value::Object(parsed))
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-06_RemoteWindowsVerification/schema.rs"]
+mod remote_windows_schema_tests;

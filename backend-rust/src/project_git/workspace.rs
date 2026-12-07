@@ -1,7 +1,6 @@
 //! Read the Git state of a workspace or its conversation-bound checkout.
 
-mod checkout;
-mod patch;
+mod git_dir;
 
 use std::{collections::HashMap, path::Path};
 
@@ -15,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::{runtime::Runtime, workspace_catalog::RegisteredWorkspace};
 
-use self::{checkout::Checkout, patch::DiffOptions};
+use super::view::{Checkout, checkout_data, name};
 use super::{Reply, canonicalize, error};
 
 const BINDING_UNAVAILABLE: &str = "工作树执行目录已失效，请先返回主目录或选择有效工作树。";
@@ -63,6 +62,17 @@ async fn respond(
             })),
         );
     };
+    let params = parameters(query.as_deref());
+    if let Some(conversation) = params.get("conversation_id").filter(|id| !id.is_empty()) {
+        match runtime
+            .remote_git_view(&workspace, conversation, diff, &params)
+            .await
+        {
+            Ok(Some(data)) => return (StatusCode::OK, Json(json!({"success":true,"data":data}))),
+            Err(e) => return error(StatusCode::SERVICE_UNAVAILABLE, &e.to_string()),
+            Ok(None) => {}
+        }
+    }
     match tokio::task::spawn_blocking(move || read(&runtime, &workspace, query.as_deref(), diff))
         .await
     {
@@ -72,12 +82,7 @@ async fn respond(
     }
 }
 
-fn read(
-    runtime: &Runtime,
-    workspace: &RegisteredWorkspace,
-    query: Option<&str>,
-    diff: bool,
-) -> Result<Value, &'static str> {
+fn parameters(query: Option<&str>) -> HashMap<String, String> {
     let mut params = HashMap::new();
     for (key, value) in
         serde_urlencoded::from_str::<Vec<(String, String)>>(query.unwrap_or_default())
@@ -86,6 +91,16 @@ fn read(
         // Flask's MultiDict uses the first value for a repeated parameter.
         params.entry(key).or_insert(value);
     }
+    params
+}
+
+fn read(
+    runtime: &Runtime,
+    workspace: &RegisteredWorkspace,
+    query: Option<&str>,
+    diff: bool,
+) -> Result<Value, &'static str> {
+    let params = parameters(query);
     let metadata = match params.get("conversation_id").filter(|id| !id.is_empty()) {
         Some(id) => runtime
             .web_metadata(&workspace.id, id)
@@ -105,32 +120,32 @@ fn read(
         Err(message) if !diff => return unavailable(message).ok_or(message),
         Err(message) => return Err(message),
     };
-    let Some(checkout) = Checkout::discover(&workspace_root, execution) else {
+    let checkout = git_dir::mapped_git_dir(&workspace_root, execution)
+        .ok()
+        .and_then(|git_dir| {
+            let bound = execution != workspace_root;
+            if bound && git_dir.is_none() {
+                crate::worktree::Worktree::new(&workspace_root)
+                    .and_then(|tree| tree.inspect(execution))
+                    .ok()?;
+            }
+            Checkout::open(execution, git_dir, bound)
+        });
+    let Some(checkout) = checkout else {
         return Ok(if diff {
             json!({"has_git": false, "files": []})
         } else {
             unavailable(GIT_UNAVAILABLE).unwrap_or_else(|| json!({"has_git": false}))
         });
     };
-    let branch = checkout.branch();
-    let upstream = checkout.upstream();
-    let changes = checkout.changes();
-    let (additions, deletions) = changes.totals();
-    let mut data = json!({
-        "has_git": true, "project_path": checkout.root().to_string_lossy(),
-        "branch": branch, "upstream": upstream, "additions": additions, "deletions": deletions,
-    });
-    if diff {
-        let options = DiffOptions::from_query(&params);
-        data["project_name"] = json!(name(checkout.root()));
-        data["context"] = json!(options.context);
-        data["files"] = json!(patch::files(&checkout, &changes, &options));
-    } else {
-        data["project_name"] = json!(name(&workspace_root));
-        data["git_worktree_enabled"] = json!(enabled);
-        data["git_worktree"] = binding.clone();
-    }
-    Ok(data)
+    Ok(checkout_data(
+        &checkout,
+        &workspace_root,
+        enabled,
+        binding,
+        diff,
+        &params,
+    ))
 }
 
 fn execution_root<'a>(
@@ -181,10 +196,6 @@ fn unavailable_binding(workspace: &Path, binding: &Value, message: &str) -> Opti
         "has_git": true, "project_name": name(workspace), "project_path": binding["directory"],
         "branch": branch, "git_worktree_enabled": true, "git_worktree": binding, "binding_error": message,
     }))
-}
-
-fn name(path: &Path) -> std::borrow::Cow<'_, str> {
-    path.file_name().unwrap_or_default().to_string_lossy()
 }
 
 #[cfg(test)]

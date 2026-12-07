@@ -503,7 +503,8 @@ function renderToolResult(): string {
   text-align: left;
 }
 
-.tool-result-image img {
+.tool-result-image img,
+.tool-result-video video {
   max-width: 100%;
   /* 限高防止长截图占满对话区；点击由聊天区事件委托打开灯箱 */
   max-height: 480px;

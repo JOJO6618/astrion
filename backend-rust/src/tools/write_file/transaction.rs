@@ -8,12 +8,12 @@ use uuid::Uuid;
 
 use crate::tools::read_file::access::{ACCESS_DENIED, Identity, Workspace, file_options};
 
-pub(super) const TOO_LARGE: &str = "文件太大，无法写入或生成文件修改结果。";
+pub(in crate::tools) const TOO_LARGE: &str = "文件太大，无法写入或生成文件修改结果。";
 const DENIED: &str = "路径不在启动工作区内、属于私密路径或包含链接，无法写入。";
 const CHANGED: &str = "文件或上级目录在修改期间发生变化，请重新读取后重试。";
 const STAGED_FILE: &str = "content";
 
-pub(super) struct Destination<'a> {
+pub(in crate::tools) struct Destination<'a> {
     directory: Dir,
     name: &'a OsStr,
     original: Option<(File, Metadata)>,
@@ -168,7 +168,7 @@ impl Drop for Staged {
     }
 }
 
-pub(super) fn write_path_error(error: String) -> String {
+pub(in crate::tools) fn write_path_error(error: String) -> String {
     if error == ACCESS_DENIED {
         DENIED.into()
     } else {

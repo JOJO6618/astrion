@@ -1,0 +1,15 @@
+{
+  "pathname": "/login",
+  "search": "",
+  "title": "登录 - Astrion",
+  "buttons": [
+    {
+      "text": "宿主机模式（免登录）",
+      "id": "",
+      "className": "auth-button",
+      "disabled": false,
+      "type": "submit"
+    }
+  ],
+  "inputs": []
+}

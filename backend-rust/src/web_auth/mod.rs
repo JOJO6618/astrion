@@ -4,6 +4,7 @@
 mod credentials;
 pub use credentials::set_host_password;
 mod origin;
+pub(crate) mod remote;
 mod sessions;
 
 use axum::body::{Body, to_bytes};
@@ -213,10 +214,14 @@ impl WebAuth {
         router.route_layer(middleware::from_fn_with_state((self.clone(), gate), guard))
     }
 
-    async fn credentials(&self) -> io::Result<Credentials> {
-        if self.0.config.desktop {
+    async fn browser_credentials(&self, paired: bool) -> io::Result<Credentials> {
+        if self.0.config.desktop && !paired {
             return Ok(Credentials::default());
         }
+        self.credentials().await
+    }
+
+    async fn credentials(&self) -> io::Result<Credentials> {
         let directory = self.0.config.data_dir.clone();
         tokio::task::spawn_blocking(move || Credentials::load(&directory)).await?
     }
@@ -288,7 +293,11 @@ fn session_cookie(headers: &HeaderMap, name: &str) -> (bool, Option<String>) {
     (found, id)
 }
 
-async fn browser_session(app: &WebAuth, headers: &HeaderMap) -> RequestSession {
+fn is_paired_browser(req: &Request) -> bool {
+    req.extensions().get::<remote::PairedBrowser>().is_some()
+}
+
+async fn browser_session(app: &WebAuth, headers: &HeaderMap, paired: bool) -> RequestSession {
     let (had_cookie, id) = session_cookie(headers, &app.0.cookie_name);
     let session = id
         .as_deref()
@@ -304,7 +313,7 @@ async fn browser_session(app: &WebAuth, headers: &HeaderMap) -> RequestSession {
         .as_ref()
         .and_then(|session| session.authenticated.as_ref())
     {
-        state.authenticated = app.credentials().await.is_ok_and(|current| {
+        state.authenticated = app.browser_credentials(paired).await.is_ok_and(|current| {
             authenticated.generation == current.generation
                 && authenticated.password_enabled == current.enabled
         });
@@ -336,7 +345,7 @@ async fn guard(
     let response = if !app.0.origins.allows(&req, sensitive) {
         error(StatusCode::FORBIDDEN, "Invalid Host web origin")
     } else {
-        let prior = browser_session(&app, req.headers()).await;
+        let prior = browser_session(&app, req.headers(), is_paired_browser(&req)).await;
         let secondary_verify = matches!(gate, Gate::Page) && req.method() == Method::POST
             && req.uri().path() == "/api/admin/secondary/verify";
         if unsafe_method && !secondary_verify && !validate_csrf(&mut req, prior.session.as_ref()).await {
@@ -472,9 +481,11 @@ async fn redirect_signed_in(req: Request, next: Next) -> Response {
     no_store(next.run(req).await)
 }
 
-async fn host_mode(State(app): State<WebAuth>) -> Response {
-    let credentials = app.credentials().await;
+async fn host_mode(State(app): State<WebAuth>, req: Request) -> Response {
+    let paired = is_paired_browser(&req);
+    let credentials = app.browser_credentials(paired).await;
     let mut data = json!({
+        "paired_browser": paired,
         "success": true,
         "enabled": true,
         "backend": "rust",
@@ -556,12 +567,13 @@ async fn read_password(req: Request) -> Option<String> {
 }
 
 async fn host_login(State(app): State<WebAuth>, req: Request) -> Response {
+    let paired_browser = is_paired_browser(&req);
     let prior = prior_session(&req);
     let (Some(previous_id), Some(previous)) = (prior.id, prior.session) else {
         return csrf_failure();
     };
     let source = app.0.origins.source(&req);
-    let Ok(current) = app.credentials().await else {
+    let Ok(current) = app.browser_credentials(paired_browser).await else {
         return unavailable();
     };
     let authentication = Authenticated {
@@ -574,12 +586,12 @@ async fn host_login(State(app): State<WebAuth>, req: Request) -> Response {
         if let Err(error) = password_attempt(&app, source.client, current, password, None).await {
             return error.into_response();
         }
-        match app.credentials().await {
+        match app.browser_credentials(paired_browser).await {
             Ok(recent) if recent.enabled && recent.generation == authentication.generation => {}
             Ok(_) => return error(StatusCode::UNAUTHORIZED, SESSION_EXPIRED),
             Err(_) => return unavailable(),
         }
-    } else if !source.direct_loopback {
+    } else if !source.direct_loopback && !paired_browser {
         return error(
             StatusCode::FORBIDDEN,
             "Passwordless Host login requires a direct loopback connection",
@@ -588,7 +600,7 @@ async fn host_login(State(app): State<WebAuth>, req: Request) -> Response {
     let Ok((id, csrf)) = new_secret().and_then(|id| Ok((id, new_secret()?))) else {
         return unavailable();
     };
-    let lifetime = (!app.0.config.desktop).then_some(WEB_SESSION_LIFETIME);
+    let lifetime = (paired_browser || !app.0.config.desktop).then_some(WEB_SESSION_LIFETIME);
     let cookie = app.cookie(Some(&id), lifetime);
     let rotated = app.0.sessions.lock().unwrap().rotate(
         &previous_id,

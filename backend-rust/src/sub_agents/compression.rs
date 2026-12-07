@@ -26,7 +26,12 @@ pub(super) fn refresh_memory(prompt: &str, root: &Path, data: &Path) -> io::Resu
     Ok(format!("{}\n\n{fresh}", prompt.trim_end()))
 }
 
+#[cfg(test)]
 pub(super) fn compact(context: &mut Context, root: &Path, data: &Path) -> io::Result<Option<u64>> {
+    compact_with_memory(context, root, data, true)
+}
+
+pub(super) fn compact_with_memory(context: &mut Context, root: &Path, data: &Path, local_memory: bool) -> io::Result<Option<u64>> {
     let doc = &mut context.document;
     let tokens = doc["stats"]["current_context_tokens"]
         .as_u64()
@@ -45,13 +50,8 @@ pub(super) fn compact(context: &mut Context, root: &Path, data: &Path) -> io::Re
     if split <= 1 {
         return Ok(None);
     }
-    let frozen = refresh_memory(
-        messages[0]["content"]
-            .as_str()
-            .ok_or(io::ErrorKind::InvalidData)?,
-        root,
-        data,
-    )?;
+    let prompt = messages[0]["content"].as_str().ok_or(io::ErrorKind::InvalidData)?;
+    let frozen = if local_memory { refresh_memory(prompt, root, data)? } else { prompt.to_owned() };
     let mut lines = vec![
         "系统提示：以下是根据之前的对话记录生成的压缩摘要，请在此基础上继续工作。".to_owned(),
         format!(

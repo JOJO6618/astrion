@@ -23,6 +23,7 @@
 | 启动 / 构建 / 打包、解释器探测 | `AD/commands.md` |
 | 测试写法与回归执行 | `AD/testing.md` |
 | 公共执行层（文件/进程/终端/远程边界） | `execution_contract.md` |
+| Astrion Remote 手机入口、Relay 部署与设备配对 | `astrion_remote.md` |
 | 私有项目常驻记忆（MEMORY.md） | `workspace_memory.md` |
 | Git worktree、执行根、主子环境同步 | `git_worktree.md` |
 | 主子版本管理、文件回溯与冲突报告 | `actor_versioning.md` |
@@ -200,7 +201,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 ## 8) Host 主仓范围
 
-主仓维护 Host 浏览器界面、本机沙箱、CLI/headless、macOS 与 Windows 桌面端及 Quick Chat。普通账号、API 用户、容器执行和 Android 发布归独立 Docker 版的拆分范围。Host 继续通过 `/api/v1/models` 提供模型目录，网页登录和 CLI 认证分别走 `/host-login` 与本机 Gateway Bearer。历史部署与拆分边界见 `docs/docker_fork_split_plan.md`。
+主仓维护 Host 浏览器界面、本机沙箱、CLI/headless、桌面端、Quick Chat，以及 `android-remote/` 中单独的 Android Remote 客户端和自托管 Relay。原 Android WebView 客户端的发布、普通账号、API 用户与容器执行归独立 Docker 版。Host 通过 `/api/v1/models` 提供模型目录，网页登录和 CLI 认证分别走 `/host-login` 与本机 Gateway Bearer。部署与拆分边界见 `docs/astrion_remote.md`、`docs/docker_fork_split_plan.md`。
 
 ## 9) 给 Agent 的硬性要求
 
@@ -447,8 +448,8 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **存储**：`backend-rust/src/web_auth/credentials.rs` 管理 `<DATA_DIR>/host_auth.json`（版本、enabled、scrypt 哈希、generation）。Unix 文件权限为 0600，命令与网页共用跨进程锁和原子写入。读取缺文件不创建，写入拒绝符号链接。
 - **scrypt 兼容**：沿用 Werkzeug 哈希格式，n=32768、r=8、p=1、64 字节，使用随机盐和恒定时间校验。
 - **网页认证**：`backend-rust/src/web_auth/` 处理 `/host-login`，按 nonce 和 generation 校验会话。开启、重设、关闭均使旧会话失效。开启后拒绝普通账户登录和注册。网页设置只提供验证当前密码后关闭保护。
-- **桌面豁免**：以壳注入的 `ASTRION_DESKTOP_VERSION` 判断，**不能相信网页 JS、HTTP 头或 query 标记**。`gateway_auth` 只注入请求内身份，不发行浏览器 nonce/Cookie，**无效 Bearer 不回退 Cookie**。
-- **会话时限**：桌面后端的已认证会话随进程存活，Cookie 无固定到期时间。普通 Host 网页会话与 Cookie 固定 12 小时，认证前挑战 15 分钟。
+- **桌面豁免**：壳注入的 `ASTRION_DESKTOP_VERSION` 仅给本机桌面登录豁免。经进程内适配器标记的配对网页读取 Host 实际密码配置。**不能相信网页 JS、HTTP 头或 query 标记**。`gateway_auth` 只注入请求内身份，不发行浏览器 nonce/Cookie，**无效 Bearer 不回退 Cookie**。
+- **会话时限**：本机桌面登录会话随进程存活，Cookie 无固定到期时间。普通 Host 网页和配对网页的会话与 Cookie 固定 12 小时，认证前挑战 15 分钟。
 - **运行任务保持**：密码变更不走 logout、不清理终端/任务。回归 `test/2026-10-08_Host密码保护/run_regressions.py`（临时目录与合成凭证，禁读真实 `.env`）。
 
 ## 22) 主／子智能体 API 花费

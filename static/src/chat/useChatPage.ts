@@ -8,6 +8,7 @@ import { visibleHandoffs } from './handoff';
 import { toDisplayMessages } from './display';
 import { conversationTitleDeadline, firstMessageTitle } from '@/composables/useConversationTitle';
 import { resolveAvatarStatus } from '@/utils/avatarStatus';
+import { rememberRemoteConversation } from '@/utils/remoteBrowser';
 import { taskErrorToast } from '@/utils/taskErrorToast';
 import { useConversationTabsStore } from '@/stores/conversationTabs';
 import { useConversationStore } from '@/stores/conversation';
@@ -326,6 +327,7 @@ export function useChatPage() {
   watch(
     () => chat.incompatibleId || chat.cid,
     (id) => {
+      if (chat.cid && !chat.incompatibleId) rememberRemoteConversation('chat', chat.cid);
       conversations.currentConversationId = id || null;
       editing.value = null;
     }

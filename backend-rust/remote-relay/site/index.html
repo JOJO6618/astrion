@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Astrion Remote</title>
+    <link rel="stylesheet" href="/assets/relay.css" />
+    <script src="/assets/relay.js" type="module"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Astrion Remote</h1>
+        <button id="logout" hidden>退出账号</button>
+      </header>
+      <section id="account" hidden>
+        <h2 id="form-title">登录中转</h2>
+        <form id="auth-form">
+          <label
+            >账号<input
+              id="name"
+              autocomplete="username"
+              required
+              maxlength="80"
+              autocapitalize="none"
+          /></label>
+          <label id="invite-label" hidden>邀请码<input id="invite" autocomplete="off" /></label>
+          <label
+            >密码<input
+              id="password"
+              type="password"
+              autocomplete="current-password"
+              maxlength="1024"
+          /></label>
+          <div class="actions">
+            <button id="password-action" type="submit">用密码登录</button
+            ><button id="passkey" type="button">用通行密钥登录</button>
+          </div>
+        </form>
+        <button id="mode" class="link">使用邀请码注册</button>
+      </section>
+      <section id="dashboard" hidden>
+        <h2>我的设备</h2>
+        <ul id="devices"></ul>
+        <div class="actions">
+          <button id="new-device">生成设备配对码</button
+          ><button id="new-invite" hidden>生成注册邀请码</button><button id="refresh">刷新</button>
+        </div>
+        <label id="issued-label" hidden
+          ><span id="issued-name"></span><input id="issued" readonly autocomplete="off"
+        /></label>
+      </section>
+      <p id="feedback" role="status" aria-live="polite"></p>
+    </main>
+  </body>
+</html>

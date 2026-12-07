@@ -107,6 +107,7 @@ pub(super) fn identity(workspace: &Path, working: &Path, execution: &Path) -> io
 }
 
 pub(super) struct ChildScope {
+    remote: Option<crate::runtime::remote_child::RemoteChild>,
     workspace: PathBuf,
     working: PathBuf,
     execution: PathBuf,
@@ -162,7 +163,8 @@ impl ChildScope {
             Some((reader, writer, task))
         } else { None };
         let can_switch_worktree = access.supports_worktree() && worktree.is_some_and(|state| state["can_switch"] == true);
-        Ok(Self { workspace, working, execution, writer_root, identity: current, reader, external, writer, task, access, can_switch_worktree })
+        let remote = record.get("rust_remote").cloned().map(serde_json::from_value).transpose().map_err(|error| error.to_string())?;
+        Ok(Self { remote, workspace, working, execution, writer_root, identity: current, reader, external, writer, task, access, can_switch_worktree })
     }
 
     pub(super) fn check(&self) -> Result<(), String> {
@@ -171,6 +173,8 @@ impl ChildScope {
             _ => Err(INVALID_SCOPE.into()),
         }
     }
+
+    pub(super) fn remote(&self) -> Option<&crate::runtime::remote_child::RemoteChild> { self.remote.as_ref() }
 
     pub(super) fn working_dir(&self) -> &Path { &self.working }
 

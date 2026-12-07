@@ -1,0 +1,301 @@
+{
+  "passed": 59,
+  "failed": 0,
+  "results": [
+    {
+      "name": "navigate 返回完整快照",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"full\",\"text\":\"- generic [active] [ref=e1]:\\n  - heading \\\"测试页\\\" [level=1] [ref=e2]\\n  - button \\\"点击计数\\\" [ref=e3]\\n  - button \\\"删除\\\" [ref=e4]\\n  - button \\\"提示\\\" [ref=e5]\\n  - button \\\"延迟\\\" [ref=e6]\\n  - button \\\"请求\\\" [ref=e7]\\n  - generic [ref=e8]:\\n    - text: 名字\\n    - textbox \\\"名字\\\" [ref=e9]\\n  - generic [ref=e10]:\\n    - text: 密码\\n    - textbox \\\"密"
+    },
+    {
+      "name": "tab 短 ID 为 t1",
+      "ok": true,
+      "detail": "{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}"
+    },
+    {
+      "name": "site 预检返回主机+端口",
+      "ok": true,
+      "detail": "{\"success\":true,\"site\":\"127.0.0.1:61840\",\"url\":\"http://127.0.0.1:61840/index.html\",\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "find 命中",
+      "ok": true,
+      "detail": "{\"success\":true,\"matches\":[{\"line\":\"- button \\\"点击计数\\\" [ref=e3]\",\"parent\":\"- generic [active] [ref=e1]\"}],\"total\":1,\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "click 返回差异",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"diff\",\"text\":\"- <changed> generic [ref=e1]:\\n  - ref=e2 [unchanged]\\n  - button \\\"已点击 1\\\" [active] [ref=e20]\\n  - …（12 个未变化节点）\\n已移除 1 个节点：\\n  - button \\\"点击计数\\\" [ref=e3]\",\"truncated\":false,\"total\":145},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false},\"_ms\":330}"
+    },
+    {
+      "name": "click 耗时合理(<2.5s)",
+      "ok": true,
+      "detail": "330"
+    },
+    {
+      "name": "同一 ref 再次点击（名称已变）",
+      "ok": true,
+      "detail": "{\"success\":false,\"code\":\"stale_ref\",\"error\":\"ref e3 已失效（元素已移除或重新渲染），请看最新快照中的 ref。\"}"
+    },
+    {
+      "name": "type + submit",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"diff\",\"text\":\"- <changed> button \\\"已点击 1\\\" [ref=e20]\\n- <changed> textbox \\\"名字\\\" [active] [ref=e9]: abc\\n- <changed> paragraph [ref=e19]: 提交:abc\",\"truncated\":false,\"total\":124},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "密码不出现在快照",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[\"已向密码框输入内容（内容不会出现在快照中）。\"],\"snapshot\":{\"kind\":\"diff\",\"text\":\"- <changed> textbox \\\"名字\\\" [ref=e9]: abc\\n- <changed> textbox \\\"密码\\\" [active] [ref=e11]: [已填写]\",\"truncated\":false,\"total\":89},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "fill_saved_login 填写且不泄露密码",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[\"已用浏览器保存的账号「alice」填写登录信息（密码不会显示），尚未提交。\"],\"snapshot\":{\"kind\":\"diff\",\"text\":\"- <changed> textbox \\\"名字\\\" [ref=e9]: alice\\n- <changed> textbox \\\"密码\\\" [active] [ref=e11]: [已填写]\",\"truncated\":false,\"total\":91},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "密码确实已填入页面",
+      "ok": true,
+      "detail": "{\"success\":true,\"result\":\"<ok>\",\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "fill_saved_login 拒绝非密码框",
+      "ok": true,
+      "detail": "{\"success\":false,\"code\":\"not_password_field\",\"error\":\"password_target 必须是密码输入框。\"}"
+    },
+    {
+      "name": "fill_saved_login 需要站点授权",
+      "ok": true,
+      "detail": "{\"success\":false,\"code\":\"site_not_approved\",\"error\":\"页面当前在 127.0.0.1:61840，与批准的站点不一致，未执行。请查看当前页面后重新操作。\"}"
+    },
+    {
+      "name": "select_option",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[\"已选择：绿\"],\"snapshot\":{\"kind\":\"diff\",\"text\":\"- <changed> textbox \\\"密码\\\" [ref=e11]: [已填写]\\n- <changed> combobox \\\"颜色\\\" [active] [ref=e13]:\\n  - option \\\"红\\\"\\n  - option \\\"绿\\\" [selected]\",\"truncated\":false,\"total\":128},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "fill_form checkbox",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"diff\",\"text\":\"- <changed> combobox \\\"颜色\\\" [ref=e13]:\\n  - option \\\"红\\\"\\n  - option \\\"绿\\\" [selected]\\n- <changed> checkbox \\\"同意\\\" [checked] [active] [ref=e15]\",\"truncated\":false,\"total\":132},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "confirm 对话框被接管",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[\"页面弹出了 confirm 对话框，需要先调用 browser_handle_dialog 处理。\"],\"dialog\":{\"type\":\"confirm\",\"message\":\"确定删除？\",\"defaultPrompt\":\"\",\"url\":\"http://127.0.0.1:61840/index.html\"},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "有对话框时其他操作被拒",
+      "ok": true,
+      "detail": "{\"success\":false,\"code\":\"dialog_pending\",\"error\":\"页面有 confirm 对话框等待处理，请先调用 browser_handle_dialog。\"}"
+    },
+    {
+      "name": "handle_dialog 确认",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[\"已确认 confirm 对话框。\"],\"snapshot\":{\"kind\":\"diff\",\"text\":\"- <changed> button \\\"删除\\\" [active] [ref=e4]\\n- <changed> checkbox \\\"同意\\\" [checked] [ref=e15]\\n- <changed> paragraph [ref=e19]: 确认\",\"truncated\":false,\"total\":123},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "alert 被接管",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[\"页面弹出了 alert 对话框，需要先调用 browser_handle_dialog 处理。\"],\"dialog\":{\"type\":\"alert\",\"message\":\"你好\",\"defaultPrompt\":\"\",\"url\":\"http://127.0.0.1:61840/index.html\"},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "alert 关闭",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[\"已取消 alert 对话框。\"],\"snapshot\":{\"kind\":\"none\",\"text\":\"\",\"truncated\":false,\"total\":0},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "定时器 700ms 的变化被捕获",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"diff\",\"text\":\"- <changed> generic [ref=e1]:\\n  - …（14 个未变化节点）\\n  - paragraph [ref=e21]: 延迟出现\",\"truncated\":false,\"total\":76},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false},\"_ms\":1967}"
+    },
+    {
+      "name": "fetch 返回后的变化被捕获",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"diff\",\"text\":\"- <changed> button \\\"延迟\\\" [ref=e6]\\n- <changed> button \\\"请求\\\" [active] [ref=e7]\\n- <changed> paragraph [ref=e19]: 加载:ok\",\"truncated\":false,\"total\":113},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false},\"_ms\":1895} ms=1895"
+    },
+    {
+      "name": "file_upload 直接设置",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[\"已选择 1 个文件。\"],\"snapshot\":{\"kind\":\"diff\",\"text\":\"- <changed> paragraph [ref=e19]: 文件:upload.txt\",\"truncated\":false,\"total\":46},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}} ref=e16"
+    },
+    {
+      "name": "file_upload 拒绝范围外路径",
+      "ok": true,
+      "detail": "{\"success\":false,\"code\":\"path_not_allowed\",\"error\":\"文件不在可读范围内：/etc/hosts\"}"
+    },
+    {
+      "name": "点击文件按钮后提示文件选择框",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[\"页面打开了文件选择框，请调用 browser_file_upload 提供文件（paths 为空数组表示取消）。\"],\"snapshot\":{\"kind\":\"none\",\"text\":\"\",\"truncated\":false,\"total\":0},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "file_upload 响应文件选择框",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[\"已选择 1 个文件。\"],\"snapshot\":{\"kind\":\"none\",\"text\":\"\",\"truncated\":false,\"total\":0},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "隐藏窗口截图",
+      "ok": true,
+      "detail": "{\"success\":true,\"image_base64\":78964,\"notes\":[],\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "console error 收集",
+      "ok": true,
+      "detail": "{\"success\":true,\"messages\":[{\"seq\":2,\"level\":\"error\",\"message\":\"fixture error message\",\"source\":\"http://127.0.0.1:61840/index.html:19\"}],\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "network_requests",
+      "ok": true,
+      "detail": "{\"success\":true,\"requests\":[{\"id\":1,\"method\":\"GET\",\"url\":\"http://127.0.0.1:61840/index.html\",\"type\":\"Document\",\"status\":200,\"failed\":\"\",\"done\":true},{\"id\":2,\"method\":\"GET\",\"url\":\"http://127.0.0.1:61840/api/delay?ms=600\",\"type\":\"Fetch\",\"status\":200,\"failed\":\"\",\"done\":true}],\"tab\":{\"id\":\"t1\",\"url\":\"ht"
+    },
+    {
+      "name": "network_request 详情",
+      "ok": true,
+      "detail": "{\"body\":\"ok\",\"note\":\"\",\"done\":200}"
+    },
+    {
+      "name": "evaluate",
+      "ok": true,
+      "detail": "{\"success\":true,\"result\":\"AI 浏览器测试页\",\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "站点校验拒绝",
+      "ok": true,
+      "detail": "{\"success\":false,\"code\":\"site_not_approved\",\"error\":\"页面当前在 127.0.0.1:61840，与批准的站点不一致，未执行。请查看当前页面后重新操作。\"}"
+    },
+    {
+      "name": "press_key",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"none\",\"text\":\"\",\"truncated\":false,\"total\":0},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":f"
+    },
+    {
+      "name": "hover",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"none\",\"text\":\"\",\"truncated\":false,\"total\":0},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":f"
+    },
+    {
+      "name": "scroll",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"none\",\"text\":\"\",\"truncated\":false,\"total\":0},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":f"
+    },
+    {
+      "name": "emulate_media",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[\"已更新媒体模拟（仅影响该标签，直到重新设置）。\"],\"snapshot\":{\"kind\":\"none\",\"text\":\"\",\"truncated\":false,\"total\":0},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loa"
+    },
+    {
+      "name": "遮挡检测",
+      "ok": true,
+      "detail": "{\"success\":false,\"code\":\"element_obscured\",\"error\":\"元素 <button#count> \\\"已点击 1\\\" 被 <div#cover.on> 遮挡，未执行。可先关闭遮挡层或滚动后重试。\"}"
+    },
+    {
+      "name": "失效 ref 立即报错",
+      "ok": true,
+      "detail": "{\"success\":false,\"code\":\"stale_ref\",\"error\":\"ref e99999 已失效（元素已移除或重新渲染），请看最新快照中的 ref。\"}"
+    },
+    {
+      "name": "新文档返回完整快照",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"full\",\"text\":\"- generic [active] [ref=e1]:\\n  - heading \\\"第二页\\\" [level=1] [ref=e2]\\n  - link \\\"返回\\\" [ref=e3] [cursor=pointer]:\\n    - /url: /index.html\",\"truncated\":false,\"total\":130},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/page2.html\",\"title\":\"第"
+    },
+    {
+      "name": "跳转后旧 ref 失效",
+      "ok": true,
+      "detail": "{\"success\":false,\"code\":\"stale_ref\",\"error\":\"ref e20 已失效（元素已移除或重新渲染），请看最新快照中的 ref。\"}"
+    },
+    {
+      "name": "后退",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"full\",\"text\":\"- generic [active] [ref=e1]:\\n  - heading \\\"测试页\\\" [level=1] [ref=e2]\\n  - button \\\"点击计数\\\" [ref=e3]\\n  - button \\\"删除\\\" [ref=e4]\\n  - button "
+    },
+    {
+      "name": "wait_for text",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"none\",\"text\":\"\",\"truncated\":false,\"total\":0},\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":f"
+    },
+    {
+      "name": "wait_for 超时",
+      "ok": true,
+      "detail": "{\"success\":false,\"code\":\"wait_timeout\",\"error\":\"等待超时（1 秒）：文字「不存在的文字」没有出现。\",\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "tabs new",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"full\",\"text\":\"- generic [active] [ref=e1]:\\n  - heading \\\"第二页\\\" [level=1] [ref=e2]\\n  - link \\\"返回\\\" [ref=e3] [cursor=pointer]:\\n    - /url: /index.html\",\"truncated\":false,\"total\":130},\"tab\":{\"id\":\"t2\",\"url\":\"http://127.0.0.1:61840/page2.html\",\"title\":\"第"
+    },
+    {
+      "name": "tabs list",
+      "ok": true,
+      "detail": "{\"success\":true,\"tabs\":[{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false,\"current\":false},{\"id\":\"t2\",\"url\":\"http://127.0.0.1:61840/page2.html\",\"title\":\"第二页\",\"loading\":false,\"suspended\":false,\"current\":true}]}"
+    },
+    {
+      "name": "tabs select",
+      "ok": true,
+      "detail": "{\"success\":true,\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/index.html\",\"title\":\"AI 浏览器测试页\",\"loading\":false,\"suspended\":false},\"snapshot\":{\"kind\":\"none\",\"text\":\"\",\"truncated\":false,\"total\":0},\"mess"
+    },
+    {
+      "name": "tabs close",
+      "ok": true,
+      "detail": "{\"success\":true,\"tab\":{\"id\":\"t2\",\"url\":\"http://127.0.0.1:61840/page2.html\",\"title\":\"第二页\",\"loading\":false,\"suspended\":false},\"message\":\"已关闭标签 t2。\"}"
+    },
+    {
+      "name": "其他对话看不到本对话标签",
+      "ok": true,
+      "detail": "{\"success\":true,\"tabs\":[]}"
+    },
+    {
+      "name": "epoch 变化返回完整快照",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"full\",\"text\":\"- generic [ref=e1]:\\n  - heading \\\"测试页\\\" [level=1] [ref=e2]\\n  - button \\\"已点击 1\\\" [active] [ref=e20]\\n  - button \\\"删除\\\" [ref=e4]\\n  - butto"
+    },
+    {
+      "name": "标签显示后立即使用面板宽度",
+      "ok": true,
+      "detail": "before=1280 after=600 override=false"
+    },
+    {
+      "name": "remote data download writes exact payload",
+      "ok": true,
+      "detail": "{\"clicked\":{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"none\",\"text\":\"\",\"truncated\":false,\"total\":0},\"downloads\":[{\"id\":\"214634e6-5cc6-4d63-b649-e8fe89ebf914\",\"name\":\"same (1).txt\",\"received\":11,\"total\":11,\"state\":\"completed\",\"at\":1796555583141,\"bytesPerSecond\":null,\"estimatedCompletionAt\":null,\"completedAt\":1796555583157,\"path\":\"/var/folders/s3/l4s_6r_j1b71_nvsslx2t1q40000gn/T/astrion-ai-browser-uDL2Tn/downloads/same (1).txt\",\"url\":\"data:text/plain,remote-data\"}],\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/remote-downloads\",\"title\":\"Remote downloads\",\"loading\":false,\"suspended\":false}},\""
+    },
+    {
+      "name": "remote blob download writes exact payload",
+      "ok": true,
+      "detail": "{\"clicked\":{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"none\",\"text\":\"\",\"truncated\":false,\"total\":0},\"downloads\":[{\"id\":\"c056f5d8-4319-4dd2-b95f-02dec9cb669f\",\"name\":\"same (2).txt\",\"received\":11,\"total\":11,\"state\":\"completed\",\"at\":1796555584207,\"bytesPerSecond\":null,\"estimatedCompletionAt\":null,\"completedAt\":1796555584219,\"path\":\"/var/folders/s3/l4s_6r_j1b71_nvsslx2t1q40000gn/T/astrion-ai-browser-uDL2Tn/downloads/same (2).txt\",\"url\":\"blob:http://127.0.0.1:61840/9f862a6a-4dfd-42c5-ac7d-62a697cee935\"}],\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/remote-downloads\",\"title\":\"Remote downloads\","
+    },
+    {
+      "name": "remote http download writes exact payload",
+      "ok": true,
+      "detail": "{\"clicked\":{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"none\",\"text\":\"\",\"truncated\":false,\"total\":0},\"downloads\":[{\"id\":\"ed204661-d6c9-4fb5-bf67-9fb8d888386b\",\"name\":\"same (3).txt\",\"received\":11,\"total\":11,\"state\":\"completed\",\"at\":1796555586252,\"bytesPerSecond\":null,\"estimatedCompletionAt\":null,\"completedAt\":1796555586275,\"path\":\"/var/folders/s3/l4s_6r_j1b71_nvsslx2t1q40000gn/T/astrion-ai-browser-uDL2Tn/downloads/same (3).txt\",\"url\":\"http://127.0.0.1:61840/remote-download-payload\"}],\"tab\":{\"id\":\"t1\",\"url\":\"http://127.0.0.1:61840/remote-downloads\",\"title\":\"Remote downloads\",\"loading\":false,\"s"
+    },
+    {
+      "name": "remote downloads preserve existing files and remove staging",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "remote file approval identifies the exact validated file",
+      "ok": true,
+      "detail": "{\"success\":true,\"site\":\"file:///var/folders/s3/l4s_6r_j1b71_nvsslx2t1q40000gn/T/astrion-ai-browser-uDL2Tn/approved.html\",\"url\":\"file:///var/folders/s3/l4s_6r_j1b71_nvsslx2t1q40000gn/T/astrion-ai-browser-uDL2Tn/approved.html\",\"tab\":{\"id\":\"t1\",\"url\":\"file:///var/folders/s3/l4s_6r_j1b71_nvsslx2t1q40000gn/T/astrion-ai-browser-uDL2Tn/approved.html\",\"title\":\"Approved file\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "remote validated file permits approved input",
+      "ok": true,
+      "detail": "{\"success\":true,\"notes\":[],\"snapshot\":{\"kind\":\"full\",\"text\":\"- textbox \\\"Local input\\\" [active] [ref=e2]: file-approved\",\"truncated\":false,\"total\":56},\"tab\":{\"id\":\"t1\",\"url\":\"file:///var/folders/s3/l4s_6r_j1b71_nvsslx2t1q40000gn/T/astrion-ai-browser-uDL2Tn/approved.html\",\"title\":\"Approved file\",\"loading\":false,\"suspended\":false}}"
+    },
+    {
+      "name": "remote file approval does not authorize another file",
+      "ok": true,
+      "detail": "{\"success\":false,\"code\":\"site_not_approved\",\"error\":\"页面当前在 file:///var/folders/s3/l4s_6r_j1b71_nvsslx2t1q40000gn/T/astrion-ai-browser-uDL2Tn/approved.html，与批准的站点不一致，未执行。请查看当前页面后重新操作。\"}"
+    },
+    {
+      "name": "remote file preflight requires current read authorization",
+      "ok": true,
+      "detail": "{\"success\":false,\"code\":\"path_not_allowed\",\"error\":\"本地文件尚未通过当前调用的可读路径校验，请使用 browser_navigate 提供文件 URL。\"}"
+    },
+    {
+      "name": "取消等待",
+      "ok": true,
+      "detail": "已取消。"
+    }
+  ]
+}

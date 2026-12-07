@@ -170,6 +170,25 @@ export default {
     unknown: 'The operation failed. Check directory permissions and try again.'
   },
   workspaceTitle: 'Workspace',
+  remote: {
+    title: 'Remote Control',
+    relay: 'Relay address',
+    name: 'Name of this computer',
+    code: 'One-time pairing code from your Relay',
+    pair: 'Pair with Relay',
+    unpaired: 'No paired Relay',
+    online: 'Online',
+    offline: 'Offline. Check pairing approval and device status on your Relay.',
+    fingerprint: 'Device fingerprint',
+    forget: 'Unpair',
+    forgetMessage:
+      'Disconnect {name} from its Relay and clear the shares and remote access grants on this computer?',
+    grants: 'Remembered connections',
+    revokeGrant: 'Revoke access',
+    allowDirect: 'Allow the controlling computer to switch to full access',
+    allowSingle: 'Allow the controlling computer to request full access for a single command',
+    retry: 'Retry'
+  },
   searchTitle: 'Web Search',
   toolsTitle: 'Tools',
   contextTitle: 'Context & Memory',

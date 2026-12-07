@@ -155,12 +155,12 @@ export class TabDriver {
     }
   }
   /** 隐藏标签的渲染视口可能是 0×0（不会随 setBounds 更新）；此时用固定尺寸模拟，标签显示后撤销。 */
-  async fixViewport(size) {
+  async fixViewport(size, force = false) {
     if (this.tab.view.getVisible()) { await this.clearViewport(); return; }
     if (this.metricsOverride) return;
     const current = await this.cdp('Runtime.evaluate', { expression: '[innerWidth, innerHeight]', returnByValue: true });
     const [width, height] = current.result.value || [0, 0];
-    if (width < 100 || height < 100) {
+    if (force || width < 100 || height < 100) {
       // 按面板实际尺寸模拟，标签显示时排版不跳变；没有面板尺寸时用 1280×800。
       const target = size && size.width >= 100 && size.height >= 100 ? size : { width: 1280, height: 800 };
       await this.cdp('Emulation.setDeviceMetricsOverride', { width: Math.round(target.width), height: Math.round(target.height), deviceScaleFactor: 0, mobile: false });
@@ -413,18 +413,21 @@ export class TabDriver {
     if (!row) throw new BrowserToolError('unknown_request', `没有编号为 ${seq} 的请求（页面跳转后旧请求会清空）。`);
     const redact = headers => Object.fromEntries(Object.entries(headers || {}).map(([k, v]) => [k, SECRET_HEADERS.test(k) ? '[已隐藏]' : String(v).slice(0, 1000)]));
     let body = '', bodyNote = '';
-    if (row.done && !row.failed) {
+    if (row.failed) bodyNote = `请求失败：${row.failed}`;
+    else if (row.done || row.status) {
       try {
         const res = await this.cdp('Network.getResponseBody', { requestId: row.id });
+        row.done = true;
+        this.inflight.delete(row.id);
         if (res.base64Encoded) bodyNote = '二进制内容未显示';
         else { body = res.body.slice(0, 20000); if (res.body.length > 20000) bodyNote = `已截断，共 ${res.body.length} 字符`; }
-      } catch { bodyNote = '响应体已不可用'; }
-    } else bodyNote = row.failed ? `请求失败：${row.failed}` : '请求尚未完成';
+      } catch { bodyNote = row.done ? '响应体已不可用' : '请求尚未完成'; }
+    } else bodyNote = '请求尚未完成';
     let postData = row.postData || '';
     if (!postData && row.hasPostData) {
       try { postData = (await this.cdp('Network.getRequestPostData', { requestId: row.id })).postData; } catch { /* unavailable */ }
     }
-    return { seq: row.seq, method: row.method, url: row.url, type: row.type, status: row.status, statusText: row.statusText || '', mimeType: row.mimeType || '', failed: row.failed,
+    return { seq: row.seq, method: row.method, url: row.url, type: row.type, status: row.status, statusText: row.statusText || '', mimeType: row.mimeType || '', failed: row.failed, done: row.done,
       requestHeaders: redact(row.requestHeaders), responseHeaders: redact(row.responseHeaders), postData: String(postData || '').slice(0, 4000), body, bodyNote };
   }
 }

@@ -1,0 +1,8 @@
+{
+  "attempt": "first",
+  "status": "FAIL",
+  "node_exit": 1,
+  "error": "node:internal/modules/run_main:107\n    triggerUncaughtException(\n    ^\n\npage.waitForSelector: Timeout 20000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#submit') to be visible\u001b[22m\n\n    at <workspace>/test/2026-12-05_远程工作区默认工具/ui/ui_acceptance.mjs:85:14 {\n  log: [ \"  - waiting for locator('#submit') to be visible\" ],\n  name: 'TimeoutError'\n}\n\nNode.js v24.8.0\n",
+  "root_cause": "The static Vue login page has no #submit button (it uses .auth-button); the fixture waited for the backend fallback page selector.",
+  "resolution": "Use Playwright context.request with GET /api/csrf-token + POST /host-login, then navigate to /new."
+}

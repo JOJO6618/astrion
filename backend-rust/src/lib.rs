@@ -23,6 +23,7 @@ pub mod process_runtime;
 pub mod project_git;
 pub mod project_storage;
 pub mod providers;
+pub mod remote_host;
 pub mod responses;
 pub mod runtime;
 pub mod tools;

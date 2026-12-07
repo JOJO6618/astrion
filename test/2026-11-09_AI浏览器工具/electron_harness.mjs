@@ -10,9 +10,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../..');
-const outDir = path.join(repo, '_experiments/ai-browser-harness', String(Date.now()));
+const outDir = process.env.ASTRION_BROWSER_HARNESS_OUTPUT || path.join(repo, '_experiments/ai-browser-harness', String(Date.now()));
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'astrion-ai-browser-'));
 app.setPath('userData', path.join(temp, 'electron'));
+app.setPath('sessionData', path.join(temp, 'electron'));
+app.commandLine.appendSwitch('disable-background-networking');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const results = [];
@@ -27,6 +29,21 @@ app.whenReady().then(async () => {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     if (url.pathname === '/api/delay') { setTimeout(() => { res.setHeader('Content-Type', 'text/plain'); res.end('ok'); }, Number(url.searchParams.get('ms')) || 300); return; }
+    if (url.pathname === '/remote-downloads') {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.end(`<!doctype html><title>Remote downloads</title>
+        <a download="same.txt" href="data:text/plain,remote-data">Data download</a>
+        <a id="blob" download="same.txt">Blob download</a>
+        <a download="same.txt" href="/remote-download-payload">HTTP download</a>
+        <script>document.querySelector('#blob').href = URL.createObjectURL(new Blob(['remote-blob'], { type: 'text/plain' }));</script>`);
+      return;
+    }
+    if (url.pathname === '/remote-download-payload') {
+      res.setHeader('Content-Type', 'text/plain');
+      res.setHeader('Content-Disposition', 'attachment; filename="same.txt"');
+      res.end('remote-http');
+      return;
+    }
     const file = path.join(fixture, url.pathname === '/' ? 'index.html' : url.pathname);
     if (!file.startsWith(fixture) || !fs.existsSync(file)) { res.statusCode = 404; res.end(); return; }
     res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(fs.readFileSync(file));
@@ -38,7 +55,8 @@ app.whenReady().then(async () => {
   const win = new BaseWindow({ show: false, width: 1200, height: 800 });
   const main = new WebContentsView();
   win.contentView.addChildView(main); main.setBounds({ x: 0, y: 0, width: 1200, height: 800 });
-  const nb = new NativeBrowser(win, main, origin);
+  const nb = new NativeBrowser(win, origin);
+  nb.addViewHost(main);
   const identity = { username: 'host', workspace_id: 'ws1', conversation_id: 'conv_test' };
   let seq = 0;
   const call = (op, args = {}, extra = {}) => nb.ai.call({ call_id: `c${++seq}`, op, args, identity, epoch: 0, any_site: true, ...extra })
@@ -111,7 +129,7 @@ app.whenReady().then(async () => {
     r = await call('network_requests');
     const req = (r.requests || []).find(x => x.url.includes('/api/delay'));
     check('network_requests', !!req, JSON.stringify(r).slice(0, 300));
-    if (req) { r = await call('network_request', { id: req.id }); check('network_request 详情', r.success && r.request.body === 'ok', JSON.stringify({ body: r.request?.body, note: r.request?.bodyNote, done: r.request?.status })); }
+    if (req) { r = await call('network_request', { id: req.id }); check('network_request 详情', r.success && r.request.done && r.request.body === 'ok', JSON.stringify({ body: r.request?.body, note: r.request?.bodyNote, done: r.request?.status })); }
     r = await call('evaluate', { function: '() => document.title' });
     check('evaluate', r.success && r.result === 'AI 浏览器测试页', JSON.stringify(r));
     r = await call('click', { target: refOf(snap, '点击计数') }, { any_site: false, allowed_sites: ['example.com'] });
@@ -165,6 +183,46 @@ app.whenReady().then(async () => {
       check('标签显示后立即使用面板宽度', after === 600 && !driver.metricsOverride, `before=${before} after=${after} override=${driver.metricsOverride}`);
       nb.main.visible = false; nb.layout();
     }
+    const remote = { ...identity, conversation_id: 'conv_remote_downloads', remote: true };
+    const downloadDir = path.join(temp, 'downloads');
+    fs.mkdirSync(downloadDir);
+    fs.writeFileSync(path.join(downloadDir, 'same.txt'), 'existing');
+    const remoteCall = (op, args = {}) => call(op, args, { identity: remote, download_dir: path.toNamespacedPath(downloadDir), allowed_sites: [new URL(origin).host] });
+    const remotePage = await remoteCall('navigate', { url: `${origin}/remote-downloads` });
+    for (const [index, kind] of ['data', 'blob', 'http'].entries()) {
+      const label = `${kind === 'http' ? 'HTTP' : kind[0].toUpperCase() + kind.slice(1)} download`;
+      const clicked = await remoteCall('click', { target: refOf(remotePage.snapshot?.text, label) });
+      let result;
+      for (let retry = 0; retry < 25; retry++) {
+        ({ downloads: result } = await remoteCall('downloads'));
+        if (result?.[0] && result[0].state !== 'progressing') break;
+        await sleep(100);
+      }
+      const item = result?.[0];
+      const expected = `remote-${kind}`;
+      check(`remote ${kind} download writes exact payload`,
+        clicked.success && item?.state === 'completed' && item.name === `same (${index + 1}).txt`
+        && fs.readFileSync(item.path, 'utf8') === expected, JSON.stringify({ clicked, item }));
+    }
+    check('remote downloads preserve existing files and remove staging',
+      fs.readFileSync(path.join(downloadDir, 'same.txt'), 'utf8') === 'existing'
+      && fs.readdirSync(downloadDir).length === 4);
+    const localFile = path.join(temp, 'approved.html');
+    const otherFile = path.join(temp, 'other.html');
+    fs.writeFileSync(localFile, '<!doctype html><title>Approved file</title><input aria-label="Local input">');
+    fs.writeFileSync(otherFile, '<!doctype html><title>Other file</title>');
+    const fileURL = pathToFileURL(localFile).href, otherURL = pathToFileURL(otherFile).href;
+    const fileCall = (op, args = {}, extra = {}) => call(op, args, { identity: remote,
+      file_urls: [fileURL, otherURL], allowed_sites: [fileURL], ...extra });
+    const filePage = await fileCall('navigate', { url: fileURL });
+    const fileSite = await fileCall('site');
+    check('remote file approval identifies the exact validated file', fileSite.success && fileSite.site === fileURL, JSON.stringify(fileSite));
+    const typedFile = await fileCall('type', { target: refOf(filePage.snapshot?.text, 'Local input'), text: 'file-approved' });
+    check('remote validated file permits approved input', typedFile.success && JSON.stringify(typedFile.snapshot).includes('file-approved'), JSON.stringify(typedFile));
+    const deniedFile = await fileCall('type', { target: refOf(filePage.snapshot?.text, 'Local input'), text: 'wrong-file' }, { allowed_sites: [otherURL] });
+    check('remote file approval does not authorize another file', !deniedFile.success && deniedFile.code === 'site_not_approved', JSON.stringify(deniedFile));
+    const missingFile = await fileCall('site', {}, { file_urls: [] });
+    check('remote file preflight requires current read authorization', !missingFile.success && missingFile.code === 'path_not_allowed', JSON.stringify(missingFile));
     nb.ai.call({ call_id: 'cancel-me', op: 'wait_for', args: { time: 10 }, identity, epoch: 2, any_site: true }).then(x => { check('取消等待', !x.success || x.code === 'cancelled', JSON.stringify(x)); }, e => check('取消等待', e.code === 'cancelled', e.message));
     await sleep(300); nb.ai.cancel('cancel-me'); await sleep(500);
   } catch (error) {
@@ -174,5 +232,5 @@ app.whenReady().then(async () => {
   const summary = { passed: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results };
   fs.writeFileSync(path.join(outDir, 'results.json'), JSON.stringify(summary, null, 2));
   console.log(JSON.stringify({ passed: summary.passed, failed: summary.failed, out: path.relative(repo, outDir) }));
-  nb.dispose(); server.close(); app.exit(0);
+  nb.dispose(); server.close(); app.exit(summary.failed ? 1 : 0);
 });

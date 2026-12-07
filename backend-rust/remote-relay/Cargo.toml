@@ -1,0 +1,26 @@
+[package]
+name = "astrion-relay"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+astrion-remote-device = { path = "../remote-device" }
+axum = "0.8"
+base64 = "0.22"
+ring = "0.17"
+rusqlite = { version = "0.37", features = ["bundled"] }
+scrypt = "0.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "signal", "time"] }
+url = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+webauthn-rs = "0.5"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+
+[[test]]
+name = "relay_contract"
+path = "../../test/2026-12-02_AstrionRemote/relay.rs"

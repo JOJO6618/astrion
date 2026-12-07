@@ -169,6 +169,20 @@ export default {
     replyContent: 'Reply content'
   },
 
+  remote: {
+    online: 'Online',
+    offline: 'Offline',
+    remembered: 'Connection permission saved',
+    noDevices: 'No other paired devices on this account.',
+    noWorkspaces: 'No shared workspaces.',
+    connected: 'Connected to the remote workspace',
+    resumed: 'Remote connection resumed',
+    disconnected: 'Returned to the local workspace',
+    resourcesPaused: 'Resources from the previous connection are paused for 30 minutes.',
+    resourcesDestroyed: 'Resources from the previous connection were released.',
+    resourcesPending: 'Resources from the previous connection are being released.'
+  },
+
   // —— Structural field-name map (renderDefaultResult labelMap etc., nouns without colon) ——
   browser: {
     element: 'Element:',

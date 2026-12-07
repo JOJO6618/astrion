@@ -28,6 +28,8 @@
           <div v-if="browserSite" class="approval-path">
             {{ $t('browser.aiApprovalSite') }}: {{ browserSite }}
           </div>
+          <div v-if="remoteSource" class="approval-path">{{ remoteSource }}</div>
+          <div v-if="remoteSource && current.preview?.browser_url" class="approval-path">{{ current.preview.browser_url }}</div>
           <div v-if="filePath" class="approval-path">{{ filePath }}</div>
           <div v-if="editLines.length" class="approval-preview approval-diff">
             <div
@@ -59,13 +61,13 @@
             {{ $t('shell.reject') }}
           </button>
           <button
-            v-if="canRememberSite"
+            v-if="canRememberSite || remoteWorkspace"
             type="button"
             class="approval-btn"
             :disabled="busy || terminalStatus || humanApproved"
             @click="$emit('approve', current.approval_id, true)"
           >
-            {{ $t('browser.aiApprovalAlways') }}
+            {{ $t(remoteWorkspace ? 'shell.rememberWorkspace' : 'browser.aiApprovalAlways') }}
           </button>
           <button
             type="button"
@@ -77,7 +79,7 @@
               humanApproved
                 ? $t('shell.humanDecision.approved')
                 : $t(
-                    isFullAccessApproval(current) ? 'shell.allowFullAccessExecution' : 'shell.allow'
+                    remoteWorkspace ? 'shell.allowWorkspaceOnce' : isFullAccessApproval(current) ? 'shell.allowFullAccessExecution' : 'shell.allow'
                   )
             }}
           </button>
@@ -183,9 +185,20 @@ const filePath = computed(() => {
   if (preview.old_path && preview.new_path) return `${preview.old_path} → ${preview.new_path}`;
   return String(preview.file_path || preview.resolved_path || preview.path || '');
 });
+const remoteSource = computed(() => {
+  const source = current.value?.preview?.remote_source;
+  return source?.device && source?.workspace ? `${source.device} · ${source.workspace}` : '';
+});
 const editLines = computed(() => {
   const context = current.value?.preview?.edit_context;
-  if (!context) return [];
+  if (!context) {
+    const replacements = current.value?.arguments?.replacements;
+    if (!remoteSource.value || !Array.isArray(replacements)) return [];
+    return replacements.flatMap(({ old_string, new_string }) => [
+      ...String(old_string ?? '').split('\n').map(content => ({ kind: 'remove', prefix: '−', content })),
+      ...String(new_string ?? '').split('\n').map(content => ({ kind: 'add', prefix: '+', content }))
+    ]);
+  }
   return [
     ...(context.old || []).map((line: { content?: string }) => ({
       kind: 'remove',
@@ -208,9 +221,11 @@ const previewText = computed(() => {
       item.arguments?.command ||
       item.preview?.content_preview ||
       item.preview?.summary ||
+      (remoteSource.value ? item.arguments?.content : '') ||
       ''
   );
 });
+const remoteWorkspace = computed(() => current.value?.approval_type === 'remote_workspace');
 const browserSite = computed(() =>
   current.value?.approval_type === 'browser_action' ? String(current.value?.browser_site || '') : ''
 );

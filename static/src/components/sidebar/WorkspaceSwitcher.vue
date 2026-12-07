@@ -209,6 +209,12 @@
         >
           {{ $t('sidebar.setDefault') }}
         </button>
+        <RemoteWorkspaceMenuItem
+          v-if="!isProject"
+          :key="menuOpenId"
+          :workspace-id="menuOpenId"
+          @close="closeMenu"
+        />
         <button type="button" :disabled="busy" @click="handleMenuAction('rename')">
           {{ $t('sidebar.rename') }}
         </button>
@@ -230,6 +236,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { t } from '@/locales';
+import RemoteWorkspaceMenuItem from './RemoteWorkspaceMenuItem.vue';
 import { useUiStore } from '@/stores/ui';
 
 defineOptions({ name: 'WorkspaceSwitcher' });

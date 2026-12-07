@@ -1,6 +1,8 @@
 //! UTF-8 read, literal search, and line extraction within the startup workspace.
 
+#[path = "read_file/access.rs"]
 pub(super) mod access;
+#[path = "read_file/text.rs"]
 mod text;
 
 pub(super) use text::normalize_newlines;
@@ -20,6 +22,21 @@ const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 /// Open a workspace download using the same directory handles and privacy rules as the read tool.
 pub(crate) fn open_download(root: &Path, data: &Path, path: &str) -> io::Result<std::fs::File> {
     let workspace = Workspace::open(root, data)?;
+    let relative = workspace.relative_path(path)
+        .map_err(|error| io::Error::new(io::ErrorKind::PermissionDenied, error))?;
+    Ok(workspace.open_regular(&relative)?.into_std())
+}
+
+pub(crate) fn verify_shared_browser_file(root: &Path, data: &Path, path: &str) -> io::Result<()> {
+    open_shared_browser_file(root, data, path).map(drop)
+}
+
+/// Keep the checked handle: browser assets must not reopen a validated path by name.
+pub(crate) fn open_shared_browser_file(root: &Path, data: &Path, path: &str) -> io::Result<std::fs::File> {
+    let workspace = Workspace::open_registered(root, data)?;
+    if path.trim() != path {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
     let relative = workspace.relative_path(path)
         .map_err(|error| io::Error::new(io::ErrorKind::PermissionDenied, error))?;
     Ok(workspace.open_regular(&relative)?.into_std())
@@ -71,23 +88,6 @@ pub fn schema() -> Value {
 #[derive(Debug)]
 pub struct ReadFile(pub(super) Workspace);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum HostFileRoot {
-    Authorized(PathBuf),
-    Attachment { path: PathBuf, identity: [u64; 2] },
-    ProjectMemory { workspace: PathBuf },
-}
-
-impl HostFileRoot {
-    pub(crate) fn open(&self, data: &Path, create: bool) -> io::Result<ReadFile> {
-        match self {
-            Self::Authorized(root) => ReadFile::open(root, data),
-            Self::Attachment { path, identity } => Workspace::attachment(path, data, Some(*identity)).map(ReadFile),
-            Self::ProjectMemory { workspace } => Workspace::open_project_memory(workspace, data, create).map(ReadFile),
-        }
-    }
-}
-
 impl ReadFile {
     pub(crate) fn attachment_identity(path: &Path, data: &Path) -> io::Result<[u64; 2]> {
         Workspace::attachment(path, data, None)?.attachment_identity().ok_or_else(|| io::ErrorKind::InvalidInput.into())
@@ -104,8 +104,55 @@ impl ReadFile {
         Workspace::open(workspace, data_dir).map(Self)
     }
 
+    pub(super) fn open_registered(root: &Path, data: &Path) -> io::Result<Self> {
+        Workspace::open_registered(root, data).map(Self)
+    }
+
+    pub(super) fn open_registered_file(&self, path: &str) -> io::Result<std::fs::File> {
+        let relative = self.0.relative_path(path).map_err(io::Error::other)?;
+        Ok(self.0.open_regular(&relative)?.into_std())
+    }
+
     pub(crate) fn checked_relative_path(&self, path: &str) -> Result<std::path::PathBuf, String> {
         self.0.relative_path(path)
+    }
+
+    /// Hash the same no-follow file handle used to establish the precondition. A missing
+    /// parent is valid for a new file. Other open errors must never imply absence.
+    pub(super) fn file_version(&self, path: &Path) -> io::Result<Option<String>> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        use ring::digest::{Context, SHA256};
+        use std::io::Read;
+
+        let mut file = match self.0.open_regular(path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let mut hash = Context::new(&SHA256);
+        let mut buffer = [0; 32 * 1024];
+        let mut size = 0;
+        loop {
+            let count = file.read(&mut buffer)?;
+            if count == 0 { break; }
+            size += count as u64;
+            if size > MAX_FILE_BYTES {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "文件超过读取上限"));
+            }
+            hash.update(&buffer[..count]);
+        }
+        Ok(Some(STANDARD.encode(hash.finish())))
+    }
+
+    /// A removed tracked file can still contribute HEAD lines. Refuse linked,
+    /// private or inaccessible entries even when Git supplies their diff text.
+    pub(crate) fn git_path_allowed(&self, raw: &str) -> bool {
+        let Ok(path) = self.checked_relative_path(raw) else { return false };
+        if path != Path::new(raw) { return false; }
+        match self.0.open_regular(&path) {
+            Ok(_) => true,
+            Err(error) => error.kind() == io::ErrorKind::NotFound,
+        }
     }
 
     pub(crate) fn read_bytes(&self, path: &str) -> Result<Vec<u8>, String> {
@@ -114,11 +161,11 @@ impl ReadFile {
 
     /// Execute a tool invocation. Call from a blocking thread when used in an async runtime.
     pub fn execute(&self, arguments: &Value) -> Value {
-        self.run(arguments)
+        self.run(arguments, |_| {})
             .unwrap_or_else(|error| json!({"success": false, "error": error}))
     }
 
-    fn run(&self, arguments: &Value) -> Result<Value, String> {
+    pub(super) fn run(&self, arguments: &Value, observe: impl FnOnce(&[u8])) -> Result<Value, String> {
         let path = arguments["path"]
             .as_str()
             .filter(|path| !path.is_empty())
@@ -126,6 +173,7 @@ impl ReadFile {
         let mode = Mode::parse(arguments)?;
         let max_chars = clamped_int(&arguments["max_chars"], MAX_CHARS, 1, MAX_CHARS);
         let (path, bytes, size) = self.0.read(path)?;
+        observe(&bytes);
         let file = TextFile::new(bytes)?;
         let mut result = json!({
             "success": true,

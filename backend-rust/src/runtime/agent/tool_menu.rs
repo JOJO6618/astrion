@@ -30,6 +30,9 @@ pub(in crate::runtime) fn workflow_schemas(
     let worktree_enabled = !worktree_schemas.is_empty();
     schemas.append(&mut worktree_schemas);
     schemas.extend(conversation_tools::definitions());
+    if runtime.remote_host.is_some() {
+        schemas.extend(astrion_remote_device::catalog::definitions());
+    }
     schemas.push(crate::tools::easter_egg::definition());
     if runtime.schedules_available() {
         schemas.extend(super::super::schedule_tools::definitions());
@@ -58,7 +61,11 @@ pub(in crate::runtime) async fn for_round(
     let workflow = tools.allows_workflow();
     let can_write = runtime.task_has_approval_scope(task_id)? && tools.writer().is_some();
     let browser = if workflow && runtime.task_has_approval_scope(task_id)? {
-        runtime.browser_schemas()
+        match runtime.remote_binding(task_id)? {
+            Some(binding) if binding.browser_available => Runtime::remote_browser_schemas(),
+            Some(_) => Vec::new(),
+            None => runtime.browser_schemas(),
+        }
     } else {
         Vec::new()
     };

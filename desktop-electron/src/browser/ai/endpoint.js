@@ -26,7 +26,9 @@ export async function handleBrowserRequest(pathname, headers, payload) {
   if (pathname === '/browser/cancel') return [200, { success: true, cancelled: browser.ai.cancel(String(payload?.call_id || '')) }];
   try {
     if (pathname === '/browser/release') {
-      browser.retention.releaseOwner(aiOwner(payload?.identity).owner);
+      const { owner, username } = aiOwner(payload?.identity);
+      if (payload?.identity?.remote === true) browser.retention.forgetRemoteOwner(owner, username);
+      else browser.retention.releaseOwner(owner);
       return [200, { success: true }];
     }
     return [200, await browser.ai.call(payload || {})];

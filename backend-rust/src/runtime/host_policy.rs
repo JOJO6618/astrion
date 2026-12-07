@@ -7,7 +7,7 @@ use crate::{
     approval::ExecutionMode,
     process_runtime::policy::{DEFAULT_DENY_PATHS, DEFAULT_DENY_REGEX, WINDOWS_DENY_PATHS,
         blocking_config, blocking_patch, blocking_path, expand, read_object, strings},
-    tools::read_file::HostFileRoot,
+    tools::HostFileRoot,
     workspace_catalog::RegisteredWorkspace,
 };
 
@@ -88,7 +88,7 @@ fn project_memory_root(data: &Path, deploy: Option<&Path>, workspace: &Path, pat
         && let Some(deploy) = deploy {
         let target: PathBuf = root.components().chain(relative.components()).collect();
         let policy = load_paths(deploy).map_err(|error| error.message)?;
-        if !target.starts_with(deploy) && !denied_by_policy(&target, &policy).map_err(|error| error.message)? {
+        if !target.starts_with(deploy) && !forbidden_path(&target, &policy).map_err(|error| error.message)? {
             return Ok(HostFileRoot::ProjectMemory { workspace: workspace.to_owned() });
         }
     }
@@ -348,80 +348,7 @@ fn validate_paths(value: &Value, policy: &Value) -> Result<Vec<String>, RuntimeE
 }
 
 pub(crate) fn forbidden_path(path: &Path, policy: &Value) -> Result<bool, RuntimeError> {
-    denied_by_policy(path, policy)
-}
-
-fn platform_applicable(raw: &str) -> bool {
-    // A path form that cannot exist on this platform (a Unix absolute path in a
-    // Windows configuration, for example) must not disable the whole native
-    // file path check.
-    if cfg!(windows) { !raw.trim().starts_with("/") } else { true }
-}
-
-fn denied_by_policy(path: &Path, policy: &Value) -> Result<bool, RuntimeError> {
-    let text = path.to_string_lossy().replace('\\', "/");
-    let normalized = text.to_lowercase();
-    let mut blocked = strings(policy.get("macos_deny_read_paths")).map_err(RuntimeError::storage)?;
-    blocked.extend(DEFAULT_DENY_PATHS.iter().map(|path| (*path).to_owned()));
-    if cfg!(windows) {
-        if let Some(paths) = policy.get("windows_deny_read_paths") {
-            blocked.extend(strings(Some(paths)).map_err(RuntimeError::storage)?);
-        } else {
-            blocked.extend(WINDOWS_DENY_PATHS.iter().map(|path| (*path).to_owned()));
-        }
-        blocked.extend(["SystemRoot", "ProgramFiles", "ProgramFiles(x86)"].into_iter().filter_map(|key| std::env::var(key).ok()));
-    }
-    for raw in blocked {
-        if !platform_applicable(&raw) { continue; }
-        let root = expand(&raw).map_err(RuntimeError::storage)?;
-        let canonical = match root.canonicalize() {
-            Ok(path) => Some(path),
-            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied) => None,
-            Err(error) => return Err(RuntimeError::storage(error)),
-        };
-        for root in std::iter::once(&root).chain(canonical.as_ref()) {
-            let root = root.to_string_lossy().replace('\\', "/").to_lowercase();
-            let root = root.trim_end_matches('/');
-            if normalized == root || normalized.strip_prefix(root).is_some_and(|tail| tail.starts_with('/')) {
-                return Ok(true);
-            }
-        }
-    }
-    if let Some(leaf) = normalized.rsplit('/').next()
-        && (leaf == ".env" || leaf.starts_with(".env."))
-    {
-        return Ok(true);
-    }
-    for regex in strings(policy.get("macos_deny_read_regexes")).map_err(RuntimeError::storage)? {
-        if cfg!(windows) { continue; }
-        if regex != DEFAULT_DENY_REGEX && regex_matches(&regex, &text)? { return Ok(true); }
-    }
-    Ok(false)
-}
-
-#[cfg(unix)]
-fn regex_matches(pattern: &str, text: &str) -> Result<bool, RuntimeError> {
-    use std::{ffi::CString, mem::MaybeUninit};
-    let pattern = CString::new(pattern).map_err(RuntimeError::storage)?;
-    let text = CString::new(text).map_err(RuntimeError::storage)?;
-    let mut regex = MaybeUninit::<libc::regex_t>::uninit();
-    // REG_EXTENDED handles ordinary deployed deny rules, while invalid rules
-    // fail closed rather than widening native authorization.
-    if unsafe { libc::regcomp(regex.as_mut_ptr(), pattern.as_ptr(), libc::REG_EXTENDED | libc::REG_NOSUB) } != 0 {
-        return Err(RuntimeError::storage("Invalid path deny expression"));
-    }
-    let result = unsafe { libc::regexec(regex.as_ptr(), text.as_ptr(), 0, std::ptr::null_mut(), 0) };
-    unsafe { libc::regfree(regex.as_mut_ptr()); }
-    match result {
-        0 => Ok(true),
-        libc::REG_NOMATCH => Ok(false),
-        _ => Err(RuntimeError::storage("Path deny expression could not be applied")),
-    }
-}
-
-#[cfg(not(unix))]
-fn regex_matches(_: &str, _: &str) -> Result<bool, RuntimeError> {
-    Err(RuntimeError::storage("Custom path deny expressions require a supported sandbox platform"))
+    crate::process_runtime::policy::forbidden_path(path, policy).map_err(RuntimeError::storage)
 }
 
 async fn command_blocking(State(runtime): State<Runtime>) -> Reply {

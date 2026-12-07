@@ -26,6 +26,7 @@ export type SettingsSection =
   | 'chat'
   | 'quick-chat'
   | 'workspace'
+  | 'remote'
   | 'search'
   | 'tools'
   | 'mcp'
