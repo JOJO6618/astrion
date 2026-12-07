@@ -160,6 +160,9 @@ pub(super) fn normalize(
                     }
                 })
                 .unwrap_or_else(|| default.clone()),
+            "enabled_tool_categories" => json!(strings(raw, usize::MAX).into_iter()
+                .filter(|name| schema().tool_categories.contains_key(*name) && *name != "mcp")
+                .collect::<Vec<_>>()),
             "disabled_tool_categories" => json!(
                 strings(raw, usize::MAX)
                     .into_iter()

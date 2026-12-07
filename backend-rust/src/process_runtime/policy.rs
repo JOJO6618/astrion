@@ -3,8 +3,8 @@ use std::{collections::BTreeSet, fs, io, path::{Path, PathBuf}, process::Command
 use cap_fs_ext::{DirExt, MetadataExt};
 use cap_std::{ambient_authority, fs::Dir};
 use serde_json::Value;
-use crate::{approval::ExecutionMode, runtime::host_policy::forbidden_path, tools::read_file::ReadFile};
-use super::FileMount;
+use crate::tools::read_file::ReadFile;
+use super::{ExecutionMode, FileMount};
 
 pub(crate) const DEFAULT_DENY_PATHS: &[&str] = &[
     "~/.ssh", "~/.aws", "~/.azure", "~/.gcp", "~/.google", "~/.kube", "~/.docker",
@@ -127,7 +127,7 @@ impl HostPolicy {
             }
             let absolute = cwd.join(&relative);
             if protected_prefix(&absolute, &self.deploy) || protected_prefix(&absolute, &self.data)
-                || forbidden_path(&absolute, policy).map_err(|error| denied(&error.message))?
+                || forbidden_path(&absolute, policy)?
             {
                 return Err(denied("A modified_files path is protected by the Host path policy"));
             }
@@ -550,4 +550,77 @@ fn rule(profile: &mut String, operation: &str, matcher: &str, path: &Path) -> io
 
 pub(super) fn denied(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, message)
+}
+
+fn platform_applicable(raw: &str) -> bool {
+    // A path form that cannot exist on this platform (a Unix absolute path in a
+    // Windows configuration, for example) must not disable the whole native
+    // file path check.
+    if cfg!(windows) { !raw.trim().starts_with("/") } else { true }
+}
+
+pub(crate) fn forbidden_path(path: &Path, policy: &Value) -> io::Result<bool> {
+    let text = path.to_string_lossy().replace('\\', "/");
+    let normalized = text.to_lowercase();
+    let mut blocked = strings(policy.get("macos_deny_read_paths"))?;
+    blocked.extend(DEFAULT_DENY_PATHS.iter().map(|path| (*path).to_owned()));
+    if cfg!(windows) {
+        if let Some(paths) = policy.get("windows_deny_read_paths") {
+            blocked.extend(strings(Some(paths))?);
+        } else {
+            blocked.extend(WINDOWS_DENY_PATHS.iter().map(|path| (*path).to_owned()));
+        }
+        blocked.extend(["SystemRoot", "ProgramFiles", "ProgramFiles(x86)"].into_iter().filter_map(|key| std::env::var(key).ok()));
+    }
+    for raw in blocked {
+        if !platform_applicable(&raw) { continue; }
+        let root = expand(&raw)?;
+        let canonical = match root.canonicalize() {
+            Ok(path) => Some(path),
+            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied) => None,
+            Err(error) => return Err(io::Error::other(error)),
+        };
+        for root in std::iter::once(&root).chain(canonical.as_ref()) {
+            let root = root.to_string_lossy().replace('\\', "/").to_lowercase();
+            let root = root.trim_end_matches('/');
+            if normalized == root || normalized.strip_prefix(root).is_some_and(|tail| tail.starts_with('/')) {
+                return Ok(true);
+            }
+        }
+    }
+    if let Some(leaf) = normalized.rsplit('/').next()
+        && (leaf == ".env" || leaf.starts_with(".env."))
+    {
+        return Ok(true);
+    }
+    for regex in strings(policy.get("macos_deny_read_regexes"))? {
+        if cfg!(windows) { continue; }
+        if regex != DEFAULT_DENY_REGEX && regex_matches(&regex, &text)? { return Ok(true); }
+    }
+    Ok(false)
+}
+
+#[cfg(unix)]
+fn regex_matches(pattern: &str, text: &str) -> io::Result<bool> {
+    use std::{ffi::CString, mem::MaybeUninit};
+    let pattern = CString::new(pattern).map_err(io::Error::other)?;
+    let text = CString::new(text).map_err(io::Error::other)?;
+    let mut regex = MaybeUninit::<libc::regex_t>::uninit();
+    // REG_EXTENDED handles ordinary deployed deny rules, while invalid rules
+    // fail closed rather than widening native authorization.
+    if unsafe { libc::regcomp(regex.as_mut_ptr(), pattern.as_ptr(), libc::REG_EXTENDED | libc::REG_NOSUB) } != 0 {
+        return Err(io::Error::other("Invalid path deny expression"));
+    }
+    let result = unsafe { libc::regexec(regex.as_ptr(), text.as_ptr(), 0, std::ptr::null_mut(), 0) };
+    unsafe { libc::regfree(regex.as_mut_ptr()); }
+    match result {
+        0 => Ok(true),
+        libc::REG_NOMATCH => Ok(false),
+        _ => Err(io::Error::other("Path deny expression could not be applied")),
+    }
+}
+
+#[cfg(not(unix))]
+fn regex_matches(_: &str, _: &str) -> io::Result<bool> {
+    Err(io::Error::other("Custom path deny expressions require a supported sandbox platform"))
 }

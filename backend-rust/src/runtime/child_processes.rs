@@ -47,7 +47,7 @@ impl Runtime {
         } else { fixed_write_root };
         store
             .process_resources
-            .start_child(scope, invocation, fixed_write_root, capture, external.as_deref())
+            .start_child(scope, invocation, fixed_write_root, capture.map(ActorCapture::into_process_capture), external.as_deref())
             .map_err(|error| error.to_string())
     }
 

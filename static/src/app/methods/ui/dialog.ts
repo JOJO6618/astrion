@@ -303,7 +303,7 @@ export const dialogMethods = {
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ decision, ...(rememberSite ? { remember_site: true } : {}) })
+        body: JSON.stringify({ decision, ...(rememberSite ? { remember: true } : {}) })
       });
       const payload = await response.json().catch(() => ({}));
       if (!owns()) return;

@@ -1,0 +1,18 @@
+Astrion Remote connect E2E: PASS
+relay_synthetic_account=ok
+two_hosts_paired_and_online=ok
+peer_opened_workspace=ok
+remote_connect_user_rejected=ok
+remote_connect_approved_once=ok
+remote_workspace_agents_md_read=ok
+remote_workspace_same_name_baseline=ok
+remote_workspace_disconnect=ok
+local_test_file_read=ok
+remote_connect_once_no_persistent_grant=ok
+remote_workspace_default_off_schema_retained=ok
+remote_workspace_disabled_connect_rejected=ok
+remote_workspace_omit_disabled_schema_hidden=ok
+remote_workspace_omit_disabled_connect_rejected=ok
+remote_rebind_after_category_reenable=ok
+remote_target_stopped_no_local_fallback=ok
+fake_model_errors=0

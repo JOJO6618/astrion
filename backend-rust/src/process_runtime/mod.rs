@@ -20,9 +20,21 @@ use std::{
 
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
-use crate::runtime::guidance::interrupted_tool;
 use uuid::Uuid;
-use crate::{approval::ExecutionMode, runtime::versioning::ActorCapture};
+
+pub(crate) fn interrupted_tool() -> Value {
+    json!({"success":false,"error_code":"interrupted_by_guidance",
+        "message":"用户发送了引导消息，工具执行已中断。请根据用户的最新引导继续工作。"})
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExecutionMode {
+    Sandbox,
+    Direct,
+}
+
+pub(crate) type Capture = Box<dyn FnOnce(&Path, &[String]) -> io::Result<Settlement> + Send>;
 
 pub(crate) use policy::{Network, SandboxAccess, terminal_allowed};
 use policy::{HostPolicy, denied};
@@ -138,7 +150,7 @@ impl ProcessResources {
     }
 
     pub(crate) fn start_with_attachments(
-        &mut self, scope: Scope, call: Invocation, attachments: &[FileMount], capture: Option<ActorCapture>,
+        &mut self, scope: Scope, call: Invocation, attachments: &[FileMount], capture: Option<Capture>,
     ) -> io::Result<Operation> {
         if !attachments.is_empty() && scope.owner.actor.is_some() {
             return Err(denied("Attachment access belongs to the main conversation"));
@@ -147,7 +159,7 @@ impl ProcessResources {
     }
 
     pub(crate) fn start_child(
-        &mut self, scope: Scope, call: Invocation, fixed_write_root: Option<&Path>, capture: Option<ActorCapture>,
+        &mut self, scope: Scope, call: Invocation, fixed_write_root: Option<&Path>, capture: Option<Capture>,
         external_checkout: Option<&Path>,
     ) -> io::Result<Operation> {
         if scope.owner.actor.is_none() || matches!(call, Invocation::Command { background: true, .. }
@@ -160,7 +172,7 @@ impl ProcessResources {
 
     fn start_scoped(
         &mut self, scope: Scope, call: Invocation, fixed_write_root: Option<&Path>, attachments: &[FileMount],
-        capture: Option<ActorCapture>, external_checkout: Option<&Path>,
+        capture: Option<Capture>, external_checkout: Option<&Path>,
     ) -> io::Result<Operation> {
         if !self.available_mode(scope.mode) { return Err(denied("The selected Host execution environment is unavailable")); }
         let policy = self.policy.as_ref().expect("available process policy");
@@ -206,11 +218,11 @@ impl ProcessResources {
                         let read_check = policy::SeatbeltReadCheck::from_plan(&plan, cwd, &modified_files)?;
                         #[cfg(target_os = "macos")]
                         if let Some(check) = &read_check { check.check()?; }
-                        let pending = capture.begin(cwd, &modified_files)?;
+                        let settle = capture(cwd, &modified_files)?;
                         Ok::<Settlement, io::Error>(Box::new(move || {
                             #[cfg(target_os = "macos")]
                             if let Some(check) = &read_check { check.check()?; }
-                            pending.finish()
+                            settle()
                         }))
                     }).transpose()?
                 };
@@ -396,6 +408,12 @@ impl ProcessResources {
         {
             row.consumed = true;
         }
+    }
+
+    pub(crate) fn pending_notices(&self, owner: &Owner, limit: usize) -> Vec<Value> {
+        self.conversations.get(owner).into_iter().flat_map(|records| &records.background)
+            .filter(|row| !row.consumed && !row.suppress_notice && row.process.state().status != Status::Running)
+            .take(limit).map(|row| row.result(true)).collect()
     }
 
     pub(crate) fn take_notices(&mut self, owner: &Owner) -> Vec<Value> {
@@ -620,6 +638,7 @@ impl Background {
         });
         if let Some(message) = &state.message { result["message"] = json!(message); }
         if let Some(error) = &state.versioning_error { result["versioning_error"] = json!(error); }
+        if let Some(archive) = &state.edit_archive { result["edit_archive"] = archive.clone(); }
         if background {
             result["command_id"] = json!(self.id);
             result["run_in_background"] = json!(true);
@@ -634,12 +653,22 @@ pub(crate) struct PendingCancellation(Background);
 impl PendingCancellation {
     pub(crate) async fn finish(self) -> io::Result<Value> {
         self.0.process.wait().await;
+        self.result()
+    }
+
+    pub(crate) fn finish_blocking(self) -> io::Result<Value> {
+        self.0.process.wait_blocking();
+        self.result()
+    }
+
+    fn result(self) -> io::Result<Value> {
         let state = self.0.process.state();
         if state.status == Status::Failed && state.message.as_deref().is_some_and(|value| value.starts_with("Process supervision failed")) {
             return Err(io::Error::other("Could not verify background process termination"));
         }
         let mut data = json!({"command_id":self.0.id,"status":state.status.text()});
         if let Some(error) = &state.versioning_error { data["versioning_error"] = json!(error); }
+        if let Some(archive) = &state.edit_archive { data["edit_archive"] = archive.clone(); }
         Ok(json!({"success":true,"data":data}))
     }
 }

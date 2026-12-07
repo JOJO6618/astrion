@@ -77,6 +77,7 @@ impl Fixture {
         self.children.create(
             &self.parent,
             Create {
+                remote: None,
                 model: &self.model,
                 owner: "host",
                 access: ParentAccess {

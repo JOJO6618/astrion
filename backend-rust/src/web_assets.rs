@@ -35,6 +35,10 @@ pub enum TerminalPolicy {
 #[derive(Clone)]
 pub struct WebAssets(Arc<AssetRoot>);
 
+/// Set only by the renderer for built-in application HTML.
+#[derive(Clone, Copy)]
+pub(crate) struct ApplicationPage;
+
 impl WebAssets {
     /// `static_root` is a trusted deployment directory containing the HTML and `dist/`.
     pub fn new(static_root: impl AsRef<Path>) -> io::Result<Self> {
@@ -224,10 +228,9 @@ async fn render(assets: Arc<AssetRoot>, name: &'static str) -> Response {
         let mut html = String::new();
         assets.file(name)?.read_to_string(&mut html)?;
         let html = assets.manifest.inject(&assets, &html)?;
-        Ok(no_store((
-            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-            html,
-        )))
+        let mut response = no_store(([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html));
+        response.extensions_mut().insert(ApplicationPage);
+        Ok(response)
     })
     .await
 }

@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 const COMMAND_BUFFER: usize = 50_000;
 const TERMINAL_BUFFER: usize = 100_000;
-pub(super) type Settlement = Box<dyn FnOnce() -> io::Result<()> + Send>;
+pub(crate) type Settlement = Box<dyn FnOnce() -> io::Result<Option<serde_json::Value>> + Send>;
 
 pub(super) const CMD_READY: &str = "__ASTRION_TERMINAL_READY__";
 
@@ -53,6 +53,7 @@ pub(super) struct State {
     pub(super) return_code: Option<i32>,
     pub(super) message: Option<String>,
     pub(super) versioning_error: Option<String>,
+    pub(super) edit_archive: Option<serde_json::Value>,
     pub(super) created_at: f64,
     pub(super) updated_at: f64,
     pub(super) finished_at: Option<f64>,
@@ -160,7 +161,7 @@ impl Process {
         let (revision, _) = watch::channel(0);
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
-                status: Status::Running, return_code: None, message: None, versioning_error: None, created_at: now, updated_at: now,
+                status: Status::Running, return_code: None, message: None, versioning_error: None, edit_archive: None, created_at: now, updated_at: now,
                 finished_at: None, last_output_at: None, last_command: String::new(), command_count: 0,
                 output: Output { bytes: VecDeque::new(), end: 0, limit: if timeout.is_some() { COMMAND_BUFFER } else { TERMINAL_BUFFER } },
                 cancelled: false, input: VecDeque::new(),
@@ -173,7 +174,7 @@ impl Process {
         });
         if let Err(error) = platform::spawn(command, timeout, shared.clone(), timeout.is_none()) {
             return Err(match shared.settle() {
-                Ok(()) => error,
+                Ok(_) => error,
                 Err(settlement_error) => io::Error::new(error.kind(), format!("{error}. Could not archive command changes: {settlement_error}")),
             });
         }
@@ -285,10 +286,13 @@ impl Shared {
             (Ok(status), _) => (*status, None),
         };
         // Unconfirmed exits leave the durable pre-execution capture pending.
-        let versioning_error = if confirmed {
-            self.settle().err().map(|error| error.to_string())
+        let (edit_archive, versioning_error) = if confirmed {
+            match self.settle() {
+                Ok(archive) => (archive, None),
+                Err(error) => (None, Some(error.to_string())),
+            }
         } else {
-            self.take_settlement().map(|_| "Command archive is pending because process termination could not be confirmed".into())
+            (None, self.take_settlement().map(|_| "Command archive is pending because process termination could not be confirmed".into()))
         };
         let mut state = self.state();
         if !(out.is_empty() && err.is_empty()) { state.read_output(out, err); }
@@ -300,6 +304,7 @@ impl Shared {
         state.status = status;
         state.message = message;
         state.versioning_error = versioning_error;
+        state.edit_archive = edit_archive;
         state.return_code = code.ok();
         state.updated_at = now();
         state.finished_at = Some(state.updated_at);
@@ -310,12 +315,12 @@ impl Shared {
         self.settlement.lock().unwrap_or_else(|error| error.into_inner()).take()
     }
 
-    fn settle(&self) -> io::Result<()> {
+    fn settle(&self) -> io::Result<Option<serde_json::Value>> {
         if let Some(settlement) = self.take_settlement() {
             return std::panic::catch_unwind(std::panic::AssertUnwindSafe(settlement))
                 .unwrap_or_else(|_| Err(io::Error::other("Command archive settlement interrupted")));
         }
-        Ok(())
+        Ok(None)
     }
 }
 
@@ -642,7 +647,7 @@ mod tests {
             let process = Process::spawn(command, Some(timeout), false, Some(Box::new(move || {
                 count.fetch_add(1, Ordering::Relaxed);
                 entered.send(()).map_err(io::Error::other)?;
-                finish.recv_timeout(Duration::from_secs(5)).map_err(io::Error::other)
+                finish.recv_timeout(Duration::from_secs(5)).map(|()| None).map_err(io::Error::other)
             }))).unwrap();
             if status == Status::Cancelled { process.cancel(); }
             wait.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|error| {
@@ -666,7 +671,7 @@ mod tests {
         command.current_dir(format!("nonexistent-{}", Uuid::new_v4()));
         let (entered, wait) = std::sync::mpsc::sync_channel(1);
         let result = Process::spawn(command, Some(Duration::from_secs(1)), false, Some(Box::new(move || {
-            entered.send(()).map_err(io::Error::other)
+            entered.send(()).map(|()| None).map_err(io::Error::other)
         })));
         assert!(result.is_err());
         assert!(wait.try_recv().is_ok());

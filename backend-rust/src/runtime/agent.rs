@@ -75,6 +75,7 @@ async fn run_inner(
         messages.extend(guidance);
         rounds += 1;
         if workflow {
+            messages.extend(runtime.take_remote_notices(task_id)?);
             runtime.queue_auto_compression(task_id)?;
             let preserve_input = std::mem::take(&mut before_first_request);
             if let Some(compacted) = runtime.compress_turn(task_id, &model, preserve_input).await? {
@@ -95,7 +96,7 @@ async fn run_inner(
             tool_menu::for_round(runtime, task_id, tools, &model).await?;
         let workflow_prompt = if workflow {
             messages.extend(runtime.drain_sub_agent_notices(task_id, None)?);
-            messages.extend(runtime.drain_process_notices(task_id, None)?);
+            messages.extend(runtime.drain_process_notices(task_id, None).await?);
             messages.extend(runtime.workflow_drain_notices(task_id, None)?);
             runtime.workflow_before_round(task_id)?
         } else {
@@ -115,6 +116,7 @@ async fn run_inner(
         } else {
             None
         };
+        let requested_binding = if workflow { runtime.remote_binding(task_id)? } else { None };
         let request = media::model_messages(with_instructions.as_deref().unwrap_or(&messages), &media_data, images, videos);
         let request = crate::mcp::model_messages(&request, images);
         let mut retries = crate::model::retry::TurnRetries::default();
@@ -208,6 +210,7 @@ async fn run_inner(
             }
             if workflow && (name == super::tool_loading::NAME || crate::tools::web::supports(name)
                 || super::knowledge_tools::is_managed(name) || media_allowed(name) || name == crate::tools::web::SAVE
+                || (runtime.remote_host.is_some() && matches!(name,astrion_remote_device::catalog::LIST|astrion_remote_device::catalog::CONNECT))
                 || super::worktree::supports(name) || matches!(name, conversation_tools::SEARCH | conversation_tools::REVIEW) || matches!(name, personalization::TOOL | personalization::CREATE_SKILL) || (name == vlm::NAME && !images && !videos)
                 || super::schedule_tools::supports(name) || name == easter_egg::NAME
                 || deferred.as_ref().is_some_and(|state| state.pending(name)))
@@ -236,7 +239,7 @@ async fn run_inner(
             if workflow && max_rounds.is_none_or(|limit| rounds < limit) {
                 let mut notices = runtime.drain_sub_agent_notices(task_id, Some(completion.message.clone()))?;
                 let preceding = notices.is_empty().then(|| completion.message.clone());
-                notices.extend(runtime.drain_process_notices(task_id, preceding)?);
+                notices.extend(runtime.drain_process_notices(task_id, preceding).await?);
                 let preceding = notices.is_empty().then_some(&completion.message);
                 notices.extend(runtime.workflow_drain_notices(task_id, preceding)?);
                 if !notices.is_empty() {
@@ -302,7 +305,9 @@ async fn run_inner(
                 || (workflow && answer.is_none() && !crate::mcp::is_tool(&call.name)
                     && super::tool_categories::disabled_tool_names(&runtime.task_tool_categories(task_id)?.rows)
                         .any(|name| name == call.name));
-            let monitor = (workflow && !interrupt.is_cancelled() && call.error.is_none() && !call.interaction_denied && !tool_disabled
+            let remote=if workflow {runtime.remote_binding(task_id)?} else {None};
+            let target_changed = requested_binding.as_ref().map(|b| &b.id) != remote.as_ref().map(|b| &b.id);
+            let monitor = (!target_changed && remote.is_none() && workflow && !interrupt.is_cancelled() && call.error.is_none() && !call.interaction_denied && !tool_disabled
                 && matches!(call.name.as_str(), "read_file" | WRITE_NAME | EDIT_NAME))
                 .then(|| (Runtime::process_monitor_id(), call.arguments.clone()));
             if let Some((id, args)) = &monitor {
@@ -319,6 +324,8 @@ async fn run_inner(
             let mut read_state = None;
             let mut result = if tool_disabled {
                 json!({"success":false,"error_code":"tool_disabled","error":super::tool_categories::DISABLED_MESSAGE})
+            } else if target_changed && (call.name == crate::sub_agents::protocol::CREATE || !super::remote_connection::local_while_connected(&call.name)) {
+                json!({"success":false,"error_code":"remote_binding_changed","error":"执行目标已在本轮请求期间变更，请核对当前工作区后重试。"})
             } else if let Some(error) = call.error {
                 error
             } else if call.interaction_denied {
@@ -328,6 +335,54 @@ async fn run_inner(
                     .unwrap_or_else(|| super::tool_loading::failure("当前对话未启用工具加载。"))
             } else if deferred.as_ref().is_some_and(|state| state.pending(&call.name)) {
                 super::tool_loading::blocked(&call.name)
+            } else if workflow && call.name == astrion_remote_device::catalog::CONNECT {
+                if !independent_tool {json!({"success":false,"error":"请在单独的工具批次切换远程工作区。"})} else {
+                    runtime.connect_remote(task_id, &call.id, &call.arguments, &batch, requested_binding.as_ref().map(|binding| binding.id.as_str())).await.unwrap_or_else(|error|json!({"success":false,"error":error}))
+                }
+            } else if let Some(binding)=&remote && !super::remote_connection::local_while_connected(&call.name) {
+                if matches!(call.name.as_str(), media::IMAGE | media::VIDEO) {
+                    if media_allowed(&call.name) {
+                        runtime.read_remote_media(task_id, binding, &call.name, &call.arguments, &media_data).await
+                            .unwrap_or_else(|error| json!({"success":false,"error":error}))
+                    } else { json!({"success":false,"error":"当前模型不支持该类媒体。"}) }
+                } else if process_names.contains(&call.name) {
+                    runtime.execute_remote_process_tool(task_id, binding, &call.id, &call.name, &call.arguments, &batch).await
+                } else if browser_names.contains(&call.name) {
+                    runtime.execute_remote_browser(task_id, binding, &call.id, &call.name, &call.arguments, &batch).await
+                } else if super::worktree::supports(&call.name) {
+                    if !independent_tool {
+                        json!({"success":false,"error":"请在单独的工具批次切换远程工作树。"})
+                    } else {
+                        runtime.switch_remote_worktree(task_id, binding, &call.id, &call.name, &call.arguments, &batch).await
+                    }
+                } else if matches!(call.name.as_str(), WRITE_NAME | EDIT_NAME) {
+                    runtime.edit_remote_file(task_id, binding, &call.id, &call.name, &call.arguments, &batch).await
+                } else if call.name == crate::tools::web::SAVE {
+                    match runtime.web_request_context(task_id)? {
+                        Some(data) if runtime.can_edit_settings(task_id).unwrap_or(false) => {
+                            match crate::tools::web::prepare_save(&data, &call.arguments).await {
+                                Ok(save) => {
+                                    let result = runtime.edit_remote_file(task_id, binding, &call.id, WRITE_NAME, &save.arguments, &batch).await;
+                                    save.result(result)
+                                }
+                                Err(result) => result,
+                            }
+                        }
+                        _ => json!({"success":false,"error":"当前对话没有联网或文件写入权限。"}),
+                    }
+                } else if call.name == vlm::NAME {
+                    match runtime.web_request_context(task_id)? {
+                        Some(_) => match runtime.fetch_remote_media(task_id, binding, media::IMAGE, &call.arguments).await {
+                            Ok((bytes, mime, _, _)) => vlm::analyze(bytes, mime, &call.arguments["prompt"]).await,
+                            Err(error) => json!({"success":false,"error":error,"warnings":[]}),
+                        },
+                        None => json!({"success":false,"code":"network_disabled","error":"当前对话已禁止联网。"}),
+                    }
+                } else if call.name == personalization::CREATE_SKILL {
+                    runtime.archive_remote_skill(task_id, binding, &call.id, &call.arguments, &batch).await
+                } else {
+                    runtime.route_bound_tool(task_id,binding,&call.id,&call.name,&call.arguments).await
+                }
             } else if workflow && call.name == easter_egg::NAME {
                 if runtime.can_edit_settings(task_id).unwrap_or(false) {
                     easter_egg::execute(&call.arguments,super::now())
@@ -368,6 +423,9 @@ async fn run_inner(
                     }
                     None => json!({"success":false,"error":"当前对话没有个人偏好权限。"}),
                 }
+            } else if workflow && call.name == astrion_remote_device::catalog::LIST {
+                runtime.list_remote_workspaces(task_id, &call.arguments).await
+                    .unwrap_or_else(|error| json!({"success":false,"error":error}))
             } else if workflow && call.name == conversation_tools::SEARCH {
                 runtime.agent_conversations_search(task_id, &call.arguments)
                     .unwrap_or_else(|error| json!({"success":false,"error":error.message}))
@@ -463,7 +521,7 @@ async fn run_inner(
             } else if let Some(manager) = &mcp && mcp_snapshot.allows(&call.name) {
                 manager.execute(&mcp_snapshot, &call.name, call.arguments).await
             } else if workflow && runtime.validate_sub_agent_tool(&call.name, &call.arguments).is_some() {
-                runtime.execute_sub_agent_tool(task_id, &model, &call.name, &call.arguments).await?
+                runtime.execute_sub_agent_tool(task_id, &model, &call.name, &call.arguments, remote.as_ref()).await?
             } else if let Some(writer) = &writer
                 && matches!(call.name.as_str(), WRITE_NAME | EDIT_NAME)
             {
@@ -487,7 +545,15 @@ async fn run_inner(
                     active.execute(&call.name, arguments).await?
                 }
             };
-            if call.name == "browser_take_screenshot" && model.supports_images()
+            if let Some(binding) = &remote
+                && !super::remote_connection::local_while_connected(&call.name)
+                && let Some(fields) = result.as_object_mut()
+            {
+                fields.insert("remote_source".into(), json!({"device":binding.target.device_name,"workspace":binding.target.name,"binding":binding.id}));
+                // Only the controller's verified media importer may attach a local blob.
+                if !media_allowed(&call.name) { fields.remove("media_ref"); }
+            }
+            if remote.is_none() && call.name == "browser_take_screenshot" && model.supports_images()
                 && let Some(path) = result["screenshot_path"].as_str()
                 && let Some(image) = runtime.browser_screenshot(task_id, std::path::Path::new(path))
             {

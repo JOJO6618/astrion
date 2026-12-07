@@ -59,10 +59,22 @@ async fn run_background_notices(
 ) {
     let mut ticks = tokio::time::interval(Duration::from_secs(1));
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut remote = tokio::time::interval(Duration::from_secs(15));
+    remote.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut remote_poll = None::<tokio::task::JoinHandle<()>>;
     loop {
         tokio::select! {
             biased;
-            _ = stop.changed() => return,
+            _ = stop.changed() => {
+                if let Some(poll) = remote_poll.take() { poll.abort(); }
+                return;
+            },
+            _ = remote.tick(), if remote_poll.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) => {
+                let (runtime, catalog, fixed) = (runtime.clone(), catalog.clone(), fixed.clone());
+                remote_poll = Some(tokio::spawn(async move {
+                    runtime.poll_idle_remote_process_notices(&catalog, fixed.as_ref()).await;
+                }));
+            },
             _ = ticks.tick() => {
                 let (runtime, catalog, fixed) = (runtime.clone(), catalog.clone(), fixed.clone());
                 let _ = tokio::task::spawn_blocking(move || runtime.poll_idle_process_notices(&catalog, fixed.as_ref())).await;

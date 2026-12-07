@@ -162,7 +162,8 @@ def verify(browser: Browser, service: ThreadingHTTPServer, workspace: Path) -> N
     assert results['enabled-sleep']['success'], results['enabled-sleep']
     assert user_messages(restored_followup) == [TOGGLE, REENABLE]
 
-    names_to_omit = toggle_categories(browser, cid, (*CATEGORIES, 'sub_agent', 'easter_egg'), False)
+    assert 'list_remote_workspaces' in schemas(before)
+    names_to_omit = toggle_categories(browser, cid, (*CATEGORIES, 'sub_agent', 'easter_egg', 'remote_workspace'), False)
     preferences(browser, {'omit_disabled_tools': True})
     service.arrived.clear()
     service.resume.clear()

@@ -162,6 +162,7 @@ fn update(
             return Ok(Some(current));
         }
         let backup = format!(".astrion-skill-old-{}", Uuid::new_v4().simple());
+        drop(installed);
         target.rename(id, target, &backup)?;
         let verify = target.open_dir_nofollow(&backup).and_then(|dir| fingerprint(&dir));
         if !matches!(verify, Ok(ref hash) if hash == &current) {

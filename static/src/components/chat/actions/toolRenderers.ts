@@ -63,7 +63,11 @@ export function renderEnhancedToolResult(
     subAgent !== null
       ? subAgent
       : renderByTool(name, result, args, formatSearchTopic, formatSearchTime, formatSearchDomains);
-  return body(inner + errorBlock(resultErrorText(result)));
+  const source = result.remote_source;
+  const location = source && typeof source.device === 'string' && typeof source.workspace === 'string'
+    ? summary(source.device, source.workspace)
+    : '';
+  return body(location + inner + errorBlock(resultErrorText(result)));
 }
 
 function renderByTool(
@@ -120,6 +124,8 @@ function renderByTool(
       return renderVlmAnalyze(result, args);
     case 'ocr_image':
       return renderOcrImage(result, args);
+    case 'view_video':
+      return renderViewVideo(result, args);
     case 'view_image':
       return renderViewImage(result, args);
     // 终端类
@@ -159,6 +165,10 @@ function renderByTool(
       return renderEasterEgg(result, args);
     case 'load_tools':
       return renderLoadTools(result, args);
+    case 'list_remote_workspaces':
+      return renderRemoteWorkspaceList(result);
+    case 'connect_remote_workspace':
+      return renderRemoteWorkspaceConnection(result);
     case 'enter_worktree':
     case 'exit_worktree':
       return renderWorktreeResult(result, args);
@@ -203,6 +213,71 @@ function renderDefaultResult(result: any, args: any): string {
     html += empty(t('toolResults.sentences.emptyResult'));
   }
   return html;
+}
+
+interface RemoteWorkspaceDevice {
+  device_name: string;
+  online: boolean;
+  workspaces: { name: string; remembered: boolean }[];
+}
+
+function renderRemoteWorkspaceList(result: {
+  success?: boolean;
+  devices?: RemoteWorkspaceDevice[];
+}): string {
+  const status = meta(pendingStatus(result));
+  if (result.success !== true || !Array.isArray(result.devices)) return status;
+  if (!result.devices.length) return status + empty(t('toolResults.remote.noDevices'));
+
+  const devices = result.devices.map((device) => {
+    const availability = t(
+      device.online ? 'toolResults.remote.online' : 'toolResults.remote.offline'
+    );
+    const heading = `${device.device_name} · ${availability}`;
+    if (!device.online) return heading;
+    if (!device.workspaces?.length) return `${heading}\n  ${t('toolResults.remote.noWorkspaces')}`;
+
+    const workspaces = device.workspaces.map((workspace) => {
+      const permission = workspace.remembered ? ` · ${t('toolResults.remote.remembered')}` : '';
+      return `  ${workspace.name}${permission}`;
+    });
+    return [heading, ...workspaces].join('\n');
+  });
+  return status + preBox(devices.join('\n\n'));
+}
+
+function renderRemoteWorkspaceConnection(result: {
+  success?: boolean;
+  disconnected?: boolean;
+  device_name?: string;
+  workspace_name?: string;
+  connection_state?: 'new' | 'resumed';
+  previous_resources?: 'none' | 'paused' | 'destroyed' | 'destroy_pending';
+  worktree?: string;
+}): string {
+  const status = meta(pendingStatus(result));
+  if (result.success !== true) return status;
+
+  const resources = {
+    none: '',
+    paused: 'toolResults.remote.resourcesPaused',
+    destroyed: 'toolResults.remote.resourcesDestroyed',
+    destroy_pending: 'toolResults.remote.resourcesPending'
+  } as const;
+  const resourceLabel = result.previous_resources && resources[result.previous_resources];
+  const connection = result.disconnected
+    ? t('toolResults.remote.disconnected')
+    : t(
+        result.connection_state === 'resumed'
+          ? 'toolResults.remote.resumed'
+          : 'toolResults.remote.connected'
+      );
+  const lines = [
+    [result.device_name, result.workspace_name].filter(Boolean).join(' · '),
+    result.worktree ? lv(L('worktreeDirectory'), result.worktree) : '',
+    resourceLabel ? t(resourceLabel) : ''
+  ];
+  return status + summary(connection) + preBox(lines.filter(Boolean).join('\n'));
 }
 
 // 网络检索类渲染函数
@@ -334,7 +409,7 @@ function renderBrowserTool(name: string, result: any, args: any): string {
   if (result.screenshot_path) add(B('screenshot'), result.screenshot_path);
   // 与 view_image 一致：结果里直接显示截图原图（点击由消息区事件委托开灯箱）。
   const shotUrl =
-    result.screenshot_path && result.success !== false
+    result.screenshot_path && result.success !== false && !result.remote_source
       ? withWorkspaceScope(`/api/file/content?path=${encodeURIComponent(result.screenshot_path)}`)
       : '';
   const snap = result.snapshot;
@@ -360,7 +435,7 @@ function renderExtractWebpage(result: any, args: any): string {
 function renderSaveWebpage(result: any, args: any): string {
   return meta(
     param(L('url'), args.url || result.url),
-    param(L('savePath'), args.save_path || result.path),
+    param(L('savePath'), args.target_path || args.save_path || result.path),
     pendingStatus(result)
   );
 }
@@ -382,7 +457,7 @@ function renderWriteFile(result: any, args: any): string {
   let html = meta(param(L('path'), path), param(L('mode'), writeMode), pendingStatus(result));
 
   // 显示写入的内容
-  if (result.success && content) {
+  if (result.success && content && !result.remote_source) {
     html += '<div class="tool-result-diff scrollable">';
     String(content)
       .split('\n')
@@ -509,13 +584,30 @@ function renderOcrImage(result: any, args: any): string {
   );
 }
 
+function storedMediaUrl(result: any, kind: string): string {
+  const ref = result.media_ref;
+  if (result.success !== true || ref?.kind !== kind || typeof ref.media_id !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(ref.media_id)) return '';
+  return withWorkspaceScope(`/api/conversations/media/${encodeURIComponent(ref.media_id)}`);
+}
+
+function renderViewVideo(result: any, args: any): string {
+  const url = storedMediaUrl(result, 'video');
+  const path = args.path || result.path;
+  const size = result.size || result.media_ref?.size;
+  return meta(param(L('path'), path), pendingStatus(result)) +
+    summary(size > 0 ? lv(L('size'), formatBytes(size)) : '') +
+    (url ? `<div class="tool-result-video"><video controls playsinline preload="none" src="${escapeHtml(url)}"></video></div>` : '');
+}
+
 function renderViewImage(result: any, args: any): string {
   const path = args.image_path || args.path || result.path || '';
   const size = result.size || result.file_size || 0;
   // 优先用结果自带 URL；否则按 path 走文件内容接口加载原图
   // （host 模式支持绝对路径，docker/web 模式限工作区相对路径，与工具本身的路径约束一致）
   let imageUrl = result.image_url || result.url || '';
-  if (!imageUrl && path && result.success !== false) {
+  if (result.remote_source || result.media_ref?.remote_source) {
+    imageUrl = storedMediaUrl(result, 'image');
+  } else if (!imageUrl && path && result.success !== false) {
     imageUrl = withWorkspaceScope(`/api/file/content?path=${encodeURIComponent(path)}`);
   }
   return (

@@ -413,6 +413,14 @@ body[data-theme='dark'] .git-change-file__open-icon {
   white-space: pre;
 }
 
+.git-change-line:has(.git-change-line__source) {
+  grid-template-columns: max-content 5ch 1ch max-content;
+}
+.git-change-line__source {
+  padding-inline: 6px;
+  color: var(--text-secondary);
+}
+
 .git-change-line {
   display: grid;
   grid-template-columns: 5ch 1ch max-content;

@@ -210,6 +210,7 @@ impl Runtime {
         let goals = self.goals.clone();
         let goal_reviewer = self.goal_reviewer.clone();
         let sub_agents = self.sub_agents.as_ref().map(Arc::downgrade);
+        let remote_host = self.remote_host.clone();
         let personalization = self.personalization.clone();
         let schedules = self.schedules.clone();
         move || {
@@ -225,6 +226,7 @@ impl Runtime {
                         store, tools: tools.clone(), billing: billing.clone(), workflow: workflow.clone(),
                         goals: dispatch_goals.clone(), goal_reviewer: goal_reviewer.clone(),
                         sub_agents: sub_agents.as_ref().and_then(std::sync::Weak::upgrade),
+                        remote_host: remote_host.clone(),
                         personalization: personalization.clone(),
                         schedules: schedules.clone(),
                     };

@@ -6,11 +6,13 @@ publish = false
 default-run = "astrion-headless"
 
 [workspace]
-members = ["linux-sandbox"]
+members = ["linux-sandbox", "remote-relay", "remote-device"]
 default-members = [".", "linux-sandbox"]
 resolver = "3"
 
 [dependencies]
+astrion-remote-device = { path = "remote-device" }
+tower = { version = "0.5", features = ["util"] }
 axum = { version = "0.8", features = ["multipart"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 base64 = "0.22"
@@ -71,3 +73,7 @@ path = "../test/2026-11-24_Rust后端/storage_stats_contract.rs"
 [[test]]
 name = "write_file_contract"
 path = "../test/2026-11-24_Rust后端/write_file_contract.rs"
+
+[[test]]
+name = "workspace_source_id"
+path = "../test/2026-12-02_AstrionRemote/workspace_source_id.rs"

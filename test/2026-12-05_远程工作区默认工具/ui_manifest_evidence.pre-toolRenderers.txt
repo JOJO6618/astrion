@@ -1,0 +1,33 @@
+Frontend build/manifest evidence for remote default-switch UI acceptance
+Generated: 2026-12-05 (worktree feat-astrion-remote)
+
+Frontend directory:
+/Users/jojo/Desktop/agents/正在修复中/agents/.astrion/worktrees/feat-astrion-remote-2c554e8e/static/dist
+
+Build entry:
+npm run build --silent -- --emptyOutDir
+Build log:
+backend-rust/target/remote-default-switch-ui-build.log
+Build result: exit 0; vite 5.4.21; 1454 modules transformed; built in 7.11s.
+
+Manifest:
+static/dist/.vite/manifest.json
+sha256 a24512697e8b1492cf39d8df114048153b5b7c54b6a78965cc80f64ce08943bd
+manifest_entries 120
+
+Entry styles:
+static/dist/.vite/entry-styles.json
+sha256 c4b3a352b589ccc32d3931d402c1c89ea3892b645fb6d781b1f584d759e1f0df
+assemblies:
+  /static/style.css -> style-54d4ef42eb.css
+  /static/browser-window.css -> browser-window-e353003da6.css
+
+Referenced-resource check:
+All manifest `file`/`css`/`assets` paths exist; all `imports`/`dynamicImports` keys resolve in manifest; all @import targets in both entry-styles assemblies exist.
+missing_refs 0
+
+Source freshness:
+No file under static/src is newer than static/dist/.vite/manifest.json.
+Manifest mtime: 2026-12-05 15:51:23
+entry-styles mtime: 2026-12-05 15:51:24
+Latest static/src mtime checked: 2026-12-05 15:28:05

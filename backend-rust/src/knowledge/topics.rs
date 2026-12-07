@@ -53,7 +53,7 @@ pub(crate) fn lock() -> Result<MutexGuard<'static, ()>, String> {
     TOPIC_IO.lock().map_err(|_| "项目记忆暂时无法访问。".into())
 }
 
-fn directory(knowledge: &Knowledge, create: bool) -> io::Result<Option<Dir>> {
+pub(super) fn directory(knowledge: &Knowledge, create: bool) -> io::Result<Option<Dir>> {
     let mut current = None;
     for name in ["memory", &knowledge.memory_namespace, "topics"] {
         let parent = current.as_ref().unwrap_or(&knowledge.data);
@@ -108,16 +108,10 @@ fn windows_alias(_: &str) -> bool {
     false
 }
 
-fn topic_id(filename: &str) -> Option<&str> {
+pub(super) fn topic_id(filename: &str) -> Option<&str> {
     filename
         .strip_suffix(".md")
         .filter(|name| filename != MIGRATION_NOTICE && safe_topic_name(name))
-}
-
-pub(super) fn index(knowledge: &Knowledge) -> Vec<String> {
-    let Ok(_lock) = lock() else { return Vec::new() };
-    directory(knowledge, false).ok().flatten()
-        .map_or_else(Vec::new, |dir| super::prompt::topic_lines(&dir, topic_id))
 }
 
 fn name_and_filename(arguments: &Value) -> Result<(&str, String), String> {

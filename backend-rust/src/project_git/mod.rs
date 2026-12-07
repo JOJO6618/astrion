@@ -2,12 +2,16 @@
 //! under the host's authentication and CSRF layer.
 
 mod discovery;
+mod view;
+pub(crate) use view::{command, repository_root};
+pub(crate) use view::command::{GitError, GitResult, canonicalize};
 mod history;
 mod review_tools;
 mod reviews;
 pub(crate) mod runner;
 mod workspace;
 
+pub(crate) use view::shared_git;
 pub use workspace::workspace_router;
 
 use crate::{
@@ -53,31 +57,6 @@ struct Workspace {
 
 type Reply = (StatusCode, Json<Value>);
 type ParsedQuery = Result<Query<Params>, QueryRejection>;
-pub(crate) type GitResult<T> = Result<T, GitError>;
-
-#[derive(Debug)]
-pub(crate) struct GitError(pub(crate) String);
-
-impl std::fmt::Display for GitError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for GitError {}
-
-impl From<&str> for GitError {
-    fn from(message: &str) -> Self {
-        Self(message.to_owned())
-    }
-}
-
-impl From<io::Error> for GitError {
-    fn from(error: io::Error) -> Self {
-        Self(error.to_string())
-    }
-}
-
 impl ProjectGit {
     pub fn new(
         workspace_id: impl Into<String>,
@@ -166,24 +145,6 @@ fn canonical_directory(path: &Path) -> io::Result<PathBuf> {
             io::ErrorKind::NotADirectory,
             "Expected a directory",
         ));
-    }
-    Ok(path)
-}
-
-pub(crate) fn canonicalize(path: &Path) -> io::Result<PathBuf> {
-    let path = path.canonicalize()?;
-    // Keep the same Windows path spelling as the legacy workspace/repository IDs.
-    #[cfg(windows)]
-    if let Some(path) = path.to_str() {
-        if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
-            return Ok(PathBuf::from(format!(r"\\{share}")));
-        }
-        if let Some(disk) = path
-            .strip_prefix(r"\\?\")
-            .filter(|disk| disk.as_bytes().get(1) == Some(&b':'))
-        {
-            return Ok(PathBuf::from(disk));
-        }
     }
     Ok(path)
 }

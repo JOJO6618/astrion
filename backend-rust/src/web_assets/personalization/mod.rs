@@ -194,7 +194,7 @@ impl Personalization {
                 let mut result = json!({"success":true,"message":"个性化设置已更新。",
                     "updated_field":field,"old_value":config[field],"updated_value":value});
                 if field == "theme" {
-                    result["theme_changed"] = json!(true);
+                    result["theme_changed"] = json!(config[field] != value);
                     result["new_theme"] = json!(value);
                 }
                 Ok(result)

@@ -1,0 +1,21 @@
+Astrion standalone Runner + Host A media/project E2E: PASS
+runner_packaged_binary=backend-rust/target/runner-project-knowledge/astrion-remote-0.1.0-project-knowledge-media-aarch64-apple-darwin
+runner_binary_sha256=d4e1514721608ea5d3111db7ca44c58e4db4c4cf0d75efe9d012b4dd72e69311
+relay_synthetic_account=ok
+runner_cli_pair_approve_share_two_workspaces_run=ok
+host_pair_online=ok
+host_sees_runner_two_workspaces=ok
+view_image_remote_result=ok
+model_image_bytes_match_runner_b=ok
+runner_b_png_bytes=787072
+runner_b_png_chunks=2
+recall_project_memory_reads_runner_b=ok
+update_project_memory_creates_runner_directory_topic=ok
+host_a_created_topic_absent=ok
+host_a_existing_topic_unchanged=ok
+runner_a_source_image_unchanged=ok
+runner_b_source_image_unchanged=ok
+host_a_same_name_image_unchanged=ok
+runner_a_topic_unchanged=ok
+runner_b_topic_unchanged=ok
+fake_model_errors=0

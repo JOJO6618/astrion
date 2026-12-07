@@ -83,7 +83,7 @@ impl Runtime {
         workspace: &RegisteredWorkspace,
         metadata: Map<String, Value>,
     ) -> Result<Value, RuntimeError> {
-        let store = self.store()?;
+        let mut store = self.store()?;
         if store.workspaces.get(&workspace.id) != Some(&workspace.path) {
             return Err(RuntimeError::new(409, "Workspace binding has changed"));
         }
@@ -97,6 +97,6 @@ impl Runtime {
             .ok_or_else(|| RuntimeError::storage("Invalid new conversation metadata"))?
             .extend(overrides);
         let doc = LegacyDocument::from_value(raw).map_err(legacy_error)?;
-        Self::persist_new_session(&store, &workspace.id, doc)
+        Self::persist_new_session(&mut store, &workspace.id, doc)
     }
 }

@@ -554,10 +554,6 @@ export function usePersonalizationContext(activeSection: Ref<SettingsSection>) {
     personalization.updateField({ key: 'deep_compress_trigger_tokens', value: null });
   };
 
-  const toggleCategory = (categoryId: string) => {
-    personalization.toggleDefaultToolCategory(categoryId);
-  };
-
   const blockDisplayOptions = [
     {
       id: 'traditional',
@@ -777,7 +773,6 @@ export function usePersonalizationContext(activeSection: Ref<SettingsSection>) {
     subAgentSettingsError,
     themeLabel,
     themeOptions,
-    toggleCategory,
     toggleGoalTokenLimit,
     toggleUpdating,
     toolCategories,

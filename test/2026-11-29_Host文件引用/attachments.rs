@@ -231,7 +231,7 @@ async fn host_file_grant_is_activated_only_when_guidance_is_consumed() {
     {
         let store = fixture.runtime.store().unwrap();
         let consumed =
-            guidance::consume(&store, &store.tasks[&task], &[], super::super::now()).unwrap();
+            guidance::consume(&store, &store.tasks[&task], &[], super::super::now(), false).unwrap();
         drop(consumed);
     }
     assert_eq!(

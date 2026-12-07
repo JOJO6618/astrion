@@ -53,16 +53,18 @@ export class BrowserTabs {
     if (section) return this.createInternal(section, options);
     const owner = options.owner || manager.main?.owner, profile = options.profile || manager.main?.profile;
     if ([...manager.tabs.values()].filter(tab => tab.owner === owner).length >= 48 && !options.id) throw new Error('browser_tab_limit');
+    const preferences = { ...SECURE_WEB_PREFERENCES, session: profile.session };
+    if (!options.remote) preferences.preload = passwordPreload;
     const view = new WebContentsView({
       ...(options.nativeOptions?.webContents ? { webContents: options.nativeOptions.webContents } : {}),
-      webPreferences: { ...SECURE_WEB_PREFERENCES, session: profile.session, preload: passwordPreload }
+      webPreferences: preferences
     });
     // 先给出真实尺寸再隐藏：隐藏后再 setBounds 不会传到渲染进程，后台标签（AI 操作）的视口会是 0×0。
     view.setBounds(manager.boundsFor(owner) || { x: 0, y: 0, width: 1280, height: 800 });
     view.setVisible(false);
     // 网页使用 Chromium 的默认画布，透明页面不会透出应用主题底色。
     const tab = { id: options.id || randomUUID(), owner, profile, view, title: '', favicon: '', url: url || options.targetURL || 'about:blank', error: '', find: null,
-      suspended: false, textDocument: false,
+      suspended: false, textDocument: false, remote: options.remote === true,
       pendingURL: options.targetURL || '', committedDocument: false, retiredDownload: false,
       closeOnDownload: !!options.nativeOptions || (!!url && url !== 'about:blank'),
       openingDownload: options.openingDownload,
@@ -144,8 +146,8 @@ export class BrowserTabs {
       try { if (isLocalFile(wc.getURL())) manualNavigationURL(destination); else navigationURL(destination); } catch { return { action: 'deny' }; }
       if ((!manager.hostFor(tab.owner) && !manager.ai?.drivers.has(tab.id)) || [...manager.tabs.values()].filter(row => row.owner === owner).length >= 48) return { action: 'deny' };
       // Adopted popups are browser tabs: keep their lifetime independent of the opener.
-      return { action: 'allow', outlivesOpener: true, overrideBrowserWindowOptions: { webPreferences: { ...SECURE_WEB_PREFERENCES, session: profile.session, preload: passwordPreload } },
-        createWindow: nativeOptions => this.create(null, { owner: tab.owner, profile, nativeOptions,
+      return { action: 'allow', outlivesOpener: true, overrideBrowserWindowOptions: { webPreferences: preferences },
+        createWindow: nativeOptions => this.create(null, { owner: tab.owner, profile, nativeOptions, remote: tab.remote,
           targetURL: destination, openingDownload: tab.aiDownload }).view.webContents };
     });
     wc.once('destroyed', () => { if (tab.view !== view) return; manager.ai?.release(tab); this.remove(tab); });
@@ -208,6 +210,7 @@ export class BrowserTabs {
     if (manager.disposed) return;
     const tabs = [...manager.tabs.values()].filter(tab => tab.owner === owner);
     if (!tabs.length) { if (fallbackProfile) { delete fallbackProfile.data.owners[owner]; fallbackProfile.save(); } return; }
+    if (tabs[0].remote) return;
     const profile = tabs[0].profile;
     profile.data.owners[owner] = { urls: tabs.map(tab => tab.url), active: tabs.findIndex(tab => tab.id === manager.selected.get(owner)), at: Date.now() };
     const owners = Object.keys(profile.data.owners).sort((a, b) => profile.data.owners[b].at - profile.data.owners[a].at);

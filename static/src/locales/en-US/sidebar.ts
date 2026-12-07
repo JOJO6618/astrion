@@ -2,6 +2,9 @@
 // Used by: static/src/components/sidebar/*, static/src/components/token/TokenDrawer.vue
 export default {
   // ── ConversationSidebar: navigation & conversation history ──
+  shareRemoteWorkspace: 'Share as remote workspace',
+  closeRemoteWorkspace: 'Stop sharing workspace',
+  loadingRemoteSharing: 'Loading sharing status…',
   expandConversations: 'Expand sidebar',
   collapseConversations: 'Collapse sidebar',
   conversationHistory: 'Conversations',

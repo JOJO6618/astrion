@@ -84,6 +84,7 @@ fn preference_ids(value: &Value) -> Option<BTreeSet<String>> {
 enum Root {
     Astrion,
     Agents,
+    Device,
 }
 
 impl Root {
@@ -91,14 +92,19 @@ impl Root {
         match self {
             Self::Astrion => ".astrion",
             Self::Agents => ".agents",
+            Self::Device => "agentskills",
         }
     }
 
     fn path(self, id: &str) -> String {
+        if self == Self::Device { return format!("agentskills/{id}/SKILL.md"); }
         format!("{}/skills/{id}/SKILL.md", self.parent())
     }
 
     fn open(self, knowledge: &Knowledge) -> io::Result<Option<Dir>> {
+        if self == Self::Device {
+            return if knowledge.device_skills { optional_dir(&knowledge.data, "agentskills") } else { Ok(None) };
+        }
         let Some(parent) = optional_dir(&knowledge.workspace, self.parent())? else {
             return Ok(None);
         };
@@ -274,7 +280,7 @@ fn catalog<'a>(knowledge: &Knowledge, query: Option<&Query<'a>>) -> Result<Vec<S
     };
     let mut entries: Vec<Skill<'a>> = Vec::new();
     let mut indexes: HashMap<String, usize> = HashMap::new();
-    for source in [Root::Astrion, Root::Agents] {
+    for source in [Root::Device, Root::Astrion, Root::Agents] {
         if source == Root::Agents && !settings.scan_project_agents {
             break;
         }
@@ -288,7 +294,7 @@ fn catalog<'a>(knowledge: &Knowledge, query: Option<&Query<'a>>) -> Result<Vec<S
                 continue;
             };
             if let Some(index) = indexes.get(&id) {
-                entries[*index].conflict = true;
+                if entries[*index].root != Root::Device { entries[*index].conflict = true; }
                 continue;
             }
             let meta = Frontmatter::parse(&file.text, true);
@@ -394,7 +400,7 @@ pub(super) fn read(knowledge: &Knowledge, arguments: &Value) -> Result<Value, St
 fn normalize(name: &str) -> String {
     let clean = name.trim().replace('\\', "/");
     let mut name = clean.trim_matches('/');
-    for prefix in [".astrion/skills/", ".agents/skills/"] {
+    for prefix in [".astrion/skills/", ".agents/skills/", "agentskills/"] {
         if name
             .get(..prefix.len())
             .is_some_and(|part| part.eq_ignore_ascii_case(prefix))

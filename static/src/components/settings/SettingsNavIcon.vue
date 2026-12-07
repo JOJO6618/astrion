@@ -24,6 +24,7 @@ const ICON_FILES: Record<string, string> = {
   chat: 'message-circle-more',
   'quick-chat': 'zap',
   workspace: 'folder-open',
+  remote: 'screen-share',
   search: 'globe',
   tools: 'wrench',
   mcp: 'mcp-logo',

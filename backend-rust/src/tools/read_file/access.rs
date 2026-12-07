@@ -65,7 +65,7 @@ pub(in crate::tools) struct Workspace {
 }
 
 impl Workspace {
-    pub(super) fn attachment(path: &Path, data: &Path, identity: Option<[u64; 2]>) -> io::Result<Self> {
+    pub(in crate::tools) fn attachment(path: &Path, data: &Path, identity: Option<[u64; 2]>) -> io::Result<Self> {
         let parent = path.parent().filter(|_| path.is_absolute()).ok_or(ErrorKind::InvalidInput)?;
         let name = path.file_name().ok_or(ErrorKind::InvalidInput)?;
         let mut workspace = Self::open(parent, data)?;
@@ -80,15 +80,14 @@ impl Workspace {
     pub(in crate::tools) fn attachment_identity(&self) -> Option<[u64; 2]> {
         self.attachment.as_ref().map(|(_, identity)| *identity)
     }
-    pub(super) fn open_project_memory(project: &Path, data_dir: &Path, create: bool) -> io::Result<Self> {
-        let namespace = crate::knowledge::workspace_namespace(project)?;
+    pub(in crate::tools) fn open_memory_namespace(namespace: String, data_dir: &Path, create: bool, ensure_dir: impl Fn(&Dir, &str) -> io::Result<Dir>) -> io::Result<Self> {
         let data_path = data_dir.to_path_buf();
         let data = open_startup_directory(&data_path)?;
         let private_identity = Identity::of(&data.dir_metadata()?);
         let mut directory = data;
         for name in ["memory", namespace.as_str()] {
             directory = if create {
-                crate::knowledge::storage::ensure_dir(&directory, name)?
+                ensure_dir(&directory, name)?
             } else {
                 directory.open_dir_nofollow(name)?
             };
@@ -101,6 +100,19 @@ impl Workspace {
     pub fn open(workspace: &Path, data_dir: &Path) -> io::Result<Self> {
         let startup_path = std::path::absolute(workspace)?;
         let canonical_path = startup_path.canonicalize()?;
+        Self::open_resolved(startup_path, canonical_path, data_dir)
+    }
+
+    /// A published root was canonicalized when its owner registered it. Walk that
+    /// exact name without following links introduced since publication.
+    pub(in crate::tools) fn open_registered(root: &Path, data_dir: &Path) -> io::Result<Self> {
+        if !root.is_absolute() {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        Self::open_resolved(root.to_owned(), root.to_owned(), data_dir)
+    }
+
+    fn open_resolved(startup_path: PathBuf, canonical_path: PathBuf, data_dir: &Path) -> io::Result<Self> {
         let data_path = data_dir.canonicalize()?;
         if canonical_path.parent().is_none()
             || canonical_path.starts_with(&data_path)
@@ -191,7 +203,7 @@ impl Workspace {
         Ok(path)
     }
 
-    pub(super) fn open_regular(&self, path: &Path) -> io::Result<File> {
+    pub(in crate::tools) fn open_regular(&self, path: &Path) -> io::Result<File> {
         let name = path.file_name().ok_or(ErrorKind::IsADirectory)?;
         let parent = self.open_parent(path, false)?;
         let file = parent.open_with(name, &file_options())?;

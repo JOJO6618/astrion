@@ -42,7 +42,7 @@ fn git(repo: &Path, args: &[&str]) -> String {
         .arg(repo)
         .args(args)
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", crate::project_git::runner::NULL_DEVICE)
+        .env("GIT_CONFIG_GLOBAL", crate::project_git::command::NULL_DEVICE)
         .env("GIT_AUTHOR_NAME", "Fixture")
         .env("GIT_AUTHOR_EMAIL", "fixture@local.invalid")
         .env("GIT_COMMITTER_NAME", "Fixture")
@@ -59,6 +59,21 @@ fn git(repo: &Path, args: &[&str]) -> String {
 
 fn target(data: Value) -> Target {
     serde_json::from_value(data).unwrap()
+}
+
+#[test]
+fn remote_worktree_resolves_git_spelling_under_the_registered_root() {
+    let temp = Temp::new();
+    let root = temp.repo().canonicalize().unwrap();
+    let git_root = crate::project_git::command::path_spelling(&root);
+    let tree = Worktree::new(&root).unwrap().prepare_shared(
+        target(json!({"action":"create","branch_name":"remote-test","start_ref":"HEAD","include_uncommitted":false})),
+        &git_root,
+    ).unwrap();
+    let relative = tree.directory.strip_prefix(&git_root).unwrap();
+    let resolved = crate::tools::shared_worktree::execution_root(&root, &json!({"worktree":relative})).unwrap();
+    assert_eq!(resolved, root.join(relative));
+    assert_eq!(crate::project_git::command::path_spelling(&resolved), tree.directory);
 }
 
 #[test]
@@ -262,3 +277,9 @@ fn unsafe_refs_and_untracked_path_conflicts_preserve_the_source() {
 
 #[path = "../2026-11-27_Rust工作树活动退出/worktree_exit_contract.rs"]
 mod exit_contract;
+
+#[path = "../2026-12-06_RemoteWindowsVerification/worktree.rs"]
+mod portable_marker_regressions;
+
+#[path = "../2026-12-06_RemoteFileResources/shared_entry.rs"]
+mod main_sync_remote_entry;

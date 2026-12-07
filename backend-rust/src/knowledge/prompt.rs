@@ -50,7 +50,9 @@ impl Knowledge {
     }
 
     pub(crate) fn prompt_project_memory(&self) -> Vec<String> {
-        super::topics::index(self)
+        let Ok(_lock) = super::topics::lock() else { return Vec::new() };
+        super::topics::directory(self, false).ok().flatten()
+            .map_or_else(Vec::new, |dir| topic_lines(&dir, super::topics::topic_id))
     }
 
     pub(crate) fn prompt_workspace_memory(&self) -> io::Result<WorkspaceMemory> {

@@ -48,7 +48,7 @@ export class BrowserRetention {
       for (const owner of Object.keys(profile.data.owners)) requested.set(owner, null);
     }
     for (const tab of manager.tabs.values()) {
-      if (tab.view && !tab.view.webContents.isDestroyed()) requested.set(tab.owner, this.visits.get(tab.owner) || 0);
+      if (!tab.remote && tab.view && !tab.view.webContents.isDestroyed()) requested.set(tab.owner, this.visits.get(tab.owner) || 0);
     }
     if (!requested.size) return;
     const owners = [...requested].map(([owner, visit]) => {
@@ -108,6 +108,18 @@ export class BrowserRetention {
     const popout = this.manager.popouts.get(owner);
     if (popout && !popout.window.isDestroyed()) popout.window.close();
   }
+  forgetRemoteOwner(owner, username) {
+    const manager = this.manager;
+    manager.ai.deleteOwner(owner);
+    for (const tab of manager.tabs.values()) if (tab.owner === owner) this.remove(tab);
+    manager.selected.delete(owner);
+    this.visits.delete(owner);
+    const profile = manager.profiles.get(username);
+    if (profile) manager.profileFeatures(profile)?.cancelDownloads(owner);
+    this.residencyChanged();
+    manager.layout();
+    manager.publish();
+  }
   releaseOwner(owner) {
     this.manager.ai.cancelOwner(owner);
     if (!this.suspendOwner(owner)) return;
@@ -134,7 +146,7 @@ export class BrowserRetention {
   }
   resume(tab) {
     if (!tab?.suspended) return tab;
-    const fresh = this.manager.registry.create(tab.url, { id: tab.id, owner: tab.owner, profile: tab.profile, select: false });
+    const fresh = this.manager.registry.create(tab.url, { id: tab.id, owner: tab.owner, profile: tab.profile, select: false, remote: tab.remote });
     Object.assign(fresh, { title: tab.title, favicon: tab.favicon, restored: true, zoom: tab.zoom || 1 });
     fresh.view.webContents.setZoomFactor(fresh.zoom);
     return fresh;

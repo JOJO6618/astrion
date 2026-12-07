@@ -170,6 +170,9 @@ fn native_write_and_grouped_edit_match_python_fixtures() {
         if cfg!(windows) {
             expected["path"] = expected["path"].as_str().unwrap().replace('/', "\\").into();
         }
+        if expected["success"] == true {
+            expected["file_size"] = json!(fs::metadata(fixture.workspace.join(path)).unwrap().len());
+        }
         assert_eq!(actual, expected, "{}", case["name"]);
         let read = fixture.reader.execute(&json!({"path":path,"type":"read"}));
         assert_eq!(read["content"], case["after"], "{}", case["name"]);
@@ -430,4 +433,23 @@ fn preserves_python_edit_input_limit_and_allows_large_overwrite() {
     assert_success(&result);
     assert_eq!(result["original_file"], Value::Null);
     assert_eq!(fs::read_to_string(path).unwrap(), "new");
+}
+
+#[test]
+fn remote_read_does_not_authorize_local_overwrite_after_disconnect() {
+    let fixture = Fixture::new();
+    fs::write(fixture.workspace.join("runtime-storage/personalization.json"), br#"{"require_read_before_edit":true}"#).unwrap();
+    fixture.put("same.txt", "local");
+    let args = json!({"file_path":"same.txt","content":"replacement"});
+    let connect = |disconnected: bool| exchange("connect_remote_workspace", &json!({}), &json!({"success":true,"disconnected":disconnected}));
+    let read = exchange("read_file", &json!({"path":"same.txt"}), &json!({"success":true,"path":"same.txt"}));
+    let mut history = connect(false);
+    history.extend(read.clone());
+    history.extend(connect(true));
+    assert_eq!(fixture.call(WRITE_NAME, &args, &history)["enforcement"], "read_before_edit_required");
+    let marked = exchange("read_file", &json!({"path":"same.txt"}), &json!({"success":true,"path":"same.txt","remote_source":{"device":"B"}}));
+    assert_eq!(fixture.call(WRITE_NAME, &args, &marked)["enforcement"], "read_before_edit_required");
+    assert_eq!(fs::read_to_string(fixture.workspace.join("same.txt")).unwrap(), "local");
+    history.extend(read);
+    assert_success(&fixture.call(WRITE_NAME, &args, &history));
 }

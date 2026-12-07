@@ -2,8 +2,8 @@ use serde_json::{Map, Value, json};
 
 use super::transaction::TOO_LARGE;
 
-pub(super) const MAX_GROUPS: usize = 100;
-pub(super) const MAX_INPUT_BYTES: u64 = 10 * 1024 * 1024;
+pub(in crate::tools) const MAX_GROUPS: usize = 100;
+pub(in crate::tools) const MAX_INPUT_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_REPLACEMENT_CHARS: u64 = 9_999_999_999;
 
 pub(super) struct EditReport {

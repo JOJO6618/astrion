@@ -292,6 +292,12 @@
                       >
                         <span>{{ $t('sidebar.revealInFolder') }}</span>
                       </button>
+                      <RemoteWorkspaceMenuItem
+                        v-if="workspaceKind === 'workspace' && openWorkspaceMenuId === ws.workspace_id"
+                        :key="ws.workspace_id"
+                        :workspace-id="ws.workspace_id"
+                        @close="closeWorkspaceMenu"
+                      />
                       <button type="button" @click="startRenameWorkspace(ws)">
                         <span>{{ $t('sidebar.rename') }}</span>
                       </button>
@@ -1036,6 +1042,7 @@ defineOptions({ name: 'ConversationSidebar' });
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { t } from '@/locales';
+import RemoteWorkspaceMenuItem from './RemoteWorkspaceMenuItem.vue';
 import { useUiStore } from '@/stores/ui';
 import { useConversationStore } from '@/stores/conversation';
 import { usePersonalizationStore } from '@/stores/personalization';

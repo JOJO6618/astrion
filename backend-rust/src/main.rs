@@ -59,10 +59,10 @@ async fn serve() -> io::Result<()> {
     let paths = host_paths::HostPaths::resolve(&config.data, config.static_root.as_deref())?;
     let _writer = InstanceLock::acquire(&config.data)?;
     let listener = TcpListener::bind(config.address()).await?;
+    let registry = astrion_headless::workspace_catalog::manage::WorkspaceRegistry::new(
+        paths.workspace_config.clone(), paths.resources.clone(),
+    );
     if config.web {
-        let registry = astrion_headless::workspace_catalog::manage::WorkspaceRegistry::new(
-            paths.workspace_config.clone(), paths.resources.clone(),
-        );
         // A non-writable home may prevent creating Default. Keep serving the
         // normal empty-workspace screen; never replace an unreadable catalog.
         let _ = registry.ensure_default_workspace();
@@ -72,8 +72,10 @@ async fn serve() -> io::Result<()> {
         &paths.workspace_config,
         &paths.resources,
     )?;
+    let remote_host = config.web.then(|| astrion_headless::remote_host::RemoteHost::new(&config.data, registry));
     let runtime = Runtime::open(&config.data)
         .map_err(io::Error::other)?
+        .with_remote_host(remote_host.clone())
         .with_pricing(paths.resources.join("config"));
     runtime.configure_host_processes(&paths.deploy).map_err(io::Error::other)?;
     runtime.configure_desktop_browser(desktop_browser).map_err(io::Error::other)?;
@@ -181,12 +183,13 @@ async fn serve() -> io::Result<()> {
         token,
         web,
     });
+    let remote = gateway.web.clone().zip(remote_host);
     let project_storage = astrion_headless::project_storage::ProjectStorage::from_env(
         paths.workspace_config.clone(), paths.resources.clone(), config.data.clone(),
     )?;
     let providers = astrion_headless::providers::router(provider_config.clone());
     let desktop_bridge = astrion_headless::desktop_bridge::DesktopBridge::from_env(&config.data).map_err(io::Error::other)?;
-    let routes = if let Some(auth) = &gateway.web {
+    let routes = if let Some((auth, remote)) = &remote {
         let assets = WebAssets::new(
             config
                 .static_root
@@ -194,6 +197,7 @@ async fn serve() -> io::Result<()> {
         )?
         .with_host_data(&config.data);
         host_web::routes(auth, &gateway, &config.data, &paths, &assets, &navigation)?
+            .merge(remote.routes(auth, gateway.runtime.clone()))
             .merge(auth.protect_api(providers))
             .merge(auth.protect_api(astrion_headless::providers::codex_router(provider_config)))
             .merge(auth.protect_api(desktop_bridge.router()))
@@ -224,7 +228,12 @@ async fn serve() -> io::Result<()> {
         "Astrion Rust server listening on {}",
         listener.local_addr()?
     );
+    let remote_worker = remote.map(|(auth, remote)| remote.start(auth, router.clone(), runtime.clone()));
     let result = lifecycle::serve(listener, router, runtime, schedules, catalog, config.model).await;
+    if let Some(worker) = remote_worker {
+        worker.abort();
+        let _ = worker.await;
+    }
     crosspet.shutdown();
     result
 }

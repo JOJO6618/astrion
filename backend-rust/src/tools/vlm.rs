@@ -22,6 +22,31 @@ pub(crate) async fn execute(
     path: String,
     prompt: &Value,
 ) -> Value {
+    let mime = legacy_mime(&path)
+        .filter(|(kind, _)| *kind == "image")
+        .map(|(_, mime)| mime);
+    let warning = mime.is_none();
+    let mime = mime.unwrap_or("image/jpeg");
+    let encoded = tokio::task::spawn_blocking(move || {
+        let (bytes, mime) = read_tool_media(
+            &data, &workspace, &execution, &aliases, &path, "image", mime,
+        )?;
+        Ok::<_, String>((bytes, mime))
+    })
+    .await;
+    let (bytes, mime) = match encoded {
+        Ok(Ok(value)) => value,
+        Ok(Err(error)) => return failed(&error),
+        Err(_) => return failed("读取图片中断。"),
+    };
+    analyze_image(bytes, &mime, prompt, warning).await
+}
+
+pub(crate) async fn analyze(bytes: Vec<u8>, mime: &str, prompt: &Value) -> Value {
+    analyze_image(bytes, mime, prompt, false).await
+}
+
+async fn analyze_image(bytes: Vec<u8>, mime: &str, prompt: &Value, warning: bool) -> Value {
     let Some(prompt) = prompt
         .as_str()
         .map(str::trim)
@@ -32,23 +57,7 @@ pub(crate) async fn execute(
     let Some((endpoint, key, model)) = configuration() else {
         return failed("VLM 配置缺失，请设置 OCR_API_BASE_URL、OCR_API_KEY 和 OCR_MODEL_ID。");
     };
-    let mime = legacy_mime(&path)
-        .filter(|(kind, _)| *kind == "image")
-        .map(|(_, mime)| mime);
-    let warning = mime.is_none();
-    let mime = mime.unwrap_or("image/jpeg");
-    let encoded = tokio::task::spawn_blocking(move || {
-        let (bytes, mime) = read_tool_media(
-            &data, &workspace, &execution, &aliases, &path, "image", mime,
-        )?;
-        Ok::<_, String>(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
-    })
-    .await;
-    let image = match encoded {
-        Ok(Ok(value)) => value,
-        Ok(Err(error)) => return failed(&error),
-        Err(_) => return failed("读取图片中断。"),
-    };
+    let image = format!("data:{mime};base64,{}", STANDARD.encode(bytes));
     let max = std::env::var("OCR_MAX_TOKENS")
         .ok()
         .and_then(|value| value.parse::<u32>().ok())

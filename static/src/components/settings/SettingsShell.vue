@@ -11,6 +11,7 @@ import GeneralTab from './tabs/GeneralTab.vue';
 import PersonalizationSettings from './tabs/PersonalizationSettings.vue';
 import ChatTab from './tabs/ChatTab.vue';
 import QuickEntrySettings from './tabs/QuickEntrySettings.vue';
+import RemoteDeviceSettings from './tabs/RemoteDeviceSettings.vue';
 import WorkspaceTab from './tabs/WorkspaceTab.vue';
 import ToolsTab from './tabs/ToolsTab.vue';
 import McpTab from './tabs/McpTab.vue';
@@ -109,6 +110,7 @@ const SECTION_COMPONENTS: Record<SettingsSection, Component> = {
   chat: ChatTab,
   'quick-chat': QuickEntrySettings,
   workspace: WorkspaceTab,
+  remote: RemoteDeviceSettings,
   search: SearchTab,
   tools: ToolsTab,
   mcp: McpTab,
