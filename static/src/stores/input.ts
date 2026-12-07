@@ -16,7 +16,8 @@ interface InputState {
   goalModeArmed: boolean; // 已就绪：下一条消息作为目标发送
   goalRunning: boolean; // 运行中：目标循环正在进行
   goalProgress: Record<string, any> | null; // 最新进度快照（轮数/token/工具次数/用时/总结等）
-  goalDialogOpen: boolean; // 进度/完成弹窗
+  goalDialogOpen: boolean; // 目标编辑/进度弹窗
+  goalSubmitting: boolean;
 }
 
 export const useInputStore = defineStore('input', {
@@ -34,7 +35,8 @@ export const useInputStore = defineStore('input', {
     goalModeArmed: false,
     goalRunning: false,
     goalProgress: null,
-    goalDialogOpen: false
+    goalDialogOpen: false,
+    goalSubmitting: false
   }),
   actions: {
     setInputMessage(value: string) {

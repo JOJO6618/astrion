@@ -4,6 +4,7 @@ mod retry;
 mod review;
 mod state;
 mod turn;
+mod update;
 
 use std::{fmt, path::Path};
 
@@ -17,6 +18,7 @@ pub use retry::{Dispatch, Finished, GoalFailure, Outcome, RetryTicket};
 pub use review::GoalReviewer;
 pub use state::{ReviewMode, Status};
 pub use turn::{ReviewedTurn, TurnResult};
+pub use update::GoalUpdate;
 
 use policy::{goal_prompt, rejects_interaction, truthy};
 use retry::RecoveryTimers;
@@ -302,7 +304,11 @@ impl Goals {
 
     pub fn prompt_with_access(&self, run: &GoalRun, automatic_full_access: bool) -> Result<Option<Value>, GoalError> {
         self.store.transaction(&run.conversation_id, |transaction| {
-            Ok(run.active(&transaction.state).then(|| goal_prompt(&transaction.state.goal, automatic_full_access)))
+            Ok(run.active(&transaction.state).then(|| {
+                let mut prompt = goal_prompt(&transaction.state.goal, automatic_full_access);
+                prompt["metadata"]["goal_version"] = serde_json::json!(transaction.state.goal_version);
+                prompt
+            }))
         })
     }
 

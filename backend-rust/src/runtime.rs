@@ -805,7 +805,7 @@ impl Runtime {
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
-            guidance::admit(&document, &mut task);
+            let recovered_goal_notices = guidance::admit(&mut document, &mut task);
             if matches!(origin, Origin::User) {
                 let grants = file_attachments::prepare(store, workspace, &conversation_id, payload)?;
                 file_attachments::merge(&mut document["metadata"], grants);
@@ -831,10 +831,12 @@ impl Runtime {
                 emit_user_message(&mut task, text, notice["metadata"].clone());
                 durable.push(notice);
             }
-            for notice in preceding_notices {
+            for notice in preceding_notices.iter().chain(&recovered_goal_notices) {
                 let text = notice["content"].as_str().unwrap_or_default();
                 messages.push(json!({"role":"user","content":text}));
-                emit_user_message(&mut task, text, notice["metadata"].clone());
+                let mut event = user_message_event(text, notice["metadata"].clone());
+                if let Some(id) = notice.get("message_id") { event["message_id"] = id.clone(); }
+                task.emit("user_message", event);
                 durable.push(notice.clone());
             }
             if matches!(origin, Origin::User) && !create
