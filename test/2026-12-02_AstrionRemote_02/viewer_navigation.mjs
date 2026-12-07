@@ -53,14 +53,16 @@ async function runViewer(hostReply) {
 test('the final Host page owns the visible URL and frame URL after a redirect', async () => {
   const view = await runViewer((path) => path === '/' ? [302, '/new?tab=1'] : [200]);
   assert.deepEqual(view.paths, ['/', '/new?tab=1']);
+  // The visible URL commits only after the replacement has mounted.
+  assert.equal(view.location.pathname + view.location.search, mount);
+  view.connectFrame()({ type: 'mounted' });
   assert.equal(view.location.pathname + view.location.search, mount + 'new?tab=1');
   const frame = new URL(view.frames[0].src);
   assert.equal(frame.pathname + frame.search, '/new?tab=1');
   assert.match(frame.hash, /^#astrion-frame=/);
-  assert.equal(view.frames[0].hidden, true);
-  for (const onTimeout of view.timers.values()) onTimeout();
-  assert.equal(view.notice.hidden, false);
-  assert.match(view.status.textContent, /未能加载/);
+  assert.equal(view.frames[0].hidden, false);
+  assert.equal(view.notice.hidden, true);
+  assert.equal(view.timers.size, 0);
 });
 
 test('a redirect loop terminates without installing HTML from a redirect', async () => {

@@ -1,5 +1,6 @@
 // The Relay marks only the tab opened with a device ticket. The view identifier
 // selects a bookmark. Authentication stays in HttpOnly cookies on both servers.
+import { browserLocation } from './browserLocation';
 const viewKey = 'astrion.remote.view';
 const resumeKey = 'astrion.remote.resume';
 const validId = /^conv_(?:\d{8}_\d{6}_\d{3}|import_[a-f0-9]{32})$/;
@@ -29,7 +30,7 @@ export function restoreRemoteConversation() {
     const key = bookmarkKey();
     if (!key || sessionStorage.getItem(resumeKey) !== '1') return;
     sessionStorage.removeItem(resumeKey);
-    if (!['/', '/new'].includes(location.pathname)) return;
+    if (!['/', '/new'].includes(browserLocation.pathname)) return;
     const value: Bookmark | null = JSON.parse(localStorage.getItem(key) || 'null');
     if (!value || !validId.test(value.id) || !['agent', 'chat'].includes(value.mode)) return;
     const path = `${value.mode === 'chat' ? '/chat/' : '/'}${value.id.slice(5)}`;

@@ -7,7 +7,17 @@
     <div class="permission-switcher__group-title">{{ $t('input.remoteEnvironment') }}</div>
     <template v-if="binding">
       <div class="remote-environment__target">{{ binding.device }} · {{ binding.workspace }}</div>
-      <div v-for="group in groups" :key="group.field">
+      <div
+        v-for="group in groups"
+        :key="group.field"
+        class="permission-switcher__group"
+        :class="{
+          'permission-switcher__group--disabled':
+            group.field === 'execution_mode'
+              ? locked
+              : binding.environment.execution_mode === 'direct'
+        }"
+      >
         <div class="permission-switcher__group-title">{{ $t(group.label) }}</div>
         <button
           v-for="option in group.options"
@@ -19,12 +29,21 @@
           :disabled="
             busy ||
             !binding.policy ||
-            (option.value === 'direct' && (!binding.policy.allow_direct || locked)) ||
+            (group.field === 'execution_mode' && locked) ||
+            (option.value === 'direct' && !binding.policy.allow_direct) ||
             (group.field === 'network_access' && binding.environment.execution_mode === 'direct')
           "
           @click="save(group.field, option.value)"
         >
-          <span class="permission-switcher__item-label">{{ $t(option.label) }}</span>
+          <span
+            class="permission-switcher__item-label"
+            :class="{
+              'permission-switcher__item-label--warn':
+                option.value === 'direct' || option.value === 'full'
+            }"
+            >{{ $t(option.label) }}</span
+          >
+          <span class="permission-switcher__item-desc">{{ $t(option.description) }}</span>
           <UiIcon
             v-if="binding.environment[group.field] === option.value"
             name="check"
@@ -49,6 +68,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import UiIcon from '@/components/ui/UiIcon.vue';
 import { t } from '@/locales';
+import { useUiStore } from '@/stores/ui';
+import { usePersonalizationStore } from '@/stores/personalization';
 
 type Environment = { execution_mode: 'sandbox' | 'direct'; network_access: 'restricted' | 'full' };
 type Binding = {
@@ -68,16 +89,28 @@ const groups = [
     field: 'execution_mode',
     label: 'input.executionEnv',
     options: [
-      { value: 'sandbox', label: 'input.executionSandbox' },
-      { value: 'direct', label: 'input.executionFullAccess' }
+      {
+        value: 'sandbox',
+        label: 'input.executionSandbox',
+        description: 'appCore.executionSandboxDesc'
+      },
+      {
+        value: 'direct',
+        label: 'input.executionFullAccess',
+        description: 'appCore.executionDirectDesc'
+      }
     ]
   },
   {
     field: 'network_access',
     label: 'input.networkPermission',
     options: [
-      { value: 'restricted', label: 'appUi.networkRestricted' },
-      { value: 'full', label: 'appUi.networkFull' }
+      {
+        value: 'restricted',
+        label: 'appUi.networkRestricted',
+        description: 'appCore.networkRestrictedDesc'
+      },
+      { value: 'full', label: 'appUi.networkFull', description: 'appCore.networkFullDesc' }
     ]
   }
 ] as const;
@@ -134,6 +167,29 @@ async function save(field: keyof Environment, value: string) {
   if (!current || !current.policy || busy.value || current.environment[field] === value) return;
   const signal = start();
   try {
+    const personalization = usePersonalizationStore();
+    if (
+      field === 'execution_mode' &&
+      value === 'direct' &&
+      !personalization.form.full_access_warning_dismissed
+    ) {
+      let dismissWarning = false;
+      const confirmed = await useUiStore().requestConfirm({
+        title: t('appUi.fullAccessWarningTitle'),
+        message: t('appUi.fullAccessWarningMessage'),
+        confirmText: t('appUi.fullAccessWarningConfirm'),
+        cancelText: t('appUi.fullAccessWarningCancel'),
+        confirmVariant: 'danger',
+        checkboxLabel: t('appUi.fullAccessWarningRemember'),
+        onCheckboxChange: (checked) => {
+          dismissWarning = checked;
+        }
+      });
+      if (signal.aborted || !confirmed || props.locked) return;
+      if (dismissWarning)
+        personalization.updateField({ key: 'full_access_warning_dismissed', value: true });
+    }
+    if (signal.aborted || (field === 'execution_mode' && props.locked)) return;
     const updated = await request(endpoint.value, signal, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },

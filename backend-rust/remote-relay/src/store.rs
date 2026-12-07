@@ -8,6 +8,8 @@ use std::{
     time::Duration,
 };
 
+pub(crate) const SESSION_IDLE_SECONDS: i64 = 30 * 24 * 60 * 60;
+
 #[derive(Clone)]
 pub struct Registry(Arc<Mutex<Connection>>);
 
@@ -163,13 +165,17 @@ impl Registry {
         db.execute("DELETE FROM sessions WHERE expires<=?", [now()])?;
         db.execute(
             "INSERT INTO sessions VALUES(?,?,?)",
-            params![hash(&token), owner, now() + 43200],
+            params![hash(&token), owner, now() + SESSION_IDLE_SECONDS],
         )?;
         Ok(token)
     }
     pub(crate) fn user(&self, headers: &HeaderMap) -> Result<User> {
         let id = cookie(headers, "__Host-astrion_relay").ok_or_else(unauthorized)?;
-        self.db()?.query_row("SELECT a.id,a.name,a.admin FROM accounts a JOIN sessions s ON s.owner=a.id WHERE s.code=? AND s.expires>?",params![hash(id),now()],|r|Ok(User{id:r.get(0)?,name:r.get(1)?,admin:r.get(2)?})).optional()?.ok_or_else(unauthorized)
+        let db = self.db()?;
+        let current = now();
+        let user = db.query_row("SELECT a.id,a.name,a.admin FROM accounts a JOIN sessions s ON s.owner=a.id WHERE s.code=? AND s.expires>?",params![hash(id),current],|r|Ok(User{id:r.get(0)?,name:r.get(1)?,admin:r.get(2)?})).optional()?.ok_or_else(unauthorized)?;
+        db.execute("UPDATE sessions SET expires=? WHERE code=? AND expires>?", params![current+SESSION_IDLE_SECONDS,hash(id),current])?;
+        Ok(user)
     }
     pub(crate) fn logout(&self, headers: &HeaderMap) -> Result<()> {
         if let Some(id) = cookie(headers, "__Host-astrion_relay") {
@@ -196,3 +202,7 @@ pub(crate) fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> 
     }
     found
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-07_RemotePermissionsNavigation/relay_sessions.rs"]
+mod remote_idle_tests;

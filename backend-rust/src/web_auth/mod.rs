@@ -363,8 +363,17 @@ async fn guard(
             {
                 req.extensions_mut().insert(authenticated.browser.clone());
             }
+            let renewal = prior.authenticated.then(|| prior.session.as_ref().filter(|s|s.persistent())
+                .and(prior.id.as_deref()).map(|id| app.cookie(Some(id), Some(WEB_SESSION_LIFETIME)))).flatten();
             req.extensions_mut().insert(prior);
-            next.run(req).await
+            let mut response = next.run(req).await;
+            if let Some(cookie) = renewal {
+                let prefix = format!("{}=", app.0.cookie_name);
+                if !response.headers().get_all(SET_COOKIE).iter().any(|value|value.to_str().is_ok_and(|v|v.starts_with(&prefix))) {
+                    response.headers_mut().append(SET_COOKIE, cookie);
+                }
+            }
+            response
         }
     };
     let response = if matches!(gate, Gate::Api | Gate::Page) {

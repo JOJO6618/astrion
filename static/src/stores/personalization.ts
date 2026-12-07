@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { browserLocation } from '@/utils/browserLocation';
 import { t, currentLocale, setLocale } from '@/locales';
 import { useModelStore } from './model';
 import { applyThemeKey } from '@/utils/theme';
@@ -1226,16 +1227,16 @@ export const usePersonalizationStore = defineStore('personalization', {
           payload = null;
         }
         if (resp.ok && (!payload || payload.success !== false)) {
-          window.location.replace(`/login?logged_out=1&ts=${Date.now()}`);
+          browserLocation.replace(`/login?logged_out=1&ts=${Date.now()}`);
           return;
         }
         // 接口失败时，走 GET /logout 做兜底清理
-        window.location.replace(`/logout?ts=${Date.now()}`);
+        browserLocation.replace(`/logout?ts=${Date.now()}`);
       } catch (error: any) {
         console.error('退出登录失败:', error);
         this.error = error?.message || t('stores.logoutFailedRetry');
         // 兜底：直接访问 GET /logout
-        window.location.replace(`/logout?ts=${Date.now()}`);
+        browserLocation.replace(`/logout?ts=${Date.now()}`);
       }
     },
     persistExperiments() {

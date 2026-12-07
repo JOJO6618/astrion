@@ -8,6 +8,7 @@
 // 2. 浏览器：保持原有 fetch → blob → a.download 行为不变。
 
 import { isDesktopShell } from '@/utils/desktopPlatform';
+import { browserLocation } from '@/utils/browserLocation';
 
 export interface WorkspaceDownloadOptions {
   /** 工作区相对路径 */
@@ -133,8 +134,8 @@ export async function downloadApplicationFile(
   url: string,
   filename: string
 ): Promise<WorkspaceDownloadOutcome> {
-  const target = new URL(url, window.location.href);
-  if (target.origin !== window.location.origin)
+  const target = new URL(url, browserLocation.href);
+  if (target.origin !== browserLocation.origin)
     return { status: 'failed', error: 'invalid export URL' };
   if (isDesktopShell()) {
     try {

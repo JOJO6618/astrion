@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { browserLocation } from '@/utils/browserLocation';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { t } from '@/locales';
 import { isDesktopShell } from '@/utils/desktopPlatform';
@@ -59,7 +60,7 @@ async function disable() {
     if (disposed) return;
     if (!response.ok || !data.success) throw new Error(data.error || t('auth.serviceUnavailable'));
     password.value = '';
-    window.location.assign('/login');
+    browserLocation.assign('/login');
   } catch (err) {
     if (!disposed) error.value = err instanceof Error ? err.message : t('auth.networkErrorRetry');
   } finally {

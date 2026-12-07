@@ -329,13 +329,14 @@ async fn loopback_login_rotates_and_logout_revokes() {
     assert_eq!(response.status(), StatusCode::OK);
     let set_cookie = response.headers()[SET_COOKIE].to_str().unwrap();
     assert!(set_cookie.starts_with(&format!("agents_session_{}=r1.", site.address.port())));
-    for attribute in ["Path=/", "Max-Age=43200", "HttpOnly", "SameSite=Strict"] {
-        assert!(set_cookie.contains(attribute));
+    for attribute in ["Path=/", "Max-Age=2592000", "HttpOnly", "SameSite=Strict"] {
+        assert!(set_cookie.contains(attribute), "missing {attribute}: {set_cookie}");
     }
     let session = issued_cookie(&response);
+    let checked = site.session(&session);
     let now = std::time::Instant::now();
-    assert!(!site.session(&session).is_expired(now));
-    assert!(site.session(&session).is_expired(now + WEB_SESSION_LIFETIME));
+    assert!(!checked.is_expired(now));
+    assert!(checked.is_expired(now + WEB_SESSION_LIFETIME));
     assert_eq!(
         response.json::<Value>().await.unwrap()["workspace_required"],
         false
