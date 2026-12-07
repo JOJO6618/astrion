@@ -12,13 +12,36 @@
       {{ $t('goal.retryAt', { time: retryTime }) }}
     </div>
     <footer class="goal-window__actions">
-      <button v-if="resumable" type="button" :disabled="taskBusy" @click="$emit('continue')">
+      <button
+        v-if="!terminal"
+        type="button"
+        :disabled="input.goalSubmitting"
+        @click="input.goalDialogOpen = true"
+      >
+        {{ $t('goal.edit') }}
+      </button>
+      <button
+        v-if="resumable"
+        type="button"
+        :disabled="taskBusy || input.goalSubmitting"
+        @click="$emit('continue')"
+      >
         {{ $t('goal.resume') }}
       </button>
-      <button v-if="progress?.status === 'retrying'" type="button" @click="$emit('pause')">
+      <button
+        v-if="progress?.status === 'retrying'"
+        type="button"
+        :disabled="input.goalSubmitting"
+        @click="$emit('pause')"
+      >
         {{ $t('goal.pause') }}
       </button>
-      <button v-if="!terminal" type="button" @click="$emit('close-goal')">
+      <button
+        v-if="!terminal"
+        type="button"
+        :disabled="input.goalSubmitting"
+        @click="$emit('close-goal')"
+      >
         {{ $t('goal.closeGoal') }}
       </button>
     </footer>
@@ -49,6 +72,10 @@ const retryTime = computed(() =>
 </script>
 
 <style scoped>
+.goal-window {
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
 .goal-window__details {
   height: 28px;
   margin-left: auto;

@@ -492,7 +492,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **生命周期**：关闭目标不取消当前任务；停止主任务持久暂停目标；paused / blocked 均可手动继续；进程重启只恢复暂停显示，**不自动续跑**；**自动后台通知不得解除暂停／阻塞**。
 - **执行与交互**：开始／继续设 execute，权限已有 auto_approval / unrestricted 则保留、其余变 auto_approval。活动目标**禁止 ask_user、submit_plan、人工确认工具**；单次完全访问申请仅在「允许自动审核通过单次完全访问请求」开启且权限为 auto_approval / unrestricted 时放行（与 `resolve_approval_requirements` 的 auto_full_access 一致）；正常自动审核与智能体内部通信保留。
 - **重试与并发**：网络耗尽后经 RuntimeService 在同一对话派发新 user 输入；额度/认证/配置错误阻塞；Timer 绑定 run_id + task_id + next_retry_at，不能因用量更新 revision 丢失重试；**锁序固定 VIEW_LOCK → 目标状态锁**。
-- **审核与限制**：以原目标与真实执行证据判断，**不用「没有工具调用」代替审核**；取证强制只读沙箱，不继承主对话 direct；轮数/Token 限制在弹窗可选，继续保留累计统计并重置本次限制基线。
+- **审核与限制**：以原目标与真实执行证据判断，**不用「没有工具调用」代替审核**；取证强制只读沙箱，不继承主对话 direct；弹窗仅提供可选轮数限制，前端开始／继续／编辑解除旧 Token 限制；继续保留累计统计并重置本次限制基线。目标可中途编辑，通过安全边界的 user 通知送达，goal_version 使旧审核失效；暂停编辑不自动续跑。
 
 ## 26) 用量统计页
 

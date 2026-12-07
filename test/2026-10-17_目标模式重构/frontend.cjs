@@ -25,7 +25,7 @@ test('blocked goal continuation sends ordinary user input with explicit continua
   host.sendMessage = async value => { options = value; return true; };
   assert.equal(await host.handleContinueGoal(), true);
   assert.equal(options.goalAction, 'continue');
-  assert.equal(options.goalOptions, undefined);
+  assert.deepEqual(plain(options.goalOptions), { max_turns: null, max_tokens: null });
   assert.equal(host.currentWorkMode, 'execute');
   assert.equal(host.currentPermissionMode, 'auto_approval');
   assert.equal(host.goalDialogOpen, false);
@@ -110,6 +110,9 @@ test('duplicate start clicks do not create duplicate submissions', async () => {
 test('goal alone makes QuickDock visible even without other windows', () => {
   const input = { goalProgress: { goal: 'A', status: 'paused' } };
   const stores = compile('static/src/stores/quickDock.ts', {
+    '@/utils/browserLocation': { browserLocation: { pathname: '/' } },
+    '../utils/desktopPlatform': { isDesktopShell: () => false },
+    '../components/chat/quickdock/narrowLayout': { getStoredPreviewWidth: () => 300, hasRoomFor: () => true },
     pinia, './file': { useFileStore: () => ({}) },
     './subAgent': { useSubAgentStore: () => ({ subAgents: [] }) },
     './backgroundCommand': { useBackgroundCommandStore: () => ({ commands: [] }) },
