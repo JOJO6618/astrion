@@ -754,7 +754,10 @@ pub(super) fn live_scope(store: &Store, task_id: &str) -> Result<(Scope, Value),
     if !metadata.get("conversation_kind").is_none_or(|kind| kind == "agent") || metadata["git_review"].is_object() {
         return Err("The current task does not use the main Host process scope".into());
     }
-    let execution_root = task.execution_root.as_ref().unwrap_or(&owner.workspace).clone();
+    let execution_root = match &task.execution_root {
+        Some(root) => crate::worktree::native_execution_directory(root).map_err(|error| error.to_string())?,
+        None => owner.workspace.clone(),
+    };
     if !execution_root.starts_with(&owner.workspace) {
         return Err("External worktree process authority is unavailable".into());
     }

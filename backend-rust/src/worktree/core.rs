@@ -19,7 +19,7 @@ use ring::digest::{SHA256, digest};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::project_git::command::{GitError, canonicalize};
+use crate::project_git::command::{GitError, canonicalize, path_for_git};
 
 const MANAGED: &str = ".astrion/worktrees";
 
@@ -476,10 +476,11 @@ impl Worktree {
                 "分支已存在，请使用其它名称或进入该分支已有的工作树。",
             ));
         }
-        if source != self.workspace {
-            self.inspect(source)?;
+        let source = path_for_git(source);
+        if source.as_ref() != self.workspace {
+            self.inspect(&source)?;
         }
-        let head = git::verify_ref(source, start_ref)?;
+        let head = git::verify_ref(&source, start_ref)?;
         let managed = self.workspace.join(MANAGED);
         ensure_directory(&self.workspace.join(".astrion"))?;
         ensure_directory(&managed)?;
@@ -491,7 +492,7 @@ impl Worktree {
         }
         self.ensure_exclude()?;
         let filters = git::safe_filters(&self.workspace)?;
-        let carry = include.then(|| carry::Carry::prepare(source)).transpose()?;
+        let carry = include.then(|| carry::Carry::prepare(&source)).transpose()?;
         let command = [
             OsString::from("worktree"),
             "add".into(),
@@ -554,6 +555,15 @@ impl Worktree {
 
 fn invalid_binding() -> Error {
     Error::invalid("工作树执行目录已失效或被重定向，请先返回主目录或选择有效工作树。")
+}
+
+/// Process policies need the OS canonical spelling of a validated worktree.
+pub(crate) fn native_execution_directory(directory: &Path) -> Result<PathBuf> {
+    let canonical = directory.canonicalize()?;
+    if path_for_git(&canonical) != path_for_git(directory) {
+        return Err(invalid_binding());
+    }
+    Ok(canonical)
 }
 
 struct Entry {
