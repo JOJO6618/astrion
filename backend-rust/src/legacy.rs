@@ -6,6 +6,7 @@ mod agent;
 pub(crate) mod media;
 #[path = "legacy/tree.rs"]
 mod tree;
+mod content_edit;
 
 use std::{
     collections::HashSet,
@@ -588,6 +589,7 @@ fn public_message(message: &Value) -> Value {
     crate::runtime::tool_loading::project_calls_for_display(&mut projected);
     if let Some(metadata) = projected.get_mut("metadata").and_then(Value::as_object_mut) {
         metadata.shift_remove("responses_reasoning_items");
+        metadata.shift_remove("responses_output_items");
         metadata.shift_remove("_responses_connection");
     }
     projected
@@ -652,18 +654,18 @@ fn storage_message(
 }
 
 fn move_responses_state(message: &mut Map<String, Value>) -> Result<(), LegacyError> {
-    let Some(items) = message.shift_remove("responses_reasoning_items") else {
-        message.shift_remove("_responses_connection");
-        return Ok(());
-    };
+    let items = message.shift_remove("responses_reasoning_items");
+    let output = message.shift_remove("responses_output_items");
     let connection = message.shift_remove("_responses_connection");
+    if items.is_none() && output.is_none() { return Ok(()); }
     let metadata = message
         .entry("metadata")
         .or_insert_with(|| Value::Object(Map::new()));
     let metadata = metadata.as_object_mut().ok_or_else(|| {
         LegacyError::invalid("Expected assistant message metadata to be an object")
     })?;
-    metadata.insert("responses_reasoning_items".into(), items);
+    if let Some(items) = items { metadata.insert("responses_reasoning_items".into(), items); }
+    if let Some(output) = output { metadata.insert("responses_output_items".into(), output); }
     if let Some(connection) = connection {
         metadata.insert("_responses_connection".into(), connection);
     }

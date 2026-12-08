@@ -14,6 +14,16 @@ static FIXTURES: LazyLock<Value> = LazyLock::new(|| {
         .expect("fixtures from responses_cases.py must be valid JSON")
 });
 
+// Compare the legacy Chat-shaped payload independently from new display metadata.
+// New block metadata and ordered item replay are asserted in interleaved_blocks.
+fn without_display_metadata(mut chunks: Vec<Value>) -> Vec<Value> {
+    for chunk in &mut chunks { chunk.as_object_mut().unwrap().remove("_content_block"); }
+    chunks
+}
+
+#[path = "../2026-12-08_交错思考/responses.rs"]
+mod interleaved_blocks;
+
 fn array(value: &Value) -> &[Value] {
     value.as_array().expect("fixture must contain a JSON array")
 }
@@ -111,7 +121,7 @@ fn sse_chunks_reasoning_and_failures_match_python_after_each_line() {
             processed += 1;
             match parser.push_line_at(line, at) {
                 Ok(chunks) => assert_eq!(
-                    chunks,
+                    without_display_metadata(chunks),
                     array(&expected_steps[line_index]),
                     "{name} line {line_index}"
                 ),
@@ -175,7 +185,7 @@ fn framed_sse_payload_can_span_multiple_data_lines() {
         .push_data("{\n\"type\": \"response.output_text.delta\",\n\"delta\": \"split JSON\"\n}")
         .unwrap();
     assert_eq!(
-        chunks,
+        without_display_metadata(chunks),
         vec![json!({"choices": [{"index": 0, "delta": {"content": "split JSON"}}]})]
     );
     assert!(!parser.is_completed());

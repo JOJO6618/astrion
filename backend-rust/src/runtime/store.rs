@@ -100,8 +100,7 @@ pub(super) struct Task {
     next_offset: u64,
     committed_event_offset: u64,
     api_request_pending: bool,
-    stream: Option<LiveText>,
-    thinking_stream: Option<LiveText>,
+    content_blocks: Vec<Value>,
     pub(super) chat_progress: super::chat::ChatProgress,
     tool_batches: Vec<ring::digest::Digest>,
     monitor_execution_ids: HashMap<String, String>,
@@ -115,18 +114,6 @@ pub(super) struct Task {
     pub goal_progress: Value,
     pub(super) crosspet: Option<crate::crosspet::CrossPetEvents>,
     pub completion: Option<Arc<TaskCompletion>>,
-}
-
-#[derive(Serialize)]
-struct LiveText {
-    start_idx: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    response_message_id: Option<String>,
-    timestamp: f64,
-    content: String,
-    streaming: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    summary: Option<Value>,
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -440,7 +427,7 @@ impl Store {
             return Ok(());
         }
         let ts = now();
-        let (status, error, kind, mut data, messages) = if task.cancel_requested {
+        let (status, error, kind, mut data, mut messages) = if task.cancel_requested {
             (
                 Status::Stopped,
                 None,
@@ -459,6 +446,16 @@ impl Store {
         };
         if let (Some(data), Value::Object(activity)) = (data.as_object_mut(), activity) {
             data.extend(activity);
+        }
+        if status != Status::Succeeded && task.kind == "chat" {
+            if let Some(partial) = task.interrupted_chat_response(if status == Status::Stopped { "stopped" } else { "failed" }) {
+                let response = partial["message_id"].as_str().unwrap_or_default();
+                let path = self.conversation_path(&task.workspace_id, &task.conversation_id)?;
+                let db = crate::conversation_db::Database::open(path.parent().expect("conversation parent")).map_err(RuntimeError::storage)?;
+                if !db.has_message_id(&task.conversation_id, response).map_err(RuntimeError::storage)? {
+                    messages.push(partial);
+                }
+            }
         }
         let speed = task.work_speed_message_id.as_deref().zip(task.work_speed.summary(ts));
         let queue = super::guidance::finish(self, task, status != Status::Succeeded, messages, ts,
@@ -649,8 +646,7 @@ impl Task {
             next_offset: 0,
             committed_event_offset: 0,
             api_request_pending: false,
-            stream: None,
-            thinking_stream: None,
+            content_blocks: Vec::new(),
             chat_progress: super::chat::ChatProgress::default(),
             tool_batches: Vec::new(),
             monitor_execution_ids: HashMap::new(),
@@ -697,8 +693,7 @@ impl Task {
 
     pub fn checkpoint_events(&mut self) {
         self.committed_event_offset = self.next_offset;
-        self.stream = None;
-        self.thinking_stream = None;
+        self.content_blocks.clear();
         self.chat_progress = super::chat::ChatProgress::default();
     }
 
@@ -709,8 +704,7 @@ impl Task {
         self.error = error;
         self.cancel = None;
         self.approval = None;
-        self.stream = None;
-        self.thinking_stream = None;
+        self.content_blocks.clear();
         self.chat_progress = super::chat::ChatProgress::default();
     }
 
@@ -730,48 +724,11 @@ impl Task {
             self.goal_progress = data.clone();
         }
         self.chat_progress.apply(&self.start.id, kind, &data, self.next_offset, ts);
+        super::content_blocks::apply(&mut self.content_blocks, kind, &data, self.next_offset, ts);
         if kind == "tool_preparing" { self.api_request_pending = false; }
         match kind {
-            "api_request_start" => {
-                self.api_request_pending = true;
-                self.thinking_stream = None;
-                self.stream = None;
-            }
-            "thinking_start" | "text_start" => {
-                self.api_request_pending = false;
-                let stream = if kind == "thinking_start" { &mut self.thinking_stream } else { &mut self.stream };
-                *stream = Some(LiveText {
-                    start_idx:self.next_offset, timestamp:ts, content:String::new(), streaming:true,
-                    response_message_id:data["response_message_id"].as_str().map(str::to_owned),
-                    summary: None,
-                });
-            }
-            "thinking_chunk" | "text_chunk" => {
-                self.api_request_pending = false;
-                let stream = if kind == "thinking_chunk" { &mut self.thinking_stream } else { &mut self.stream };
-                if let Some(text) = stream {
-                    text.content.push_str(data["content"].as_str().unwrap_or_default());
-                }
-            }
-            "thinking_end" | "text_end" => {
-                let stream = if kind == "thinking_end" { &mut self.thinking_stream } else { &mut self.stream };
-                if let Some(text) = stream {
-                    if let Some(content) = data["full_content"].as_str() { text.content = content.into(); }
-                    text.streaming = false;
-                }
-            }
-            "thinking_summary" => {
-                if let Some(thinking) = &mut self.thinking_stream
-                    && thinking.response_message_id.as_deref() == data["response_message_id"].as_str()
-                {
-                    thinking.summary = Some(data.clone());
-                }
-            }
-            "stream_reset" => {
-                self.stream = None;
-                self.thinking_stream = None;
-                self.api_request_pending = false;
-            }
+            "api_request_start" => self.api_request_pending = true,
+            "thinking_start" | "text_start" | "thinking_chunk" | "text_chunk" | "stream_reset" => self.api_request_pending = false,
             "tool_start" | "error" | "task_complete" | "task_stopped" => self.api_request_pending = false,
             _ => {}
         }
@@ -816,7 +773,10 @@ impl Task {
             "next_offset":self.next_offset,"window_start":window_start,
             "runtime_queue_paused":self.runtime_queue["paused"],"runtime_queued_messages":self.runtime_queue["messages"],
             "committed_event_offset":self.committed_event_offset,"api_request_pending":self.api_request_pending,
-            "cancel_requested":self.cancel_requested,"stream":self.stream,"thinking_stream":self.thinking_stream
+            "cancel_requested":self.cancel_requested,
+            "stream":self.content_blocks.iter().rev().find(|block| block["type"] == "text"),
+            "thinking_stream":self.content_blocks.iter().rev().find(|block| block["type"] == "thinking"),
+            "content_blocks":self.content_blocks
         })
     }
 
@@ -828,17 +788,7 @@ impl Task {
     }
 
     pub(super) fn interrupted_chat_response(&self, status: &str) -> Option<Value> {
-        let text = self.stream.as_ref().filter(|stream| !stream.content.trim().is_empty());
-        let reasoning = self.thinking_stream.as_ref().filter(|stream| !stream.content.trim().is_empty());
-        let response = text.or(reasoning)?.response_message_id.as_deref()?;
-        let content = text.filter(|stream| stream.response_message_id.as_deref() == Some(response))
-            .map_or("", |stream| stream.content.as_str());
-        let reasoning = reasoning.filter(|stream| stream.response_message_id.as_deref() == Some(response))
-            .map_or("", |stream| stream.content.as_str());
-        Some(json!({
-            "message_id":response,"role":"assistant","content":content,"reasoning_content":reasoning,
-            "metadata":{"interrupted":true,"stopped":status == "stopped","model_key":self.start.model_key},
-        }))
+        super::content_blocks::partial(&self.content_blocks, &json!(self.start.model_key), status)
     }
 }
 

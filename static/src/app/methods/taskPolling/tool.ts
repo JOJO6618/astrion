@@ -75,6 +75,8 @@ export const toolMethods = {
     const action = {
       id: `${data.task_id}:${eventIdx}:tool`,
       type: 'tool',
+      responseMessageId: data.response_message_id,
+      blockOrder: data.block_order,
       toolBatchId: this._summaryToolBatchId || `tool-${data.id}`,
       tool: {
         id: data.id,
@@ -96,7 +98,15 @@ export const toolMethods = {
       timestamp: Date.now()
     };
 
-    msg.actions.push(action);
+    const insertion = msg.actions.findIndex(
+      (item) =>
+        item.responseMessageId === data.response_message_id &&
+        Number.isFinite(item.blockOrder) &&
+        Number.isFinite(action.blockOrder) &&
+        item.blockOrder > action.blockOrder
+    );
+    if (insertion < 0) msg.actions.push(action);
+    else msg.actions.splice(insertion, 0, action);
     this.preparingTools.set(data.id, action);
     registerToolAliases(this, action, data);
     this.toolTrackAction(data.name, action);

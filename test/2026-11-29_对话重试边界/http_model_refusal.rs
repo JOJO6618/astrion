@@ -42,7 +42,7 @@ async fn responses_refusal_fills_assistant_content_and_is_not_an_empty_reply() {
     let mut server = Server::start(vec![sse(stream)]).await;
     let (message, streamed) = complete(&server.endpoint("/v1/responses/")).await;
 
-    assert_eq!(message, json!({"role": "assistant", "content": REFUSAL}));
+    assert_eq!(crate::model::public_history_message(&message), json!({"role": "assistant", "content": REFUSAL}));
     // 正文同时以文本增量下发过一次，前端能看到拒答原文。
     assert_eq!(streamed, REFUSAL);
     assert_eq!(check_reply(&message, |_| false), Ok(()));
