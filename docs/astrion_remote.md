@@ -80,7 +80,7 @@ A 为发起对话的 Host，B 为开放工作区的 Host 或独立 Runner。媒�
 | `search_project_memory`、`recall_project_memory` | B 搜索或读取项目专题 | A 的工具结果显示专题条目或正文 |
 | `update_project_memory` | B 写入目标项目的专题目录 | A 保存工具回执；写入结果未知时应回原目标核对 |
 | `view_image`、`view_video` | B 分块读取原件，A 校验并登记媒体副本 | 支持该模态的模型收到副本，A 的工具卡引用同一份媒体 |
-| `write_file`、`edit_file` | A 审批，B 修改项目文件并生成 `.diff` | A 保存校验后的 `.diff` 副本，摘要逐行显示设备与工作区 |
+| `write_file`、`edit_file` | A 审批，B 修改项目文件并生成 `.diff` | A 保存校验后的 `.diff` 副本，设备与工作区显示在编辑摘要的文件列表中 |
 | `create_skill` | A 审批，B 将指定目录归入自己的技能库 | A 收到归档结果，可用 `search_skills` 和 `read_skill` 查阅 |
 | `save_webpage` | A 提取正文并审批，B 保存到指定路径 | A 收到保存结果和编辑摘要 |
 | `vlm_analyze` | B 读取图片，A 调用已配置的视觉模型 | A 收到视觉分析文本 |

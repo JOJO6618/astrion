@@ -5,7 +5,7 @@ use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
 use serde_json::json;
 use tokio::{sync::mpsc, task::{AbortHandle, JoinHandle}, time::Instant};
 
-use super::{ModelConfig, Runtime, billing::{BillingScope, ModelPrice}, store::read_json, thinking::publish_summary};
+use super::{ModelConfig, Runtime, billing::{BillingScope, ModelPrice}, store::read_json, thinking::publish_block_summary};
 use crate::model::{RoundBudget, StreamDelta};
 
 const PROMPT: &str = include_str!("../../../prompts/thinking_summary.txt");
@@ -52,20 +52,30 @@ impl ThinkingWork {
         if key.is_empty() { return None; }
         let catalog = store.title_catalog.as_ref()?.load();
         let selected = catalog.select(Some(catalog.auxiliary_key(key)?), false).ok()?;
-        let model = ModelConfig::from_catalog(selected).ok()?.with_session(&task.conversation_id, false);
+        let model = ModelConfig::from_catalog(selected).ok()?;
         let interval = settings["thinking_summary_interval_seconds"].as_u64().filter(|seconds| (1..=3600).contains(seconds)).unwrap_or(20);
-        Some(Self { job: SummaryJob { runtime: runtime.clone(), task: task_id.into(), conversation: task.conversation_id.clone(),
-            input: task.start.message.clone(), model, interval: Duration::from_secs(interval), published: Arc::default() },
+        let conversation = task.conversation_id.clone();
+        let workspace = task.workspace_id.clone();
+        let input = task.start.message.clone();
+        // Session resolution reads the runtime store; release this guard first.
+        drop(store);
+        let model = runtime.with_conversation_session(model, &workspace, &conversation, false);
+        Some(Self { job: SummaryJob { runtime: runtime.clone(), task: task_id.into(), conversation,
+            input, model, interval: Duration::from_secs(interval), published: Arc::default() },
             workers: Mutex::default() })
     }
 
-    pub(super) fn start(&self, response: &str) -> SummaryStream {
+    #[cfg(test)]
+    pub(super) fn start(&self, response: &str) -> SummaryStream { self.start_block(response, response) }
+
+    pub(super) fn start_block(&self, response: &str, generation: &str) -> SummaryStream {
         let (sender, receiver) = mpsc::unbounded_channel();
         let job = self.job.clone();
         let response = response.to_owned();
+        let generation = generation.to_owned();
         let cancelled = Arc::new(AtomicBool::new(false));
         let token = cancelled.clone();
-        let worker = tokio::spawn(async move { job.run(response, receiver, token).await; });
+        let worker = tokio::spawn(async move { job.run(response, generation, receiver, token).await; });
         SummaryStream { sender, worker, cancelled }
     }
 
@@ -100,7 +110,7 @@ impl SummaryStream {
 }
 
 impl SummaryJob {
-    async fn run(self, response: String, mut updates: mpsc::UnboundedReceiver<Change>, cancelled: Arc<AtomicBool>) {
+    async fn run(self, response: String, generation: String, mut updates: mpsc::UnboundedReceiver<Change>, cancelled: Arc<AtomicBool>) {
         let mut pending = String::new();
         let mut first = None;
         let mut last_request = None;
@@ -119,8 +129,8 @@ impl SummaryJob {
                 last_request = Some(Instant::now());
                 if let Some(summary) = self.generate(&fragment).await {
                     summaries.push(summary.clone());
-                    if publish_summary(&self.runtime, &self.task, &response, &summaries, || !cancelled.load(Ordering::Acquire)) {
-                        self.published.lock().unwrap_or_else(|error| error.into_inner()).push((response.clone(), summary));
+                    if publish_block_summary(&self.runtime, &self.task, &response, &generation, &summaries, || !cancelled.load(Ordering::Acquire)) {
+                        self.published.lock().unwrap_or_else(|error| error.into_inner()).push((generation.clone(), summary));
                     }
                 }
                 continue;
@@ -160,7 +170,7 @@ impl SummaryJob {
                     bill.observe_text(text);
                 }
                 StreamDelta::Usage(value) => usage = Some(value.clone()),
-                StreamDelta::NativeSummary(_) => (),
+                StreamDelta::NativeSummary(_) | StreamDelta::ContentBlock(_) => (),
                 StreamDelta::ToolCall(_) => (),
             }
         })).await;
@@ -168,18 +178,15 @@ impl SummaryJob {
         if completion.is_some() || received_output || usage.is_some() {
             let _ = bill.settle_success(usage.as_ref(), None).await;
         }
-        clean_summary(completion?.message["content"].as_str()?)
+        normalize_summary(completion?.message["content"].as_str()?)
     }
 }
 
-fn clean_summary(text: &str) -> Option<String> {
-    let normalized: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars()
-        .filter(|ch| !ch.is_ascii_punctuation() && !"，。！？：；（）【】《》「」『』、…—".contains(*ch)).collect();
-    let text = normalized.trim();
-    if text.is_empty() { return None; }
-    if text.chars().any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch)) {
-        (text.chars().count() <= 15).then(|| text.to_owned())
-    } else {
-        (!text.is_ascii() || (2..=4).contains(&text.split_whitespace().count())).then(|| text.to_owned())
-    }
+fn normalize_summary(text: &str) -> Option<String> {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!text.is_empty()).then_some(text)
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-08_思考摘要修复/summary.rs"]
+mod tests;

@@ -4,13 +4,28 @@ Rust Host 的普通 Agent 与 Chat 使用同一模型流适配。Chat Completion
 
 2026-10-29 实现；初次按用户要求仅做语法检查，随后已按用户补充要求完成前端构建。实际效果、提供商请求和视觉由用户验收。
 
+## 同一响应内的交错内容块（2026-12-08）
+
+Rust Agent 与 Chat 共用 `runtime/thinking.rs::ThinkingStream`。一条响应可多次交替产生思考和正文，正文出现只结束当前思考块，后续思考创建独立块。极简显示自然分成“摘要 → 正文 → 新摘要”，普通与堆叠显示使用相同动作顺序，不按模型名称开关。
+
+- start/chunk/end 事件携带 `response_message_id` 和稳定 `block_id`，start 额外携带 `block_order`；思考 generation 使用本块 ID。摘要按 response＋block＋generation＋递增 revision 更新，晚到的旧摘要只更新所属旧块，不创建新摘要行，也不抢当前流式状态。
+- Responses 适配器在内部 `_content_block` 传递原生 item ID 和 output index，支持晚到旧小节与 provider 顺序。工具准备事件携带同一顺序信息；缺少原生身份的 Chat Completions 按连续类型变化分块。
+- assistant 历史新增 `display_blocks`，保存每块的 ID、type、content 和 order；`content`、`reasoning_content` 仍为按块顺序拼接的兼容字段。旧历史没有块信息时沿用“思考在前、正文在后”的恢复方式，无法凭聚合文本还原过去已经丢失的交错边界。
+- 当前 attempt 的完整投影位于 `Task.content_blocks`，不依赖有界事件环。bootstrap 和 Chat 轮询恢复全部有序块及稳定身份；停止或最终异常保存所有已收到的有效块，重试只清当前 attempt。半截工具调用与未完成的 opaque 协议项不作为成功结果保存。
+- 摘要文件保留 version 1，新增 `responses[response].blocks[generation]`，每块独立保存摘要序列与 revision；response 顶层保留最新条目供旧消费兼容。新历史装配读取每块条目，不用顶层最新摘要覆盖其他块。
+- `text_end.full_content` 仅属于指定正文块。前端按块更新，保留 `show_html` 完成后拆出的文字卡片，不能把整条回复复制到最后一段。
+- Responses 原生输出另存 `metadata.responses_output_items`，保留 reasoning/message/function_call 原顺序及 message.phase。回放工具参数来自校验后的 tool_calls；加密 reasoning 只在原连接回放。公共显示出口剥离协议元数据，Chat Completions 不接收这些字段，`display_blocks` 不进入任何模型请求。
+- Chat 整条正文编辑同步各 text 块及 Responses message 项，保留思考块身份和 phase；改动跨越多个正文块时在首个受影响块放入替换文字，保留未改动的前后缀。引用过滤同样同步正文块与协议文字。
+
+回归入口见 `test/2026-12-08_交错思考/README.md`。源码和隔离 HTTP 验证不代表安装版已经更新；真实模型流和视觉仍需在使用新构建后验收。
+
 ## 设置与范围
 
 设置 → 通用 → 思考摘要模型／思考内容摘要。默认关闭，必须明确选择注册表中的一个模型才可开启，没有自动选择或其他模型回退。后端个人配置 `thinking_summary_model` 与 `thinking_summary_enabled` 双注册；空模型时启用状态归一为关闭。选定模型失效时不发起摘要请求。
 
 开启后可修改「摘要生成间隔（秒）」，配置键 `thinking_summary_interval_seconds` 在后端默认与sanitize、前端表单类型／默认／读取均注册；默认20秒，整数范围1–3600秒，支持恢复默认。每个工作段开始读取一次，保存后从下一次任务生效；首次摘要固定3秒，不受此项影响。
 
-Agent、Studio、Chat 共用 `server/chat_flow_stream_loop.py` 的接入层。辅助客户端使用关闭思考的快速配置，凭证及协议仍由统一 APIClient 处理，外部会话头沿用原对话和账号偏好。
+Rust Agent 与 Chat 共用 `runtime/thinking_auxiliary.rs` 的辅助摘要调度，按注册模型选择快速配置，凭证和协议由统一 ModelConfig 处理。摘要模型使用 `Runtime::with_conversation_session` 绑定原对话：ChatGPT 订阅沿用会话标识，OpenCode 注入原对话的 `x-opencode-session` 与 `User-Agent: Astrion/1.0.0`。
 
 主模型 `api_protocol == responses` 时**不发起任何辅助摘要请求**，直接使用 Responses 原生 reasoning summary（2026-11-10）：`utils/api_client/responses/translate.py` 在每个 `response.reasoning_summary_text.done` 小节的 chunk 顶层附带内部字段 `_reasoning_summary`（该小节清洗后的原文）；`server/chat_flow_stream_loop.py` 从 `thinking_chunk` 的 `_native_summary` 内部字段取出交给 `NativeSummaryBlock.feed_native`，并在透传前端前 pop 掉该字段。这条路径**不受**「思考内容摘要」开关、摘要模型和间隔设置影响，零费用，也不写入模型请求上下文。`reasoning_content` 正文仍是完整拼装文本（多小节间空行分隔），不受影响。
 
@@ -26,7 +41,7 @@ Agent、Studio、Chat 共用 `server/chat_flow_stream_loop.py` 的接入层。�
 
 系统提示词唯一文件：`prompts/thinking_summary.txt`。User 内容依次为固定开头“请为如下内容生成思考摘要”、本次工作原始输入、此前按生成顺序累计的摘要和当前新增思考原文。Chat 重生成从实际 user 节点读取原始问题，压缩续接继承本工作段输入与摘要。
 
-中文以 8–12 字为目标、15 字为上限；英文 2–4 个单词；无标点、不强制加“正在”、不把思考计划冒充执行事实。服务端去除标点，中文超长或纯 ASCII 词数不符合要求时不发布，不硬截断替代。
+中文以 8–12 字、建议不超过 15 字为软性目标；英文尽量 2–4 个单词。简短、无标点、不强制加“正在”、不把思考计划冒充执行事实等要求仅通过提示词约束。服务端只合并空白为单行、跳过空输出；不检查语言、字数、词数或标点，不因超长丢弃、不截断，也不因此重试。
 
 ## 显示与持久化
 
@@ -34,7 +49,7 @@ Agent、Studio、Chat 共用 `server/chat_flow_stream_loop.py` 的接入层。�
 
 `<实际对话目录>/thinking_summaries/<conversation_id>.json`
 
-沿用现有工作区、Studio namespace 和 Chat 账号存储隔离；文件包含版本号、按 response message ID 索引的最新摘要、revision、generation 及该思考块已发布摘要序列。每个成功发布的摘要先原子保存，再发 `thinking_summary` 任务事件；不写入对话历史、模型上下文、reasoning_content 或正文。
+沿用现有工作区、Studio namespace 和 Chat 账号存储隔离；文件包含版本号、按 response message ID 与块 generation 索引的摘要、revision 及该思考块已发布摘要序列；旧记录仍可只保存 response 级最新条目。每个成功发布的摘要先原子保存，再发 `thinking_summary` 任务事件；不写入对话历史、模型上下文、reasoning_content 或正文。
 
 事件携带固定 response message ID、思考块 generation 与单调 revision。重试取消旧 worker 并清除其显示摘要，不允许旧代覆盖新代。保存完成释放目录锁后才发布显示事件，保持显示锁 → 存储锁的现有锁序。
 
@@ -46,8 +61,10 @@ Responses 原生摘要（`NativeSummaryBlock`）的发布粒度是**每个原生
 
 ## 费用统计
 
-思考摘要通过 `modules/thinking_summary/billing.py` 按实际 usage 和请求时精确模型价格入账，计入所属对话总花费，明细单列「思考摘要」。格式不合格而未显示的有效请求仍计费；缺少 usage 或单价标记未计价，不补算之前的请求。主模型累计 Token、缓存命中率和 tokens/s 保持原口径，目标模式 Token 限制也不加入摘要请求。完整契约见 `docs/conversation_api_costs.md`。
+Rust 辅助摘要通过 `runtime/billing.rs` 按实际 usage 和请求时精确模型价格入账，计入所属对话总花费，明细单列「思考摘要」。缺少 usage 或单价标记未计价，不补算之前的请求。主模型累计 Token、缓存命中率和 tokens/s 保持原口径，目标模式 Token 限制也不加入摘要请求。完整契约见 `docs/conversation_api_costs.md`。
 
 ## 验证边界
 
-初次实现执行 Python AST、TypeScript 和 Vue SFC script/template/style 语法解析及修改空白检查。随后用户要求直接构建，已执行正式前端构建（包含现有类型和样式校验）。未执行模型请求、功能测试或浏览器自动化；费用接入同样只做语法检查与构建。使用新的后端代码仍需重启后端；不把构建成功等同实际功能与计费已验收。
+初次实现执行 Python AST、TypeScript 和 Vue SFC script/template/style 语法解析及修改空白检查。随后用户要求直接构建，已执行正式前端构建（包含现有类型和样式校验）。初次实现未执行模型请求、功能测试或浏览器自动化；费用接入当时同样只做语法检查与构建。
+
+2026-12-08 修复的定向回归位于 `test/2026-12-08_思考摘要修复/summary.rs`，通过 `cargo test --offline --locked --manifest-path backend-rust/Cargo.toml --lib runtime::thinking_auxiliary::tests` 运行。覆盖原对话 OpenCode 会话头与不同对话隔离、取消长度／词数／标点校验，以及 Chat Completions 和 Responses 长摘要的实际本机 HTTP 请求、事件发布与独立文件保存；长摘要只发一次请求。隔离回归不使用真实账号，不代表安装版桌面应用已更新。使用新的后端代码仍需构建并重启对应后端。

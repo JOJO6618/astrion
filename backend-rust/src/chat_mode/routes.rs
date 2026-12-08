@@ -179,16 +179,10 @@ fn display(task: &Value) -> Value {
     let mut messages = Vec::new();
     if task["status"] == "running" {
         let mut actions = crate::runtime::thinking::display_actions(task);
-        // Sort the streams by their start event rather than render all thinking
-        // then all text irrespective of when an action started.
-        for action in &mut actions {
-            let source = if action["type"] == "thinking" { "thinking_stream" } else { "stream" };
-            action["start_idx"] = task[source]["start_idx"].clone();
-        }
+        // Content is already in provider output order, including late summaries.
         if let Some(tools) = task["chat_progress"]["tools"].as_array() {
-            actions.extend(tools.iter().cloned());
+            actions = crate::runtime::thinking::with_tools(actions, tools.iter().cloned());
         }
-        actions.sort_by_key(|action| action["start_idx"].as_u64().unwrap_or_default());
         if let Some(response) = task["chat_progress"]["response_id"].as_str()
             .or_else(|| actions.iter().find_map(|action| action["responseMessageId"].as_str()))
         {
@@ -207,7 +201,7 @@ fn display(task: &Value) -> Value {
             "compressing":task["compressing"] == true,
             "api_request_pending":task["api_request_pending"] == true,
             "title_pending":task["title_pending"] == true},
-        "task": task["task_id"].as_str().map(|id| json!({"task_id":id,"status":if task["cancel_requested"] == true { json!("cancel_requested") } else { task["status"].clone() }})),
+        "task": task["task_id"].as_str().map(|id| json!({"task_id":id,"status":if task["status"] == "running" && task["cancel_requested"] == true { json!("cancel_requested") } else { task["status"].clone() }})),
         "next_event_idx":task["next_offset"].as_u64().unwrap_or_default(),
     })
 }

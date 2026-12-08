@@ -1,5 +1,6 @@
 import type { ChatMessage } from './types';
 import { textOf } from './types';
+import { responseBlockActions } from '@/utils/responseBlocks';
 
 function parsed(value: unknown): any {
   if (typeof value !== 'string') return value;
@@ -114,13 +115,55 @@ export function toDisplayMessages(
               }
               return {
                 ...action,
-                ...(action === projectedThinking ? { id: thinkingId, blockId: thinkingId } : {}),
+                ...(action.contentBlockId
+                  ? {
+                      id: identity(`block:${action.id}`, action.id),
+                      blockId: identity(
+                        `block:${action.contentBlockId}`,
+                        action.blockId || action.id
+                      )
+                    }
+                  : action === projectedThinking
+                    ? { id: thinkingId, blockId: thinkingId }
+                    : {}),
                 content: action.type === 'text' ? visibleText(action.content || '') : action.content
               };
             })
         );
       } else {
-        if (message.reasoning_content)
+        const ordered = responseBlockActions(message);
+        if (ordered)
+          actions.push(
+            ...ordered.flatMap((action) => {
+              const previousParts =
+                liveContent
+                  .get(message.message_id)
+                  ?.filter((item) => item.contentBlockId === action.contentBlockId) || [];
+              if (
+                action.type === 'text' &&
+                previousParts.length > 1 &&
+                previousParts.map((item) => item.content).join('') === action.content
+              ) {
+                return previousParts.map((item) => ({
+                  ...item,
+                  streaming: false,
+                  content: visibleText(item.content)
+                }));
+              }
+              const previous = previousParts[0];
+              const id = identity(`block:${action.contentBlockId}`, previous?.id || action.id);
+              return {
+                ...action,
+                id,
+                blockId: id,
+                content: action.type === 'text' ? visibleText(action.content) : action.content,
+                thinkingSummary: action.thinkingSummary || previous?.thinkingSummary || '',
+                thinkingSummaryRevision:
+                  action.thinkingSummaryRevision || previous?.thinkingSummaryRevision || 0
+              };
+            })
+          );
+        if (!ordered && message.reasoning_content)
           actions.push({
             id: thinkingId,
             type: 'thinking',
@@ -136,7 +179,7 @@ export function toDisplayMessages(
             responseMessageId: message.message_id
           });
         const content = visibleText(textOf(message)).trim();
-        if (content)
+        if (!ordered && content)
           actions.push({
             id: `${message.message_id}:text`,
             type: 'text',

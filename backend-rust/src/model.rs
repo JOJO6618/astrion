@@ -20,6 +20,7 @@ pub(crate) use crate::chat::StreamDelta;
 pub(crate) use budget::RoundBudget;
 
 const REASONING_ITEMS: &str = "responses_reasoning_items";
+const OUTPUT_ITEMS: &str = "responses_output_items";
 const REASONING_CONNECTION: &str = "_responses_connection";
 
 /// Streams a model turn using the protocol indicated by the administrator's endpoint.
@@ -124,6 +125,7 @@ async fn collect_responses(
                 responses_duration_ms = Some(duration);
             }
             let summary = chunk["_reasoning_summary"].as_str().map(str::to_owned);
+            if let Some(block) = chunk.get("_content_block") { on_delta(StreamDelta::ContentBlock(block)); }
             assistant.push_value(chunk, &mut on_delta)?;
             if let Some(summary) = summary { on_delta(StreamDelta::NativeSummary(&summary)); }
         }
@@ -146,15 +148,18 @@ async fn collect_responses(
     let mut completion = assistant.finish()?;
     if completion.message["content"].as_str().unwrap_or_default().trim().is_empty() && !parser.refusal().is_empty() {
         completion.message["content"] = json!(parser.refusal());
+        on_delta(StreamDelta::ContentBlock(&Value::Null));
         on_delta(StreamDelta::Text(parser.refusal()));
     }
     completion.responses_duration_ms = responses_duration_ms;
-    if !parser.reasoning_items().is_empty() || completion.message["reasoning_content"].is_string() {
+    let output = parser.output_items();
+    if !parser.reasoning_items().is_empty() || !output.is_empty() || completion.message["reasoning_content"].is_string() {
         completion.message[REASONING_CONNECTION] = Value::String(connection);
     }
     if !parser.reasoning_items().is_empty() {
         completion.message[REASONING_ITEMS] = json!(parser.reasoning_items());
     }
+    if !output.is_empty() { completion.message[OUTPUT_ITEMS] = json!(output); }
     Ok(completion)
 }
 
@@ -197,7 +202,7 @@ fn responses_connection(url: &Url, api_key: Option<&str>, headers: &HeaderMap) -
 
 fn responses_history<'a>(messages: &'a [Value], connection: &str) -> Cow<'a, [Value]> {
     let mismatched = |message: &Value| {
-        message.get(REASONING_ITEMS).is_some()
+        (message.get(REASONING_ITEMS).is_some() || message.get(OUTPUT_ITEMS).is_some())
             && message[REASONING_CONNECTION].as_str() != Some(connection)
     };
     if !messages.iter().any(mismatched) {
@@ -207,6 +212,9 @@ fn responses_history<'a>(messages: &'a [Value], connection: &str) -> Cow<'a, [Va
     for message in history.iter_mut().filter(|message| mismatched(message)) {
         if let Some(fields) = message.as_object_mut() {
             fields.shift_remove(REASONING_ITEMS);
+            if let Some(items) = fields.get_mut(OUTPUT_ITEMS).and_then(Value::as_array_mut) {
+                items.retain(|item| item["type"] != "reasoning");
+            }
         }
     }
     Cow::Owned(history)
@@ -214,7 +222,7 @@ fn responses_history<'a>(messages: &'a [Value], connection: &str) -> Cow<'a, [Va
 
 fn chat_history(messages: &[Value]) -> Cow<'_, [Value]> {
     let has_responses_reasoning = |message: &Value| {
-        message.get(REASONING_CONNECTION).is_some() || message.get(REASONING_ITEMS).is_some()
+        message.get(REASONING_CONNECTION).is_some() || message.get(REASONING_ITEMS).is_some() || message.get(OUTPUT_ITEMS).is_some()
     };
     if !messages.iter().any(has_responses_reasoning) {
         return Cow::Borrowed(messages);
@@ -246,6 +254,12 @@ fn strip_responses_metadata(message: &mut Value) {
     if let Some(fields) = message.as_object_mut() {
         fields.shift_remove(REASONING_CONNECTION);
         fields.shift_remove(REASONING_ITEMS);
+        fields.shift_remove(OUTPUT_ITEMS);
+    }
+    if let Some(metadata) = message.get_mut("metadata").and_then(Value::as_object_mut) {
+        metadata.shift_remove(REASONING_CONNECTION);
+        metadata.shift_remove(REASONING_ITEMS);
+        metadata.shift_remove(OUTPUT_ITEMS);
     }
 }
 
