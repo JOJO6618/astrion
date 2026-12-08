@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { getMessageVisibility, messageStartsWork } from '@/utils/messageVisibility';
 import { randomGeneratingLabel } from '@/utils/generatingLabel';
+import { hasCompletedShowHtmlBlock } from '@/utils/responseBlocks';
 
 interface ScrollStatePayload {
   autoScrollEnabled?: boolean;
@@ -24,13 +25,6 @@ interface ChatState {
 // collapsible-content 的 max-height 过渡时长（_chat-area.scss），宽限期与之对齐
 const COLLAPSE_ANIMATION_MS = 260;
 const collapseSkipTimers = new Map<string, ReturnType<typeof setTimeout>>();
-
-const SHOW_HTML_COMPLETE_BLOCK_RE = /<show_html\b[\s\S]*?<\/show_html>/i;
-
-function hasCompletedShowHtmlBlock(content: string | null | undefined) {
-  if (!content) return false;
-  return SHOW_HTML_COMPLETE_BLOCK_RE.test(content);
-}
 
 function createAssistantMessage() {
   return {
@@ -497,6 +491,7 @@ export const useChatStore = defineStore('chat', {
       }
       removed.push(...msg.actions.splice(attemptStart));
       msg.streamAttemptStart = msg.actions.length;
+      msg.activeContentBlockId = null;
       delete msg.__splitByShowHtml;
       msg.currentStreamingType = null;
       msg.activeThinkingId = null;

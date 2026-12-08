@@ -9,6 +9,7 @@ pub(crate) mod automatic_title;
 mod billing;
 mod chat;
 mod chat_handoff;
+mod content_blocks;
 mod child_processes;
 pub mod conversation_duplicate;
 mod conversation_lifecycle;

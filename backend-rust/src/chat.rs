@@ -29,6 +29,8 @@ pub struct Completion {
 }
 
 pub(crate) enum StreamDelta<'a> {
+    /// Provider identity/order for the content delta that follows. Display-only.
+    ContentBlock(&'a Value),
     Text(&'a str),
     Thinking(&'a str),
     NativeSummary(&'a str),
@@ -119,6 +121,7 @@ pub(crate) async fn complete_with_updates(
     {
         if let Some(fields) = message.as_object_mut() {
             fields.shift_remove("_frozen_system_prompt");
+            fields.shift_remove("display_blocks");
         }
     }
     if !tools.is_empty() {

@@ -47,6 +47,8 @@ impl ChatProgress {
                         "intent_full":"","intent_rendered":""}
             })
         });
+        if data["block_order"].is_u64() { action["blockOrder"] = data["block_order"].clone(); }
+        if data["response_message_id"].is_string() { action["responseMessageId"] = data["response_message_id"].clone(); }
         let tool = &mut action["tool"];
         if let Some(name) = data["name"].as_str().filter(|name| !name.is_empty()) {
             tool["name"] = json!(name);

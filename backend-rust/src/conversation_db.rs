@@ -142,6 +142,13 @@ impl Database {
         Ok(result)
     }
 
+    pub(crate) fn has_message_id(&self, conversation: &str, id: &str) -> Result<bool, String> {
+        self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM messages WHERE conversation=? AND message_id=?)",
+            params![conversation, id], |row| row.get(0),
+        ).map_err(error)
+    }
+
     pub(crate) fn has_user_message_id(&self, conversation: &str, id: &str) -> Result<bool, String> {
         let exact = self.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM messages WHERE conversation=? AND message_id=? AND role='user')",

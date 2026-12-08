@@ -122,7 +122,7 @@ async fn run_inner(
         let request = crate::mcp::model_messages(&request, images);
         let mut retries = crate::model::retry::TurnRetries::default();
         let mut attempt = 0;
-        let (completion, bill, stream) = loop {
+        let (completion, bill, _stream) = loop {
             attempt += 1;
             let goal_active = goal.as_ref().map(|run| runtime.goals.is_active(run)).transpose()
                 .map_err(|error| error.message)?.unwrap_or(false);
@@ -170,12 +170,7 @@ async fn run_inner(
         let settled = bill.settle_success(completion.usage.as_ref(), completion.responses_duration_ms)
             .await.map_err(|error| format!("Could not persist model usage: {error}"))?;
         budget.observe_usage(completion.usage.as_ref());
-        let content = completion.message["content"].as_str().unwrap_or_default();
-        if stream.text_started || (stream.thinking_started && !content.is_empty()) {
-            let mut event = json!({"full_content":content});
-            if let Some(citations) = completion.message["metadata"].get("citations") {
-                event["citations"] = citations.clone();
-            }
+        for event in super::thinking::text_corrections(&completion.message) {
             runtime.emit(task_id, "text_end", event)?;
         }
         let speed = super::work_speed::sample(&completion);
@@ -653,6 +648,7 @@ async fn stream_completion(
         completion = model.complete_with_updates(request, schemas, budget, |delta| {
             if abort.is_none() || interrupt.is_cancelled() { return; }
             let emitted = match delta {
+                StreamDelta::ContentBlock(block) => { thinking.select(block); Ok(()) }
                 StreamDelta::Thinking(delta) => thinking.push(delta),
                 StreamDelta::NativeSummary(summary) => { thinking.native_summary(summary); Ok(()) }
                 StreamDelta::Usage(value) => { streamed_usage = Some(value.clone()); Ok(()) }
@@ -663,14 +659,18 @@ async fn stream_completion(
                     // the preparing blocks open, matching the previous backend.
                     thinking.end().and_then(|()| {
                         events.iter().try_for_each(|event| {
-                            super::tool_call_stream::publish(event, |kind, data| runtime.emit(task_id, kind, data))
+                            super::tool_call_stream::publish(event, |kind, mut data| {
+                                data["block_order"] = thinking.tool_order();
+                                data["response_message_id"] = json!(response_id);
+                                runtime.emit(task_id, kind, data)
+                            })
                         })
                     })
                 }
                 StreamDelta::Text(delta) => {
                     bill.observe_text(delta);
-                    thinking.end().and_then(|()| emit_text(runtime, task_id, &response_id, &mut text_started, delta))
-                        .and_then(|()| {
+                    text_started = true;
+                    thinking.push_text(delta).and_then(|()| {
                             if let Some(preview) = preview.as_mut() {
                                 proposed_targets.extend(preview.feed(delta, false));
                             }
@@ -699,6 +699,7 @@ async fn stream_completion(
     }
     if let Ok(completion) = &mut completion {
         thinking.end()?;
+        thinking.attach(&mut completion.message);
         thinking.keep();
         completion.message["message_id"] = json!(response_id);
     }
@@ -707,14 +708,6 @@ async fn stream_completion(
         runtime.record_preview_targets(task_id, proposed_targets)?;
     }
     Ok((Some(completion), bill, progress))
-}
-
-fn emit_text(runtime: &Runtime, id: &str, response_id: &str, started: &mut bool, delta: &str) -> Result<(), String> {
-    if !*started {
-        runtime.emit(id, "text_start", json!({"response_message_id":response_id}))?;
-        *started = true;
-    }
-    runtime.emit(id, "text_chunk", json!({"content":delta}))
 }
 
 struct ToolCall {

@@ -276,6 +276,28 @@ pub(crate) fn annotate(message: &mut Value, history: &[Value]) {
             }
         }
     }
+    let (clean, citations) = clean_citations(text, &registry);
+    if let Some(blocks) = message["display_blocks"].as_array_mut() {
+        for block in blocks.iter_mut().filter(|block| block["type"] == "text") {
+            if let Some(text) = block["content"].as_str() { block["content"] = json!(clean_citations(text, &registry).0); }
+        }
+    }
+    for items in [message.get_mut("responses_output_items")].into_iter().flatten() {
+        if let Some(items) = items.as_array_mut() {
+            for item in items.iter_mut().filter(|item| item["type"] == "message") {
+                if let Some(parts) = item["content"].as_array_mut() {
+                    for part in parts.iter_mut().filter(|part| part["type"] == "output_text") {
+                        if let Some(text) = part["text"].as_str() { part["text"] = json!(clean_citations(text, &registry).0); }
+                    }
+                }
+            }
+        }
+    }
+    message["content"] = json!(clean);
+    message["metadata"]["citations"] = json!(citations);
+}
+
+fn clean_citations(text: &str, registry: &HashMap<String, Value>) -> (String, Vec<Value>) {
     let mut seen = HashSet::new();
     let mut citations = Vec::new();
     let mut clean = String::new();
@@ -293,7 +315,7 @@ pub(crate) fn annotate(message: &mut Value, history: &[Value]) {
                     return false;
                 };
                 if seen.insert(*id) {
-                    citations.push(citation);
+                    citations.push(citation.clone());
                 }
                 true
             })
@@ -306,6 +328,5 @@ pub(crate) fn annotate(message: &mut Value, history: &[Value]) {
         remaining = after;
     }
     clean.push_str(remaining);
-    message["content"] = json!(clean);
-    message["metadata"]["citations"] = json!(citations);
+    (clean, citations)
 }

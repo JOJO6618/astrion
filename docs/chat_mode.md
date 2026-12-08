@@ -68,6 +68,12 @@
 - 持久化工具适配遵循 Agent 的 `intent_full`／`intent_rendered` 字段，工具展开标题沿用 intent 设置；不要另填 `tool.intent` 导致重复显示意图或回退到摘要状态文案。
 - 编辑只修改模型正文，不破坏 message_id、tool_calls、tool_call_id、工具结果及关联元信息。后续模型请求读取更新；已发出的请求和已发生的工具操作不回滚。
 
+### 同一响应的交错思考（2026-12-08）
+
+Chat 与 Agent 共用有序 `display_blocks`、实时块事件和摘要定位。正文后再次思考会在正文下方出现新摘要；延迟的旧摘要更新旧块。持久树、当前投影和停止保存都保留交错顺序，Chat 适配层按块身份保留摘要展开状态。每块正文独立收尾，不以合并全文覆盖最后一段；`show_html` 拆卡同样保留。
+
+编辑器仍编辑整条 response 正文。保存同步正文块、聚合 content 与 Responses 原始 message 项，保留其间思考和 phase；下次请求使用新文字。模型请求不携带 display_blocks，公共显示不携带 opaque 协议项。完整契约见 `docs/thinking_summaries.md`，隔离回归见 `test/2026-12-08_交错思考/`。
+
 ## 4. 工具与联网
 
 Chat 只有以下 9 个模型工具：

@@ -2,6 +2,51 @@
 import { debugLog } from '../common';
 import { t } from '@/locales';
 import { currentConversationSession, ownsConversationSession } from '../conversation/session';
+import { applyResponseBlock, applyResponseSummary } from '@/utils/responseBlocks';
+
+function handleOrderedBlock(host, data, index, kind, phase) {
+  if (!data?.block_id) return false;
+  let message = host.messages.find((msg) =>
+    (msg.actions || []).some(
+      (action) =>
+        action.contentBlockId === data.block_id &&
+        action.responseMessageId === data.response_message_id
+    )
+  );
+  if (!message) {
+    trackStreamAttempt(host, data, index);
+    message = host.messages[host.currentMessageIndex];
+  }
+  if (Array.isArray(data.citations))
+    message.metadata = { ...(message.metadata || {}), citations: data.citations };
+  const result = applyResponseBlock(message, data, kind, phase, index);
+  if (!result) return true;
+  const { action, isActive } = result;
+  if (kind === 'thinking') {
+    if (phase === 'start' && isActive) {
+      host.chatExpandBlock(action.blockId);
+      host.chatSetThinkingLock(action.blockId, true);
+    }
+    if (phase === 'end') {
+      host.chatSetThinkingLock(action.blockId, false);
+      const session = currentConversationSession(host);
+      setTimeout(() => {
+        if (session && ownsConversationSession(host, session)) {
+          host.chatCollapseBlock(action.blockId);
+          host.$forceUpdate();
+        }
+      }, 1000);
+    }
+    if (isActive && phase !== 'end') host.monitorShowThinking();
+  } else if (isActive && phase === 'chunk') {
+    const speech = (data.content || '').replace(/\r/g, '');
+    if (speech) host.monitorShowSpeech(speech);
+  }
+  if (isActive && phase === 'end') host.monitorEndModelOutput();
+  host.$forceUpdate();
+  if (isActive) host.conditionalScrollToBottom();
+  return true;
+}
 
 export function trackStreamAttempt(host: any, data: any, idx: number) {
   const msg = host.chatEnsureAssistantMessage();
@@ -65,6 +110,7 @@ export const aiStreamMethods = {
   },
   handleThinkingStart(data: any, eventIdx: number) {
     if (this.runMode === 'fast' || this.thinkingMode === false) return;
+    if (handleOrderedBlock(this, data, eventIdx, 'thinking', 'start')) return;
     trackStreamAttempt(this, data, eventIdx);
     const result = this.chatStartThinkingAction();
     identifyAction(this, result?.action, data, eventIdx, 'thinking');
@@ -83,6 +129,7 @@ export const aiStreamMethods = {
   },
   handleThinkingChunk(data: any, eventIdx: number) {
     if (this.runMode === 'fast' || this.thinkingMode === false || !data?.content) return;
+    if (handleOrderedBlock(this, data, eventIdx, 'thinking', 'chunk')) return;
     trackStreamAttempt(this, data, eventIdx);
     let action = this.chatAppendThinkingChunk(data.content);
     if (!action) {
@@ -96,23 +143,12 @@ export const aiStreamMethods = {
     this.conditionalScrollToBottom();
   },
   handleThinkingSummary(data: any) {
-    for (const message of this.messages) {
-      for (const action of message.actions || []) {
-        if (
-          action.type === 'thinking' &&
-          action.responseMessageId === data.response_message_id &&
-          action.thinkingGeneration === data.generation &&
-          data.revision > (action.thinkingSummaryRevision || 0)
-        ) {
-          action.thinkingSummary = data.summary;
-          action.thinkingSummaryRevision = data.revision;
-        }
-      }
-    }
+    applyResponseSummary(this.messages, data);
     this.$forceUpdate();
   },
   handleThinkingEnd(data: any) {
     if (this.runMode === 'fast' || this.thinkingMode === false) return;
+    if (handleOrderedBlock(this, data, 0, 'thinking', 'end')) return;
     const blockId = this.chatCompleteThinkingAction(data?.full_content);
     if (blockId) {
       this.chatSetThinkingLock(blockId, false);
@@ -128,12 +164,14 @@ export const aiStreamMethods = {
     this.monitorEndModelOutput();
   },
   handleTextStart(data: any, eventIdx: number) {
+    if (handleOrderedBlock(this, data, eventIdx, 'text', 'start')) return;
     trackStreamAttempt(this, data, eventIdx);
     identifyAction(this, this.chatStartTextAction(), data, eventIdx, 'text');
     this.$forceUpdate();
   },
   handleTextChunk(data: any, eventIdx: number) {
     if (typeof data?.content !== 'string' || !data.content.length) return;
+    if (handleOrderedBlock(this, data, eventIdx, 'text', 'chunk')) return;
     trackStreamAttempt(this, data, eventIdx);
     const msg = this.messages[this.currentMessageIndex];
     const previous = msg?.actions?.[msg.actions.length - 1];
@@ -145,6 +183,7 @@ export const aiStreamMethods = {
     if (speech) this.monitorShowSpeech(speech);
   },
   handleTextEnd(data: any) {
+    if (handleOrderedBlock(this, data, 0, 'text', 'end')) return;
     this.chatCompleteTextAction(data?.full_content);
     this.$forceUpdate();
     this.monitorEndModelOutput();
@@ -159,9 +198,8 @@ export const aiStreamMethods = {
       : attempt && max
         ? t('appTasks.streamRetrying', { attempt, max })
         : t('appTasks.streamRetryingGeneric');
-    const removed = guidance && data?.has_output === false
-      ? []
-      : this.chatResetStreamingAttemptActions(label);
+    const removed =
+      guidance && data?.has_output === false ? [] : this.chatResetStreamingAttemptActions(label);
     for (const action of removed) {
       for (const [alias, stored] of this.preparingTools || []) {
         if (stored === action) this.preparingTools.delete(alias);

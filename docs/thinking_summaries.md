@@ -4,6 +4,21 @@ Rust Host 的普通 Agent 与 Chat 使用同一模型流适配。Chat Completion
 
 2026-10-29 实现；初次按用户要求仅做语法检查，随后已按用户补充要求完成前端构建。实际效果、提供商请求和视觉由用户验收。
 
+## 同一响应内的交错内容块（2026-12-08）
+
+Rust Agent 与 Chat 共用 `runtime/thinking.rs::ThinkingStream`。一条响应可多次交替产生思考和正文，正文出现只结束当前思考块，后续思考创建独立块。极简显示自然分成“摘要 → 正文 → 新摘要”，普通与堆叠显示使用相同动作顺序，不按模型名称开关。
+
+- start/chunk/end 事件携带 `response_message_id` 和稳定 `block_id`，start 额外携带 `block_order`；思考 generation 使用本块 ID。摘要按 response＋block＋generation＋递增 revision 更新，晚到的旧摘要只更新所属旧块，不创建新摘要行，也不抢当前流式状态。
+- Responses 适配器在内部 `_content_block` 传递原生 item ID 和 output index，支持晚到旧小节与 provider 顺序。工具准备事件携带同一顺序信息；缺少原生身份的 Chat Completions 按连续类型变化分块。
+- assistant 历史新增 `display_blocks`，保存每块的 ID、type、content 和 order；`content`、`reasoning_content` 仍为按块顺序拼接的兼容字段。旧历史没有块信息时沿用“思考在前、正文在后”的恢复方式，无法凭聚合文本还原过去已经丢失的交错边界。
+- 当前 attempt 的完整投影位于 `Task.content_blocks`，不依赖有界事件环。bootstrap 和 Chat 轮询恢复全部有序块及稳定身份；停止或最终异常保存所有已收到的有效块，重试只清当前 attempt。半截工具调用与未完成的 opaque 协议项不作为成功结果保存。
+- 摘要文件保留 version 1，新增 `responses[response].blocks[generation]`，每块独立保存摘要序列与 revision；response 顶层保留最新条目供旧消费兼容。新历史装配读取每块条目，不用顶层最新摘要覆盖其他块。
+- `text_end.full_content` 仅属于指定正文块。前端按块更新，保留 `show_html` 完成后拆出的文字卡片，不能把整条回复复制到最后一段。
+- Responses 原生输出另存 `metadata.responses_output_items`，保留 reasoning/message/function_call 原顺序及 message.phase。回放工具参数来自校验后的 tool_calls；加密 reasoning 只在原连接回放。公共显示出口剥离协议元数据，Chat Completions 不接收这些字段，`display_blocks` 不进入任何模型请求。
+- Chat 整条正文编辑同步各 text 块及 Responses message 项，保留思考块身份和 phase；改动跨越多个正文块时在首个受影响块放入替换文字，保留未改动的前后缀。引用过滤同样同步正文块与协议文字。
+
+回归入口见 `test/2026-12-08_交错思考/README.md`。源码和隔离 HTTP 验证不代表安装版已经更新；真实模型流和视觉仍需在使用新构建后验收。
+
 ## 设置与范围
 
 设置 → 通用 → 思考摘要模型／思考内容摘要。默认关闭，必须明确选择注册表中的一个模型才可开启，没有自动选择或其他模型回退。后端个人配置 `thinking_summary_model` 与 `thinking_summary_enabled` 双注册；空模型时启用状态归一为关闭。选定模型失效时不发起摘要请求。
@@ -34,7 +49,7 @@ Rust Agent 与 Chat 共用 `runtime/thinking_auxiliary.rs` 的辅助摘要调度
 
 `<实际对话目录>/thinking_summaries/<conversation_id>.json`
 
-沿用现有工作区、Studio namespace 和 Chat 账号存储隔离；文件包含版本号、按 response message ID 索引的最新摘要、revision、generation 及该思考块已发布摘要序列。每个成功发布的摘要先原子保存，再发 `thinking_summary` 任务事件；不写入对话历史、模型上下文、reasoning_content 或正文。
+沿用现有工作区、Studio namespace 和 Chat 账号存储隔离；文件包含版本号、按 response message ID 与块 generation 索引的摘要、revision 及该思考块已发布摘要序列；旧记录仍可只保存 response 级最新条目。每个成功发布的摘要先原子保存，再发 `thinking_summary` 任务事件；不写入对话历史、模型上下文、reasoning_content 或正文。
 
 事件携带固定 response message ID、思考块 generation 与单调 revision。重试取消旧 worker 并清除其显示摘要，不允许旧代覆盖新代。保存完成释放目录锁后才发布显示事件，保持显示锁 → 存储锁的现有锁序。
 

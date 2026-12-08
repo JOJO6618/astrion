@@ -417,9 +417,12 @@ async fn next_model_failure_preserves_the_durable_complete_tool_batch() {
     );
     assert_eq!(
         roles(&document["messages"]),
-        ["user", "assistant", "tool", "tool"]
+        ["user", "assistant", "tool", "tool", "assistant"]
     );
     assert_eq!(document["messages"][3]["tool_call_id"], "call_1");
+    assert_eq!(document["messages"][4]["content"], "uncommitted followup");
+    assert_eq!(document["messages"][4]["metadata"]["interrupted"], true);
+    assert_eq!(document["messages"][4]["display_blocks"][0]["type"], "text");
 }
 
 #[tokio::test]

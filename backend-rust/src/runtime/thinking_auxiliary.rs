@@ -5,7 +5,7 @@ use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
 use serde_json::json;
 use tokio::{sync::mpsc, task::{AbortHandle, JoinHandle}, time::Instant};
 
-use super::{ModelConfig, Runtime, billing::{BillingScope, ModelPrice}, store::read_json, thinking::publish_summary};
+use super::{ModelConfig, Runtime, billing::{BillingScope, ModelPrice}, store::read_json, thinking::publish_block_summary};
 use crate::model::{RoundBudget, StreamDelta};
 
 const PROMPT: &str = include_str!("../../../prompts/thinking_summary.txt");
@@ -65,13 +65,17 @@ impl ThinkingWork {
             workers: Mutex::default() })
     }
 
-    pub(super) fn start(&self, response: &str) -> SummaryStream {
+    #[cfg(test)]
+    pub(super) fn start(&self, response: &str) -> SummaryStream { self.start_block(response, response) }
+
+    pub(super) fn start_block(&self, response: &str, generation: &str) -> SummaryStream {
         let (sender, receiver) = mpsc::unbounded_channel();
         let job = self.job.clone();
         let response = response.to_owned();
+        let generation = generation.to_owned();
         let cancelled = Arc::new(AtomicBool::new(false));
         let token = cancelled.clone();
-        let worker = tokio::spawn(async move { job.run(response, receiver, token).await; });
+        let worker = tokio::spawn(async move { job.run(response, generation, receiver, token).await; });
         SummaryStream { sender, worker, cancelled }
     }
 
@@ -106,7 +110,7 @@ impl SummaryStream {
 }
 
 impl SummaryJob {
-    async fn run(self, response: String, mut updates: mpsc::UnboundedReceiver<Change>, cancelled: Arc<AtomicBool>) {
+    async fn run(self, response: String, generation: String, mut updates: mpsc::UnboundedReceiver<Change>, cancelled: Arc<AtomicBool>) {
         let mut pending = String::new();
         let mut first = None;
         let mut last_request = None;
@@ -125,8 +129,8 @@ impl SummaryJob {
                 last_request = Some(Instant::now());
                 if let Some(summary) = self.generate(&fragment).await {
                     summaries.push(summary.clone());
-                    if publish_summary(&self.runtime, &self.task, &response, &summaries, || !cancelled.load(Ordering::Acquire)) {
-                        self.published.lock().unwrap_or_else(|error| error.into_inner()).push((response.clone(), summary));
+                    if publish_block_summary(&self.runtime, &self.task, &response, &generation, &summaries, || !cancelled.load(Ordering::Acquire)) {
+                        self.published.lock().unwrap_or_else(|error| error.into_inner()).push((generation.clone(), summary));
                     }
                 }
                 continue;
@@ -166,7 +170,7 @@ impl SummaryJob {
                     bill.observe_text(text);
                 }
                 StreamDelta::Usage(value) => usage = Some(value.clone()),
-                StreamDelta::NativeSummary(_) => (),
+                StreamDelta::NativeSummary(_) | StreamDelta::ContentBlock(_) => (),
                 StreamDelta::ToolCall(_) => (),
             }
         })).await;

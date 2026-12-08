@@ -419,6 +419,7 @@ pub(super) fn edit(
 }
 
 fn edit_text(message: &mut Value, text: &str) {
+    super::content_edit::synchronize(message, text);
     if let Some(parts) = message["content"].as_array_mut() {
         parts.retain(|part| part["type"] != "text");
         parts.insert(0, json!({"type":"text","text":text}));

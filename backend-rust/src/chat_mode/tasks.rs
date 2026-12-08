@@ -474,6 +474,7 @@ impl ChatMode {
                 let mut result = model
                     .complete_with_updates(&messages, &tools, &mut RoundBudget::default(), |update| {
                         let delta = match update {
+                            StreamDelta::ContentBlock(block) => { thinking.select(block); return; }
                             StreamDelta::Thinking(delta) => { let _ = thinking.push(delta); return; }
                             StreamDelta::NativeSummary(summary) => { thinking.native_summary(summary); return; }
                             StreamDelta::Usage(value) => { streamed_usage = Some(value.clone()); return; }
@@ -482,7 +483,9 @@ impl ChatMode {
                                 tool_started |= !events.is_empty();
                                 let _ = thinking.end();
                                 for event in &events {
-                                    let _ = crate::runtime::tool_call_stream::publish(event, |kind, data| {
+                                    let _ = crate::runtime::tool_call_stream::publish(event, |kind, mut data| {
+                                        data["block_order"] = thinking.tool_order();
+                                        data["response_message_id"] = json!(response_message_id);
                                         if self.emit(task_id, kind, data) { Ok(()) } else { Err("Chat task stopped".into()) }
                                     });
                                 }
@@ -490,12 +493,8 @@ impl ChatMode {
                             }
                             StreamDelta::Text(delta) => delta,
                         };
-                        let _ = thinking.end();
-                        if !started {
-                            started = true;
-                            let _ = self.emit(task_id, "text_start", json!({"response_message_id":response_message_id}));
-                        }
-                        let _ = self.emit(task_id, "text_chunk", json!({"content":delta}));
+                        started = true;
+                        let _ = thinking.push_text(delta);
                     })
                     .await;
                 if let Some((Some(usage), _)) = crate::model::retry::discard_invalid(&mut result, streamed_usage, |id| used_ids.contains(id))
@@ -505,16 +504,11 @@ impl ChatMode {
                 match result {
                     Ok(mut completion) => {
                         if thinking.end().is_err() { return Outcome::stopped(); }
+                        completion.message["message_id"] = json!(response_message_id);
+                        thinking.attach(&mut completion.message);
                         crate::tools::web::annotate(&mut completion.message, &messages);
-                        if started {
-                            let content = completion.message["content"].as_str().unwrap_or_default();
-                            let mut event = json!({"full_content":content});
-                            if let Some(citations) = completion.message["metadata"].get("citations") {
-                                event["citations"] = citations.clone();
-                            }
-                            if !self.emit(task_id, "text_end", event) {
-                                return Outcome::stopped();
-                            }
+                        for event in crate::runtime::thinking::text_corrections(&completion.message) {
+                            if !self.emit(task_id, "text_end", event) { return Outcome::stopped(); }
                         }
                         let calls = validated_calls(&completion.message, &mut used_ids);
                         let mut stored = assistant_message(&completion.message, model.key(), &response_message_id);
@@ -903,7 +897,8 @@ fn assistant_message(message: &Value, model_key: &str, response_message_id: &str
     {
         stored["reasoning_content"] = json!(reasoning);
     }
-    for field in ["_responses_connection", "responses_reasoning_items"] {
+    if let Some(blocks) = message.get("display_blocks") { stored["display_blocks"] = blocks.clone(); }
+    for field in ["_responses_connection", "responses_reasoning_items", "responses_output_items"] {
         if let Some(value) = message.get(field) { stored["metadata"][field] = value.clone(); }
     }
     stored
@@ -917,7 +912,7 @@ fn assistant_model_message(message: &Value) -> Value {
     });
     // Responses' transport filters these opaque items by its configured
     // connection; Chat Completions does not receive the Responses fields.
-    for field in ["reasoning_content", "_responses_connection", "responses_reasoning_items"] {
+    for field in ["reasoning_content", "_responses_connection", "responses_reasoning_items", "responses_output_items"] {
         if let Some(value) = message.get(field) {
             projected[field] = value.clone();
         }

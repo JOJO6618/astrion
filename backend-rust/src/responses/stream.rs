@@ -36,6 +36,8 @@ pub struct ResponsesSseParser {
     arguments: BTreeMap<usize, String>,
     summaries: BTreeMap<(String, i64), String>,
     summary_emitted: bool,
+    output_items: BTreeMap<u64, Value>,
+    content_indexes: HashMap<String, u64>,
     reasoning: Vec<Value>,
     reasoning_keys: HashSet<String>,
     completed: bool,
@@ -62,6 +64,8 @@ impl ResponsesSseParser {
             arguments: BTreeMap::new(),
             summaries: BTreeMap::new(),
             summary_emitted: false,
+            output_items: BTreeMap::new(),
+            content_indexes: HashMap::new(),
             reasoning: Vec::new(),
             reasoning_keys: HashSet::new(),
             completed: false,
@@ -114,6 +118,12 @@ impl ResponsesSseParser {
             return Ok(Vec::new());
         };
         self.timer.observe(kind, &event, at);
+        if let (Some(id), Some(index)) = (event["item"]["id"].as_str().or_else(|| event["item_id"].as_str()), event["output_index"].as_u64()) {
+            self.content_indexes.insert(id.to_owned(), index);
+        }
+        if kind == "response.output_item.done" && let Some(index) = event["output_index"].as_u64() {
+            self.output_items.insert(index, strip_server_id(&event["item"]));
+        }
 
         let mut chunks = Vec::new();
         match kind {
@@ -193,6 +203,11 @@ impl ResponsesSseParser {
             }
             _ => {}
         }
+        if matches!(kind, "response.output_text.delta" | "response.reasoning_text.delta" | "response.reasoning_summary_text.done" | "response.output_item.added" | "response.function_call_arguments.delta" | "response.output_item.done") {
+            let descriptor = json!({"item_id":event["item_id"].as_str().or_else(|| event["item"]["id"].as_str()),"output_index":event["output_index"].as_u64()
+                .or_else(|| event["item_id"].as_str().and_then(|id| self.content_indexes.get(id).copied()))});
+            for chunk in &mut chunks { chunk["_content_block"] = descriptor.clone(); }
+        }
         Ok(chunks)
     }
 
@@ -219,6 +234,9 @@ impl ResponsesSseParser {
     pub fn reasoning_items(&self) -> &[Value] {
         &self.reasoning
     }
+
+    /// Original completed output order, including assistant message phases.
+    pub fn output_items(&self) -> Vec<Value> { self.output_items.values().cloned().collect() }
 
     fn summary_chunk(&mut self, raw: &str) -> Option<Value> {
         let cleaned = raw.replace("**", "");
@@ -311,8 +329,14 @@ impl ResponsesSseParser {
                 if has_type(part, "refusal") { self.refusal.push_str(part["refusal"].as_str().unwrap_or_default()); }
             }
         }
-        for text in std::mem::take(&mut self.summaries).into_values() {
-            chunks.extend(self.summary_chunk(&text));
+        for ((id, _), text) in std::mem::take(&mut self.summaries) {
+            if let Some(mut chunk) = self.summary_chunk(&text) {
+                chunk["_content_block"] = json!({"item_id":id,"output_index":self.content_indexes.get(&id)});
+                chunks.push(chunk);
+            }
+        }
+        if let Some(output) = response["output"].as_array().filter(|items| !items.is_empty()) {
+            self.output_items = output.iter().enumerate().map(|(index, item)| (index as u64, strip_server_id(item))).collect();
         }
         for (index, raw) in std::mem::take(&mut self.arguments) {
             if !raw.is_empty() {
