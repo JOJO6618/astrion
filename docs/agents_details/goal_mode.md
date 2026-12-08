@@ -1,32 +1,44 @@
-# 对话级目标模式（2026-10-17）
+# 对话级目标模式（2026-12-08 更新）
+
+当前实现为 Rust：`backend-rust/src/goals/` 管理状态、限制和审核，`backend-rust/src/runtime/goals.rs` 连接任务生命周期，`runtime/guidance.rs` 处理安全边界通知。下文保留的 Python 路径仅对应旧实现。
 
 ## 产品行为
 
 - 入口是输入栏快捷菜单中的目标模式。点击打开目标弹窗，填写目标，点击开始才发送真实 user 输入；草稿输入框中的内容不被当作目标，也不被清空。
 - 空页首次开始沿用正常新对话创建流程，只创建一次。后续审核、压缩、重试、暂停和继续全部保持同一个 conversation_id。
 - 启动／继续会将 work_mode 设为 execute；权限已为 auto_approval 或 unrestricted 则保留，其余设为 auto_approval。不临时恢复 plan 之前的 direct 权限。
-- QuickDock 的目标窗口独立显示目标、状态、最近信息及控制。仅有目标时也能显示 Dock。状态详情弹窗可调整本次继续区间的可选限制。
+- QuickDock 的目标窗口独立显示目标、状态、最近信息及控制。仅有目标时也能显示 Dock。弹窗统一复用 UiDialog / UiDialogButton / UiSwitch，仅提供可选轮数限制；活动及暂停目标可通过“修改目标”编辑，已完成或关闭的目标只读。
 - 关闭目标只结束目标管理、审核及重试，不调用任务 cancel，不停止当前任务。关闭后保持已生效的工作／权限模式。
 - 输入栏停止会取消当前主任务并持久暂停目标。paused 和 blocked 均可手动继续；不要求先探测阻塞已解除。普通用户消息不会把 paused/blocked 隐式改为 running。
 - 进程重启不自动续跑目标；首次读取发现旧进程的活动状态时，原子校准为 paused，原因 process_restarted，清掉重试时间。前端从 bootstrap 恢复文件快照并提供继续按钮。
 
 ## 唯一权威与身份
 
-- 唯一权威：`<工作区 data_dir>/goal_states/<conversation_id>.json`，由 `modules/goal_state_manager.py` 读写；TaskRecord.goal_progress 和前端 store 都是显示投影。
+- 唯一权威：`<工作区 data_dir>/goal_states/<conversation_id>.json`，由 `backend-rust/src/goals/state.rs` 读写；任务 goal_progress 和前端 store 都是显示投影。
 - 状态：running / reviewing / retrying / paused / blocked / done / stopped（界面显示“已关闭”）。前三个是活动状态；paused/blocked 可继续。
 - run_id 标识一项目标，继续保留；新目标换 run_id。task_id 标识当前接管目标的主任务，process_id 标识当前进程。revision 对所有文件更新单调递增，前端拒绝旧 revision 事件。
-- 所有同路径 manager 共用 RLock；文件写入采用随机临时文件、fsync 和原子替换；旧实例 save 不得覆盖较新的 revision。
+- 所有同路径 store 共用互斥锁；文件写入采用随机临时文件、fsync 和原子替换；旧实例不得覆盖较新的 revision。goal_version 单独标识目标编辑版本，旧文件缺字段按 0 读取，用量更新只增长 revision。
 - 自动重试回调绑定 run_id + task_id + next_retry_at，并检查当前 Timer 身份。不能绑定总 revision：后台子任务的用量写入也会递增 revision，不应使唯一的重试丢失。
-- 锁顺序：显示事务 VIEW_LOCK → 目标状态锁 → 必要的任务查询锁。持目标状态锁时发布 sender 事件，必须已经拥有 VIEW_LOCK；费用账本锁释放后才进入目标状态锁。
+- 锁顺序：Runtime store／writer 锁 → 目标状态锁 → 对话数据库写入。持目标锁时不得重新获取 Runtime store 锁；费用账本锁释放后才进入目标状态锁。
 - 手动压缩任务不接管目标的 task_id；自动压缩仍在原任务中续接，重注入目标规则，不能重新 start 或更换目标／对话 ID。
 
 ## 受理、控制与显示
 
 - `/api/tasks` 使用 goal_action=start|continue 与可选 goal_options={max_turns,max_tokens}。旧的 goal_mode=true 布尔启动入口被拒绝，不能恢复“下一条输入成为目标”的 armed 语义。
-- 开始／继续走 RuntimeService.create_task → TaskManager，维持同一对话主任务互斥、门闸及显示快照链路。状态在受理、起线程前保存；执行线程加载目标对话后校准工作／权限模式。
-- `POST /api/conversations/<id>/goal` 仅接收 close|pause 和当前 run_id；旧目标控制请求返回冲突。控制不创建执行实例、不取消主任务，通过已有任务事件流发布快照。
+- 开始／继续走 Rust Runtime 的任务受理入口，维持同一对话主任务互斥、门闸及显示快照链路。状态在受理、启动 worker 前保存；受理时统一校准工作／权限模式。
+- `POST /api/conversations/<id>/goal` 接收 close|pause|update 和当前 run_id；update 还需 goal、goal_version；max_turns 省略时保留，显式 null 表示不限轮数。旧 run 或编辑版本返回 409，空目标／非法轮数返回 400，终态目标不允许编辑。控制不取消主任务，通过已有任务事件流发布快照。
 - bootstrap 与 running-status 都读取文件状态。前端 bootstrap 是唯一恢复入口，不新增 mounted 恢复旁路；控制响应和目标事件均受会话 session、工作区和 revision 检查。
 - 暂停／阻塞时，传统后台通知和多智能体通知在消费前等待，受理层再拒绝自动通知；传统目标通知禁止降级为不带 TaskRecord 的直接执行。多智能体通知的池消费及同步任务受理处于同一 VIEW_LOCK 事务。
+
+## 中途修改目标
+
+- 快捷目标窗口的“修改目标”打开同一统一弹窗。保存期间禁用重复操作；轮询不覆盖草稿；请求响应及通知受对话 session 所有权约束。
+- 保存保留 conversation_id、run_id、task_id、累计统计和当前授权区间基线，更新目标、轮数并解除旧 Token 限制。清空旧审核历史／无进展判定及完成摘要；未改动的重复保存不生成新通知。
+- 每次有效修改生成唯一 message_id 的 role=user 通知，source/message_source=goal_update、visibility=chat、starts_work=false、is_auto_generated=true，正文包含新目标和轮数。不重建冻结 system。
+- 任务运行中，通知持久写入现有 guidance 队列，在完整响应或整批工具结果之后进入历史及模型上下文。目标修改不触发“立即引导”中断；队列满或任务已在结束时拒绝保存，并回滚目标状态。
+- 空闲／暂停时直接持久追加 user 通知；保存保持 paused/blocked，不自动继续。保存后立即取消由任务收尾补存通知；重启后遗留的已接受通知在下次受理时恢复一次，早于本次输入，不作为待发送草稿展示。
+- 主模型请求捕获实际目标 goal_version；开始审核、审核重试和应用审核结论均核对版本。修改使旧审核作废，不会把旧响应按新目标判为完成。主模型网络恢复仍保留原 Timer 的 run/task/next_retry_at 身份。
+- 目标文件和对话数据库是两个持久存储；通知写失败会回滚目标，revision 仍单调。此流程不提供跨文件崩溃原子事务保证。
 
 ## 无人工交互
 
@@ -50,11 +62,11 @@
 
 ## 限制与统计
 
-- 默认不设轮数或 Token 上限；目标弹窗显式启用，两个限制均可独立关闭。设置页只保留审核方式及审核智能体配置，旧全局目标限制不再作为运行参数入口。
+- 默认不设轮数上限；目标弹窗只提供轮数开关与数值。前端开始／继续明确传 max_tokens=null，编辑也清空旧 Token 限制；后端保留旧 API 的 max_tokens 字段以读取历史及处理已有调用。设置页只保留审核方式及审核智能体配置。
 - 继续保留累计统计，但从新的 turn_baseline / token_limit_baseline 开始计算本次授权执行区间的限制。
 - Token 统计来自同一对话新提交的主／子请求费用账本 total_tokens，按 request UUID 防重，不使用工作区总量差分。三个审核智能体本来不计入费用账本，因此也不计入这个目标 Token 上限。
 - 限制在执行／审核边界检查，是软上限，单次模型请求和后台子任务可能使累计值超过阈值；不把它当作硬预算拦截。
 
 ## 验证
 
-见 `test/2026-10-17_目标模式重构/README.md`。自动化回归不等于真实模型／真实网络恢复已验收；界面视觉由用户检查，不用浏览器自动化替代。
+新编辑链路见 `test/2026-12-08_目标模式编辑/README.md`；旧生命周期回归见 `test/2026-10-17_目标模式重构/README.md`。自动化回归不等于真实模型／真实网络恢复已验收；界面视觉由用户检查，不用浏览器自动化替代。

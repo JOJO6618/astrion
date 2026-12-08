@@ -247,13 +247,13 @@ fn project_message<'a>(
                         connection.len() == 64
                             && connection.bytes().all(|byte| byte.is_ascii_hexdigit())
                     })
-                && metadata["responses_reasoning_items"]
-                    .as_array()
-                    .is_some_and(|items| !items.is_empty())
+                && ["responses_reasoning_items", "responses_output_items"].iter().any(|key|
+                    metadata[key].as_array().is_some_and(|items| !items.is_empty()))
             {
                 projected["_responses_connection"] = connection.into();
-                projected["responses_reasoning_items"] =
-                    metadata["responses_reasoning_items"].clone();
+                for key in ["responses_reasoning_items", "responses_output_items"] {
+                    if let Some(items) = metadata.get(key) { projected[key] = items.clone(); }
+                }
             }
         }
         "tool" => {

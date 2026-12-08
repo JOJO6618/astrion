@@ -9,6 +9,13 @@ export interface ChatMessage {
   role: 'user' | 'assistant' | 'tool';
   content: string | Array<{ type: string; text?: string }>;
   reasoning_content?: string;
+  display_blocks?: Array<{
+    id: string;
+    type: 'thinking' | 'text';
+    content: string;
+    order: number;
+    thinking_summary?: { text: string; revision: number; generation: string };
+  }>;
   thinking_summary?: { text: string; revision: number; generation: string };
   media_refs?: MediaRef[];
   tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }>;

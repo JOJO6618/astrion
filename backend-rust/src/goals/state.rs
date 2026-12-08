@@ -64,6 +64,7 @@ pub(super) struct GoalState {
     pub active: bool,
     pub status: Status,
     pub goal: String,
+    pub goal_version: u64,
     pub review_mode: ReviewMode,
     pub max_turns: Option<u64>,
     pub max_tokens: Option<u64>,
@@ -95,7 +96,7 @@ impl Default for GoalState {
     fn default() -> Self {
         Self {
             version: STATE_VERSION, revision: 0, run_id: None, process_id: None,
-            active: false, status: Status::Stopped, goal: String::new(), review_mode: ReviewMode::Readonly,
+            active: false, status: Status::Stopped, goal: String::new(), goal_version: 0, review_mode: ReviewMode::Readonly,
             max_turns: None, max_tokens: None, started_at: None, updated_at: None,
             turn_count: 0, tokens_used: 0, tool_calls_used: 0, review_history: Vec::new(),
             final_summary: None, stopped_reason: None, last_message: String::new(), retry_count: 0,

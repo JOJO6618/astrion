@@ -17,6 +17,14 @@
 - **跨对话索引（2026-10-09）**：`ui/workspace.ts` 的 `/api/tasks` 覆盖所有工作区，使用独立请求身份，不使用对话内辅助请求的导航 session；新请求撤销旧请求写入权，旧 catch/finally 不得清状态或重排定时器。切换对话不停止刷新，失败保留缓存并重试，卸载时取消请求和 timer。空闲输入被任务缓存拦截前先刷新核实；不能把网络失败当空闲。任务索引补同步后台标题，最近完成且仍为占位标题时最多继续检查 90 秒。
 - **标题缓存（2026-10-09）**：实时事件、快照与补查共用 `applyConversationTitleUpdate`，由 `conversation` store 原地更新双类型列表、工作区分组、搜索与任务标题，标签栏同步。补查 `/api/conversations/<id>/metadata?workspace_id=...` 不选择后端当前对话、不重载显示；请求和重试 timer 仍服从对话 session，导航 ABA 后不得写入或续排。
 
+## Rust 有序内容投影（2026-12-08）
+
+`Task.content_blocks` 保存当前请求的全部 thinking/text 块及块 ID、顺序、文本、streaming 和独立摘要 revision。该投影由现有任务事件入口增量更新，在请求检查点或 stream_reset 清空，不从事件 0 重建，也不依赖 20,000 条事件环是否仍保留首个 start。旧 stream/thinking_stream 字段仅为完整投影派生的最近同类块。
+
+Agent bootstrap 与 Chat display 使用同一块动作生成器，按原生 output index（缺失时按到达顺序）组织内容，并将工具准备动作合入对应位置。每块 ID 跨轮询和持久化保持；活动思考取实际 streaming 块，正文之后的新思考不能复用旧摘要行。停止／最终异常先保存所有有效块再结束任务，Chat 的已停止任务不再继续报告 cancel_requested。
+
+持久消息的 display_blocks 与协议回放的 responses_output_items 分离；历史恢复、延迟摘要、正文编辑及引用清理的契约和回归见 `docs/thinking_summaries.md` 与 `test/2026-12-08_交错思考/README.md`。
+
 ## 工作区导航与轻量读取（2026-10-12）
 
 - **桌面标签协调（v3 多视图，2026-11-14）**：后端 `modules/desktop_navigation/` 是标签唯一写者，命令和版本快照见 `docs/desktop_navigation.md`。每个标签一个独立视图，页面按自身 URL 走唯一 bootstrap，不再有「同一文档改指向其他目标」的 commit 门禁，也不另建显示恢复链；`ui/desktopView.ts` 只负责 attach（renderer 所有权）。切换对话＝发 `open`/`workspace` 命令由壳层切视图，点击本视图已显示的对话为空操作；加载失败只标记本标签。桌面 URL 保留明确 workspace_id，视图不读写 session 选中工作区；发送必须验证 attach、renderer 所有权、标签身份与可见 session、工作区、对话一致。隐藏视图降频，任务事件游标/快照对账机制不变。

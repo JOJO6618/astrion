@@ -4,6 +4,8 @@ export default {
   placeholder: '描述希望达成的目标，以及必要的验收要求…',
   start: '开始',
   resume: '继续',
+  edit: '修改目标',
+  save: '保存修改',
   closeGoal: '关闭目标模式',
   pause: '暂停',
   newGoal: '新目标',

@@ -239,6 +239,7 @@ pub fn chat_request_to_input(messages: &[Value]) -> Vec<Value> {
         match message["role"].as_str() {
             Some("user") => input.push(user_message(user_content(content))),
             Some("assistant") => {
+                if replay_output_items(message, &mut input, &mut call_ids) { continue; }
                 input.extend(
                     values(&message["responses_reasoning_items"])
                         .iter()
@@ -294,6 +295,47 @@ pub fn chat_request_to_input(messages: &[Value]) -> Vec<Value> {
         }
     }
     input
+}
+
+/// Replay provider items in their original order, using validated call arguments.
+/// Display blocks never participate in protocol history.
+fn replay_output_items<'a>(message: &'a Value, input: &mut Vec<Value>, call_ids: &mut Vec<&'a Value>) -> bool {
+    let Some(items) = message["responses_output_items"].as_array().filter(|items| !items.is_empty()) else { return false; };
+    let calls = values(&message["tool_calls"]);
+    let mut replayed = Vec::new();
+    let mut has_message = false;
+    for item in items {
+        match item["type"].as_str() {
+            Some("reasoning") => input.push(strip_server_id(item)),
+            Some("message") if item["role"] == "assistant" => {
+                has_message = true;
+                let mut output = json!({"type":"message","role":"assistant","content":item["content"]});
+                if let Some(phase) = item.get("phase") { output["phase"] = phase.clone(); }
+                input.push(output);
+            }
+            Some("function_call") => {
+                if let Some(call) = calls.iter().find(|call| call["id"] == item["call_id"]) {
+                    push_replayed_call(call, input, call_ids);
+                    replayed.push(&call["id"]);
+                }
+            }
+            _ => (),
+        }
+    }
+    // Some compatible servers omit message/call items from completed.output.
+    if !has_message && is_truthy(&message["content"]) {
+        input.push(json!({"type":"message","role":"assistant","content":[{"type":"output_text","text":flatten_content(&message["content"])}]}));
+    }
+    for call in calls.iter().filter(|call| !replayed.contains(&&call["id"])) { push_replayed_call(call, input, call_ids); }
+    true
+}
+
+fn push_replayed_call<'a>(call: &'a Value, input: &mut Vec<Value>, call_ids: &mut Vec<&'a Value>) {
+    let id = &call["id"];
+    if !is_truthy(id) || !is_truthy(&call["function"]["name"]) { return; }
+    call_ids.push(id);
+    input.push(json!({"type":"function_call","call_id":id,"name":call["function"]["name"],
+        "arguments":value_or(&call["function"]["arguments"], &json!(""))}));
 }
 
 fn flatten_content(content: &Value) -> String {

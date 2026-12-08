@@ -12,7 +12,7 @@ use astrion_headless::responses::{ResponsesApiError, ResponsesSseParser};
 use serde_json::{Value, json};
 
 fn push(parser: &mut ResponsesSseParser, event: Value) -> Result<Vec<Value>, ResponsesApiError> {
-    parser.push_data(&event.to_string())
+    parser.push_data(&event.to_string()).map(super::without_display_metadata)
 }
 
 fn added(index: usize, id: &str, name: &str) -> Value {

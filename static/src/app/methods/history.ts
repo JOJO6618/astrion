@@ -2,6 +2,7 @@
 import { debugLog } from './common';
 import { t } from '@/locales';
 import { displayMessageTime } from './conversation/display';
+import { responseBlockActions } from '@/utils/responseBlocks';
 const jsonDebug = (...args: any[]) => {
   void args;
 };
@@ -156,7 +157,9 @@ export const historyMethods = {
         const content = message.content || '';
         const reasoningText = (message.reasoning_content || '').trim();
 
-        if (reasoningText) {
+        const orderedBlocks = responseBlockActions(message);
+        if (orderedBlocks) currentAssistantMessage.actions.push(...orderedBlocks);
+        if (!orderedBlocks && reasoningText) {
           const blockId = actionId('thinking');
           currentAssistantMessage.actions.push({
             id: blockId,
@@ -178,7 +181,7 @@ export const historyMethods = {
 
         // 处理普通文本内容（移除思考标签后的内容）
         const textContent = content.trim();
-        if (textContent) {
+        if (!orderedBlocks && textContent) {
           currentAssistantMessage.actions.push({
             id: actionId('text'),
             type: 'text',
