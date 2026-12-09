@@ -736,16 +736,20 @@
   border-top: 1px solid var(--border-default);
 }
 
-/* 代码/表格底色基于气泡色 chip-bg 派生，避免与气泡背景融为一体 */
-.user-message.user-message--multi-agent .bubble-text code {
+/* 代码/表格底色基于气泡色 chip-bg 派生，避免与气泡背景融为一体。
+   范围覆盖所有用户气泡（普通消息同样走 Markdown 渲染），不能只限 multi-agent：
+   没有 font-family 时 <code> 会落回 UA 的 monospace，macOS 上解析成 Courier
+   （笔画极细带衬线），深色气泡里只剩一圈轮廓线，内容读不出来。 */
+.user-message .message-text .bubble-text code {
   font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'Consolas', 'Menlo', 'Monaco', 'Courier New', monospace;
   background: color-mix(in srgb, var(--text-primary) 7%, var(--chip-bg));
+  color: var(--text-primary);
   padding: 2px 5px;
   border-radius: 4px;
   font-size: 0.9em;
 }
 
-.user-message.user-message--multi-agent .bubble-text pre {
+.user-message .message-text .bubble-text pre {
   background: color-mix(in srgb, var(--text-primary) 5%, var(--chip-bg));
   padding: 10px 12px;
   border-radius: 8px;
@@ -753,9 +757,10 @@
   margin: 10px 0;
 }
 
-.user-message.user-message--multi-agent .bubble-text pre code {
+.user-message .message-text .bubble-text pre code {
   background: transparent;
   padding: 0;
+  font-size: inherit;
 }
 
 .user-message.user-message--multi-agent .bubble-text table {
