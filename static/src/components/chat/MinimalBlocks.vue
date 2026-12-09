@@ -334,8 +334,8 @@ const getSummaryLoader = (groupId: string) => {
   const group = blockGroups.value.find((g) => g.id === groupId);
   if (!group || !group.actions) return getRandomLoader();
 
-  // 找到当前正在streaming的action，或最后一个action
-  const streamingAction = group.actions.find((a) => a.streaming);
+  // 最新的思考/工具阶段决定加载动画，不能被更早的活动项抢走。
+  const streamingAction = [...group.actions].reverse().find((action) => action.streaming);
   const currentAction = streamingAction || group.actions[group.actions.length - 1];
 
   if (!currentAction) return getRandomLoader();
@@ -669,11 +669,13 @@ const isSummaryRunning = (actions: Action[], groupId: string) => {
   const currentIndex = blockGroups.value.findIndex((g) => g.id === groupId);
   if (currentIndex === -1) return false;
 
-  // text_start creates an empty action before its first nonempty chunk.
+  // 与 blockGroups 的可见正文边界一致；空 text_start 不能让思考提前收尾。
   const lastActionIndex = props.actions.indexOf(actions[actions.length - 1]);
   const hasTextAfter =
     lastActionIndex >= 0 &&
-    props.actions.slice(lastActionIndex + 1).some((action) => action.type === 'text');
+    props.actions
+      .slice(lastActionIndex + 1)
+      .some((action) => action.type === 'text' && !!action.content?.trim());
 
   // 只有当后面有文本输出时，才显示对勾（说明这个摘要组已经完成并开始输出了）
   // 否则一直显示加载动画（即使工具执行完了，也要等下一个步骤或文本输出）
@@ -696,6 +698,8 @@ const onSummarySettled = (groupId: string, input: SummarySweepInput) => {
 const summaryToolReel = useSummaryToolReel(() =>
   blockGroups.value.flatMap((group) => {
     if (group.type !== 'summary' || !group.actions) return [];
+    // 一旦进入下一段思考，退役上一批工具的滚筒和计时器。
+    if (group.actions[group.actions.length - 1]?.type !== 'tool') return [];
     const tools = getLatestToolSegment(group.actions);
     const batchKey = getToolBatchKey(group.actions);
     return [
@@ -723,9 +727,12 @@ const getSummarySweepInput = (actions: Action[], groupId: string): SummarySweepI
   const lastAction = actions[actions.length - 1];
   const thinkingIdentity = thinkingSweepIdentity(lastAction, groupId);
   const thinkingComplete =
+    !running &&
     lastAction?.type === 'thinking' &&
     lastAction.streaming === false &&
     summaryThinkingEntries.value[groupId] === thinkingIdentity;
+  // settled 只说明本条文字已入场。后续正文或任务终态到来前，
+  // 原生思考小节的结束和摘要替换都不能把当前阶段切成工具最终统计。
   const latestSummary = blockGroups.value.filter((group) => group.type === 'summary').pop();
   // Only keep a finished thought until its entry has appeared. Body streaming
   // must not postpone the final summary until the whole API call completes.
@@ -738,6 +745,7 @@ const getSummarySweepInput = (actions: Action[], groupId: string): SummarySweepI
   if (thinkingComplete || (!running && !thinkingDuringOutput)) {
     const summaryUpdate =
       lastAction?.type === 'thinking' &&
+      !actions.some((action) => action.type === 'tool') &&
       !!lastAction.thinkingSummary &&
       props.conversationRunning &&
       props.isLatestMessage;
@@ -751,7 +759,7 @@ const getSummarySweepInput = (actions: Action[], groupId: string): SummarySweepI
   }
   const tools = getLatestToolSegment(actions);
   const items = getSummaryToolItems(actions);
-  if (items.length) {
+  if (lastAction?.type === 'tool' && items.length) {
     const running = tools.some(isActiveToolAction);
     const item = items[0];
     const identity = `${getToolBatchKey(actions)}:tools`;
@@ -791,7 +799,8 @@ const getSummarySweepInput = (actions: Action[], groupId: string): SummarySweepI
     identity: thinkingSweepIdentity(thinking, groupId),
     kind: 'thinking',
     animate: true,
-    sweeping: running && thinking?.streaming !== false
+    // 摘要小节收完仍可能继续思考；循环随实际显示阶段结束。
+    sweeping: running
   };
 };
 

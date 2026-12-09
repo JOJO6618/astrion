@@ -37,6 +37,10 @@ function handleOrderedBlock(host, data, index, kind, phase) {
         }
       }, 1000);
     }
+    // 普通对话的思考框是纯文本 + max-height:240px：内容超过 240px 后元素自身尺寸
+    // 不再变化，内部跟随引擎的 ResizeObserver 感知不到增长，必须每个 chunk 显式
+    // 请求内部追底（旧 handleThinkingChunk 的同类调用被有序块分支绕过了）。
+    if (phase === 'chunk') host.scrollThinkingToBottom(action.blockId);
     if (isActive && phase !== 'end') host.monitorShowThinking();
   } else if (isActive && phase === 'chunk') {
     const speech = (data.content || '').replace(/\r/g, '');

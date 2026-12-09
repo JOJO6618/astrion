@@ -128,21 +128,15 @@ async fn run_inner(
             && let Some(compacted)=service.compress_for_task(task_id,&model,&messages).await? {
             messages=compacted;budget=RoundBudget::new(None);asta_sent_batch=false;
         }
-        let goal_prompt = goal.as_ref().map(|run| runtime.goals.prompt(run)).transpose()
-            .map_err(|error| error.message)?.flatten();
-        let goal_version = goal_prompt.as_ref().and_then(|prompt| prompt["metadata"]["goal_version"].as_u64()).unwrap_or_default();
-        let with_instructions = if workflow_prompt.is_some() || goal_prompt.is_some() {
+        // Goal rules are durable history entries, never a temporary per-request suffix.
+        let (goal_version, guidance) = goal.as_ref().map(|run| runtime.goal_request_context(run))
+            .transpose()?.unwrap_or_default();
+        messages.extend(guidance);
+        let with_instructions = workflow_prompt.map(|prompt| {
             let mut request = messages.clone();
-            if let Some(prompt) = workflow_prompt {
-                request.push(json!({"role":"system","content":prompt}));
-            }
-            if let Some(prompt) = goal_prompt {
-                request.push(json!({"role":"user","content":prompt["content"]}));
-            }
-            Some(request)
-        } else {
-            None
-        };
+            request.push(json!({"role":"system","content":prompt}));
+            request
+        });
         // New input/notices invalidate the previous send acknowledgement.
         // Media added by this tool batch and wire projections do not.
         if messages.len() != prior_message_count { asta_sent_batch = false; }
