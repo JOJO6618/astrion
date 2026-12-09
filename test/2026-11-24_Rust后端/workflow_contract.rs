@@ -1029,7 +1029,7 @@ async fn subscription_review_reuses_the_workflow_session_with_fast_disabled() {
         assert_eq!(headers["chatgpt-account-id"], subscription);
         assert_eq!(body["model"], "review-subscription");
         assert_eq!(body["prompt_cache_key"], session);
-        assert_eq!(body["max_output_tokens"], 1);
+        assert_eq!(body["max_output_tokens"], 16);
         assert!(body.get("service_tier").is_none());
         assert_eq!(body["tools"][0]["name"], "run_command");
         assert_eq!(body["tools"][1]["name"], "report_workflow_review");

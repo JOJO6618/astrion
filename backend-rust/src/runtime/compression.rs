@@ -333,6 +333,16 @@ impl Runtime {
             model.supports_videos(),
         );
         let history = crate::mcp::model_messages(&history, model.supports_images());
+        let metadata = &document["metadata"];
+        let previous_input = if model.uses_responses()
+            && metadata["model_key"] == model.key()
+            && metadata["context_baseline_pending"] != true
+        {
+            document["token_statistics"]["current_context_tokens"].as_u64()
+        } else {
+            None
+        };
+        let mut budget = crate::model::RoundBudget::new(previous_input);
         let mut attempts = 0;
         let summary = loop {
             attempts += 1;
@@ -349,7 +359,7 @@ impl Runtime {
                 )
                 .await;
             let reason = match model
-                .complete(&history, &schemas, |text| bill.observe_text(text))
+                .complete_with_budget(&history, &schemas, &mut budget, |text| bill.observe_text(text))
                 .await
             {
                 Ok(reply) => {

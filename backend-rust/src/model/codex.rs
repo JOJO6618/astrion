@@ -28,13 +28,14 @@ pub async fn complete(
     options: &CodexRequestOptions<'_>,
     mut on_text: impl FnMut(&str),
 ) -> Result<Completion, String> {
-    complete_with_updates(transport, model, messages, tools, options, |delta| {
+    complete_with_updates(transport, model, messages, tools, options, None, |delta| {
         if let super::StreamDelta::Text(text) = delta { on_text(text); }
     }).await
 }
 
 pub(crate) async fn complete_with_updates(
     transport: &CodexTransport, model: &str, messages: &[Value], tools: &[Value], options: &CodexRequestOptions<'_>,
+    budget: Option<(&mut super::RoundBudget, u64)>,
     on_delta: impl FnMut(super::StreamDelta<'_>),
 ) -> Result<Completion, String> {
     if options.session_id.trim().is_empty() {
@@ -43,7 +44,8 @@ pub(crate) async fn complete_with_updates(
     let authorization = transport.authorize().await?;
     let connection = authorization.fingerprint().to_owned();
     let history = super::responses_history(messages, &connection);
-    let body = request_body(model, &history, tools, options);
+    let mut body = request_body(model, &history, tools, options);
+    super::budget::apply_responses_limits(&mut body, budget);
     let response = transport
         .post_responses(authorization, options.session_id, &body)
         .await?;
