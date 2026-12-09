@@ -298,6 +298,25 @@ impl Goals {
             && truthy(&self.personalization()["allow_auto_approve_full_access"])
     }
 
+    pub fn version(&self, run: &GoalRun) -> Result<Option<u64>, GoalError> {
+        self.store.transaction(&run.conversation_id, |transaction| {
+            Ok(run.active(&transaction.state).then_some(transaction.state.goal_version))
+        })
+    }
+
+    /// Build from the admission snapshot without reacquiring the goal-state lock.
+    pub fn admission_prompt(&self, assignment: &Assignment) -> Value {
+        goal_prompt(assignment.progress["goal"].as_str().unwrap_or_default(), false)
+    }
+
+    pub fn restoration_prompt(&self, conversation_id: &str) -> Result<Option<Value>, GoalError> {
+        self.store.transaction(conversation_id, |transaction| {
+            let state = &transaction.state;
+            Ok((state.status.active() || state.status.resumable())
+                .then(|| goal_prompt(&state.goal, false)))
+        })
+    }
+
     pub fn prompt(&self, run: &GoalRun) -> Result<Option<Value>, GoalError> {
         self.prompt_with_access(run, false)
     }

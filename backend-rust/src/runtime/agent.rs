@@ -102,21 +102,15 @@ async fn run_inner(
         } else {
             None
         };
-        let goal_prompt = goal.as_ref().map(|run| runtime.goals.prompt(run)).transpose()
-            .map_err(|error| error.message)?.flatten();
-        let goal_version = goal_prompt.as_ref().and_then(|prompt| prompt["metadata"]["goal_version"].as_u64()).unwrap_or_default();
-        let with_instructions = if workflow_prompt.is_some() || goal_prompt.is_some() {
+        // Goal rules are durable history entries, never a temporary per-request suffix.
+        let (goal_version, guidance) = goal.as_ref().map(|run| runtime.goal_request_context(run))
+            .transpose()?.unwrap_or_default();
+        messages.extend(guidance);
+        let with_instructions = workflow_prompt.map(|prompt| {
             let mut request = messages.clone();
-            if let Some(prompt) = workflow_prompt {
-                request.push(json!({"role":"system","content":prompt}));
-            }
-            if let Some(prompt) = goal_prompt {
-                request.push(json!({"role":"user","content":prompt["content"]}));
-            }
-            Some(request)
-        } else {
-            None
-        };
+            request.push(json!({"role":"system","content":prompt}));
+            request
+        });
         let requested_binding = if workflow { runtime.remote_binding(task_id)? } else { None };
         let request = media::model_messages(with_instructions.as_deref().unwrap_or(&messages), &media_data, images, videos);
         let request = crate::mcp::model_messages(&request, images);
