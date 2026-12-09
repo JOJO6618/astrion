@@ -3,7 +3,6 @@ import { debugLog } from '../common';
 import { t } from '@/locales';
 import { currentConversationSession, ownsConversationSession } from '../conversation/session';
 import { applyResponseBlock, applyResponseSummary } from '@/utils/responseBlocks';
-import { markdownStreamDebugLog } from '@/utils/markdownStreamDebug';
 
 function handleOrderedBlock(host, data, index, kind, phase) {
   if (!data?.block_id) return false;
@@ -23,19 +22,6 @@ function handleOrderedBlock(host, data, index, kind, phase) {
   const result = applyResponseBlock(message, data, kind, phase, index);
   if (!result) return true;
   const { action, isActive } = result;
-  if (kind === 'text') {
-    markdownStreamDebugLog('agent_event', {
-      conversationId: data.conversation_id || host.currentConversationId,
-      responseId: data.response_message_id,
-      blockId: action.id
-    }, action.content, !!action.streaming, {
-      phase,
-      eventIndex: index,
-      deltaChars: typeof data.content === 'string' ? data.content.length : undefined,
-      finalChars: typeof data.full_content === 'string' ? data.full_content.length : undefined,
-      active: isActive
-    }, phase);
-  }
   if (kind === 'thinking') {
     if (phase === 'start' && isActive) {
       host.chatExpandBlock(action.blockId);

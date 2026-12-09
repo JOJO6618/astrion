@@ -133,7 +133,6 @@ test('real event handlers route blocks and late summaries without changing activ
   const noop = () => {};
   const imports = {
     '@/utils/responseBlocks': load('static/src/utils/responseBlocks.ts'),
-    '@/utils/markdownStreamDebug': load('static/src/utils/markdownStreamDebug.ts'),
     '../conversation/session': { currentConversationSession: () => null, ownsConversationSession: () => false },
     '../common': { debugLog: noop },
     '@/locales': { t: value => value }
