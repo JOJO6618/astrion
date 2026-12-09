@@ -303,24 +303,19 @@ impl ModelConfig {
         &self, messages: &[Value], tools: &[Value], budget: &mut model::RoundBudget,
         on_delta: impl FnMut(model::StreamDelta<'_>),
     ) -> Result<Completion, String> {
-        let options = self.context_window.map(|window| {
-            let mut options = self.options.clone();
-            budget.apply(&mut options, window, self.endpoint.ends_with("/responses"), messages, tools);
-            options
-        });
-        let options = options.as_ref().unwrap_or(&self.options);
+        let budget = self.context_window.map(|window| (budget, window));
         if let Some(request) = &self.subscription {
             let transport = request.selected.providers.codex_transport(&request.selected.account_id);
             let params = model::codex::CodexRequestOptions {
                 instructions: &request.instructions,
-                reasoning_effort: options.extra_params.get("reasoning").and_then(|value| value["effort"].as_str()),
+                reasoning_effort: self.options.extra_params.get("reasoning").and_then(|value| value["effort"].as_str()),
                 session_id: &request.session_id, fast: request.fast,
-                max_output_tokens: options.max_output_tokens, model_info: &request.selected.model_info,
+                max_output_tokens: self.options.max_output_tokens, model_info: &request.selected.model_info,
             };
-            return model::codex::complete_with_updates(&transport, &self.model, messages, tools, &params, on_delta).await;
+            return model::codex::complete_with_updates(&transport, &self.model, messages, tools, &params, budget, on_delta).await;
         }
         model::complete_with_updates(
-            &self.endpoint, self.api_key.as_deref(), &self.model, messages, tools, options, on_delta,
+            &self.endpoint, self.api_key.as_deref(), &self.model, messages, tools, &self.options, budget, on_delta,
         ).await
     }
 
