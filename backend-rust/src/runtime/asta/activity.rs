@@ -7,11 +7,13 @@ use tokio::sync::broadcast;
 pub(in crate::runtime) enum Activity {
     Wait,
     Think,
-    Reply,
+    Reply { message_id: String },
     Tool {
         tool: String,
         activity: Option<String>,
         intent: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        message_id: Option<String>,
     },
 }
 
@@ -39,12 +41,13 @@ impl Tracker {
 
     pub fn apply(&mut self, task_id: &str, kind: &str, data: &Value) {
         let previous = self.current().cloned();
+        let replying = matches!(self.phase, Some(Activity::Reply { .. }));
         match kind {
             "api_request_start" => {
                 self.accepts_summary = true;
                 self.phase = Some(Activity::Wait);
             }
-            "thinking_start" if data["streaming"] != false && self.phase != Some(Activity::Reply)
+            "thinking_start" if data["streaming"] != false && !replying
                 && (data["native_summary"] != true || self.accepts_summary) => {
                 self.phase = Some(Activity::Think);
             }
@@ -52,7 +55,7 @@ impl Tracker {
             "thinking_end" if self.phase == Some(Activity::Think) && data["streaming"] != false => {
                 self.phase = None;
             }
-            "tool_preparing" | "text_start" if self.phase != Some(Activity::Reply) => {
+            "tool_preparing" | "text_start" if !replying => {
                 self.accepts_summary = false;
                 self.phase = None;
             }
@@ -61,8 +64,9 @@ impl Tracker {
                 self.phase = None;
             }
             "asta_message" if data["status"] == "streaming" => {
+                let Some(message_id) = data["id"].as_str() else { return; };
                 self.accepts_summary = false;
-                self.phase = Some(Activity::Reply);
+                self.phase = Some(Activity::Reply { message_id: message_id.to_owned() });
             }
             "tool_start" => {
                 let (Some(id), Some(tool)) = (data["id"].as_str(), data["name"].as_str()) else {
@@ -79,6 +83,8 @@ impl Tracker {
                     activity: args["activity"].as_str().map(str::to_owned),
                     intent: args["intent"].as_str().map(str::trim)
                         .filter(|intent| !intent.is_empty()).map(str::to_owned),
+                    message_id: (tool == "send_message_to_user")
+                        .then(|| super::messages::message_id(task_id, id)),
                 };
                 self.tools.push((id.to_owned(), activity));
             }

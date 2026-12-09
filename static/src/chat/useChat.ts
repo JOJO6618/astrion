@@ -3,6 +3,7 @@ import { ChatApiError, chatApi, command, loadView, operationId, releasePresentat
 import { activeStatuses, pathOf, textOf } from './types';
 import type { ChatDocument, ChatMessage, ChatSettings, ChatView, MediaRef } from './types';
 import { prepareGeneratingLabels } from '@/utils/generatingLabel';
+import { markdownStreamDebugEnabled, markdownStreamDebugLog } from '@/utils/markdownStreamDebug';
 import { t } from '@/locales';
 import { useModelStore } from '@/stores/model';
 import type { ConversationSummary } from '@/stores/conversation';
@@ -99,6 +100,21 @@ export function useChat(onTaskError: (data: Record<string, any>) => void, initia
   }
   function apply(view: ChatView, token: number) {
     if (!owns(token)) return;
+    if (markdownStreamDebugEnabled && view.display.task) {
+      for (const message of view.display.messages || []) {
+        for (const action of message.actions || []) {
+          if (action.type !== 'text') continue;
+          markdownStreamDebugLog('chat_snapshot', {
+            conversationId: view.document.id,
+            responseId: action.responseMessageId,
+            blockId: action.id
+          }, action.content || '', !!action.streaming, {
+            cursor: view.display.next_event_idx,
+            taskStatus: view.display.task.status
+          }, view.display.task.status);
+        }
+      }
+    }
     prepareGeneratingLabels(view.display.messages || [], display.value?.messages);
     document.value = view.document;
     display.value = view.display;

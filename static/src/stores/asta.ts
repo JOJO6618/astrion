@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import type { MediaRef } from '@/chat/types';
+import { t } from '@/locales';
 
 export interface AstaAppearance { material: string; palette: string; blush: boolean; seams: boolean }
 export interface AstaSettings {
@@ -8,7 +9,7 @@ export interface AstaSettings {
   appearance: AstaAppearance; sub_agent_model_low: string; sub_agent_model_medium: string; sub_agent_model_high: string;
 }
 export interface AstaMessage {
-  id: string; sequence?: number; role: string; type: string; text?: string; created_at: number; status: string;
+  id: string; sequence?: number; task_id?: string; role: string; type: string; text?: string; created_at: number; status: string;
   images?: MediaRef[]; videos?: MediaRef[]; files?: string[];
   attachments?: Array<{ name: string; path: string; media_ref?: MediaRef }>;
   card?: { type: string; question?: string; options?: string[]; schedule_id?: string; revision?: number; workspace_id?: string; conversation_id?: string; section?: string };
@@ -16,13 +17,15 @@ export interface AstaMessage {
   expired?: boolean;
 }
 export type AstaResetKind = 'context' | 'full';
-export type AstaActivity = { state: 'wait' | 'think' | 'reply' }
-  | { state: 'tool'; tool: string; activity: string | null; intent: string | null };
+export type AstaActivity = { state: 'wait' | 'think' }
+  | { state: 'reply'; message_id?: string }
+  | { state: 'tool'; tool: string; activity: string | null; intent: string | null; message_id?: string };
 export interface AstaSnapshot {
   settings: AstaSettings; name: string; workspace_id: string; file_workspace_id: string | null; conversation_id: string;
   resetting: boolean; context_reset_at: number;
   running: boolean; welcomed: boolean; task_id: string | null; error: string | null; revision: number;
   activity: AstaActivity | null;
+  context_tokens?: number; context_limit?: number;
 }
 export async function astaApi<T = any>(path = '', options: RequestInit = {}): Promise<T> {
   const globals = window as typeof window & { ensureCsrfToken?: () => Promise<unknown> };
@@ -39,6 +42,25 @@ export async function uploadAstaMedia(file: File): Promise<MediaRef> {
   data.append('media', file);
   return (await astaApi<{ data: MediaRef }>('/media', { method: 'POST', body: data })).data;
 }
+/** 普通文件走工作区上传（与常规对话同一接口），返回工作区相对路径。 */
+export async function uploadAstaFile(file: File, workspaceId: string): Promise<string> {
+  const data = new FormData();
+  data.append('file', file);
+  data.append('filename', file.name || 'file');
+  const response = await fetch('/api/upload', {
+    method: 'POST',
+    headers: { 'X-Astrion-Workspace-Id': workspaceId },
+    body: data,
+    credentials: 'same-origin'
+  });
+  const value = await response.json().catch(() => ({}));
+  if (!response.ok || !value?.success || typeof value.path !== 'string')
+    throw new Error(value?.error || t('asta.uploadFailed'));
+  return value.path;
+}
+/** SVG 不进入模型图片输入，按普通文件处理（与常规对话一致）。 */
+const isAstaMediaFile = (file: File) => /^(image|video)\//.test(file.type) && !/svg/.test(file.type);
+export const ASTA_FILE_LIMIT = 9;
 const astaDraftKey = 'astrion:asta:composer';
 export const astaResetKey = 'astrion:asta:reset';
 const loads = new WeakMap<object, Promise<boolean>>();
@@ -52,7 +74,7 @@ function readDraft(): ReturnType<typeof emptyDraft> {
 }
 export const useAstaStore = defineStore('asta', {
   state: () => ({ snapshot: null as AstaSnapshot | null, messages: [] as AstaMessage[], cursor: null as number | null,
-    revision: 0, more: false, historyReady: false, loadingHistory: false, loadingChanges: false, loading: false, saving: false, sending: false, error: '',
+    revision: 0, more: false, historyReady: false, loadingHistory: false, loadingChanges: false, loading: false, saving: false, sending: false, uploading: false, error: '',
     generation: 0, timelineGeneration: 0, rowVersions: {} as Record<string, number>, draft: readDraft(), draftRevision: 0, resetting: false }),
   getters: { resetBusy: state => state.resetting || !!state.snapshot?.resetting },
   actions: {
@@ -92,6 +114,7 @@ export const useAstaStore = defineStore('asta', {
     },
     invalidateTimeline() { this.timelineGeneration++; this.loadingHistory = false; this.loadingChanges = false; },
     merge(rows: AstaMessage[], observedRevision?: number) {
+      if (!rows.length) return;
       const messages = new Map(this.messages.map(row => [row.id, row]));
       for (const row of rows) {
         if (observedRevision !== undefined && (this.rowVersions[row.id] ?? -1) > observedRevision) continue;
@@ -126,14 +149,15 @@ export const useAstaStore = defineStore('asta', {
       } finally { if (owner === this.timelineGeneration) this.loadingHistory = false; }
     },
     async changes() {
-      if (!this.historyReady) { await this.history(); return; }
-      if (this.loadingChanges || this.loadingHistory) return;
+      if (!this.historyReady) { await this.history(); return false; }
+      if (this.loadingChanges || this.loadingHistory) return false;
       const owner = this.timelineGeneration;
       this.loadingChanges = true;
       try {
         const page = await astaApi<{ messages: AstaMessage[]; revision: number }>(`/changes?after=${this.revision}`);
-        if (owner !== this.timelineGeneration) return;
+        if (owner !== this.timelineGeneration) return false;
         this.merge(page.messages, page.revision); this.revision = Math.max(this.revision, page.revision);
+        return true;
       } finally { if (owner === this.timelineGeneration) this.loadingChanges = false; }
     },
     async configure(patch: Partial<AstaSettings>): Promise<boolean> {
@@ -148,6 +172,35 @@ export const useAstaStore = defineStore('asta', {
         finally { if (configurations.get(this) === request) { this.saving = false; configurations.delete(this); } }
       });
       configurations.set(this, request); return request;
+    },
+    /** 拖拽、粘贴和系统文件选择共用同一条附件分发链路。 */
+    async attachFiles(files: File[]) {
+      if (this.uploading || this.resetBusy || !this.snapshot?.settings.enabled || !files.length) return;
+      const mediaFiles = files.filter(isAstaMediaFile);
+      const documentFiles = files.filter(file => !isAstaMediaFile(file));
+      this.uploading = true;
+      this.error = '';
+      try {
+        for (const file of mediaFiles) {
+          if (file.size > (file.type.startsWith('video/') ? 100 : 50) * 1024 * 1024) throw new Error(t('asta.uploadTooLarge'));
+          const media = await uploadAstaMedia(file);
+          if (!this.draft.media.some(row => row.media_id === media.media_id)) this.draft.media.push(media);
+        }
+        if (documentFiles.length) {
+          const workspace = this.snapshot?.file_workspace_id;
+          if (!workspace) throw new Error(t('asta.uploadUnavailable'));
+          for (const file of documentFiles) {
+            if (this.draft.files.length >= ASTA_FILE_LIMIT) throw new Error(t('asta.uploadFileLimit', { n: ASTA_FILE_LIMIT }));
+            const path = await uploadAstaFile(file, workspace);
+            if (!this.draft.files.includes(path)) this.draft.files.push(path);
+          }
+        }
+        this.saveDraft();
+      } catch (error) {
+        this.error = (error as Error).message;
+      } finally {
+        this.uploading = false;
+      }
     },
     async send() {
       if (this.sending || this.resetBusy || (!this.draft.text.trim() && !this.draft.media.length && !this.draft.files.length)) return;

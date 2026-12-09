@@ -137,7 +137,7 @@ async function main() {
     await expect.poll(async () => (await snapshot()).running).toBe(false);
     const composer = page.getByRole('textbox', { name: '给 Asta 发消息', exact: true });
     if (activity) {
-      await activity.exercise({ page, context, origin, snapshot, composer, model: activityModel });
+      await activity.exercise({ page, context, origin, snapshot, composer, model: activityModel, extra });
       assert.deepEqual(errors, []);
       child.kill('SIGTERM');
       await expect.poll(() => page.evaluate(() => window.activityStreamClosed), { timeout: 2500 }).toBe(true);

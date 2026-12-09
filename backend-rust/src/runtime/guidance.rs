@@ -73,7 +73,7 @@ async fn enqueue(
     };
     let result = tokio::task::spawn_blocking(move || {
         if principal.workspace_id()!=workspace.id { return Err(RuntimeError::new(403,"Guidance workspace mismatch")); }
-        runtime.enqueue_guidance(&workspace,&id,&payload,None)
+        runtime.enqueue_guidance(&workspace,&id,&payload,None,None)
     }).await;
     match result {
         Ok(Ok(body)) => (StatusCode::OK, Json(body)),
@@ -84,12 +84,15 @@ async fn enqueue(
 
 impl Runtime {
     pub(crate) fn enqueue_guidance(&self,workspace:&RegisteredWorkspace,id:&str,payload:&Value,
-        identity:Option<(&str,Option<&str>)>)->Result<Value,RuntimeError> {
+        identity:Option<(&str,Option<&str>)>, asta_preferences: Option<&Value>)->Result<Value,RuntimeError> {
         let mut item = guidance_item(payload)?;
         if let Some((id,source))=identity {
             item["id"]=json!(id);
             item["source"]=json!(if source.is_some(){"asta_notice"}else{"asta_human"});
             item["host_source"]=json!(source);
+            if source.is_none() && let Some(preferences) = asta_preferences {
+                item[super::asta::personalization::INPUT] = preferences.clone();
+            }
             if payload["message"].as_str().is_some_and(|text|!text.trim().is_empty()){item["text"]=payload["message"].clone();}
         }
         let mut store = self.store()?;
@@ -471,7 +474,7 @@ impl Consumed {
         if let Some(anchor) = self.actor_anchor { task.actor_anchor = Some(anchor); }
         for message in self.durable {
             let metadata = &message["metadata"];
-            if metadata["source"] == "ultra_mode" { continue; }
+            if metadata["source"] == "ultra_mode" || super::asta::personalization::is_notice(&message) { continue; }
             let mut event = metadata.as_object().expect("guidance metadata").clone();
             event.insert("metadata".into(), metadata.clone());
             for key in ["message_id", "content"] {
@@ -508,6 +511,8 @@ pub(super) fn consume(
             RuntimeError::storage("Guidance queue changed while the task was running")
         })?;
     let grants = super::file_attachments::queued(store, workspace, &task.conversation_id, accepted)?;
+    use super::asta::personalization;
+    let mut preferences_baseline = document["metadata"][personalization::BASELINE].clone();
     let mut effective = document["metadata"]["ultra_effective"] == true;
     for item in accepted {
         if item["source"] == "goal_update" && item["notice"].is_object() {
@@ -528,6 +533,12 @@ pub(super) fn consume(
                         "starts_work":false,
                     })}})
         }else{runtime_message("guidance", text, "chat")};
+        if task.asta && item["source"] == "asta_human"
+            && let Some(input) = item.get(personalization::INPUT)
+            && let Some(notice) = personalization::notice(&mut preferences_baseline, input)?
+        {
+            durable.push(notice);
+        }
         durable.extend(attachment_messages(&mut media, user, item, local_only)?);
         if let Some(selected) = item["ultra_selected"].as_bool()
             && let Some(notice) = super::ultra::apply(&mut effective, selected)
@@ -539,6 +550,9 @@ pub(super) fn consume(
     let messages = preceding.iter().chain(&durable).cloned().collect();
     let inherited = json!(inherited);
     store.append_with_metadata(&task.workspace_id,&task.conversation_id,messages,ts,None,None,None,|meta| {
+        if task.asta && !preferences_baseline.is_null() {
+            meta[personalization::BASELINE] = preferences_baseline;
+        }
         meta["ultra_effective"] = json!(effective);
         meta[QUEUE]["guidance"]=inherited;
         super::file_attachments::merge(meta, grants);

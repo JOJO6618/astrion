@@ -13,6 +13,8 @@ import { t } from '@/locales';
 import remarkCjkStrong from '@/utils/remarkCjkStrong';
 import remarkConversationAutolink from '@/utils/remarkConversationAutolink';
 import { splitInlineUi } from '@/utils/inlineUi/parser';
+import { isAbsoluteHostFilePath } from '@/utils/openExternal';
+import { markdownStreamDebugLog } from '@/utils/markdownStreamDebug';
 
 let latexRenderTimer: number | null = null;
 let streamingCodeHighlightTimer: number | null = null;
@@ -493,12 +495,11 @@ const ABSOLUTE_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 function isWorkspaceFileHref(href: string): boolean {
   const trimmed = href.trim();
   if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//')) return false;
-  if (ABSOLUTE_SCHEME_RE.test(trimmed)) return false;
-  return true;
+  return !ABSOLUTE_SCHEME_RE.test(trimmed) || isAbsoluteHostFilePath(trimmed);
 }
 
-/** 从相对路径 href 提取工作区相对路径：去 query/hash、URL 解码、去前导斜杠 */
-function extractWorkspacePath(href: string): string {
+/** 从 href 提取文件路径并解码，保留绝对路径的根目录。 */
+function decodeFilePath(href: string): string {
   let path = href.trim().split('#')[0].split('?')[0];
   // 模型输出的链接可能本身已 percent 编码，还可能叠加多层（如 micromark 规范化或
   // 模型对已编码串二次编码）；逐层解码直到没有合法 %XX 序列，上限 3 层防死循环
@@ -516,7 +517,7 @@ function extractWorkspacePath(href: string): string {
       break; // 含非法编码序列时保留现状
     }
   }
-  return path.replace(/^\/+/, '');
+  return path;
 }
 
 function transformDownloadLinksPlugin() {
@@ -525,19 +526,12 @@ function transformDownloadLinksPlugin() {
       if (!node || node.tagName !== 'a' || !node.properties) return;
       const href = node.properties.href;
       if (typeof href !== 'string') return;
-      let path: string;
-      // 兼容 download:///path（三个斜杠，旧写法）和 download://path（两个斜杠，推荐写法）
-      const dlMatch = href.match(/^download:\/{2,}(.*)$/i);
-      if (dlMatch) {
-        // 必须走多层解码：micromark 会把中文等非 ASCII 字符规范化为 percent 编码，
-        // 不解码直接当路径会再被 encodeURIComponent 编一层，服务器拿到字面 %XX 文件名
-        path = extractWorkspacePath(dlMatch[1]);
-      } else if (isWorkspaceFileHref(href)) {
-        path = extractWorkspacePath(href);
-      } else {
-        return;
-      }
-      if (!path) return;
+      // download:///path 是旧版工作区相对链接写法。
+      const download = href.match(/^download:\/{2,}(.*)$/i);
+      if (!download && !isWorkspaceFileHref(href)) return;
+      const decoded = decodeFilePath(download ? download[1] : href);
+      const path = download ? decoded.replace(/^\/+/, '') : decoded;
+      if (!path || path === '/' || path.startsWith('//')) return;
       node.properties.href = `download://${path}`;
       node.properties['data-path'] = path;
       node.properties['data-download'] = '1';
@@ -835,6 +829,10 @@ export function renderMarkdownText(
   } catch (error) {
     console.warn('Markdown 渲染失败，降级为纯文本渲染:', error);
     html = escapeHtml(safeText).replace(/\n/g, '<br>');
+    if (isStreaming) {
+      const errorType = error instanceof Error ? error.constructor.name : typeof error;
+      markdownStreamDebugLog('markdown_fallback', {}, text, true, { errorType }, errorType);
+    }
   }
 
   return html;

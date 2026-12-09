@@ -3,7 +3,7 @@
     "type": "function",
     "function": {
       "name": "send_message_to_user",
-      "description": "向用户发送一条消息。一次只发文字、图片、视频、文件或卡片中的一种。不同类型需要一起送达时，并行调用多次。发卡前先用独立文字气泡简短介绍；同批时文字调用在前、卡片在后。图片和视频平铺在对话流里，图片可放大，视频点击播放，普通文件点击后在用户电脑上打开。用户有一步可执行的操作时，选用 card 中相应的交互卡片。",
+      "description": "向用户发送一条消息。一次只发文字、图片、视频、文件或卡片中的一种。不同类型需要一起送达时，并行调用多次。用户有一步可执行的操作时，选用相应的交互卡片。发卡前，如果当前上下文还没有 asta-cards 技能全文，必须先用 read_skill 读取。全文仍在上下文里时直接沿用。用独立文字气泡简短介绍，同批时文字调用在前、卡片在后。图片和视频平铺在对话流里，图片可放大，视频点击播放，普通文件点击后在用户电脑上打开。",
       "parameters": {
         "type": "object",
         "additionalProperties": false,
@@ -15,7 +15,7 @@
           "end_turn": {
             "type": "boolean",
             "default": false,
-            "description": "本轮工作已完成或可以交给用户时，在本批最后一次发送上设为 true，并尽量将该发送排在本批最后。整批工具均成功后直接结束本轮。进度消息或仍需根据工具结果继续工作时省略。"
+            "description": "本轮工作已完成或可以交给用户时，在本批最后一次发送上设为 true，并尽量将该发送排在本批最后。还有卡片要发时，介绍文字省略此参数。若本轮以发卡收尾，在最后一张卡的调用上设为 true。整批工具均成功后直接结束本轮。进度消息或仍需根据工具结果继续工作时省略。"
           },
           "type": {
             "type": "string",
@@ -1060,7 +1060,7 @@
     "type": "function",
     "function": {
       "name": "read_skill",
-      "description": "按技能 ID 或名称读取 SKILL.md 全文。编写或修改工作区计划前读取 scheduled-tasks。",
+      "description": "按技能 ID 或名称读取 SKILL.md 全文。编写或修改定时计划前读取 scheduled-tasks。发卡前，当前上下文缺少 asta-cards 全文时读取该技能。",
       "parameters": {
         "type": "object",
         "additionalProperties": false,

@@ -112,6 +112,27 @@ async fn exercise(responses: bool) {
                         vec![text("Reply to original request", true)]
                     }
                     10 => vec![text("Reply to new guidance", true)],
+                    11 => {
+                        let mut intro = json!({"intent":"Introduce avatar settings","text":"Unsent introduction","end_turn":true});
+                        if responses {
+                            intro["type"] = Value::Null;
+                        }
+                        vec![
+                            (SEND, intro),
+                            (
+                                SEND,
+                                json!({"intent":"Show avatar settings","type":"card","card":{"type":"avatar"}}),
+                            ),
+                            ("list_workspaces", json!({"intent":"List workspaces"})),
+                        ]
+                    }
+                    12 => vec![
+                        text("Recovered introduction", false),
+                        (
+                            SEND,
+                            json!({"intent":"Show avatar settings","type":"card","card":{"type":"avatar"},"end_turn":true}),
+                        ),
+                    ],
                     _ => vec![],
                 };
                 (
@@ -170,6 +191,7 @@ async fn exercise(responses: bool) {
         ("failed-send", 7),
         ("explicit-false", 9),
         ("guidance", 11),
+        ("missing-send-type", 13),
     ] {
         service
             .accept_user(&json!({"message_id":id,"message":id}))
@@ -243,6 +265,33 @@ async fn exercise(responses: bool) {
             .to_string()
             .contains("Please handle this new input")
     );
+    let (messages, id_key, result_key) = if responses {
+        (&requests[12]["input"], "call_id", "output")
+    } else {
+        (&requests[12]["messages"], "tool_call_id", "content")
+    };
+    let result = |id: &str| -> Value {
+        let output = messages
+            .as_array()
+            .unwrap()
+            .iter()
+            .find_map(|row| {
+                (row[id_key] == id)
+                    .then(|| row[result_key].as_str())
+                    .flatten()
+            })
+            .unwrap_or_else(|| panic!("Missing tool result for {id}"));
+        serde_json::from_str(output).unwrap()
+    };
+    assert_eq!(
+        result("end-11-0"),
+        json!({"success":false,"error_code":"invalid_arguments","error":"type is required"})
+    );
+    assert_eq!(
+        result("end-11-1")["error_code"],
+        "asta_introduction_not_delivered"
+    );
+    assert_eq!(result("end-11-2")["success"], true);
     drop(requests);
 
     let timeline = service.history(None, 30).unwrap();
@@ -252,11 +301,13 @@ async fn exercise(responses: bool) {
         .iter()
         .filter(|row| row["role"] == "assistant")
         .collect();
-    assert_eq!(visible.len(), 10);
+    assert_eq!(visible.len(), 12);
     assert!(visible.iter().all(|row| row["status"] == "sent"));
     assert_eq!(visible[1]["text"], "Choose how to continue");
     assert_eq!(visible[2]["card"]["type"], "ask_user");
-    assert_eq!(visible.last().unwrap()["text"], "Reply to new guidance");
+    assert_eq!(visible[9]["text"], "Reply to new guidance");
+    assert_eq!(visible[10]["text"], "Recovered introduction");
+    assert_eq!(visible[11]["card"]["type"], "avatar");
 
     let snapshot = service.snapshot().unwrap();
     let history = runtime

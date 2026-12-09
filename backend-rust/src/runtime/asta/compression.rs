@@ -27,7 +27,7 @@ impl Asta {
         let path=self.compression_path();
         Ok(path.is_file()&&!super::state::load::<Batch>(&path)?.finished)
     }
-    fn context_tokens(&self)->Result<u64,String>{
+    pub(super) fn context_tokens(&self)->Result<u64,String>{
         let state=self.state()?.clone();let store=self.0.runtime.store().map_err(|e|e.message)?;
         if !store.has_conversation(&state.workspace_id,&state.conversation_id).map_err(|e|e.message)?{return Ok(0);}
         let (header,_)=store.header(&state.workspace_id,&state.conversation_id).map_err(|e|e.message)?;
@@ -192,6 +192,11 @@ impl Asta {
             if !messages.starts_with(&batch.prefix){return Err("Asta history changed before the fixed compression cutoff".into());}
             for row in messages.iter_mut().take(batch.prefix.len()){
                 if !row["metadata"].is_object(){row["metadata"]=json!({});}
+                row["metadata"]["deep_compacted"]=json!(true);row["metadata"]["deep_compacted_round"]=json!(batch.index);
+            }
+            // Pending human inputs survive the cutoff. The freshly frozen preferences
+            // supersede any earlier preference notices left alongside those inputs.
+            for row in messages.iter_mut().skip(batch.prefix.len()).filter(|row|super::personalization::is_notice(row)){
                 row["metadata"]["deep_compacted"]=json!(true);row["metadata"]["deep_compacted_round"]=json!(batch.index);
             }
             messages.insert(batch.prefix.len(),json!({"role":"user","message_id":format!("asta-compact-{}",batch.id),"timestamp":batch.created_at,

@@ -43,7 +43,8 @@ function assertDocked(g, label) {
   assert.equal(g.place, 'dock', label);
   assert.deepEqual(g.actorLayout.map(Math.round), [234, 150], `${label}: docked actor is 50% larger`);
   assert.deepEqual(g.buffer, [Math.round(234 * Math.min(g.dpr, 2)), Math.round(g.actorLayout[1] * Math.min(g.dpr, 2))], `${label}: buffer sized from layout`);
-  assert.ok(Math.abs(g.person.right - g.composer.right) <= 1, `${label}: right edge ${g.person.right} vs composer ${g.composer.right}`);
+  // The docked person is nudged 32px past the composer's right edge; the drawn body stays inside.
+  assert.ok(Math.abs((g.person.right - g.composer.right) - 32) <= 1, `${label}: right edge ${g.person.right} vs composer ${g.composer.right}`);
   assert.ok(g.person.bottom <= g.composer.top + 1 && g.person.bottom >= g.composer.top - 6, `${label}: stands on the composer (${g.person.bottom} vs ${g.composer.top})`);
   assert.equal(g.nameShown, false, `${label}: name hidden`);
 }

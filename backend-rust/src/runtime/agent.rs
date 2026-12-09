@@ -228,9 +228,12 @@ async fn run_inner(
         };
         let calls = validated_calls(&completion.message, &mut used_ids, deferred.as_ref(), &complete_schemas, |name, arguments| {
             if disabled.contains(name) { return Ok(false); }
-            if tools.handles(name) { return tools.validate(name, arguments).map(|_| false); }
+            if tools.handles(name) {
+                return tools.validate(name, arguments).map(|_| false).map_err(ToolValidationError::Arguments);
+            }
             if let Some(run) = &goal
-                && runtime.goals.interaction_denied(run, name, arguments, false).map_err(|error| error.message)?
+                && runtime.goals.interaction_denied(run, name, arguments, false)
+                    .map_err(|error| ToolValidationError::Policy(error.message))?
             {
                 return Ok(true);
             }
@@ -244,22 +247,24 @@ async fn run_inner(
                 return Ok(false);
             }
             if is_todo(name) {
-                return arguments.as_object().map(|_| false).ok_or_else(|| format!("Invalid {name} arguments"));
+                return arguments.as_object().map(|_| false)
+                    .ok_or_else(|| ToolValidationError::Arguments(format!("Invalid {name} arguments")));
             }
             if process_names.contains(name) || interaction_names.contains(name) || browser_names.contains(name) || mcp_snapshot.allows(name) {
                 return Ok(false);
             }
             if writer.is_some() && matches!(name, WRITE_NAME | EDIT_NAME) {
-                return workspace_write_request("validation", name, arguments.clone()).map(|_| false);
+                return workspace_write_request("validation", name, arguments.clone()).map(|_| false)
+                    .map_err(ToolValidationError::Arguments);
             }
             if workflow && let Some(result) = runtime.validate_workflow_tool(name, arguments) {
-                return result.map(|_| false);
+                return result.map(|_| false).map_err(ToolValidationError::Arguments);
             }
             if workflow && let Some(result) = runtime.validate_sub_agent_tool(name, arguments) {
-                return result.map(|_| false);
+                return result.map(|_| false).map_err(ToolValidationError::Arguments);
             }
             let active: &dyn AgentTools = rebound.as_ref().map(|tools| tools as &dyn AgentTools).unwrap_or(tools);
-            active.validate(name, arguments).map(|_| false)
+            active.validate(name, arguments).map(|_| false).map_err(ToolValidationError::Arguments)
         })?;
         if calls.is_empty() {
             asta_sent_batch = false;
@@ -333,7 +338,9 @@ async fn run_inner(
         });
         for call in calls {
             let asta_send = tools.is_asta() && call.name == "send_message_to_user";
-            let asta_text = asta_send && call.arguments["type"] == "text";
+            // A rejected send with no usable type may have been the introduction.
+            let asta_introduction = asta_send && (call.arguments["type"] == "text"
+                || call.arguments["type"].as_str().is_none());
             let blocked_card = asta_send && call.arguments["type"] == "card" && asta_introduction_failed;
             let answer = answers.remove(&call.id);
             let tool_disabled = disabled.contains(&call.name)
@@ -586,7 +593,7 @@ async fn run_inner(
                     active.execute_for(runtime, task_id, &call.id, &model, &call.name, arguments).await?
                 }
             };
-            if asta_text && result["success"] != true {
+            if asta_introduction && result["success"] != true {
                 asta_introduction_failed = true;
             }
             finish_after_send = finish_after_send && result["success"] == true;
@@ -789,17 +796,23 @@ struct ToolCall {
     error: Option<Value>,
 }
 
+enum ToolValidationError {
+    Arguments(String),
+    Policy(String),
+}
+
 fn validated_calls(
     message: &Value,
     used_ids: &mut HashSet<String>,
     state: Option<&super::tool_loading::State>,
     complete: &[Value],
-    validate: impl Fn(&str, &Value) -> Result<bool, String>,
+    validate: impl Fn(&str, &Value) -> Result<bool, ToolValidationError>,
 ) -> Result<Vec<ToolCall>, String> {
     let Some(calls) = message["tool_calls"].as_array() else {
         return Ok(Vec::new());
     };
-    // No tool runs until the entire batch has been validated.
+    // Validate the entire batch before any tool runs. Calls with bad parameters
+    // still have a result slot when their protocol envelope is intact.
     let mut batch_ids = std::collections::HashSet::with_capacity(calls.len());
     let validated = calls.iter()
         .map(|call| {
@@ -825,8 +838,18 @@ fn validated_calls(
             if call.error.is_some() { return Ok(call); }
             match validate(&call.name, &call.arguments) {
                 Ok(denied) => call.interaction_denied = denied,
-                Err(error) if wrapped => call.error = Some(super::tool_loading::failure(&error)),
-                Err(error) => return Err(error),
+                Err(error) => {
+                    let reason = match error {
+                        ToolValidationError::Arguments(reason) => reason,
+                        ToolValidationError::Policy(reason) if wrapped => reason,
+                        ToolValidationError::Policy(reason) => return Err(reason),
+                    };
+                    call.error = Some(if wrapped {
+                        super::tool_loading::failure(&reason)
+                    } else {
+                        json!({"success":false,"error_code":"invalid_arguments","error":reason})
+                    });
+                }
             }
             Ok(call)
         })

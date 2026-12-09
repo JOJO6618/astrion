@@ -137,6 +137,10 @@ impl Asta {
                 for key in [super::super::guidance::QUEUE, "asta_active_task", "asta_compaction_id", "asta_request_estimate"] {
                     metadata.remove(key);
                 }
+                metadata.remove(super::personalization::BASELINE);
+                if let Some(frozen) = metadata.get(super::personalization::FROZEN).cloned() {
+                    metadata.insert(super::personalization::BASELINE.into(), frozen);
+                }
                 metadata.insert("context_baseline_pending".into(), json!(true));
             }
             let document = LegacyDocument::from_value(document).map_err(|e| e.message)?;

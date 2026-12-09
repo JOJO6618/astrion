@@ -75,7 +75,12 @@ async fn asta_compression_keeps_unanswered_inputs_and_failed_archives(){
     let(fixture,service,model,_,server)=fixture(true).await;
     let id=service.state().unwrap().conversation_id.clone();
     let trailing=json!({"role":"user","message_id":"unanswered-human","content":"keep exact words","metadata":{"media_refs":[{"media_id":"attachment-id","kind":"image","mime_type":"image/png"}]}});
-    service.0.runtime.store().unwrap().append_messages("asta",&id,vec![trailing.clone(),json!({"role":"user","message_id":"unanswered-guidance","content":"second exact message"})],super::super::super::now(),None,None).unwrap();
+    use super::super::personalization::{BASELINE, FROZEN, is_notice, notice};
+    use crate::runtime::system_prompt::AstaPersonalization;
+    let old_prefs = json!({"enabled":true,"tone":"outdated tone"});
+    let old_snapshot = serde_json::to_value(AstaPersonalization::resolve(&old_prefs)).unwrap();
+    let old_notice = notice(&mut Value::Null, &old_snapshot).unwrap().unwrap();
+    service.0.runtime.store().unwrap().append_messages("asta",&id,vec![old_notice,trailing.clone(),json!({"role":"user","message_id":"unanswered-guidance","content":"second exact message"})],super::super::super::now(),None,None).unwrap();
     let prepared=service.prepare_compression(&model,None).unwrap();
     assert!(!prepared.prefix.iter().any(|row|row["message_id"]=="unanswered-human"));
     assert!(service.compress(None,&model,None).await.is_err());
@@ -84,10 +89,18 @@ async fn asta_compression_keeps_unanswered_inputs_and_failed_archives(){
     let old_after=std::fs::read(fixture.data.join("asta/archives/compact-000001/02-用户偏好.md")).unwrap();assert_eq!(old,old_after);
     let mut next=next;next.lanes[0].text=Some("manual handoff".into());
     let dir=fixture.data.join("asta/archives/compact-000002");std::fs::create_dir_all(&dir).unwrap();
-    service.commit_compression(&mut next,&model,&dir).unwrap();
+    let prefs = json!({"enabled":true,"tone":"updated tone"});
+    super::super::state::save(&fixture.data.join("personalization.json"), &prefs).unwrap();
+    let projected = service.commit_compression(&mut next,&model,&dir).unwrap().unwrap();
+    assert!(projected[0]["content"].as_str().unwrap().contains("updated tone"));
+    assert!(!projected.iter().any(|row| row["content"].as_str().is_some_and(|text| text.contains("outdated tone"))));
     let raw=service.0.runtime.store().unwrap().read("asta",&id).unwrap().into_raw();
     let rows=raw["messages"].as_array().unwrap();let handoff=rows.iter().position(|row|row["metadata"]["message_source"]=="compression_handoff").unwrap();
-    assert_eq!(rows[handoff+1]["content"],trailing["content"]);assert_eq!(rows[handoff+1]["metadata"],trailing["metadata"]);assert_eq!(rows[handoff+2]["content"],"second exact message");
+    assert_eq!(raw["metadata"][BASELINE], raw["metadata"][FROZEN]);
+    assert_eq!(raw["metadata"][BASELINE]["active"]["tone"], "updated tone");
+    assert!(is_notice(&rows[handoff+1]));
+    assert_eq!(rows[handoff+1]["metadata"]["deep_compacted"], true);
+    assert_eq!(rows[handoff+2]["content"],trailing["content"]);assert_eq!(rows[handoff+2]["metadata"],trailing["metadata"]);assert_eq!(rows[handoff+3]["content"],"second exact message");
     server.abort();
 }
 

@@ -156,6 +156,13 @@ struct TaskAdmission {
     tools: Arc<dyn AgentTools>,
 }
 
+#[derive(Default)]
+struct AdmissionNotices<'a> {
+    hidden: Option<&'a str>,
+    preceding: &'a [Value],
+    asta_preferences: Option<&'a Value>,
+}
+
 struct AdmittedTask {
     handle: Handle,
     cancel: oneshot::Receiver<()>,
@@ -659,7 +666,7 @@ impl Runtime {
         approval: Option<TaskApprovalSettings>,
         origin: Origin<'_>,
     ) -> Result<AdmittedTask, RuntimeError> {
-        self.admit_goal_task_with_notice(store, workspace_id, payload, model, admission, approval, origin, None, &[])
+        self.admit_goal_task_with_notice(store, workspace_id, payload, model, admission, approval, origin, AdmissionNotices::default())
     }
 
     fn admit_goal_task_with_notice(
@@ -671,8 +678,7 @@ impl Runtime {
         admission: TaskAdmission,
         mut approval: Option<TaskApprovalSettings>,
         origin: Origin<'_>,
-        hidden_user_notice: Option<&str>,
-        preceding_notices: &[Value],
+        notices: AdmissionNotices<'_>,
     ) -> Result<AdmittedTask, RuntimeError> {
         validate_payload(workspace_id, payload)?;
         if store.shutting_down { return Err(RuntimeError::new(503, "Runtime is shutting down")); }
@@ -835,6 +841,13 @@ impl Runtime {
                 let grants = file_attachments::prepare(store, workspace, &conversation_id, payload)?;
                 file_attachments::merge(&mut document["metadata"], grants);
             }
+            let preference_notice = if task.asta && matches!(origin, Origin::User)
+                && let Some(preferences) = notices.asta_preferences
+            {
+                asta::personalization::notice(&mut document["metadata"][asta::personalization::BASELINE], preferences)?
+            } else {
+                None
+            };
             let document = LegacyDocument::from_value(document).map_err(legacy_error)?;
             let token_statistics = &document.raw()["token_statistics"];
             let billing_scope = billing::BillingScope::main(conversation_id.clone(), token_statistics);
@@ -856,7 +869,7 @@ impl Runtime {
                 emit_user_message(&mut task, text, notice["metadata"].clone());
                 durable.push(notice);
             }
-            for notice in preceding_notices.iter().chain(&recovered_goal_notices) {
+            for notice in notices.preceding.iter().chain(&recovered_goal_notices) {
                 let text = notice["content"].as_str().unwrap_or_default();
                 messages.push(json!({"role":"user","content":text}));
                 let mut event = user_message_event(text, notice["metadata"].clone());
@@ -867,6 +880,10 @@ impl Runtime {
             if matches!(origin, Origin::User) && !create
                 && let Some(notice) = crate::conversation_idle::notice(&document.raw()["metadata"], created_at)
             {
+                messages.push(json!({"role":"user","content":notice["content"]}));
+                durable.push(notice);
+            }
+            if let Some(notice) = preference_notice {
                 messages.push(json!({"role":"user","content":notice["content"]}));
                 durable.push(notice);
             }
@@ -897,7 +914,7 @@ impl Runtime {
                 model_input.push(json!({"role":"user","content":skill["content"]}));
                 durable.push(skill);
             }
-            if let Some(notice) = hidden_user_notice {
+            if let Some(notice) = notices.hidden {
                 let model_notice = json!({"role":"user","content":notice});
                 let mut durable_notice = model_notice.clone();
                 durable_notice["metadata"] = json!({"visibility":"hidden","source":"runtime_notice",

@@ -38,8 +38,6 @@ export function createActorDock({ shell, person, browserOpen }: ActorDockOptions
     held = null;
     const width = shell.clientWidth;
     if (!width) return; // Detached or hidden. Decide again when it is laid out.
-    // The top activity line is centered on the page, wider than the actor itself.
-    shell.style.setProperty('--asta-shell-width', `${width}px`);
     const next = chooseActorPlace(place, { width, height: shell.clientHeight }, browserOpen());
     if (next === place) return;
     if (place === null || still.matches) {

@@ -55,21 +55,61 @@ async function save() {
 </script>
 <template>
   <UiDialog :open="open" :title="$t('asta.appearance')" :busy="busy" @close="emit('close')">
-    <div class="asta-editor-preview"><AstaActor v-if="open" :appearance="appearance" /></div>
-    <label class="asta-editor-name"><span>{{ $t('asta.name') }}</span><input v-model="name" class="ui-dialog-input" maxlength="120" :disabled="busy || !ready" /></label>
-    <div class="asta-editor-row"><span>{{ $t('asta.material') }}</span><UiSelect v-model="appearance.material" :disabled="busy || !ready" :options="options(['plush','clay','gloss'])" :label="$t('asta.material')" align-end /></div>
-    <div class="asta-editor-row"><span>{{ $t('asta.palette') }}</span><UiSelect v-model="appearance.palette" :disabled="busy || !ready" :options="options(['apricot','cream','lilac','mint','sky','ink'])" :label="$t('asta.palette')" align-end /></div>
-    <div class="asta-editor-row"><span>{{ $t('asta.blush') }}</span><UiSwitch :checked="appearance.blush" :disabled="busy || !ready" :label="$t('asta.blush')" @toggle="appearance.blush = !appearance.blush" /></div>
-    <div class="asta-editor-row"><span>{{ $t('asta.seams') }}</span><UiSwitch :checked="appearance.seams" :disabled="busy || !ready" :label="$t('asta.seams')" @toggle="appearance.seams = !appearance.seams" /></div>
-    <p v-if="error" class="asta-error" role="alert">{{ error }} <button v-if="!ready" type="button" :disabled="busy" @click="initialize">{{ $t('asta.retry') }}</button></p>
+    <div class="asta-editor">
+      <div class="asta-editor-preview"><AstaActor v-if="open" :appearance="appearance" /></div>
+      <label class="ui-dialog-field">
+        <span class="ui-dialog-label">{{ $t('asta.name') }}</span>
+        <input v-model="name" class="ui-dialog-input" maxlength="120" :disabled="busy || !ready" />
+      </label>
+      <div class="asta-editor-options">
+        <div class="asta-editor-row">
+          <span>{{ $t('asta.material') }}</span>
+          <UiSelect v-model="appearance.material" :disabled="busy || !ready" :options="options(['plush','fabric','clay','gloss'])" :label="$t('asta.material')" align-end />
+        </div>
+        <div class="asta-editor-row">
+          <span>{{ $t('asta.palette') }}</span>
+          <UiSelect v-model="appearance.palette" :disabled="busy || !ready" :options="options(['apricot','cream','lilac','mint','sky','ink'])" :label="$t('asta.palette')" align-end />
+        </div>
+        <div class="asta-editor-switches">
+          <div class="ui-dialog-switch-row">
+            <span>{{ $t('asta.blush') }}</span>
+            <UiSwitch :checked="appearance.blush" :disabled="busy || !ready" :label="$t('asta.blush')" @toggle="appearance.blush = !appearance.blush" />
+          </div>
+          <div class="ui-dialog-switch-row">
+            <span>{{ $t('asta.seams') }}</span>
+            <UiSwitch :checked="appearance.seams" :disabled="busy || !ready" :label="$t('asta.seams')" @toggle="appearance.seams = !appearance.seams" />
+          </div>
+        </div>
+      </div>
+      <p v-if="error" class="ui-dialog-error" role="alert">
+        {{ error }} <button v-if="!ready" type="button" :disabled="busy" @click="initialize">{{ $t('asta.retry') }}</button>
+      </p>
+    </div>
     <template #actions><UiDialogButton :disabled="busy" @click="emit('close')">{{ $t('asta.cancel') }}</UiDialogButton><UiDialogButton variant="primary" :disabled="busy || !ready" @click="save">{{ $t('asta.save') }}</UiDialogButton></template>
   </UiDialog>
 </template>
 <style scoped>
-.asta-editor-preview { display:flex; justify-content:center; margin:0 0 20px; }
-/* Preview at twice the header size so material, seams and blush are readable. */
-.asta-editor-preview :deep(.asta-actor) { width:min(312px, 100%); height:auto; aspect-ratio:156 / 100.1; }
-.asta-editor-name { display:flex; flex-direction:column; gap:8px; margin-bottom:12px; }
-.asta-editor-row { display:flex; justify-content:space-between; align-items:center; gap:20px; min-height:52px; }
-.asta-error { color:var(--state-danger); }
+.asta-editor { display:grid; gap:12px; }
+.asta-editor-preview { display:flex; justify-content:center; }
+.asta-editor-preview :deep(.asta-actor) {
+  width:min(100%, clamp(75px, calc((85dvh - 344px) * 1.558), 312px));
+  height:auto;
+  aspect-ratio:156 / 100.1;
+}
+.asta-editor-options { display:grid; gap:6px; }
+.asta-editor-row { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.asta-editor-switches { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px; }
+.asta-editor-switches .ui-dialog-switch-row { font-size:13px; gap:6px; cursor:default; }
+
+@media (max-height:460px) {
+  .asta-editor { grid-template-columns:64px minmax(0, 1fr); align-items:center; }
+  .asta-editor-preview :deep(.asta-actor) { width:100%; height:auto; }
+  .asta-editor-options,.ui-dialog-error { grid-column:1 / -1; }
+}
+
+@media (max-height:390px) and (min-width:480px) {
+  .asta-editor { grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr); gap:8px 16px; }
+  .asta-editor-preview :deep(.asta-actor) { width:64px; }
+  .asta-editor-options { grid-area:1 / 2 / span 2; }
+}
 </style>

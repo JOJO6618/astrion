@@ -1,6 +1,7 @@
 //! Desktop Host tab navigation and read-only conversation activity.
 mod commands;
 mod model;
+mod persistence;
 mod store;
 
 use std::{

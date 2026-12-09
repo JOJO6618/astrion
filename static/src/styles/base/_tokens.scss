@@ -7,6 +7,22 @@
   --app-viewport: 100vh;
   --app-bottom-inset: env(safe-area-inset-bottom, 0px);
 
+  /* Asta welcome feature cards */
+  --asta-tint-peach: #fbe7dc;
+  --asta-ink-peach: #b4532a;
+  --asta-tint-lilac: #ebe9fb;
+  --asta-ink-lilac: #5a55b8;
+  --asta-tint-mint: #e2f3ea;
+  --asta-ink-mint: #2f7d57;
+  --asta-tint-sky: #e3eefb;
+  --asta-ink-sky: #2f63a8;
+  --asta-tint-butter: #fbf1d4;
+  --asta-ink-butter: #8a6410;
+  --asta-tint-rose: #f9e4ea;
+  --asta-ink-rose: #a8465f;
+  --asta-tint-teal: #dff1ef;
+  --asta-ink-teal: #2a7470;
+
   /* 装饰色（主题无关，固定品牌色）：macOS 风格窗口关闭红绿灯 */
   --mac-close: #ff5f57;
   --mac-close-hover: #ff3b30;
@@ -249,6 +265,13 @@
   --popover-border: rgba(13, 13, 13, 0.1);
   --popover-shadow: 0 3px 10px rgba(0, 0, 0, 0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
   /* 分组卡片页（设置页）：页面底色压暗一级，悬浮面板与卡片比页面亮；卡内控件底色另取一级 */
+  --asta-tint-peach: #fdece4;
+  --asta-tint-lilac: #eeedfc;
+  --asta-tint-mint: #e6f6ee;
+  --asta-tint-sky: #e8f1fc;
+  --asta-tint-butter: #fcf4dc;
+  --asta-tint-rose: #fbe9ee;
+  --asta-tint-teal: #e4f5f3;
   --group-page-bg: #f4f4f4;
   --group-card-bg: #ffffff;
   --group-card-shadow: 0 4px 14px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.04);
@@ -351,6 +374,20 @@
   --popover-border: rgba(255, 255, 255, 0.1);
   --popover-shadow: 0 4px 12px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.22);
   /* 分组卡片页（设置页）：页面底色压暗一级，悬浮面板与卡片比页面亮；卡内控件底色另取一级 */
+  --asta-tint-peach: #3a2a22;
+  --asta-ink-peach: #f3a982;
+  --asta-tint-lilac: #2c2b3d;
+  --asta-ink-lilac: #b9b6f6;
+  --asta-tint-mint: #22332b;
+  --asta-ink-mint: #93d7b5;
+  --asta-tint-sky: #232e3d;
+  --asta-ink-sky: #8fb8f2;
+  --asta-tint-butter: #363020;
+  --asta-ink-butter: #f0cf7a;
+  --asta-tint-rose: #3a2730;
+  --asta-ink-rose: #f0a3b8;
+  --asta-tint-teal: #1f3331;
+  --asta-ink-teal: #8fd3cd;
   --group-page-bg: #1a1a1a;
   --group-card-bg: #212121;
   --group-card-shadow: 0 6px 18px rgba(0, 0, 0, 0.26), 0 1px 2px rgba(0, 0, 0, 0.2);
