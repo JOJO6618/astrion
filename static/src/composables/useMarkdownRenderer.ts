@@ -14,7 +14,6 @@ import remarkCjkStrong from '@/utils/remarkCjkStrong';
 import remarkConversationAutolink from '@/utils/remarkConversationAutolink';
 import { splitInlineUi } from '@/utils/inlineUi/parser';
 import { isAbsoluteHostFilePath } from '@/utils/openExternal';
-import { markdownStreamDebugLog } from '@/utils/markdownStreamDebug';
 
 let latexRenderTimer: number | null = null;
 let streamingCodeHighlightTimer: number | null = null;
@@ -829,10 +828,6 @@ export function renderMarkdownText(
   } catch (error) {
     console.warn('Markdown 渲染失败，降级为纯文本渲染:', error);
     html = escapeHtml(safeText).replace(/\n/g, '<br>');
-    if (isStreaming) {
-      const errorType = error instanceof Error ? error.constructor.name : typeof error;
-      markdownStreamDebugLog('markdown_fallback', {}, text, true, { errorType }, errorType);
-    }
   }
 
   return html;

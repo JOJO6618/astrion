@@ -405,8 +405,6 @@
                           <MarkdownRenderer
                             :content="group.action.content || ''"
                             :is-streaming="group.action.streaming"
-                            :debug-block-id="group.action.id || group.action.blockId"
-                            :debug-response-id="group.action.responseMessageId"
                             :citations="citationsForMessage(msg)"
                             :citations-final="citationsFinalForMessage(msg)"
                             enable-citations
@@ -649,8 +647,6 @@
                           <MarkdownRenderer
                             :content="action.content || ''"
                             :is-streaming="action.streaming"
-                            :debug-block-id="action.id || action.blockId"
-                            :debug-response-id="action.responseMessageId"
                             :citations="citationsForMessage(msg)"
                             :citations-final="citationsFinalForMessage(msg)"
                             enable-citations

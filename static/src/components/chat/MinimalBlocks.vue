@@ -132,8 +132,6 @@
           <MarkdownRenderer
             :content="group.content || ''"
             :is-streaming="group.streaming"
-            :debug-block-id="group.id"
-            :debug-response-id="group.responseMessageId"
             :citations="citations"
             :citations-final="citationsFinal"
             :enable-citations="enableCitations"
