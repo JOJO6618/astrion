@@ -11,7 +11,8 @@ import {
   closeShowHtmlFullscreen,
   type ShowHtmlFullscreenPayload
 } from '../utils/showHtmlFullscreen';
-import { openWorkspaceFileResult } from '../utils/openExternal';
+import { isAbsoluteHostFilePath, openWorkspaceFileResult } from '../utils/openExternal';
+import { useConversationStore } from '@/stores/conversation';
 import { withWorkspaceScope } from './methods/workspaceRequestScope';
 
 let showImageRenderSeq = 0;
@@ -1499,7 +1500,10 @@ function bindDownloadLinks(root: ParentNode) {
       e.stopPropagation();
       const path = link.getAttribute('data-path') || '';
       if (!path || !allowWorkspaceContent) return;
-      void openWorkspaceFileResult(path).then((result) => {
+      const conversationId = isAbsoluteHostFilePath(path)
+        ? useConversationStore().currentConversationId
+        : undefined;
+      void openWorkspaceFileResult(path, conversationId).then((result) => {
         if (result.ok) return;
         useUiStore().pushToast({
           message: result.error || t('shell.openFileFailed'),

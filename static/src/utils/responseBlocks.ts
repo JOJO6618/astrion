@@ -55,9 +55,11 @@ export function applyResponseBlock(
     else message.actions.splice(insertion, 0, action);
     parts = [action];
     if (data.streaming !== false && insertion < 0) {
-      // Defensive close for compatible providers that omit an explicit end.
+      // Vue proxies array entries, so compare block IDs when closing earlier blocks.
       for (const item of message.actions) {
-        if (item !== action && ['text', 'thinking'].includes(item.type)) item.streaming = false;
+        if (item.contentBlockId !== id && (item.type === 'text' || item.type === 'thinking')) {
+          item.streaming = false;
+        }
       }
       message.activeContentBlockId = id;
     }

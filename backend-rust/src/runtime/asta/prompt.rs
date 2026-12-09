@@ -3,8 +3,8 @@ use std::{collections::BTreeMap,path::Path};
 use serde_json::{Map,Value};
 use super::{Asta,ModelConfig,RuntimeError};
 
-pub(in crate::runtime) fn build(service:&Asta,metadata:&Map<String,Value>,model:&ModelConfig,created:&str)->Result<String,RuntimeError> {
-    let preferences=service.preferences();
+pub(in crate::runtime) fn build(service:&Asta,metadata:&mut Map<String,Value>,model:&ModelConfig,created:&str)->Result<String,RuntimeError> {
+    let preferences=super::super::system_prompt::AstaPersonalization::resolve(&service.preferences());
     let root=service.workspace().map_err(RuntimeError::storage)?.path;
     let workspaces=(service.0.workspaces)().map_err(RuntimeError::storage)?;
     let registered=workspaces.workspaces.iter().map(|workspace|format!("- {} | {} | {}",workspace.id,workspace.label,workspace.path.display())).collect::<Vec<_>>().join("\n");
@@ -40,12 +40,15 @@ pub(in crate::runtime) fn build(service:&Asta,metadata:&Map<String,Value>,model:
         rendered.push_str(rest);rendered
     };
     let mut parts=vec![include_str!("../../../../prompts/asta/static.txt").trim().to_owned()];
-    parts.push(super::super::asta_personalization_prompt(&preferences));
+    parts.push(preferences.render());
     parts.push(expand(include_str!("../../../../prompts/asta/dynamic/capabilities.txt")));
     parts.push(expand(include_str!("../../../../prompts/asta/dynamic/environment.txt")));
     parts.push(expand(include_str!("../../../../prompts/asta/dynamic/memory.txt")));
     if !skills.is_empty(){parts.push(format!("可用技能名称：\n{skills}\n需要具体用法时先读取技能全文。"));}
     if let Some(custom)=metadata.get("custom_system_prompt").and_then(Value::as_str).filter(|s|!s.is_empty()) {parts.push(custom.into());}
+    let snapshot=serde_json::to_value(preferences).map_err(RuntimeError::storage)?;
+    metadata.insert(super::personalization::FROZEN.into(),snapshot.clone());
+    metadata.insert(super::personalization::BASELINE.into(),snapshot);
     Ok(parts.join("\n\n"))
 }
 

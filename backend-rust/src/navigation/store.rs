@@ -53,7 +53,7 @@ impl Navigation {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Map::new(),
             Err(error) => return Err(NavigationError::storage(error)),
         };
-        let (state, changed) = State::load(users.get(user).unwrap_or(&Value::Null))?;
+        let (state, changed) = super::persistence::load(users.get(user).unwrap_or(&Value::Null))?;
         Ok((users, state, changed))
     }
 
@@ -69,7 +69,7 @@ impl Navigation {
             .ok_or_else(|| NavigationError::storage("Desktop navigation revision overflow"))?;
         users.insert(
             user.into(),
-            serde_json::to_value(state).map_err(NavigationError::storage)?,
+            super::persistence::save(state)?,
         );
         write_json(&self.path, &users).map_err(NavigationError::storage)
     }

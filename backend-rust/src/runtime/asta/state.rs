@@ -16,11 +16,13 @@ pub(super) struct Settings {
     pub sub_agent_model_low: String,
     pub sub_agent_model_medium: String,
     pub sub_agent_model_high: String,
+    // Material names changed once: the old "plush" weave is now "fabric".
+    pub schema: u32,
 }
 impl Default for Settings {
     fn default() -> Self { Self { enabled:false,model:String::new(),notifications:true,
         idle_compression_tokens:150_000,hard_compression_tokens:400_000,appearance:Appearance::default(),
-        sub_agent_model_low:String::new(),sub_agent_model_medium:String::new(),sub_agent_model_high:String::new() } }
+        sub_agent_model_low:String::new(),sub_agent_model_medium:String::new(),sub_agent_model_high:String::new(),schema:1 } }
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -29,11 +31,19 @@ impl Default for Appearance {
     fn default() -> Self { Self { material:"gloss".into(),palette:"apricot".into(),blush:true,seams:true } }
 }
 impl Settings {
+    /// One-time rename. Stored "plush" used to be the woven cloth look, which is now called
+    /// "fabric"; the new "plush" is a different, furrier material. Runs before the first save.
+    pub fn migrate(&mut self) {
+        if self.schema < 1 {
+            if self.appearance.material == "plush" { self.appearance.material = "fabric".into(); }
+            self.schema = 1;
+        }
+    }
     pub fn validate(&self) -> Result<(),String> {
         if self.idle_compression_tokens == 0 || self.hard_compression_tokens < self.idle_compression_tokens {
             return Err("Compression limits must be positive and hard limit must be at least the idle limit".into());
         }
-        if !["plush","clay","gloss"].contains(&self.appearance.material.as_str())
+        if !["fabric","plush","clay","gloss"].contains(&self.appearance.material.as_str())
             || !["apricot","cream","lilac","mint","sky","ink"].contains(&self.appearance.palette.as_str()) {
             return Err("Unknown Asta appearance".into());
         }

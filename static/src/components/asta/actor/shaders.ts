@@ -590,16 +590,17 @@ float calcAO(vec3 p, vec3 n) {
 }
 
 // ---------------------------------------------------------------- shading
-struct Mat { vec3 alb; float rough; float spec; float sheen; float wrap; float sss; float metal; vec3 emit; };
+struct Mat { vec3 alb; float rough; float spec; float sheen; float wrap; float sss; float metal; vec3 emit; float velvet; };
 
 Mat hardMat(vec3 alb, float rough, float spec) {
   Mat m;
-  m.alb = alb; m.rough = rough; m.spec = spec; m.sheen = 0.0; m.wrap = 0.15; m.sss = 0.0; m.metal = 0.0; m.emit = vec3(0.0);
+  m.alb = alb; m.rough = rough; m.spec = spec; m.sheen = 0.0; m.wrap = 0.15; m.sss = 0.0; m.metal = 0.0; m.emit = vec3(0.0); m.velvet = 0.0;
   return m;
 }
 Mat bodyMat(vec3 alb) {
   Mat m = hardMat(alb, 0.5, 0.3);
   if (uMat == 0) { m.rough = 0.86; m.spec = 0.14; m.sheen = 0.26; m.wrap = 0.44; m.sss = 0.16; }
+  else if (uMat == 3) { m.rough = 0.92; m.spec = 0.03; m.sheen = 0.5; m.wrap = 0.62; m.sss = 0.22; m.velvet = 1.0; }
   else if (uMat == 1) { m.rough = 0.4; m.spec = 0.32; m.sheen = 0.06; m.wrap = 0.55; m.sss = 0.55; }
   else { m.rough = 0.17; m.spec = 1.0; m.sheen = 0.0; m.wrap = 0.2; m.sss = 0.12; }
   return m;
@@ -658,6 +659,22 @@ vec3 lightIt(vec3 n, vec3 v, Mat m, float sh, float ao) {
   vec3 fres = F0 + (1.0 - F0) * pow(1.0 - nv, 5.0);
   col += KEYC * ggx(n, v, KEY, max(m.rough, 0.05)) * fres * m.spec * shE;
   col += envRefl(reflect(-v, n), m.rough) * fres * m.spec * ao * (m.metal > 0.5 ? 1.0 : 0.6);
+  if (m.velvet > 0.0) {
+    // Charlie sheen (Estevez & Kulla) with Neubelt visibility: fibers standing up from the
+    // surface catch the key light near the silhouette instead of at the mirror direction.
+    vec3 hv = normalize(v + KEY);
+    float nh = clamp(dot(n, hv), 0.0, 1.0);
+    float nl = clamp(nk, 0.0, 1.0);
+    float sin2 = max(1.0 - nh * nh, 0.0078125);
+    const float INV_R = 1.0 / 0.42;
+    float D = (2.0 + INV_R) * pow(sin2, INV_R * 0.5) / (2.0 * PI);
+    float V = 1.0 / (4.0 * (nl + nv - nl * nv) + 1e-3);
+    vec3 tint = mix(m.alb, vec3(1.0), 0.4);
+    col += tint * KEYC * D * V * nl * shE * m.velvet * 1.6;
+    // The same fibers scatter the sky back at grazing angles: a soft, wide halo along the edge.
+    float sky = clamp(n.y * 0.5 + 0.6, 0.0, 1.0);
+    col += tint * pow(1.0 - nv, 2.2) * 0.22 * m.velvet * ao * sky;
+  }
   col += m.emit;
   return col;
 }
@@ -833,8 +850,24 @@ vec4 weaveSurface(vec3 p, vec3 n) {
   return vec4(height, slope);
 }
 
+// Plush fiber direction, set by the surface pass for strandLight.
+vec3 gFurT = vec3(0.0, -1.0, 0.0);
+// Kajiya-Kay strand highlights. The bright lobe sits where fibers run across the half vector;
+// the second, dye-tinted lobe is shifted toward the root, as light that passed through a fiber.
+vec3 strandLight(vec3 T, vec3 n, vec3 v, vec3 alb, float sh) {
+  vec3 hv = normalize(v + KEY);
+  float vis = smoothstep(-0.15, 0.45, dot(n, KEY)) * mix(0.45, 1.0, sh);
+  float t1 = dot(T, hv);
+  float s1 = pow(max(1.0 - t1 * t1, 0.0), 7.0);
+  float t2 = dot(normalize(T - n * 0.3), hv);
+  float s2 = pow(max(1.0 - t2 * t2, 0.0), 2.5);
+  return KEYC * vis * (vec3(1.0, 0.97, 0.92) * s1 * 0.07 + alb * s2 * 0.16);
+}
+vec3 shadeN(vec3 p, vec3 n, vec3 rd, float mid, float t, bool lensOn, vec3 lensC);
 vec3 shade(vec3 p, vec3 rd, float mid, float t, bool lensOn, vec3 lensC) {
-  vec3 n = calcNormal(p);
+  return shadeN(p, calcNormal(p), rd, mid, t, lensOn, lensC);
+}
+vec3 shadeN(vec3 p, vec3 n, vec3 rd, float mid, float t, bool lensOn, vec3 lensC) {
   vec3 v = -rd;
   float sh = softShadow(p + n * 0.004, KEY);
   float ao = calcAO(p, n);
@@ -853,15 +886,22 @@ vec3 shade(vec3 p, vec3 rd, float mid, float t, bool lensOn, vec3 lensC) {
   float front = smoothstep(0.1, 0.28, q.z);
   float lod = uPxPerUnit * scl;
   float nap = 0.0;
+  float fib = 0.5, fibDetail = 0.0, pile = 0.5;
   if (uMat == 0) {
-    const float threadsPerUnit = 48.0;
+    // The concept demo drew the weave at 48 threads per unit on a 420px stage. In the app the
+    // actor is 100-150px tall, so each thread fell under 2px and the LOD fade removed the weave.
+    // Keep every thread about 3.6 device pixels wide; the density is fixed per canvas size (not
+    // per frame), so the cloth does not swim while Asta squashes and stretches.
+    float threadsPerUnit = clamp(uPxPerUnit / 3.6, 14.0, 48.0);
     float facing = clamp(dot(n, v), 0.0, 1.0);
     float pixelsPerThread = lod * mix(0.25, 1.0, facing) / threadsPerUnit;
     float detail = smoothstep(1.6, 2.9, pixelsPerThread);
     if (detail > 0.001) {
       vec4 weave = weaveSurface(q * threadsPerUnit, uBodyRot * n);
-      alb *= 1.0 + 0.062 * (weave.x - 0.30) * detail;
-      vec3 g = (B2W * weave.yzw) * (0.041 * detail);
+      // Coarser threads on screen need more relief to read at 100-150px.
+      const float relief = 1.7;
+      alb *= 1.0 + 0.062 * relief * (weave.x - 0.30) * detail;
+      vec3 g = (B2W * weave.yzw) * (0.041 * relief * detail);
       nb = normalize(nb - (g - dot(g, nb) * nb));
     }
     // Fine nap only modulates the grazing-angle reflection.
@@ -884,6 +924,31 @@ vec3 shade(vec3 p, vec3 rd, float mid, float t, bool lensOn, vec3 lensC) {
       nb = normalize(nb - B2W * vec3(gd * slope, 0.0));
       alb *= 1.0 - 0.16 * ex * vis;
     }
+  } else if (uMat == 3) {
+    float facing = clamp(dot(n, v), 0.0, 1.0);
+    // Plush reads through how its combed fibers catch light, not through dye blotches. So the
+    // surface keeps a flat dye and the texture lives in the lighting:
+    // 1. Brushed patches: broad areas where the pile leans more or less, scaling the sheen only.
+    pile = noised(q * vec3(2.4, 1.7, 2.4) + 11.0).x;
+    // 2. Pile grain: short tips (3:1 along the combing direction) about 2.4 device pixels across,
+    //    at low contrast. It nudges the strand highlight below more than it changes the dye.
+    float fibF = clamp(uPxPerUnit / 2.4, 24.0, 110.0);
+    fibDetail = smoothstep(1.4, 2.3, uPxPerUnit / fibF * mix(0.35, 1.0, facing));
+    if (fibDetail > 0.001) fib = noised(q * vec3(fibF, fibF * 0.33, fibF) + 5.0).x;
+    alb *= (1.0 + (fib - 0.5) * 0.09 * fibDetail) * 0.94;
+    // 3. Fiber direction: combed down along the surface and lifted a little off it.
+    vec3 nB = uBodyRot * n;
+    vec3 t = vec3(0.0, -1.0, 0.0) + nB * nB.y;
+    t = dot(t, t) > 1e-6 ? normalize(t) : vec3(1.0, 0.0, 0.0);
+    float lift = 0.4 + (pile - 0.5) * 0.5 + (fib - 0.5) * 0.35 * fibDetail;
+    gFurT = normalize(B2W * (t + nB * lift));
+    if (uSeam > 0.5 && !mini) {
+      // A seam on fur is a parting: a soft dark groove the pile leans away from.
+      float x = body2D(q.xy) + 0.115;
+      float w = max(0.016, 2.0 / lod);
+      float ex = exp(-x * x / (w * w));
+      alb *= 1.0 - 0.28 * ex * front;
+    }
   } else if (uMat == 1) {
     float f1 = smoothstep(1.3, 3.0, lod / 60.0);
     alb *= 1.0 + 0.04 * (noised(q * 60.0).x - 0.5) * f1;
@@ -894,6 +959,7 @@ vec3 shade(vec3 p, vec3 rd, float mid, float t, bool lensOn, vec3 lensC) {
   if (lensOn && !mini) f = lensC.xy + (f - lensC.xy) / mag;
   float eyeR;
   float e = faceEval(f, mini, eyeR);
+  if (uMat == 3) e += (fib - 0.5) * 0.006 * fibDetail;   // fibers creep over the eye edge
   float aa = pix / scl / max(dot(n, v), 0.35) / (lensOn && !mini ? mag : 1.0);
   float eyeM = (1.0 - smoothstep(-aa, aa, e)) * front;
   alb *= 1.0 - 0.3 * exp(-max(e, 0.0) / 0.02) * front;
@@ -904,7 +970,9 @@ vec3 shade(vec3 p, vec3 rd, float mid, float t, bool lensOn, vec3 lensC) {
   }
   Mat material = bodyMat(alb);
   material.sheen += nap;
+  material.velvet *= mix(0.7, 1.3, pile);
   vec3 col = lightIt(nb, v, material, sh, ao);
+  if (uMat == 3) col += strandLight(gFurT, nb, v, alb, sh);
   if (uProp == ${PROP.think} && hasProp() && uP[2].x > 0.001) {
     // the lit bulb throws a warm wash on the side facing it
     vec3 L = bulbWorld() - p;

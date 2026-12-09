@@ -58,7 +58,9 @@ async fn run_batch(introduction: Value, expect_card: bool) {
         assert_eq!(rows[1]["type"], "text");
         assert_eq!(rows[1]["status"], "sent");
         assert_eq!(rows[2]["type"], "card");
-    } else if calls.load(Ordering::SeqCst) == 2 {
+    } else {
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        assert!(service.snapshot().unwrap()["error"].is_null());
         let requests = requests.lock().unwrap();
         let results = requests[1]["messages"].as_array().unwrap();
         assert!(results.iter().any(|row| {
@@ -92,7 +94,7 @@ async fn asta_real_batch_blocks_card_after_send_error() {
 
 #[tokio::test]
 async fn asta_real_batch_schema_failure_sends_no_card() {
-    // Direct validation rejects the entire batch before executing any call.
+    // A failed introduction blocks the card and returns both errors to the model.
     run_batch(
         json!({"type":"text","text":"missing required intent"}),
         false,

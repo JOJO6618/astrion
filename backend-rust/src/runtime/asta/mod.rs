@@ -2,6 +2,7 @@
 mod state;
 pub(in crate::runtime) mod activity;
 pub(in crate::runtime) mod prompt;
+pub(in crate::runtime) mod personalization;
 pub(in crate::runtime) mod stream;
 pub(in crate::runtime) mod messages;
 mod routes;
@@ -20,7 +21,7 @@ pub(in crate::runtime) mod tools;
 use std::{path::{Path,PathBuf},sync::{Arc,Mutex}};
 use serde_json::{Value,json};
 use crate::{catalog::CatalogSource,dream::Dream,workspace_catalog::{HostCatalog,RegisteredWorkspace}};
-use super::{Runtime,RuntimeError,ModelConfig,Status,TaskAdmission,Origin};
+use super::{AdmissionNotices,Runtime,RuntimeError,ModelConfig,Status,TaskAdmission,Origin,system_prompt::AstaPersonalization};
 use state::{Settings,State,Timeline};
 
 type Workspaces=dyn Fn()->Result<HostCatalog,String>+Send+Sync;
@@ -53,7 +54,8 @@ impl Asta {
         let root=data.join("asta");
         for directory in ["memory","archives"]{std::fs::create_dir_all(root.join(directory)).map_err(|e|e.to_string())?;}
         let path=root.join("state.json");
-        let state=if path.is_file(){state::load(&path)?}else{State::default()};
+        let mut state=if path.is_file(){state::load(&path)?}else{State::default()};
+        state.settings.migrate();
         state::save(&path,&state)?;
         let timeline=Timeline::open(&root)?;
         timeline.close_streams(None)?;
@@ -88,15 +90,23 @@ impl Asta {
     }
     pub fn snapshot(&self)->Result<Value,String>{
         let state=self.state()?.clone();
-        let store=self.0.runtime.store().map_err(|e|e.message)?;
-        let active=store.tasks.values().find(|task|task.workspace_id==state.workspace_id && task.conversation_id==state.conversation_id && task.status==Status::Running);
+        // Copy the projection before calling helpers that also acquire the runtime store.
+        let (task_id,activity)={
+            let store=self.0.runtime.store().map_err(|e|e.message)?;
+            let active=store.tasks.values().find(|task|task.workspace_id==state.workspace_id && task.conversation_id==state.conversation_id && task.status==Status::Running);
+            (active.map(|task|task.start.id.clone()),active.and_then(|task|task.asta_activity.as_ref()?.current().cloned()))
+        };
         let preferences=self.preferences();
         let file_workspace=(self.0.workspaces)()?.for_directory(&self.workspace()?.path).map(|workspace|workspace.id.clone());
+        // The same measurement compression watches, plus the configured model ceiling.
+        let context_tokens=self.context_tokens().unwrap_or_default();
+        let context_limit=self.model_for(&state.settings).map(|model|model.context_limit()).unwrap_or_default();
         Ok(json!({"success":true,"settings":state.settings,"name":preferences["self_identify"].as_str().filter(|s|!s.trim().is_empty()).unwrap_or("Asta"),
             "conversation_id":state.conversation_id,"workspace_id":state.workspace_id,"file_workspace_id":file_workspace,"welcomed":state.welcomed,
-            "running":active.is_some(),"task_id":active.map(|task|&task.start.id),"error":state.error,
+            "running":task_id.is_some(),"task_id":task_id,"error":state.error,
             "resetting":self.reset_pending(),"context_reset_at":state.context_reset_at,
-            "activity":active.and_then(|task|task.asta_activity.as_ref()?.current()),"revision":self.0.timeline.revision()?}))
+            "context_tokens":context_tokens,"context_limit":context_limit,
+            "activity":activity,"revision":self.0.timeline.revision()?}))
     }
     fn subscribe_activity(&self) -> Result<(activity::Frame, tokio::sync::broadcast::Receiver<activity::Frame>), String> {
         let store = self.0.runtime.store().map_err(|error| error.message)?;
@@ -112,8 +122,7 @@ impl Asta {
     }
     pub fn close_activity_streams(&self) { self.0.activity_shutdown.cancel(); }
     fn preferences(&self)->Value {
-        std::fs::read(self.0.catalog.host_data_dir().join("personalization.json")).ok()
-            .and_then(|bytes|serde_json::from_slice(&bytes).ok()).unwrap_or_else(||json!({}))
+        personalization::read_config(self.0.catalog.host_data_dir()).unwrap_or_default()
     }
     pub fn configure(&self,patch:&Value)->Result<Value,String>{
         let _dispatch=self.0.dispatch.lock().map_err(|e|e.to_string())?;
@@ -158,7 +167,19 @@ impl Asta {
             return Ok(json!({"success":true,"message":existing,"duplicate":true}));
         }
         self.validate_incoming(payload)?;
-        let item=json!({"id":id,"source":null,"created_at":super::now(),"payload":payload});
+        let path = self.inbox_path(id);
+        let item = if path.is_file() {
+            // An earlier submission may have committed its inbox entry before the timeline write.
+            let existing: Value = state::load(&path)?;
+            if !existing["source"].is_null() || existing["payload"] != *payload {
+                return Err("message_id was reused for another message".into());
+            }
+            existing
+        } else {
+            let prefs = personalization::read_config(self.0.catalog.host_data_dir()).map_err(|e| e.to_string())?;
+            json!({"id":id,"source":null,"created_at":super::now(),"payload":payload,
+                (personalization::INPUT): AstaPersonalization::resolve(&prefs)})
+        };
         self.queue(&item)?;
         let message=json!({"role":"user","type":"text","text":text,"images":payload["images"],"videos":payload["videos"],
             "files":payload["files"],"payload":payload,"created_at":item["created_at"],"status":"accepted"});
@@ -167,9 +188,33 @@ impl Asta {
         self.0.wake.notify_one();
         Ok(json!({"success":true,"message":self.0.timeline.get(id)?}))
     }
+    fn accept_avatar_poke(
+        &self, conversation: &str, context_reset_at: f64, streak: uuid::Uuid, count: u8,
+    ) -> Result<Value, String> {
+        if count != 5 && !((10..=100).contains(&count) && count % 10 == 0) {
+            return Err("Invalid Asta avatar poke milestone".into());
+        }
+        let _inbound = self.0.inbound.lock().map_err(|e| e.to_string())?;
+        self.require_no_reset()?;
+        {
+            let saved = self.state()?;
+            if !saved.settings.enabled { return Err("Asta is disabled".into()); }
+            if saved.conversation_id != conversation || saved.context_reset_at != context_reset_at {
+                return Err("Asta conversation has changed".into());
+            }
+        }
+        self.queue(&json!({
+            "id": format!("avatar-poke-{streak}-{count}"), "source": "avatar_poke", "created_at": super::now(),
+            "content": format!("<astrion_event source=\"avatar_poke\">\n用户在界面上连续戳了你的形象 {count} 次。你可以根据当前情境自然回应，也可以继续手头的事。\n</astrion_event>"),
+        }))?;
+        Ok(json!({"success":true}))
+    }
+    fn inbox_path(&self, id: &str) -> PathBuf {
+        self.0.root.join("inbox").join(format!("{id}.json"))
+    }
     pub fn queue(&self,item:&Value)->Result<(),String>{
         let id=item["id"].as_str().filter(|id|valid_id(id)).ok_or("Invalid Asta delivery identity")?;
-        let path=self.0.root.join("inbox").join(format!("{id}.json"));
+        let path=self.inbox_path(id);
         if path.is_file(){
             let existing:Value=state::load(&path)?;
             for field in ["source","payload","content"] {if existing[field]!=item[field]{return Err("Delivery identity was reused with different content".into());}}
@@ -271,6 +316,7 @@ impl Runtime {
     fn deliver_asta(&self,workspace:&RegisteredWorkspace,saved:&State,item:&Value,model:ModelConfig)->Result<bool,RuntimeError>{
         let id=item["id"].as_str().ok_or_else(||RuntimeError::bad_request("Missing event identity"))?;
         let source=item["source"].as_str();
+        let preferences = source.is_none().then(|| item.get(personalization::INPUT)).flatten();
         let mut payload=item["payload"].as_object().cloned().map(Value::Object).unwrap_or_else(||json!({"message":item["content"]}));
         payload["conversation_id"]=json!(saved.conversation_id);
         let (exists,active,delivered,marker)={
@@ -291,7 +337,7 @@ impl Runtime {
             return Ok(true);
         }
         if let Some(active)=active {
-            self.enqueue_guidance(workspace,&active,&payload,Some((id,source)))?;
+            self.enqueue_guidance(workspace,&active,&payload,Some((id,source)),preferences)?;
             if let Some(service)=self.asta_service(){service.link_schedule_task(item,&active,false).map_err(RuntimeError::storage)?;}
             return Ok(false);
         }
@@ -305,14 +351,15 @@ impl Runtime {
             if exists {store.update_agent_metadata(&saved.workspace_id,&saved.conversation_id,|metadata|{
                 for key in ["pending","guidance"] {if let Some(items)=metadata[super::guidance::QUEUE][key].as_array_mut(){items.retain(|item|item["id"]!=id);}}
             })?;}
-            self.admit_goal_task(&mut store,&saved.workspace_id,&payload,&model,TaskAdmission{
+            self.admit_goal_task_with_notice(&mut store,&saved.workspace_id,&payload,&model,TaskAdmission{
                 first_submission:None,exclusive_workspace:false,title:Some("Asta".into()),
                 metadata:Some(json!({"asta":true,"permission_mode":"unrestricted","execution_mode":"sandbox","work_mode":"execute",
                     "git_worktree_enabled":false,"skip_auto_title_generation":true,"browser_tools_enabled":true,"network_permission":"full","tool_loading":null})),
                 new_conversation_id:(!exists).then(||saved.conversation_id.clone()),
                 user_message_metadata:Some(if let Some(source)=source{json!({"message_id":id,"source":source,"runtime_injected":true,"is_auto_generated":true})}else{json!({"message_id":id,"asta_user":true})}),
                 tools:Arc::new(tools::Tools{base}),
-            },Some(approval),if source.is_some(){Origin::Automatic}else{Origin::User})?
+            },Some(approval),if source.is_some(){Origin::Automatic}else{Origin::User},
+                AdmissionNotices { asta_preferences: preferences, ..Default::default() })?
         };
         if let Some(service)=self.asta_service(){service.link_schedule_task(item,&admitted.task_id,true).map_err(RuntimeError::storage)?;}
         self.spawn_admitted(admitted,model);Ok(true)
@@ -322,3 +369,7 @@ impl Runtime {
 #[cfg(test)]
 #[path="../../../../test/2026-12-09_Asta/core.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path="../../../../test/2026-12-10_Asta同步死锁/snapshot.rs"]
+mod snapshot_tests;

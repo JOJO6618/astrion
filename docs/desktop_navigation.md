@@ -4,7 +4,7 @@
 
 ## 唯一写者与状态
 
-Rust 后端的唯一标签写者在 `backend-rust/src/navigation/`（`model.rs` 结构与迁移，`commands.rs` 命令，`store.rs` 存储、幂等与核验）。`backend-rust/src/navigation.rs` 装配认证用户、可信工作区、存在性查询及运行态。标签查询不得创建执行实例或读取完整历史。
+Rust 后端的唯一标签写者在 `backend-rust/src/navigation/`（`model.rs` 结构与迁移，`commands.rs` 命令，`store.rs` 存储、幂等与核验，`persistence.rs` 跨版本磁盘格式）。`backend-rust/src/navigation.rs` 装配认证用户、可信工作区、存在性查询及运行态。标签查询不得创建执行实例或读取完整历史。
 
 存储 `<DATA_DIR>/conversation_tabs.json` 按用户名分键，version=3，单后端进程内加锁串行，原子文件替换。成功写入递增 revision，GET 在迁移、初始化或核验改变状态时写入。
 
@@ -15,6 +15,8 @@ Rust 后端的唯一标签写者在 `backend-rust/src/navigation/`（`model.rs` 
 - 已删除：`navigation`、`resume_key`、单一 `renderer_id`、`commit`、`resume`。每个视图一生只绑定一个标签，不再有「同一文档改指向另一目标」。
 
 迁移：v1/v2 一次迁到 v3（保留顺序、全部 `placement=main`；active 取 `active_key`→`resume_key`→首个标签；丢弃 navigation 与 renderer_id）。损坏 JSON、无效结构（含悬空 active、detached 的非对话标签、缺 workspace 的 git 页）与未知版本明确报错，不当空状态覆盖。
+
+**Asta 开发版与旧桌面版共用资料（2026-12-10）**：HTTP 快照仍返回完整 Asta 页面标签；磁盘 v3 的 `tabs` 只保存旧版识别的标签，Asta 标签、位置和 renderer 存入同一用户状态的 `asta_page_tabs` 扩展（version=1）。旧版通过已有额外字段保留机制忽略并保留该扩展，普通对话同步不受影响。Asta 活动时，磁盘 `active_key` 指向仍存在的普通主标签或为空；新版读取时仅在该回退活动项未被旧版改变的情况下恢复 Asta 聚焦。既有 `page_type=asta` 格式首次成功读取后原子重写；对话数据库不迁移、不清空。损坏扩展仍明确报错，不默默丢弃。
 
 ## HTTP 命令
 

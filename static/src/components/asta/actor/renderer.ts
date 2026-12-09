@@ -113,7 +113,7 @@ export function createActor(glCanvas: HTMLCanvasElement) {
     gl.uniform3fv(U.uEyeCol, hexToLin(pal.eye));
     gl.uniform3fv(U.uBlushCol, hexToLin(pal.blush));
     gl.uniform3fv(U.uAccCol, hexToLin(pal.acc));
-    gl.uniform1f(U.uSeam, settings.seam && settings.mat === 0 ? 1 : 0);
+    gl.uniform1f(U.uSeam, settings.seam && (settings.mat === 0 || settings.mat === 3) ? 1 : 0);
     gl.uniform1f(U.uFloorY, -1.1);
   }
 
@@ -283,6 +283,9 @@ export function createActor(glCanvas: HTMLCanvasElement) {
   };
   document.addEventListener('pointerleave', onLeave);
   return {
+    paintFrame() {
+      paint(performance.now(), true);
+    },
     dispose() {
       visible = false; cancelAnimationFrame(scheduled); intersection.disconnect();
       document.removeEventListener('visibilitychange', syncVisibility);

@@ -99,3 +99,9 @@ mod streaming;
 
 #[path = "reset.rs"]
 mod reset;
+
+#[path = "../2026-12-10_Asta个性化通知/personalization.rs"]
+mod personalization;
+
+#[path = "../2026-12-10_Asta戳形象/avatar_poke.rs"]
+mod avatar_poke;

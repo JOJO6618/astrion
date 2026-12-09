@@ -9,6 +9,7 @@ type Reply=(StatusCode,Json<Value>);
 pub(super) fn router(asta:Asta)->Router {
     Router::new().route("/api/asta",get(snapshot).patch(configure))
         .route("/api/asta/activity", get(activity))
+        .route("/api/asta/avatar-poke",post(avatar_poke))
         .route("/api/asta/reset",post(reset))
         .route("/api/asta/messages",get(history).post(send))
         .route("/api/asta/media",post(upload_media).layer(DefaultBodyLimit::max(101*1024*1024)))
@@ -19,6 +20,7 @@ pub(super) fn router(asta:Asta)->Router {
         .route("/api/asta/welcome/retry",post(retry_welcome))
         .route("/api/asta/cards/{id}",get(card_details))
         .route("/api/asta/messages/{id}/files/{index}/open",post(open_attachment))
+        .route("/api/asta/open-file", post(open_file_link))
         .route("/api/asta/cards/{id}/answer",post(answer))
         .route("/api/asta/cards/{id}/enable",post(enable_plan))
         .layer(DefaultBodyLimit::max(50*1024*1024)).with_state(asta)
@@ -61,6 +63,16 @@ struct Cursor {after:i64}
 async fn changes(State(asta):State<Asta>,Query(cursor):Query<Cursor>)->Reply{blocking(move||asta.0.timeline.changes(cursor.after)).await}
 async fn send(State(asta):State<Asta>,Json(payload):Json<Value>)->Reply{blocking(move||asta.accept_user(&payload)).await}
 #[derive(Deserialize)]
+struct AvatarPoke {
+    conversation_id: String,
+    context_reset_at: f64,
+    streak_id: uuid::Uuid,
+    count: u8,
+}
+async fn avatar_poke(State(asta): State<Asta>, Json(poke): Json<AvatarPoke>) -> Reply {
+    blocking(move || asta.accept_avatar_poke(&poke.conversation_id, poke.context_reset_at, poke.streak_id, poke.count)).await
+}
+#[derive(Deserialize)]
 struct Answer {option:usize}
 async fn answer(State(asta):State<Asta>,Path(id):Path<String>,Json(answer):Json<Answer>)->Reply{blocking(move||asta.answer_card(&id,answer.option)).await}
 #[derive(Deserialize)]
@@ -75,6 +87,19 @@ async fn enable_plan(State(asta):State<Asta>,Path(id):Path<String>,Json(version)
 
 async fn card_details(State(asta):State<Asta>,Path(id):Path<String>)->Reply{blocking(move||asta.card_details(&id)).await}
 async fn open_attachment(State(asta):State<Asta>,Path((id,index)):Path<(String,usize)>)->Reply{blocking(move||asta.open_attachment(&id,index)).await}
+
+#[derive(Deserialize)]
+struct FileLink {
+    path: std::path::PathBuf,
+}
+
+async fn open_file_link(State(asta): State<Asta>, Json(link): Json<FileLink>) -> Reply {
+    blocking(move || {
+        let path = link.path.to_str().filter(|_| link.path.is_absolute()).ok_or("An absolute file path is required")?;
+        asta.open_authorized_file(path)
+    }).await
+}
+
 async fn retry_welcome(State(asta):State<Asta>)->Reply{blocking(move||asta.retry_welcome()).await}
 
 async fn claim_notifications(State(asta):State<Asta>)->Reply{blocking(move||asta.claim_notifications()).await}

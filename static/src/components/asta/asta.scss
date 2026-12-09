@@ -1,5 +1,6 @@
 .asta-shell {
-  --asta-activity-height:18px;
+  --asta-dock-nudge:32px;
+  --asta-message-ease:cubic-bezier(.2,.8,.2,1);
   --asta-bottom-inset:max(20px,env(safe-area-inset-bottom));
   --asta-scroll-bottom:calc(var(--asta-bottom-inset) + var(--asta-composer-overlap,0px));
   // The actor keeps its size at the top; docked above the composer it is 50% larger.
@@ -21,59 +22,39 @@
 .asta-history-head {
   box-sizing:content-box;
   min-height:30px;
-  padding:calc(var(--asta-top-space) + var(--asta-activity-height)) 0 8px;
+  padding:var(--asta-top-space) 0 8px;
   text-align:center;
   color:var(--text-muted);
   transition:padding-top var(--asta-place-move);
   button { border:0; background:none; color:inherit; font-size:12px; padding:8px; }
 }
 .asta-header { position:absolute; inset:0 0 auto; height:56px; z-index:2; pointer-events:none; }
-// Activity line plus actor. actorDock.ts picks the place and slides between them.
+// actorDock.ts picks the actor's placement and slides it between positions.
 .asta-person {
   --asta-actor-width:var(--asta-top-width); --asta-actor-height:var(--asta-top-height);
   position:absolute; z-index:2; top:5px; left:calc(50% - var(--asta-top-width) / 2); width:var(--asta-top-width);
   display:flex; flex-direction:column; align-items:center; pointer-events:none;
   transform-origin:0 0; transition:transform var(--asta-place-move);
   .asta-actor,.asta-name { pointer-events:auto; }
-  // Messages pass behind the docked actor. A static tint keeps text from mixing with it.
-  &::before {
-    content:''; position:absolute; inset:-4% -10% -4%; z-index:-1; pointer-events:none;
-    background:radial-gradient(closest-side, color-mix(in srgb, var(--surface-panel) 72%, transparent) 55%, transparent);
-    opacity:0; transition:opacity .3s ease;
-  }
 }
 .asta-shell[data-actor-place='dock'] {
   .asta-history-head { padding-top:24px; }
-  .asta-dock-spacer { height:calc(var(--asta-activity-height) + var(--asta-dock-height)); }
+  .asta-dock-spacer { height:var(--asta-dock-height); }
   .asta-person {
     --asta-actor-width:var(--asta-dock-width); --asta-actor-height:var(--asta-dock-height);
     top:auto; left:auto; width:var(--asta-dock-width);
-    // Right edge of the 820px message column and composer.
-    right:calc(24px + max(0px, (100% - 868px) / 2));
+    // Right edge of the 820px message column and composer, nudged toward the page edge.
+    right:calc(24px + max(0px, (100% - 868px) / 2) - var(--asta-dock-nudge));
     // Stand on the composer's top edge (the footer's 12px top padding) and follow it as it grows.
     bottom:calc(var(--asta-footer-height,86px) - 10px);
-    &::before { opacity:1; }
   }
-  .asta-activity { max-width:min(30em, calc(var(--asta-dock-width) + 48px)); }
 }
 .asta-dock-spacer { height:0; transition:height var(--asta-place-move); }
 .asta-shell.asta-place-instant {
-  .asta-person,.asta-person::before,.asta-dock-spacer,.asta-history-head { transition:none; }
+  .asta-person,.asta-dock-spacer,.asta-history-head { transition:none; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .asta-person,.asta-person::before,.asta-dock-spacer,.asta-history-head { transition:none; }
-}
-.asta-activity {
-  width:max-content;
-  max-width:min(30em, calc(var(--asta-shell-width,100vw) - 104px));
-  min-height:var(--asta-activity-height);
-  color:var(--text-muted);
-  font-size:12px;
-  line-height:var(--asta-activity-height);
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  text-align:center;
+  .asta-person,.asta-dock-spacer,.asta-history-head { transition:none; }
 }
 .asta-shell .asta-name { border:0; padding:0 10px 3px; margin:0; color:var(--text-primary); background:none; font-size:15px; line-height:22px; }
 .asta-message-row { display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding:8px 0; min-width:0; &.is-user { align-items:flex-end; } }
@@ -87,9 +68,19 @@
   &::before, &::after { content:''; flex:1; border-top:1px solid var(--border-default); }
 }
 .asta-stamp { width:100%; text-align:center; color:var(--text-muted); font-size:11px; line-height:20px; margin:20px 0 12px; }
-.asta-bubble { max-width:86%; min-width:0; padding:11px 15px; border-radius:17px; background:var(--highlight); color:var(--text-primary); font-size:14px; line-height:1.75; overflow-wrap:anywhere;
+.asta-bubble { position:relative; max-width:86%; min-width:min(var(--asta-reply-min-width,0px),86%); padding:11px 15px; border-radius:17px; background:var(--highlight); color:var(--text-primary); font-size:14px; line-height:1.75; overflow-wrap:anywhere; }
+.asta-bubble-content {
   > :first-child { margin-top:0; } > :last-child { margin-bottom:0; }
   pre { overflow-x:auto; white-space:pre; max-width:100%; } p { margin:0 0 8px; } table { display:block; overflow:auto; } img { max-width:100%; }
+}
+.asta-activity-text { color:var(--text-secondary); }
+@media (prefers-reduced-motion:no-preference) {
+  .asta-entering { transform-origin:left bottom; animation:asta-message-enter 160ms var(--asta-message-ease) backwards; }
+  .is-user .asta-entering { transform-origin:right bottom; }
+}
+@keyframes asta-message-enter {
+  from { opacity:.45; transform:scale(.96); }
+  to { opacity:1; transform:scale(1); }
 }
 .is-user .asta-bubble { background:var(--chip-bg); border-bottom-right-radius:6px; }
 .asta-message-row:not(.is-user) .asta-bubble { border-bottom-left-radius:6px; }
@@ -97,29 +88,36 @@
 .asta-media-row { width:min(86%,440px); img,video { display:block; width:100%; height:auto; max-height:440px; object-fit:contain; border-radius:12px; } }
 .asta-message-image { border:0; background:none; padding:0; display:block; width:100%; }
 .asta-file-row button { padding:8px 12px; border:0; border-radius:8px; background:var(--chip-bg); color:var(--text-primary); text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; text-align:left; }
-.asta-message-status { font-size:11px; color:var(--text-muted); }
+.asta-message-status { font-size:12px; color:var(--text-secondary); }
 .asta-footer { position:absolute; inset:auto 0 0; padding:12px 24px var(--asta-bottom-inset); z-index:3; min-width:0; pointer-events:none; > * { pointer-events:auto; } }
 .asta-enable { display:flex; justify-content:center; padding:20px; }
 .asta-error { color:var(--state-danger); font-size:12px; line-height:1.5; margin:0 auto 8px; max-width:820px; button { border:0; background:none; color:inherit; text-decoration:underline; margin-left:8px; } }
 .asta-compose.stadium-input-wrapper { width:100%; max-width:820px; margin:0 auto; }
-// Reuse the normal conversation's stadium shell and buttons with Asta's grid and typography.
+// Same structure as the normal composer: text box on top, action row (left + / right send) below.
 .asta-compose-shell.stadium-shell {
-  display:grid; grid-template-columns:32px minmax(0,1fr) 32px;
-  grid-template-areas:'files files files' 'attach text send'; align-items:center; gap:0 10px;
-  &.is-multiline { grid-template-areas:'files files files' 'text text text' 'attach . send'; border-color:var(--border-default); }
-  .asta-attach { grid-area:attach; padding:0; }
-  .asta-send { grid-area:send; padding:0; }
+  display:flex; flex-direction:column; align-items:stretch; gap:6px;
+  &.is-multiline { border-color:var(--border-default); }
+  .asta-attach { padding:0; }
+  .asta-send { padding:0; }
+  .asta-compose-input { position:relative; display:flex; width:100%; min-width:0; }
   .asta-compose-text,.asta-line-probe { font-family:inherit; font-size:15px; line-height:23px; white-space:pre-wrap; word-break:normal; overflow-wrap:break-word; letter-spacing:normal; padding:0 4px; box-sizing:border-box; }
-  .asta-compose-text { grid-area:text; height:23px; min-height:23px; max-height:min(8lh,28dvh); border-radius:0; scrollbar-width:thin; }
+  .asta-compose-text { flex:1 1 auto; width:100%; height:23px; min-height:23px; max-height:min(8lh,28dvh); border-radius:0; scrollbar-width:thin; }
   .asta-compose-text:focus-visible { outline:none; }
-  &.is-multiline .asta-compose-text { margin-block:2px 8px; }
-  .asta-line-probe { position:absolute; grid-column:2; inset-inline:0; top:0; height:0; min-height:0; visibility:hidden; pointer-events:none; overflow:hidden; }
+  .asta-line-probe { position:absolute; inset:0; height:0; min-height:0; visibility:hidden; pointer-events:none; overflow:hidden; }
+  .input-actions { width:100%; }
 }
 body[data-theme='light'] .asta-compose-shell.stadium-shell { background:var(--surface-panel); }
 body[data-theme='dark'] .asta-compose-shell.stadium-shell.is-multiline { border-color:var(--border-card-strong); }
 .asta-header-action { position:absolute; top:14px; right:18px; pointer-events:auto; }
+.asta-context-usage { display:flex; flex-direction:column; gap:6px; }
+.asta-context-track { position:relative; height:4px; border-radius:999px; background:var(--progress-track); }
+.asta-context-fill { display:block; height:100%; border-radius:inherit; background:var(--accent); transition:width .2s ease; }
+/* Idle compression tick: the halo keeps it readable over both the fill and the empty track. */
+.asta-context-mark { position:absolute; top:-2px; bottom:-2px; width:1px; background:var(--text-tertiary); box-shadow:0 0 0 1px var(--popover-surface); }
+.asta-context-line { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.asta-context-value { color:var(--text-secondary); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .asta-file-row { display:flex; flex-wrap:wrap; gap:8px; max-width:86%; }
-.asta-compose-attachments { grid-area:files; display:flex; gap:10px; flex-wrap:wrap; align-items:center; max-height:min(150px,22dvh); overflow-y:auto; overscroll-behavior:contain; padding:8px 8px 6px; margin:-3px -2px 6px; scrollbar-width:thin; }
+.asta-compose-attachments { display:flex; gap:10px; flex-wrap:wrap; align-items:center; max-height:min(150px,22dvh); overflow-y:auto; overscroll-behavior:contain; padding:2px 8px 4px; margin:0 -2px; scrollbar-width:thin; }
 .asta-attachment { position:relative; flex:none; }
 .asta-thumbnail { width:60px; height:60px; padding:0; border:0; background:var(--chip-bg); border-radius:8px; object-fit:cover; overflow:hidden; img { display:block; width:100%; height:100%; object-fit:cover; } }
 .asta-remove { position:absolute; right:-5px; top:-5px; border:1px solid var(--border-default); background:var(--surface-panel); color:var(--text-primary); width:20px; height:20px; border-radius:50%; padding:2px; display:grid; place-items:center; .ui-icon { width:12px; height:12px; } }

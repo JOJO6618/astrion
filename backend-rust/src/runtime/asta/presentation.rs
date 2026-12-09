@@ -68,10 +68,13 @@ impl Asta {
             if row["status"]!="sent"||row["type"]!="file"{return Err("File message is unavailable".into());}
             row["attachments"].get(index).and_then(|file|file["path"].as_str())
         }.ok_or("Message attachment does not exist")?;
-        let(root,path)=self.authorized_file("",path,false)?;
-        let reader=self.file_reader(&root)?;
-        let path=reader.verified_path(&path)?;
-        crate::native_actions::open_verified_path(&path).map_err(|e|e.to_string())?;
+        self.open_authorized_file(path)
+    }
+
+    pub(super) fn open_authorized_file(&self, path: &str) -> Result<Value, String> {
+        let (root, path) = self.authorized_file("", path, false)?;
+        let path = self.file_reader(&root)?.verified_path(&path)?;
+        crate::native_actions::open_verified_path(&path).map_err(|error| error.to_string())?;
         Ok(json!({"success":true}))
     }
     pub(super) fn retry_welcome(&self)->Result<Value,String>{

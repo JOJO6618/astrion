@@ -3,6 +3,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     io::{self, ErrorKind},
     path::Path,
+    sync::OnceLock,
 };
 
 use cap_fs_ext::DirExt;
@@ -132,6 +133,16 @@ fn fingerprint(dir: &Dir) -> io::Result<String> {
     Ok(sha256(&serde_json::to_vec(&inspect_tree(dir, &|_| Ok(()))?)?))
 }
 
+fn is_legacy_builtin(id: &str, current: &str) -> bool {
+    // Full-tree fingerprints from the bundled agentskills history through the
+    // release preceding Asta (1b6c1a0a^), using the same format as mirroring.
+    static LEGACY: OnceLock<BTreeMap<String, BTreeSet<String>>> = OnceLock::new();
+    LEGACY.get_or_init(|| {
+        serde_json::from_str(include_str!("legacy_builtin_skill_fingerprints.json"))
+            .expect("valid legacy built-in skill fingerprints")
+    }).get(id).is_some_and(|versions| versions.contains(current))
+}
+
 fn update(
     target: &Dir, id: &str, source: Option<&Dir>, prior: Option<&String>,
 ) -> io::Result<Option<String>> {
@@ -144,18 +155,22 @@ fn update(
             _ => return Err(error),
         },
     };
-    if installed.is_some() && prior.is_none() {
+    if installed.is_some() && prior.is_none() && source.is_none() {
         return Ok(None);
     }
     let desired = source.map(fingerprint).transpose()?;
     if let Some(installed) = installed {
-        // A local directory or a mirror with local additions/edits/links is
-        // never overwritten or removed.
+        // A legacy copy is adoptable only if its whole tree matches the selected
+        // library or a known built-in. Other untracked and edited copies stay local.
         let current = match fingerprint(&installed) {
             Ok(current) => current,
             Err(_) => return Ok(None),
         };
-        if Some(&current) != prior {
+        let managed = match prior {
+            Some(previous) => previous == &current,
+            None => desired.as_ref() == Some(&current) || is_legacy_builtin(id, &current),
+        };
+        if !managed {
             return Ok(None);
         }
         if Some(&current) == desired.as_ref() {
@@ -190,3 +205,7 @@ fn restore(target: &Dir, backup: &str, id: &str) -> io::Result<()> {
         Err(error) => Err(error),
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../test/2026-12-10_旧技能同步迁移/legacy_skills.rs"]
+mod legacy_tests;

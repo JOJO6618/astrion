@@ -42,6 +42,7 @@ import {
 import { chunkRenderedHtml, type HtmlChunk } from '@/utils/htmlChunks';
 import { createStreamReveal } from '@/utils/streamReveal';
 import { classifyMarkdownTables, observeMarkdownTables } from '@/utils/tableLayout';
+import { markdownDebugConversationId, markdownStreamDebugEnabled, markdownStreamDebugLog } from '@/utils/markdownStreamDebug';
 import { enhanceCitationChips, type CitationAnnotation } from './citationChips';
 
 defineOptions({ name: 'MarkdownRenderer' });
@@ -55,6 +56,8 @@ const props = withDefaults(defineProps<{
   citationsFinal?: boolean;
   enableCitations?: boolean;
   enableUi?: boolean;
+  debugBlockId?: string;
+  debugResponseId?: string;
 }>(), { enableUi: true });
 
 const containerRef = ref<HTMLElement | null>(null);
@@ -64,6 +67,60 @@ const enableCards = computed(() => !props.thinking && props.enableUi);
 const segments = computed(() =>
   parseMarkdownSegments(props.content || '', props.isStreaming, enableCards.value)
 );
+
+let debugWasStreaming = false;
+let debugFrame: number | undefined;
+const debugIdentity = () => ({
+  conversationId: markdownDebugConversationId(),
+  blockId: props.debugBlockId,
+  responseId: props.debugResponseId
+});
+
+function traceRenderedMarkdown() {
+  if (!markdownStreamDebugEnabled || !props.debugBlockId) return;
+  const streaming = !!props.isStreaming;
+  if (!streaming && !debugWasStreaming) return;
+  debugWasStreaming = streaming;
+  const identity = debugIdentity();
+  const content = props.content;
+  const parsed = segments.value;
+  const segmentTypes = parsed.slice(0, 24).map(({ type, closed }) =>
+    type === 'code' && !closed ? 'code-open' : type
+  );
+  const parsedShape = segmentTypes.join(',');
+  markdownStreamDebugLog('markdown_parsed', identity, content, streaming, {
+    segmentCount: parsed.length,
+    segmentTypes
+  }, parsedShape);
+
+  if (debugFrame !== undefined) cancelAnimationFrame(debugFrame);
+  const committedAt = performance.now();
+  debugFrame = requestAnimationFrame(() => {
+    debugFrame = undefined;
+    const root = containerRef.value;
+    if (!root?.isConnected) return;
+    const codeFrames = root.querySelectorAll('[data-md-code-block]').length;
+    const preBlocks = root.querySelectorAll('pre').length;
+    const quoteBlocks = root.querySelectorAll('blockquote').length;
+    const highlighted = !!root.querySelector('pre code .token');
+    const visible = root.parentElement?.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true });
+    markdownStreamDebugLog('markdown_dom', identity, content, streaming, {
+      codeFrames,
+      preBlocks,
+      quoteBlocks,
+      highlighted,
+      visible,
+      frameDelayMs: Math.round(performance.now() - committedAt)
+    }, `${codeFrames}:${preBlocks}:${quoteBlocks}:${highlighted}:${visible}`);
+  });
+}
+
+onMounted(traceRenderedMarkdown);
+onUpdated(traceRenderedMarkdown);
+onBeforeUnmount(() => {
+  if (debugFrame !== undefined) cancelAnimationFrame(debugFrame);
+  if (debugWasStreaming) markdownStreamDebugLog('markdown_unmount', debugIdentity(), props.content, !!props.isStreaming);
+});
 
 function renderText(text: string) {
   // 透传流式标志：show_html 卡片在流式期间需要 partial 渲染（实时渲染/渲染中占位）

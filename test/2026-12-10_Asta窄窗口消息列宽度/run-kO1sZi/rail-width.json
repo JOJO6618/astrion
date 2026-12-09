@@ -1,0 +1,332 @@
+[
+  {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "leftDelta": 0,
+    "rightDelta": 0,
+    "place": "top",
+    "flow": {
+      "left": 14,
+      "right": 376,
+      "width": 362
+    },
+    "compose": {
+      "left": 14,
+      "right": 376,
+      "width": 362
+    },
+    "scrollPadding": [
+      "14px",
+      "14px"
+    ],
+    "footerPadding": [
+      "14px",
+      "14px"
+    ],
+    "gutter": "auto",
+    "scrollbarWidthVar": "0px",
+    "scrollbarTaken": 0
+  },
+  {
+    "viewport": {
+      "width": 480,
+      "height": 900
+    },
+    "leftDelta": 0,
+    "rightDelta": 0,
+    "place": "top",
+    "flow": {
+      "left": 14,
+      "right": 466,
+      "width": 452
+    },
+    "compose": {
+      "left": 14,
+      "right": 466,
+      "width": 452
+    },
+    "scrollPadding": [
+      "14px",
+      "14px"
+    ],
+    "footerPadding": [
+      "14px",
+      "14px"
+    ],
+    "gutter": "auto",
+    "scrollbarWidthVar": "0px",
+    "scrollbarTaken": 0
+  },
+  {
+    "viewport": {
+      "width": 540,
+      "height": 900
+    },
+    "leftDelta": 0,
+    "rightDelta": 0,
+    "place": "top",
+    "flow": {
+      "left": 14,
+      "right": 526,
+      "width": 512
+    },
+    "compose": {
+      "left": 14,
+      "right": 526,
+      "width": 512
+    },
+    "scrollPadding": [
+      "14px",
+      "14px"
+    ],
+    "footerPadding": [
+      "14px",
+      "14px"
+    ],
+    "gutter": "auto",
+    "scrollbarWidthVar": "0px",
+    "scrollbarTaken": 0
+  },
+  {
+    "viewport": {
+      "width": 600,
+      "height": 900
+    },
+    "leftDelta": 0,
+    "rightDelta": 0,
+    "place": "top",
+    "flow": {
+      "left": 14,
+      "right": 586,
+      "width": 572
+    },
+    "compose": {
+      "left": 14,
+      "right": 586,
+      "width": 572
+    },
+    "scrollPadding": [
+      "14px",
+      "14px"
+    ],
+    "footerPadding": [
+      "14px",
+      "14px"
+    ],
+    "gutter": "auto",
+    "scrollbarWidthVar": "0px",
+    "scrollbarTaken": 0
+  },
+  {
+    "viewport": {
+      "width": 601,
+      "height": 900
+    },
+    "leftDelta": 0,
+    "rightDelta": 0,
+    "place": "top",
+    "flow": {
+      "left": 24,
+      "right": 577,
+      "width": 553
+    },
+    "compose": {
+      "left": 24,
+      "right": 577,
+      "width": 553
+    },
+    "scrollPadding": [
+      "24px",
+      "24px"
+    ],
+    "footerPadding": [
+      "24px",
+      "24px"
+    ],
+    "gutter": "auto",
+    "scrollbarWidthVar": "0px",
+    "scrollbarTaken": 0
+  },
+  {
+    "viewport": {
+      "width": 640,
+      "height": 900
+    },
+    "leftDelta": 0,
+    "rightDelta": 0,
+    "place": "top",
+    "flow": {
+      "left": 24,
+      "right": 616,
+      "width": 592
+    },
+    "compose": {
+      "left": 24,
+      "right": 616,
+      "width": 592
+    },
+    "scrollPadding": [
+      "24px",
+      "24px"
+    ],
+    "footerPadding": [
+      "24px",
+      "24px"
+    ],
+    "gutter": "auto",
+    "scrollbarWidthVar": "0px",
+    "scrollbarTaken": 0
+  },
+  {
+    "viewport": {
+      "width": 700,
+      "height": 900
+    },
+    "leftDelta": 0,
+    "rightDelta": 0,
+    "place": "top",
+    "flow": {
+      "left": 24,
+      "right": 676,
+      "width": 652
+    },
+    "compose": {
+      "left": 24,
+      "right": 676,
+      "width": 652
+    },
+    "scrollPadding": [
+      "24px",
+      "24px"
+    ],
+    "footerPadding": [
+      "24px",
+      "24px"
+    ],
+    "gutter": "auto",
+    "scrollbarWidthVar": "0px",
+    "scrollbarTaken": 0
+  },
+  {
+    "viewport": {
+      "width": 719,
+      "height": 900
+    },
+    "leftDelta": 0,
+    "rightDelta": 0,
+    "place": "top",
+    "flow": {
+      "left": 24,
+      "right": 695,
+      "width": 671
+    },
+    "compose": {
+      "left": 24,
+      "right": 695,
+      "width": 671
+    },
+    "scrollPadding": [
+      "24px",
+      "24px"
+    ],
+    "footerPadding": [
+      "24px",
+      "24px"
+    ],
+    "gutter": "auto",
+    "scrollbarWidthVar": "0px",
+    "scrollbarTaken": 0
+  },
+  {
+    "viewport": {
+      "width": 760,
+      "height": 900
+    },
+    "leftDelta": 0,
+    "rightDelta": 0,
+    "place": "dock",
+    "flow": {
+      "left": 24,
+      "right": 736,
+      "width": 712
+    },
+    "compose": {
+      "left": 24,
+      "right": 736,
+      "width": 712
+    },
+    "scrollPadding": [
+      "24px",
+      "24px"
+    ],
+    "footerPadding": [
+      "24px",
+      "24px"
+    ],
+    "gutter": "auto",
+    "scrollbarWidthVar": "0px",
+    "scrollbarTaken": 0
+  },
+  {
+    "viewport": {
+      "width": 900,
+      "height": 900
+    },
+    "leftDelta": 0,
+    "rightDelta": 0,
+    "place": "dock",
+    "flow": {
+      "left": 40,
+      "right": 860,
+      "width": 820
+    },
+    "compose": {
+      "left": 40,
+      "right": 860,
+      "width": 820
+    },
+    "scrollPadding": [
+      "24px",
+      "24px"
+    ],
+    "footerPadding": [
+      "24px",
+      "24px"
+    ],
+    "gutter": "stable",
+    "scrollbarWidthVar": "8px",
+    "scrollbarTaken": 8
+  },
+  {
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "leftDelta": 0,
+    "rightDelta": 0,
+    "place": "dock",
+    "flow": {
+      "left": 230,
+      "right": 1050,
+      "width": 820
+    },
+    "compose": {
+      "left": 230,
+      "right": 1050,
+      "width": 820
+    },
+    "scrollPadding": [
+      "24px",
+      "24px"
+    ],
+    "footerPadding": [
+      "24px",
+      "24px"
+    ],
+    "gutter": "stable",
+    "scrollbarWidthVar": "8px",
+    "scrollbarTaken": 8
+  }
+]

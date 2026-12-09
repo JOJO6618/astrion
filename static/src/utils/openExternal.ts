@@ -28,6 +28,10 @@ export async function openExternal(url: string): Promise<void> {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+export function isAbsoluteHostFilePath(path: string): boolean {
+  return (path.startsWith('/') && !path.startsWith('//')) || /^[a-z]:[\\/]/i.test(path);
+}
+
 /**
  * 用系统默认程序打开工作区内的真实文件（file:// 语义）。
  *
@@ -43,7 +47,8 @@ export async function openWorkspaceFile(path: string): Promise<boolean> {
 
 /** 同 openWorkspaceFile，但带出后端错误文案（host 文件链接点击需要提示失败原因）。 */
 export async function openWorkspaceFileResult(
-  path: string
+  path: string,
+  conversationId?: string | null
 ): Promise<{ ok: boolean; error: string }> {
   const clean = String(path || '').trim();
   if (!clean) return { ok: false, error: '' };
@@ -51,7 +56,7 @@ export async function openWorkspaceFileResult(
     const resp = await fetch('/api/system/open-file', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: clean })
+      body: JSON.stringify({ path: clean, conversation_id: conversationId || undefined })
     });
     const payload = await resp.json().catch(() => ({}));
     const ok = !!(resp.ok && payload && payload.success);

@@ -56,10 +56,24 @@ onMounted(async () => {
         <label class="stg-input-row"><span class="stg-row-title">{{ $t('asta.hardLimit') }}</span><input v-model.number="hard" class="stg-number-input" type="number" min="1" step="1000" :disabled="asta.saving" @blur="limits" @keydown.enter="limits" /></label>
       </div>
       <div class="stg-section-divider"><span class="stg-section-divider__label">{{ $t('asta.children') }}</span></div>
-      <div class="stg-card"><div v-for="tier in tiers" :key="tier" class="stg-select-row"><span class="stg-row-title">{{ $t(`asta.${tier}`) }}</span><UiModelSelect :model-value="settings[`sub_agent_model_${tier}`]" :label="$t(`asta.${tier}`)" :options="models" :extra-options="[{ key: '', label: $t('asta.inherit') }]" :disabled="asta.saving" align-end @update:model-value="value => asta.configure({ [`sub_agent_model_${tier}`]: value } as Partial<AstaSettings>)" /></div><div class="stg-input-row"><UiDialogButton :disabled="asta.saving" @click="importModels">{{ $t('asta.importModels') }}</UiDialogButton></div></div>
+      <div class="stg-card"><div v-for="tier in tiers" :key="tier" class="stg-select-row"><span class="stg-row-title">{{ $t(`asta.${tier}`) }}</span><UiModelSelect :model-value="settings[`sub_agent_model_${tier}`]" :label="$t(`asta.${tier}`)" :options="models" :extra-options="[{ key: '', label: $t('asta.inherit') }]" :disabled="asta.saving" align-end @update:model-value="value => asta.configure({ [`sub_agent_model_${tier}`]: value } as Partial<AstaSettings>)" /></div>
+        <div class="stg-action-row">
+          <span class="stg-row-desc">{{ $t('asta.importModelsDesc') }}</span>
+          <button type="button" class="stg-secondary-button" :disabled="asta.saving" @click="importModels">
+            {{ $t('asta.importModels') }}
+          </button>
+        </div>
+      </div>
       <div class="stg-section-divider"><span class="stg-section-divider__label">{{ $t('asta.appearance') }}</span></div>
       <div class="stg-card"><div class="stg-input-row"><div class="asta-settings-avatar"><AstaActor :appearance="settings.appearance" portrait /><span>{{ asta.snapshot?.name }}</span></div><UiDialogButton @click="editing = true">{{ $t('asta.customize') }}</UiDialogButton></div></div>
-      <div class="stg-card"><div class="stg-input-row"><UiDialogButton :disabled="asta.saving || asta.resetBusy" @click="resetting = true">{{ $t('asta.resetAsta') }}</UiDialogButton></div></div>
+      <div class="stg-card">
+        <div class="stg-action-row">
+          <span class="stg-row-desc">{{ $t('asta.resetAstaDesc') }}</span>
+          <button type="button" class="stg-secondary-button danger" :disabled="asta.saving || asta.resetBusy" @click="resetting = true">
+            {{ $t('asta.resetAsta') }}
+          </button>
+        </div>
+      </div>
     </template>
     <AstaResetDialog :open="resetting" kind="full" @close="resetting = false" />
     <p v-if="validation || asta.error" class="asta-error" role="alert">{{ validation || asta.error }}</p>

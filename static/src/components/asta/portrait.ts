@@ -1,7 +1,8 @@
 import { createActor } from './actor/renderer';
 import type { AstaAppearance } from '@/stores/asta';
 const cache = new Map<string, string>();
-const materials = ['plush', 'clay', 'gloss'];
+// Index == uMat in the shader: 0 fabric, 1 clay, 2 gloss, 3 plush.
+const materials = ['fabric', 'clay', 'gloss', 'plush'];
 const palettes = ['apricot', 'cream', 'lilac', 'mint', 'sky', 'ink'];
 /** Render once per appearance; cards and tabs never keep an animation loop alive. */
 export function portraitFor(appearance: AstaAppearance): string {

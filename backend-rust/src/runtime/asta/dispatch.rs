@@ -77,7 +77,7 @@ impl Asta {
         let mut payload=receipt["payload"].clone();
         if let Some(active)=active {
             payload["conversation_id"]=json!(conversation);
-            self.0.runtime.enqueue_guidance(&workspace,&active,&payload,Some((&message_id,Some("asta_dispatch")))).map_err(|e|e.message)?;
+            self.0.runtime.enqueue_guidance(&workspace,&active,&payload,Some((&message_id,Some("asta_dispatch"))),None).map_err(|e|e.message)?;
             receipt["task_id"]=json!(active);receipt["status"]=json!("accepted");
         } else {
             let catalog=self.0.catalog.load();

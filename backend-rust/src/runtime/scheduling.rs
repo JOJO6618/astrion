@@ -125,8 +125,7 @@ impl Runtime {
                 admission,
                 Some(approval),
                 Origin::Automatic,
-                start.hidden_user_notice,
-                &[],
+                super::AdmissionNotices { hidden: start.hidden_user_notice, ..Default::default() },
             )?
         };
         Ok(self.spawn_admitted(admitted, model))

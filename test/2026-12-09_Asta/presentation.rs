@@ -127,7 +127,8 @@ async fn asta_command_activity_projects_before_execution_and_rejects_other_proce
         let result = runtime.execute_process_tool("task", activity, "run_command", args, &[]).await.unwrap();
         assert_eq!(result["success"], false);
         runtime.record_asta_activity("task", "asta_tool_end", &json!({"id":activity})).unwrap();
-        assert_eq!(json!(frames.try_recv().unwrap().activity), json!({"state":"tool","activity":null,"intent":"Deliver result","tool":"send_message_to_user"}));
+        let message_id = crate::runtime::asta::messages::message_id("task", "send");
+        assert_eq!(json!(frames.try_recv().unwrap().activity), json!({"state":"tool","activity":null,"intent":"Deliver result","tool":"send_message_to_user","message_id":message_id}));
         runtime.record_asta_activity("task", "asta_tool_end", &json!({"id":"send"})).unwrap();
         assert!(frames.try_recv().unwrap().activity.is_none());
     }

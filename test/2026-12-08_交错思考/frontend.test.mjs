@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
+import { reactive } from 'vue';
 
 const require = createRequire(import.meta.url);
 const cache = new Map();
@@ -57,6 +58,24 @@ test('late provider item inserts in output order and snapshot hydration keeps bl
   assert.deepEqual(values(state.actions.map(a => a.id)), ['r1','t1']);
   assert.equal(state.currentStreamingType, 'text');
   assert.equal(state.actions[1].content, 'text next');
+});
+
+test('a new response block stays streaming in Vue reactive state', () => {
+  const message = reactive({ actions: [] });
+  const markdown = '```js\nconst answer = 42;';
+  event(message, 'reasoning', 'thinking', 'start');
+  event(message, 'reasoning', 'thinking', 'chunk', 'Thinking');
+  assert.equal(message.actions[0].streaming, true);
+
+  event(message, 'body', 'text', 'start', '', 1);
+  event(message, 'body', 'text', 'chunk', markdown, 1);
+  assert.deepEqual(values(message.actions.map(action => action.streaming)), [false, true]);
+  assert.equal(message.activeContentBlockId, 'body');
+  assert.equal(message.actions[1].content, markdown);
+
+  event(message, 'body', 'text', 'end', `${markdown}\n\`\`\``, 1);
+  assert.equal(message.actions[1].streaming, false);
+  assert.equal(message.activeContentBlockId, null);
 });
 
 test('show_html frozen text is not replaced by entire block full_content', () => {
@@ -112,11 +131,18 @@ test('real event handlers route blocks and late summaries without changing activ
   const exports = {};
   const code = ts.transpileModule(readFileSync('static/src/app/methods/taskPolling/aiStream.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const noop = () => {};
-  runInNewContext(code, { exports, require: name => name.includes('responseBlocks') ? load('static/src/utils/responseBlocks.ts') : name.includes('session') ? { currentConversationSession: () => null, ownsConversationSession: () => false } : { debugLog: noop, t: v => v }, setTimeout: () => 0 });
+  const imports = {
+    '@/utils/responseBlocks': load('static/src/utils/responseBlocks.ts'),
+    '@/utils/markdownStreamDebug': load('static/src/utils/markdownStreamDebug.ts'),
+    '../conversation/session': { currentConversationSession: () => null, ownsConversationSession: () => false },
+    '../common': { debugLog: noop },
+    '@/locales': { t: value => value }
+  };
+  runInNewContext(code, { exports, require: name => imports[name], setTimeout: () => 0 });
   const msg = { role:'assistant', actions: [], taskId:'task' };
   const host = { messages:[msg], currentMessageIndex:0, chatEnsureAssistantMessage:()=>msg,
     chatExpandBlock:noop, chatSetThinkingLock:noop, monitorShowThinking:noop, monitorShowSpeech:noop,
-    monitorEndModelOutput:noop, $forceUpdate:noop, conditionalScrollToBottom:noop };
+    scrollThinkingToBottom:noop, monitorEndModelOutput:noop, $forceUpdate:noop, conditionalScrollToBottom:noop };
   let index = 0;
   for (const [order, [id, kind]] of [['r1','Thinking'],['t1','Text'],['r2','Thinking'],['t2','Text']].entries()) {
     const data = { task_id:'task', response_message_id:'r', block_id:id, block_order:order, thinking_generation:id };

@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Virtualizer } from 'virtua/vue';
 import { createConversationScrollFollow, type ConversationScrollFollow } from '@/composables/conversationScrollFollow';
 import AstaActor from './AstaActor.vue';
+import AstaWelcome from './AstaWelcome.vue';
 import AstaMessage from './AstaMessage.vue';
 import AstaComposer from './AstaComposer.vue';
 import AstaAppearanceEditor from './AstaAppearanceEditor.vue';
@@ -15,9 +16,13 @@ import { useConversationTabsStore } from '@/stores/conversationTabs';
 import { usePersonalizationStore } from '@/stores/personalization';
 import { nativeBrowserAvailable, useNativeBrowserStore } from '@/stores/nativeBrowser';
 import { createActorDock } from './actorDock';
+import { createAvatarPokes } from './avatarPokes';
 import { t } from '@/locales';
 import { useAstaActivity } from './useAstaActivity';
+import { useAstaTimeline } from './useAstaTimeline';
+import { animateWelcomeHop, WELCOME_SPIN_MS } from './welcomeMotion';
 import './asta.scss';
+import './welcome.scss';
 const emit = defineEmits<{ navigate: [target: { route?: string; workspaceId?: string; conversationId?: string }] }>();
 const asta = useAstaStore(); const tabs = useConversationTabsStore();
 const shell = ref<HTMLElement>(); const footer = ref<HTMLElement>();
@@ -44,7 +49,110 @@ function selectAction(value: string) {
   if (value === 'clear') clearing.value = true;
   else void asta.configure({ enabled: false });
 }
-const { animation: actorState, label: actorLabel } = useAstaActivity(() => asta.snapshot);
+// Context usage rides along with the snapshot poll, so the menu footer is current when opened.
+// The bar is the context itself: filled up to the hard compression ceiling, with a tick where
+// idle compression fires. Percentages stay out of the way; the numbers under it are enough.
+const contextTokens = computed(() => Math.max(0, asta.snapshot?.context_tokens || 0));
+const contextHardLimit = computed(() => Math.max(0, asta.snapshot?.settings.hard_compression_tokens || 0));
+const compactTokens = (value: number) => {
+  const num = Math.max(0, Number(value || 0));
+  if (num < 1000) return `${Math.round(num)}`;
+  const raw = num / 1000;
+  return `${raw >= 100 ? Math.round(raw) : raw.toFixed(1).replace(/\.0$/, '')}k`;
+};
+const contextUsage = computed(() => {
+  const current = compactTokens(contextTokens.value);
+  return contextHardLimit.value > 0 ? `${current}/${compactTokens(contextHardLimit.value)}` : current;
+});
+const contextFill = computed(() => contextHardLimit.value > 0
+  ? Math.min(100, (contextTokens.value / contextHardLimit.value) * 100)
+  : 0);
+const contextIdleMark = computed(() => {
+  const idle = Math.max(0, asta.snapshot?.settings.idle_compression_tokens || 0);
+  if (!contextHardLimit.value || !idle || idle >= contextHardLimit.value) return null;
+  return (idle / contextHardLimit.value) * 100;
+});
+const contextIdleTitle = computed(() => t('asta.contextIdleMark', {
+  tokens: compactTokens(asta.snapshot?.settings.idle_compression_tokens || 0)
+}));
+/** The whole page accepts files: images and videos become Asta media, other files join the draft. */
+function dropped(event: DragEvent) {
+  const files = event.dataTransfer?.files;
+  if (files?.length) void asta.attachFiles(Array.from(files));
+}
+const { animation: actorState, timelineActivity } = useAstaActivity(
+  () => asta.snapshot,
+  id => asta.messages.some(message => message.id === id && message.status === 'sent')
+);
+const actorView = ref<InstanceType<typeof AstaActor>>();
+const actorReady = ref(false);
+const recordAvatarPoke = createAvatarPokes(poke => astaApi('/avatar-poke', {
+  method: 'POST', body: JSON.stringify(poke), signal: AbortSignal.timeout(5_000)
+}));
+function pokeAvatar() {
+  const snapshot = asta.snapshot;
+  if (snapshot?.settings.enabled && !asta.resetBusy && !asta.saving) {
+    void recordAvatarPoke(snapshot.conversation_id, snapshot.context_reset_at);
+  }
+}
+const deckReady = ref(false);
+const welcomeReady = computed(() => actorReady.value && deckReady.value);
+const welcomePhase = ref<'idle' | 'enabling' | 'leaving'>('idle');
+const welcomePose = ref('idle');
+const needsWelcome = computed(() => {
+  const snapshot = asta.snapshot;
+  return !!snapshot && !snapshot.settings.enabled && !snapshot.welcomed && !snapshot.context_reset_at;
+});
+const welcoming = computed(() => needsWelcome.value || welcomePhase.value === 'enabling');
+const showWelcome = computed(() => welcoming.value || welcomePhase.value === 'leaving');
+let hop: Animation | undefined;
+let spinTimer: ReturnType<typeof setTimeout> | undefined;
+let finishSpin: (() => void) | undefined;
+watch(welcomeReady, ready => {
+  // Draw after Vue updates the shared visibility, before the browser paints that frame.
+  if (ready) actorView.value?.paintFrame();
+}, { flush: 'post' });
+watch(showWelcome, visible => {
+  if (!visible) {
+    deckReady.value = false;
+    welcomePose.value = 'idle';
+  }
+});
+async function enableFromWelcome() {
+  if (!welcomeReady.value || welcomePhase.value !== 'idle' || asta.saving || asta.resetBusy) return;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  welcomePhase.value = 'enabling';
+  if (!reduced) welcomePose.value = 'done';
+  const spin = reduced ? Promise.resolve() : new Promise<void>(resolve => {
+    finishSpin = resolve;
+    spinTimer = setTimeout(resolve, WELCOME_SPIN_MS);
+  });
+  const enabled = await asta.configure({ enabled: true });
+  if (enabled) await spin;
+  clearTimeout(spinTimer);
+  finishSpin = undefined;
+  if (disposed) return;
+  welcomePose.value = 'idle';
+  if (!enabled || reduced || !person.value) {
+    welcomePhase.value = 'idle';
+    return;
+  }
+  const element = person.value;
+  const from = element.getBoundingClientRect();
+  welcomePhase.value = 'leaving';
+  await nextTick();
+  if (disposed) return;
+  updateFooterLayout();
+  const to = element.getBoundingClientRect();
+  if (from.width && from.height && to.width && to.height) {
+    hop = animateWelcomeHop(element, from, to);
+    await hop.finished.catch(() => {});
+    hop = undefined;
+  }
+  if (!disposed) welcomePhase.value = 'idle';
+}
+const timeline = useAstaTimeline(asta, () => timelineActivity.value, () => mounted.value && asta.historyReady && !shift.value);
+const { rows } = timeline;
 let disposed = false; let timer: ReturnType<typeof setTimeout> | undefined;
 let follower: ConversationScrollFollow | undefined; let footerObserver: ResizeObserver | undefined; let viewportObserver: ResizeObserver | undefined;
 // As in ChatArea, finish virtua's measurement/compensation batch before writing
@@ -67,14 +175,15 @@ function updateFooterLayout() {
 watch(() => asta.snapshot?.settings.enabled === false, updateFooterLayout, { flush: 'post' });
 // `pre` flush: runs before the new rows render, so arrive() reads the distance the
 // user was actually at. A new tail row (not a history prepend) is an arrival.
-watch(() => asta.messages, (rows, previous) => {
-  if (rows.length && rows[rows.length - 1]?.id !== previous[previous.length - 1]?.id) follower?.arrive();
-  else if (rows.length !== previous.length || rows.some((row, index) => row !== previous[index])) follow();
+watch(rows, (current, previous) => {
+  const tail = current.at(-1);
+  if (tail && !previous.some(row => row.key === tail.key)) follower?.arrive();
+  else follow();
 }, { flush: 'pre' });
-function stamp(index: number) {
-  const row = asta.messages[index]; const previous = asta.messages[index - 1];
-  const date = new Date(row.created_at * 1000);
-  if (!previous || row.created_at - previous.created_at > 1800 || date.toDateString() !== new Date(previous.created_at * 1000).toDateString()) return date.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+function stamp(createdAt: number, index: number) {
+  const previous = rows.value[index - 1];
+  const date = new Date(createdAt * 1000);
+  if (!previous || createdAt - previous.createdAt > 1800 || date.toDateString() !== new Date(previous.createdAt * 1000).toDateString()) return date.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   return '';
 }
 async function older() {
@@ -93,7 +202,7 @@ async function poll() {
     await asta.load();
     if (!disposed && !shift.value) {
       const revision = asta.revision;
-      await asta.changes();
+      await timeline.refresh();
       if (!disposed && asta.revision !== revision) follow();
     }
   }
@@ -119,12 +228,13 @@ onMounted(async () => {
     // virtua receives the scroll position in scroller coordinates. Account for
     // the space before the first item so rows can scroll behind the header.
     const nextHead = historyHead.value?.getBoundingClientRect().height ?? 0;
-    // The top space folds while the actor slides to the composer. A reader keeps
-    // their line; a pinned bottom is kept by the follower.
-    if (headHeight !== null && nextHead !== headHeight && !pinned.value) {
-      follower?.markProgrammatic(); element.scrollTop += nextHead - headHeight;
+    // Use the difference between rounded offsets. Repeated fractional scrollTop
+    // writes during the transition would otherwise accumulate rounding drift.
+    const nextOffset = Math.round(nextHead);
+    if (headHeight !== null && nextOffset !== headHeight && !pinned.value) {
+      follower?.markProgrammatic(); element.scrollTop += nextOffset - headHeight;
     }
-    headHeight = nextHead;
+    headHeight = nextOffset;
     listStartMargin.value = nextHead;
   };
   updateListGeometry();
@@ -148,24 +258,32 @@ onMounted(async () => {
   }
   void poll();
 });
-onBeforeUnmount(() => { disposed = true; asta.invalidateTimeline(); clearTimeout(timer); follower?.dispose(); footerObserver?.disconnect(); viewportObserver?.disconnect(); dock?.dispose(); });
+onBeforeUnmount(() => {
+  disposed = true;
+  clearTimeout(spinTimer);
+  finishSpin?.();
+  hop?.cancel();
+  asta.invalidateTimeline(); clearTimeout(timer); follower?.dispose(); footerObserver?.disconnect(); viewportObserver?.disconnect(); dock?.dispose();
+});
 </script>
 <template>
-  <main ref="shell" class="asta-shell" :data-follow-state="pinned ? 'locked' : 'escaped'">
-    <div ref="scroller" class="asta-scroll messages-area" @scroll.passive="scroll" tabindex="0">
+  <main ref="shell" class="asta-shell" :class="{ 'is-welcoming': welcoming, 'is-welcome-ready': welcomeReady, 'is-welcome-hopping': welcomePhase === 'leaving' }" :data-follow-state="pinned ? 'locked' : 'escaped'" @dragover.prevent @drop.prevent.stop="dropped">
+    <div ref="scroller" class="asta-scroll messages-area" :inert="welcoming" @scroll.passive="scroll" tabindex="0">
       <div ref="flow" class="asta-flow">
         <div ref="historyHead" class="asta-history-head"><button v-if="asta.more" type="button" :disabled="asta.loadingHistory" @click="older">{{ asta.loadingHistory ? $t('asta.loading') : $t('asta.older') }}</button></div>
         <Virtualizer
           v-if="mounted && scroller"
           class="chat-message-list"
           :key="asta.snapshot?.conversation_id"
-          :data="asta.messages"
+          :data="rows"
           :scroll-ref="scroller"
           :start-margin="listStartMargin"
           :shift="shift"
           :buffer-size="400"
         >
-          <template #default="{ item, index }"><AstaMessage :key="item.id" :message="item" :stamp="stamp(index)" @loaded="follow" @customize="editing = true" @navigate="navigate" /></template>
+          <template #default="{ item, index }">
+            <AstaMessage :key="item.key" :message="item.message" :activity="item.activity" :arrival="item.arrival" :created-at="item.createdAt" :stamp="stamp(item.createdAt, index)" @loaded="follow" @customize="editing = true" @navigate="navigate" />
+          </template>
         </Virtualizer>
         <!-- Grows with the docked actor so the newest message lands above it. -->
         <div class="asta-dock-spacer" aria-hidden="true"></div>
@@ -173,22 +291,34 @@ onBeforeUnmount(() => { disposed = true; asta.invalidateTimeline(); clearTimeout
     </div>
     <!-- Outside the header so it can slide between the top and the composer. -->
     <div ref="person" class="asta-person">
-      <div class="asta-activity" role="status">{{ actorLabel }}</div>
-      <AstaActor v-if="asta.snapshot" :appearance="asta.snapshot.settings.appearance" :state="actorState" />
+      <AstaActor v-if="asta.snapshot" ref="actorView" :appearance="asta.snapshot.settings.appearance" :state="welcoming ? welcomePose : actorState" @ready="actorReady = true" @poke="pokeAvatar" />
       <!-- The name is not shown for now; its entry to appearance settings stays for a later return. -->
       <button type="button" class="asta-name" hidden @click="editing = true">{{ asta.snapshot?.name || 'Asta' }}</button>
     </div>
-    <header class="asta-header">
+    <AstaWelcome v-if="showWelcome" :ready="welcomeReady" :leaving="welcomePhase === 'leaving'"
+      :busy="welcomePhase !== 'idle' || asta.saving || asta.resetBusy" :error="asta.error || asta.snapshot?.error || ''"
+      @ready="deckReady = true" @enable="enableFromWelcome" @pose="welcomePose = $event" />
+    <header class="asta-header" :inert="welcoming">
       <span v-if="asta.snapshot?.settings.enabled || asta.messages.length" ref="moreAnchor" class="asta-header-action">
         <UiIconButton icon="ellipsis" :label="$t('common.moreActions')" @click="moreMenu = !moreMenu" />
       </span>
     </header>
-    <UiMenu :open="moreMenu" :anchor="moreAnchor" :items="menuItems" @close="moreMenu = false" @select="selectAction" />
+    <UiMenu :open="moreMenu" :anchor="moreAnchor" :items="menuItems" @close="moreMenu = false" @select="selectAction">
+      <template #footer>
+        <div class="asta-context-usage">
+          <div v-if="contextHardLimit > 0" class="asta-context-track" role="img" :aria-label="`${$t('asta.contextUsage')} ${contextUsage}`">
+            <span class="asta-context-fill" :style="{ width: `${contextFill}%` }"></span>
+            <span v-if="contextIdleMark !== null" class="asta-context-mark" :style="{ left: `${contextIdleMark}%` }" :title="contextIdleTitle"></span>
+          </div>
+          <div class="asta-context-line"><span>{{ $t('asta.contextUsage') }}</span><span class="asta-context-value">{{ contextUsage }}</span></div>
+        </div>
+      </template>
+    </UiMenu>
     <AstaResetDialog :open="clearing" kind="context" @close="clearing = false" />
-    <footer ref="footer" class="asta-footer">
-      <div v-if="asta.error || asta.snapshot?.error" class="asta-error" role="alert">{{ asta.error || asta.snapshot?.error }}<button v-if="!asta.snapshot?.welcomed && !asta.snapshot?.context_reset_at && asta.snapshot?.settings.enabled && !asta.snapshot?.running" type="button" @click="astaApi('/welcome/retry', { method: 'POST' }).then(() => asta.load()).catch(error => asta.error = error.message)">{{ $t('asta.retryWelcome') }}</button></div>
-      <div v-if="asta.snapshot && !asta.snapshot.settings.enabled" class="asta-enable"><UiDialogButton variant="primary" :disabled="asta.saving || asta.resetBusy" @click="asta.configure({ enabled: true })">{{ $t('asta.enable') }}</UiDialogButton></div>
-      <AstaComposer v-else :key="asta.snapshot?.conversation_id" @resize="follow" />
+    <footer ref="footer" class="asta-footer" :inert="welcoming">
+      <div v-if="!welcoming && (asta.error || asta.snapshot?.error)" class="asta-error" role="alert">{{ asta.error || asta.snapshot?.error }}<button v-if="!asta.snapshot?.welcomed && !asta.snapshot?.context_reset_at && asta.snapshot?.settings.enabled && !asta.snapshot?.running" type="button" @click="astaApi('/welcome/retry', { method: 'POST' }).then(() => asta.load()).catch(error => asta.error = error.message)">{{ $t('asta.retryWelcome') }}</button></div>
+      <div v-if="asta.snapshot && !asta.snapshot.settings.enabled && !welcoming" class="asta-enable"><UiDialogButton variant="primary" :disabled="asta.saving || asta.resetBusy" @click="asta.configure({ enabled: true })">{{ $t('asta.enable') }}</UiDialogButton></div>
+      <AstaComposer v-else-if="asta.snapshot?.settings.enabled" :key="asta.snapshot?.conversation_id" @resize="follow" />
     </footer>
     <AstaAppearanceEditor :open="editing" @close="editing = false" />
   </main>

@@ -7,7 +7,15 @@ interface ActivityFrame {
   activity: AstaActivity | null;
 }
 
+export interface TimelineActivity {
+  taskId: string | null;
+  label: string;
+  messageId?: string;
+  keepLabel?: boolean;
+}
+
 const TOOL_HOLD_MS = 2000;
+const SENT_REPLY_SETTLE_MS = 450;
 
 function toolAnimation(tool: string, activity: string | null) {
   if (tool === 'run_command') {
@@ -31,8 +39,19 @@ function toolAnimation(tool: string, activity: string | null) {
   return 'command';
 }
 
-export function useAstaActivity(snapshot: () => AstaSnapshot | null) {
+function replyMessageId(activity: AstaActivity | null) {
+  if (activity?.state === 'reply') return activity.message_id;
+  if (activity?.state === 'tool' && activity.tool === 'send_message_to_user') return activity.message_id;
+}
+
+export function useAstaActivity(
+  snapshot: () => AstaSnapshot | null,
+  isMessageSent: (id: string) => boolean
+) {
+  const current = shallowRef<ActivityFrame>({ task_id: null, activity: null });
   const displayed = shallowRef<AstaActivity | null>(null);
+  const lastReplyId = shallowRef<string>();
+  const settledReplyId = shallowRef<string>();
   let source: EventSource | undefined;
   let connected = false;
   let taskId: string | null = null;
@@ -40,10 +59,19 @@ export function useAstaActivity(snapshot: () => AstaSnapshot | null) {
   let hold: ReturnType<typeof setTimeout> | undefined;
 
   function receive(frame: ActivityFrame) {
+    current.value = frame;
     const activity = frame.activity;
     const state = activity?.state ?? null;
-    if (frame.task_id === taskId && frame.task_id && displayed.value?.state === 'tool'
-      && (state === 'wait' || state === null)) {
+    if (frame.task_id !== taskId || (state && state !== 'wait')) {
+      lastReplyId.value = replyMessageId(activity);
+    }
+    if (frame.task_id && !activity) {
+      // An active task may briefly emit no activity between thinking, tool calls and replies.
+      clearTimeout(hold);
+      hold = undefined;
+      if (frame.task_id !== taskId) displayed.value = null;
+    } else if (frame.task_id === taskId && frame.task_id && displayed.value?.state === 'tool'
+      && state === 'wait') {
       // Bridge the gap after a tool returns, then defer the actual API wait.
       if (hold === undefined || state !== incomingState) {
         clearTimeout(hold);
@@ -80,16 +108,40 @@ export function useAstaActivity(snapshot: () => AstaSnapshot | null) {
     source?.close();
   });
 
+  const sentReplyInGap = computed(() => {
+    const { task_id, activity } = current.value;
+    const id = lastReplyId.value;
+    const waiting = !activity || activity.state === 'wait' || replyMessageId(activity) === id;
+    if (task_id && id && waiting && isMessageSent(id)) return id;
+  });
+  watch(sentReplyInGap, (id, _, onCleanup) => {
+    settledReplyId.value = undefined;
+    if (!id) return;
+    // Give the next visible activity a chance to arrive before dropping the reply pose.
+    const timer = setTimeout(() => { settledReplyId.value = id; }, SENT_REPLY_SETTLE_MS);
+    onCleanup(() => clearTimeout(timer));
+  }, { flush: 'sync' });
+
   const animation = computed(() => {
+    if (settledReplyId.value && settledReplyId.value === sentReplyInGap.value) return 'idle';
     const activity = displayed.value;
-    if (!activity) return 'idle';
+    if (!activity) return current.value.task_id ? 'wait' : 'idle';
     return activity.state === 'tool' ? toolAnimation(activity.tool, activity.activity) : activity.state;
   });
-  const label = computed(() => {
-    const activity = displayed.value;
-    if (!activity) return '';
-    if (activity.state === 'tool' && activity.intent) return activity.intent;
-    return t(`asta.activity.${animation.value}`);
+  const timelineActivity = computed<TimelineActivity>(() => {
+    const { task_id: taskId, activity } = current.value;
+    if (!activity || activity.state === 'wait') return { taskId, label: '' };
+    if (activity.state === 'tool') {
+      return {
+        taskId,
+        label: activity.intent || t(`asta.activity.${toolAnimation(activity.tool, activity.activity)}`),
+        messageId: activity.message_id
+      };
+    }
+    if (activity.state === 'reply') {
+      return { taskId, label: t('asta.activity.reply'), messageId: activity.message_id, keepLabel: true };
+    }
+    return { taskId, label: t('asta.activity.think') };
   });
-  return { animation, label };
+  return { animation, timelineActivity };
 }

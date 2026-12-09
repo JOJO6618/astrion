@@ -427,7 +427,7 @@ impl Runtime {
             new_conversation_id:None, user_message_metadata:Some(message["metadata"].clone()),
             tools:std::sync::Arc::new(tools) };
         let result = self.admit_goal_task_with_notice(&mut store, &workspace.id, &payload, &model,
-            admission, Some(approval), Origin::Automatic, None, &preceding);
+            admission, Some(approval), Origin::Automatic, super::AdmissionNotices { preceding: &preceding, ..Default::default() });
         match result {
             Ok(admitted) => {
                 drop(store);
@@ -558,7 +558,7 @@ impl Runtime {
             first_submission:None, new_conversation_id:None, user_message_metadata:Some(message["metadata"].clone()),
             tools:std::sync::Arc::new(tools) };
         let admitted = self.admit_goal_task_with_notice(&mut store, &workspace.id, &payload, &model,
-            admission, Some(approval), Origin::Automatic, None, preceding)?;
+            admission, Some(approval), Origin::Automatic, super::AdmissionNotices { preceding, ..Default::default() })?;
         drop(store);
         self.spawn_admitted(admitted, model);
         Ok(true)
