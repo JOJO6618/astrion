@@ -859,6 +859,12 @@ impl Runtime {
             let input_index = prior_count + durable.len();
             durable.extend(submitted);
             let mut model_input = model_input;
+            if request.action.is_some() && let Some(assignment) = assignment {
+                let notice = self.goals.admission_prompt(assignment);
+                model_input.push(json!({"role":"user","content":notice["content"]}));
+                emit_user_message(&mut task, notice["content"].as_str().unwrap_or_default(), notice["metadata"].clone());
+                durable.push(notice);
+            }
             if let Some(notice) = ultra_notice {
                 model_input.push(json!({"role":"user","content":notice["content"]}));
                 durable.push(notice);
