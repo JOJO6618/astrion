@@ -1,5 +1,6 @@
 //! Resumable child-agent execution and authenticated activity views.
 mod activity;
+mod browser;
 mod casefold;
 mod communication;
 mod compression;
@@ -209,7 +210,7 @@ impl SubAgents {
             let stored = self.registry.snapshot(parent)?;
             if let Some(rows) = stored.get(parent) {
                 records.extend(rows.iter().filter(|(id, record)| {
-                    live.workers.contains_key(*id) && owns_path(record, bound)
+                    live.workers.contains_key(*id) && (owns_path(record, bound) || record.get("asta_owner")==Some(&Value::Bool(true)))
                 }).map(|(id, record)| (id.clone(), record.clone())));
             }
         }

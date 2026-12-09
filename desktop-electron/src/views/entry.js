@@ -13,8 +13,8 @@ export const LEGACY_KEY = '__legacy__';
  * @property {string} url
  * @property {boolean} shown     当前是否显示（已向页面发送的可见性）
  */
-export function createEntry({ key, kind, view, window = null, url = '', lastShown = 0 }) {
-  return { key, kind, view, window, placement: 'main', lastShown, url, shown: false };
+export function createEntry({ key, kind, pageType = '', view, window = null, url = '', lastShown = 0 }) {
+  return { key, kind, pageType, view, window, placement: 'main', lastShown, url, shown: false };
 }
 
 export const isLegacy = (entry) => entry?.key === LEGACY_KEY;

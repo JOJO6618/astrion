@@ -1,0 +1,13 @@
+## 当前模型与可用能力
+
+{model_description}
+
+{media_capabilities}
+
+{network_section}
+
+### 可用工具
+
+{tool_catalog}
+
+调用时以实际提供的工具定义为准。收到运行期间的状态变更或工具返回的可用性信息后，按最新状态继续。

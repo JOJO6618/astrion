@@ -35,8 +35,12 @@ import goal from './zh-CN/goal';
 import usageStats from './zh-CN/usageStats';
 import storageStats from './zh-CN/storageStats';
 import browser from './zh-CN/browser';
+import asta from './zh-CN/asta';
+import dream from './zh-CN/dream';
 
 export default {
+  asta,
+  dream,
   browser,
   goal,
   usageStats,

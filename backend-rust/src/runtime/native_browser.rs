@@ -66,6 +66,13 @@ impl DesktopBrowser {
         }))
     }
 
+    pub(crate) async fn call_guarded(&self,payload:&Value,timeout:Duration)->Result<Value,String>{
+        let id=payload["call_id"].as_str().ok_or("Missing browser call identity")?.to_owned();
+        let mut pending=PendingCall{bridge:self.clone(),id,finished:false};
+        let result=self.post("call",payload,timeout).await;
+        pending.finished=result.is_ok();result
+    }
+
     pub(crate) async fn post(
         &self,
         operation: &str,
@@ -294,7 +301,7 @@ impl Runtime {
         }).cloned().collect()
     }
 
-    pub(super) fn browser_schemas(&self) -> Vec<Value> {
+    pub(crate) fn browser_schemas(&self) -> Vec<Value> {
         if self.desktop_browser_supported() {
             SCHEMAS.clone()
         } else {
@@ -711,7 +718,7 @@ fn authorized_file(store: &Store, task_id: &str, path: &Path) -> Result<PathBuf,
     Ok(canonical)
 }
 
-fn action(op: &str, args: &Map<String, Value>, preflight: &Value) -> bool {
+pub(crate) fn action(op: &str, args: &Map<String, Value>, preflight: &Value) -> bool {
     match op {
         "handle_dialog" => {
             args.get("accept") == Some(&Value::Bool(true)) && preflight["dialog"]["type"] != "alert"
@@ -729,3 +736,7 @@ fn call_nonce() -> String {
 fn failure(code: &str, message: &str) -> Value {
     json!({"success":false,"code":code,"error":message})
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-09_Asta/browser_bridge.rs"]
+mod asta_bridge_tests;

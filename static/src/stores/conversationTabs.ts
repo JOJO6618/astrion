@@ -17,9 +17,10 @@ export interface ConversationTab {
   awaitingUserAnswer: boolean;
   placement: 'main' | 'detached';
   /** 仅 page 标签。 */
-  pageType: '' | 'settings' | 'workflows' | 'git' | 'schedules';
+  pageType: '' | 'settings' | 'workflows' | 'git' | 'schedules' | 'asta';
   route: string;
   openerKey: string;
+  browserScope?: { mode: 'agent'; workspace: string; conversation: string };
 }
 
 /** 壳层桥（preload-view/preload-chrome 的 astrionShell 并集）；网页端不存在。 */
@@ -90,7 +91,8 @@ export function normalizeTab(raw: any): ConversationTab {
     placement: raw.placement === 'detached' ? 'detached' : 'main',
     pageType: raw.kind === 'page' ? raw.page_type || '' : '',
     route: String(raw.route || ''),
-    openerKey: String(raw.opener_key || '')
+    openerKey: String(raw.opener_key || ''),
+    browserScope: raw.browser_scope || undefined
   };
 }
 

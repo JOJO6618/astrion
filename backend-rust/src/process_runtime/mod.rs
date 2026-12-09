@@ -73,6 +73,7 @@ pub(crate) struct Scope {
 #[derive(Default)]
 pub struct ProcessResources {
     policy: Option<HostPolicy>,
+    assistant_scope: Option<(Vec<PathBuf>,Vec<PathBuf>,Vec<PathBuf>)>,
     closing: bool,
     conversations: HashMap<Owner, Resources>,
     monitor: VecDeque<MonitorEntry>,
@@ -129,6 +130,16 @@ impl ProcessResources {
         Ok(())
     }
 
+    pub(crate) fn configure_assistant(&mut self,workspaces:Vec<PathBuf>,writable:Vec<PathBuf>,readable:Vec<PathBuf>){
+        self.assistant_scope=Some((workspaces,writable,readable));
+    }
+
+    pub(crate) fn configure_isolated(&mut self, deploy: &Path, data: &Path) -> io::Result<()> {
+        self.configure(deploy, data)?;
+        self.policy.as_mut().expect("configured policy").isolate();
+        Ok(())
+    }
+
     pub(crate) fn available(&self) -> bool {
         !self.closing && self.policy.as_ref().is_some_and(HostPolicy::supports_processes)
     }
@@ -175,7 +186,11 @@ impl ProcessResources {
         capture: Option<Capture>, external_checkout: Option<&Path>,
     ) -> io::Result<Operation> {
         if !self.available_mode(scope.mode) { return Err(denied("The selected Host execution environment is unavailable")); }
-        let policy = self.policy.as_ref().expect("available process policy");
+        let base = self.policy.as_ref().expect("available process policy");
+        let assistant_policy=if scope.owner.workspace_id=="asta" && scope.owner.actor.is_none(){
+            self.assistant_scope.as_ref().map(|(workspaces,writable,readable)|base.for_assistant(workspaces,writable,readable))
+        } else {None};
+        let policy=assistant_policy.as_ref().unwrap_or(base);
         if call.requires_terminal_panel() && !policy.terminal_allowed()? {
             return Err(denied("Realtime terminal has been disabled by the administrator"));
         }

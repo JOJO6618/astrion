@@ -68,6 +68,11 @@ pub(super) fn normalize(
                     raw
                 })
             }
+            "reply_language" => match raw.as_str().and_then(crate::reply_language::preference) {
+                Some(language) => json!(language),
+                None if validating_update && input.contains_key(key) => return Err("Invalid reply language"),
+                None => default.clone(),
+            },
             "considerations" => json!(considerations(raw)),
             "default_run_mode" => match strtolower(raw).as_str() {
                 "deep" | "thinking" => json!("thinking"),

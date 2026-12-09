@@ -58,6 +58,7 @@ pub(in crate::runtime) async fn for_round(
     tools: &dyn AgentTools,
     model: &ModelConfig,
 ) -> Result<ToolMenu, String> {
+    if tools.is_asta() { return for_asta(runtime,task_id,tools); }
     let workflow = tools.allows_workflow();
     let can_write = runtime.task_has_approval_scope(task_id)? && tools.writer().is_some();
     let browser = if workflow && runtime.task_has_approval_scope(task_id)? {
@@ -171,4 +172,12 @@ pub(in crate::runtime) async fn for_round(
         mcp_snapshot,
         deferred,
     })
+}
+
+fn for_asta(runtime:&Runtime,_task_id:&str,_tools:&dyn AgentTools)->Result<ToolMenu,String> {
+    let schemas=super::super::asta::tools::profile(runtime);
+    let browser_names=schemas.iter().filter_map(|row|row["function"]["name"].as_str().filter(|name|name.starts_with("browser_")).map(str::to_owned)).collect();
+    let process_names=schemas.iter().filter_map(|row|row["function"]["name"].as_str().filter(|name|*name=="run_command").map(str::to_owned)).collect();
+    Ok(ToolMenu{complete_schemas:schemas.clone(),round_schemas:schemas,browser_names,process_names,
+        interaction_names:HashSet::new(),intent_enabled:true,mcp:None,mcp_snapshot:Default::default(),deferred:None})
 }

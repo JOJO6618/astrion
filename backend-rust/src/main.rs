@@ -72,7 +72,7 @@ async fn serve() -> io::Result<()> {
         &paths.workspace_config,
         &paths.resources,
     )?;
-    let remote_host = config.web.then(|| astrion_headless::remote_host::RemoteHost::new(&config.data, registry));
+    let remote_host = config.web.then(|| astrion_headless::remote_host::RemoteHost::new(&config.data, registry.clone()));
     let runtime = Runtime::open(&config.data)
         .map_err(io::Error::other)?
         .with_remote_host(remote_host.clone())
@@ -159,6 +159,13 @@ async fn serve() -> io::Result<()> {
     let schedules = ScheduleService::open(&config.data, std::sync::Arc::new(adapter))
         .map_err(io::Error::other)?;
     runtime.set_schedule_service(&schedules);
+    let dream_paths = paths.clone();
+    let dream = astrion_headless::dream::Dream::open(&config.data, runtime.clone(), catalog.clone(), move || {
+        dream_paths.catalog().map(|catalog| catalog.workspaces).map_err(|error| error.to_string())
+    }).map_err(io::Error::other)?;
+    let asta_paths=paths.clone();
+    let asta=astrion_headless::runtime::asta::Asta::open(&config.data,runtime.clone(),catalog.clone(),dream.clone(),move||asta_paths.catalog().map_err(|e|e.to_string())).map_err(io::Error::other)?;
+    asta.set_workspace_registry(registry).map_err(io::Error::other)?;
     let navigation = astrion_headless::navigation::Navigation::new(&config.data);
     let provider_config = catalog.providers().clone();
     let crosspet_config = astrion_headless::crosspet::CrossPetConfig::for_host(&paths.deploy);
@@ -203,6 +210,8 @@ async fn serve() -> io::Result<()> {
             .merge(auth.protect_api(desktop_bridge.router()))
             .merge(auth.protect_api(crosspet.router()))
             .merge(auth.protect_api(project_storage.router()))
+            .merge(auth.protect_api(dream.router()))
+            .merge(auth.protect_api(asta.router()))
     } else {
         // Headless registers session-only endpoints without mounting browser
         // login or accepting Gateway Bearer credentials for these routes.
@@ -218,6 +227,8 @@ async fn serve() -> io::Result<()> {
         .merge(session_guard.protect_api(desktop_bridge.router()))
         .merge(session_guard.protect_api(crosspet.router()))
         .merge(session_guard.protect_api(project_storage.router()))
+        .merge(session_guard.protect_api(dream.router()))
+        .merge(session_guard.protect_api(asta.router()))
         .merge(session_guard.protect_api(astrion_headless::usage::quota_router()))
     };
     let routes = gateway::router(gateway)?.merge(routes);
@@ -229,7 +240,7 @@ async fn serve() -> io::Result<()> {
         listener.local_addr()?
     );
     let remote_worker = remote.map(|(auth, remote)| remote.start(auth, router.clone(), runtime.clone()));
-    let result = lifecycle::serve(listener, router, runtime, schedules, catalog, config.model).await;
+    let result = lifecycle::serve(listener, router, runtime, schedules, dream, asta, catalog, config.model).await;
     if let Some(worker) = remote_worker {
         worker.abort();
         let _ = worker.await;

@@ -47,6 +47,10 @@ pub(crate) struct SandboxAccess {
 pub(crate) struct HostPolicy {
     deploy: PathBuf,
     data: PathBuf,
+    isolated: bool,
+    assistant_workspaces: Vec<PathBuf>,
+    assistant_writable: Vec<PathBuf>,
+    assistant_readable: Vec<PathBuf>,
 }
 
 fn shell_script(script: Option<&str>) -> &str {
@@ -66,7 +70,13 @@ fn clean_env(mut command: Command, cwd: &Path) -> Command {
 impl HostPolicy {
     pub(crate) fn new(deploy: &Path, data: &Path) -> io::Result<Self> {
         fs::create_dir_all(deploy)?;
-        Ok(Self { deploy: deploy.canonicalize()?, data: data.canonicalize()? })
+        Ok(Self { deploy: deploy.canonicalize()?, data: data.canonicalize()?, isolated: false, assistant_workspaces:Vec::new(),assistant_writable:Vec::new(),assistant_readable:Vec::new() })
+    }
+
+    pub(crate) fn isolate(&mut self) { self.isolated = true; }
+
+    pub(crate) fn for_assistant(&self,workspaces:&[PathBuf],writable:&[PathBuf],readable:&[PathBuf])->Self {
+        let mut policy=self.clone();policy.assistant_workspaces=workspaces.to_vec();policy.assistant_writable=writable.to_vec();policy.assistant_readable=readable.to_vec();policy
     }
 
     pub(crate) fn supports_processes(&self) -> bool {
@@ -247,6 +257,8 @@ impl HostPolicy {
 
     fn configured_paths(&self, policy: &Value, workspace: &Path, include_memory: bool)
         -> io::Result<(Vec<String>, Vec<String>)> {
+        // Fixed-input maintenance workers do not inherit account/workspace grants.
+        if self.isolated { return Ok((Vec::new(), Vec::new())); }
         let workspaces = match policy.get("workspaces") {
             None => None,
             Some(Value::Object(workspaces)) => Some(workspaces),
@@ -274,6 +286,15 @@ impl HostPolicy {
         }
         let mut readable = strings(policy.get("macos_readable_extra_paths"))?;
         readable.extend(strings(local.and_then(|paths| paths.get("readable_extra")))?);
+        for root in &self.assistant_workspaces {
+            writable.push(path_text(root)?.to_owned());
+            let local=workspaces.and_then(|paths|root.to_str().and_then(|root|paths.get(root)));
+            writable.extend(strings(local.and_then(|paths|paths.get("writable")))?);
+            readable.extend(strings(local.and_then(|paths|paths.get("readable_extra")))?);
+            if let Ok(namespace)=crate::knowledge::workspace_namespace(root){let memory=self.data.join("memory").join(namespace);if memory.is_dir(){writable.push(path_text(&memory)?.into());}}
+        }
+        writable.extend(self.assistant_writable.iter().map(|path|path_text(path).map(str::to_owned)).collect::<io::Result<Vec<_>>>()?);
+        readable.extend(self.assistant_readable.iter().map(|path|path_text(path).map(str::to_owned)).collect::<io::Result<Vec<_>>>()?);
         readable.extend(writable.iter().cloned());
         Ok((writable, readable))
     }
@@ -284,8 +305,11 @@ impl HostPolicy {
         readable.extend([
             "/bin", "/sbin", "/usr", "/lib", "/System", "/Library/Apple",
             "/Library/Developer/CommandLineTools", "/Library/Preferences", "/Applications",
-            "/etc", "/private/etc", "/dev", "/tmp", "/private/tmp", "/var", "/private/var", "/opt/homebrew",
+            "/etc", "/private/etc", "/dev", "/opt/homebrew",
         ].into_iter().map(str::to_owned));
+        if !self.isolated {
+            readable.extend(["/tmp", "/private/tmp", "/var", "/private/var"].into_iter().map(str::to_owned));
+        }
         readable.push(path_text(workspace)?.to_owned());
 
         let mut profile = String::from("(version 1)\n(deny default)\n(allow sysctl-read)\n(allow process*)\n(allow mach-lookup (global-name \"com.apple.bsd.dirhelper\"))\n");

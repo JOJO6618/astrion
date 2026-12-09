@@ -45,14 +45,19 @@ pub(super) fn dump(value: &Value) -> Result<String> {
             }
         }
     }
+    let fields = value
+        .as_object()
+        .ok_or_else(|| ScheduleError::storage("Invalid stored schedule definition"))?;
     let mut result = String::new();
-    mapping(
-        value
-            .as_object()
-            .ok_or_else(|| ScheduleError::storage("Invalid stored schedule definition"))?,
-        0,
-        &mut result,
-    );
+    if fields.contains_key("executor") {
+        let mut personal = fields.clone();
+        for field in ["target", "configuration", "goal", "notifications"] {
+            personal.remove(field);
+        }
+        mapping(&personal, 0, &mut result);
+    } else {
+        mapping(fields, 0, &mut result);
+    }
     Ok(result)
 }
 

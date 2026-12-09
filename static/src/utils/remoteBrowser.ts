@@ -3,7 +3,7 @@
 import { browserLocation } from './browserLocation';
 const viewKey = 'astrion.remote.view';
 const resumeKey = 'astrion.remote.resume';
-const validId = /^conv_(?:\d{8}_\d{6}_\d{3}|import_[a-f0-9]{32})$/;
+const validId = /^conv_(?:\d{8}_\d{6}_\d{3}|(?:import|asta_dispatch)_[a-f0-9]{32})$/;
 
 type Bookmark = { id: string; mode: 'agent' | 'chat'; workspace: string };
 function bookmarkKey(): string | undefined {

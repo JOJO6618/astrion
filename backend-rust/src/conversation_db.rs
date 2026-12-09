@@ -42,6 +42,15 @@ pub fn migration_required_payload()->Value{
 
 impl Database {
     pub fn open(dir:&Path)->Result<Self,String> {Self::connect(dir).map_err(error)}
+    /// Maintenance readers must not create databases or migrate source history.
+    pub fn open_read_only(dir:&Path)->Result<Self,String>{
+        let flags=rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY|rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW;
+        let conn=Connection::open_with_flags(dir.join(FILENAME),flags).map_err(error)?;
+        conn.busy_timeout(Duration::from_secs(15)).map_err(error)?;
+        let version:i64=conn.query_row("PRAGMA user_version",[],|row|row.get(0)).map_err(error)?;
+        if !(1..=4).contains(&version){return Err(format!("Unsupported conversation database version {version}"));}
+        Ok(Self{conn})
+    }
     fn connect(dir:&Path)->Inner<Self>{
         let mut conn=private_connection(dir,FILENAME)?;
         let version:i64=conn.query_row("PRAGMA user_version",[],|r|r.get(0))?;

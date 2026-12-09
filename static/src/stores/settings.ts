@@ -34,6 +34,8 @@ export type SettingsSection =
   | 'files'
   | 'browser'
   // 智能体
+  | 'dream'
+  | 'asta'
   | 'sub-agents'
   | 'review-agents'
   // 界面

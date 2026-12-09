@@ -246,6 +246,25 @@ impl Store {
         })
     }
 
+    pub(super) fn pause_asta_plans(&self, now: Timestamp) -> Result<()> {
+        let now = iso(now);
+        self.transact(|db| {
+            let plans = collect(db, "SELECT * FROM plans WHERE username=? AND deleted_at IS NULL AND json_extract(definition,'$.executor') IN ('asta','sub_agent')", [HOST], read_plan)?;
+            for mut plan in plans {
+                if plan.enabled {
+                    let revision = increment_revision(plan.revision)?;
+                    plan.definition["revision"] = json!(revision);
+                    plan.definition["enabled"] = json!(false);
+                    db.execute("UPDATE plans SET enabled=0,revision=?,definition=?,next_at=NULL,updated_at=? WHERE username=? AND id=?",
+                        params![revision,plan.definition.to_string(),now,HOST,plan.id])?;
+                }
+                skip_queued(db, &plan.id, "plan_paused", &now)?;
+            }
+            db.execute(&format!("UPDATE runs SET state='interrupted',reason='asta_reset',finished_at=? WHERE username=? AND {ACTIVE} AND json_extract(definition,'$.executor') IN ('asta','sub_agent')"), params![now,HOST])?;
+            Ok(())
+        })
+    }
+
     pub fn delete(&self, id: &str, now: Timestamp) -> Result<()> {
         let now = iso(now);
         self.transact(|db| {

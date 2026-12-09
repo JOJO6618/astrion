@@ -896,6 +896,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { Virtualizer } from 'virtua/vue';
+import { decideConversationScroll, conversationFollowTarget, conversationRelockTop, RELOCK_ANIMATION_MS } from '@/composables/conversationScrollFollow';
 import { useBlockExpansionAnchor } from '@/composables/useBlockExpansionAnchor';
 import { useVirtualListLayoutCommit } from '@/composables/useVirtualListLayoutCommit';
 import { disposeThinkingScrollFollow } from '@/composables/useScrollControl';
@@ -1591,10 +1592,10 @@ let lastUserScrollInputTs = 0;
 // 8px「精确触底」过严：触控板/滚轮很难停在个位数像素，表现为「要使劲滚一下
 // 才能锁上」；100px 配合证据门控（只认用户输入驱动的下滚）不会误伤高位浏览——
 // 在 2000px 外微滚向下，remain 仍远大于阈值，不会触发回锁。
-const RELOCK_BOTTOM_THRESHOLD_PX = 100;
+// Thresholds and evidence gates are shared with Asta in conversationScrollFollow.
 // 脱锁必须真正「离开底部」：内容 shrink 时浏览器 clamp 会把 scrollTop 向下收
 // （delta<0 但 remain≈0），这不是用户上滚。
-const ESCAPE_LEAVE_BOTTOM_PX = 8;
+
 
 // —— 回锁补间（2026-09-29 新增）——
 // 用户滚动进入底部阈值区触发回锁时，最多 100px 的剩余距离瞬跳有明显「吸底」感，
@@ -1604,7 +1605,7 @@ const ESCAPE_LEAVE_BOTTOM_PX = 8;
 //   会顶掉动画——补间本身就是这 200ms 内的临时写入者；
 // - 可被用户输入即时打断：escapeFollowLock 统一取消（wheel-up / 触摸下拉 / 证据推断
 //   都走该入口），不与用户抢滚动。
-const RELOCK_ANIMATION_MS = 200;
+
 let relockAnimRaf: number | null = null;
 
 function cancelRelockAnimation() {
@@ -1668,9 +1669,9 @@ function requestFollowWrite(source: string) {
       if (followState.value !== 'locked' || quickNavJumpActive || relockAnimRaf !== null) return;
       const el = scrollRef.value;
       if (!el || !el.isConnected) return;
-      const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+      const maxTop = conversationFollowTarget(el);
       // 收缩交给浏览器 clamp，不新增与它相反的逐帧写入者。
-      if (maxTop - el.scrollTop > 1) {
+      if (maxTop !== null) {
         markProgrammaticHint(`ChatArea.follow:${followWriteSource}`);
         el.scrollTop = maxTop;
       }
@@ -1710,8 +1711,7 @@ function relockFollow(source: string) {
         if (!cur) return;
         const liveTarget = cur.scrollHeight - cur.clientHeight;
         const t = Math.min(1, (performance.now() - startTs) / RELOCK_ANIMATION_MS);
-        const eased = 1 - Math.pow(1 - t, 3);
-        const next = t >= 1 ? liveTarget : startTop + (liveTarget - startTop) * eased;
+        const next = conversationRelockTop(startTop, liveTarget, t);
         markProgrammaticHint('ChatArea.relock-anim');
         // 单调推进：用户同向下滚比补间快时不回拽（shrink 由浏览器 clamp 处理）
         if (next > cur.scrollTop) {
@@ -2133,26 +2133,22 @@ function attachBounceListener() {
     syncStickState();
 
     const now = Date.now();
-    const closeToProgrammaticHint = now - lastProgrammaticHintTs <= 140;
+    const decision = decideConversationScroll({
+      trusted, delta, heightDelta, clientHeightDelta, spacerHeightDelta,
+      remain: height - top - target.clientHeight, now, lastProgrammaticHintTs, lastUserScrollInputTs
+    });
+    const closeToProgrammaticHint = decision.closeToProgrammaticHint;
     // 用户滚动证据：scroll 事件本身无法区分用户/程序触发（isTrusted 恒为 true），
     // 但「纯位置变化」型事件（同事件内 scrollHeight 未变、且近期无程序滚动标记）
     // 基本只能来自用户拖拽/惯性/键盘。布局驱动（高度变化伴随）与程序滚动都排除。
-    const userScrollEvidence =
-      trusted && delta !== 0 && heightDelta === 0 && clientHeightDelta === 0 &&
-      spacerHeightDelta === 0 && !closeToProgrammaticHint;
+    const userScrollEvidence = decision.userScrollEvidence;
     if (userScrollEvidence) {
       lastUserScrollInputTs = now;
     }
     // 大幅位移也必须有用户证据；virtua 补偿、面板占位收缩和视口变化
     // 都可能产生向上的 scroll，不能绕过布局/程序写入检查。
     // 滚轮、触摸直接表达脱锁意图；滚动条拖动在 pointerdown 时停写。
-    const remainAfterScroll = height - top - target.clientHeight;
-    if (
-      followState.value === 'locked' &&
-      delta < -2 &&
-      remainAfterScroll > ESCAPE_LEAVE_BOTTOM_PX &&
-      userScrollEvidence
-    ) {
+    if (followState.value === 'locked' && decision.escape) {
       escapeFollowLock('scroll-up');
       stopBlockExpansionAnchors();
       cancelQuickNavJump();
@@ -2182,13 +2178,7 @@ function attachBounceListener() {
     // 惯性滚动期间 scrollHeight 可能随流式增长而变化（证据法失效），故允许
     // 「近期有用户输入」作为兼容，但不能把随后发生的锚定补偿当作用户下滚。
     // 锚定写入已有程序标记；即使仍在最近一次 wheel 的 600ms 窗口内也不回锁。
-    if (
-      followState.value === 'escaped' &&
-      !closeToProgrammaticHint &&
-      delta > 0 &&
-      height - top - target.clientHeight <= RELOCK_BOTTOM_THRESHOLD_PX &&
-      (userScrollEvidence || now - lastUserScrollInputTs <= 600)
-    ) {
+    if (followState.value === 'escaped' && decision.relock) {
       relockFollow('scroll-to-bottom');
     }
     if (delta < -8) {

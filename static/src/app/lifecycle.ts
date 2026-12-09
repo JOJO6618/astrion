@@ -61,7 +61,7 @@ export async function mounted() {
   // 放在 settingsRoute 分支之前，任何入口（主界面/设置页）进入都覆盖。
   startModelCatalogAutoRefresh();
 
-  if (this.settingsRoute || this.schedulesRoute) {
+  if (this.settingsRoute || this.schedulesRoute || this.astaRoute) {
     // Independent pages load account data without initializing Agent resources.
     await this.restoreConversationTabView?.();
     window.addEventListener('popstate', this.handlePopState);

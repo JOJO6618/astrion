@@ -126,6 +126,13 @@ impl<'a> Writer<'a> {
     }
 
     fn read(&mut self, kind: &str, item: &Value) -> Option<(Vec<u8>, String)> {
+        if let Some(id)=item["media_id"].as_str(){
+            let store=crate::legacy::media::BlobStore::open(self.data)?;
+            let entry=store.entry(id)?;
+            if entry["kind"]!=kind{return None;}
+            let mime=validated_mime(kind,entry["mime_type"].as_str())?;
+            return Some((store.registered_bytes(id)?,mime));
+        }
         let mime = item["mime_type"]
             .as_str()
             .or_else(|| item["mimeType"].as_str());

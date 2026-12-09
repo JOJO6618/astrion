@@ -211,6 +211,16 @@ impl Runtime {
         &self, task_id: &str, call_id: &str, name: &str, arguments: Value, batch: &[Value],
     ) -> Result<Value, String> {
         let interrupt = self.guidance_interrupt(task_id)?;
+        let mut arguments=arguments;
+        {
+            let store=self.store().map_err(|e|e.message)?;
+            if store.tasks.get(task_id).is_some_and(|task|task.asta) {
+                if name!="run_command" {return Ok(failure("This process tool is not available to Asta"));}
+                let activity=arguments["activity"].as_str().filter(|value|matches!(*value,"read"|"write"|"search"|"execute"));
+                if activity.is_none() { return Ok(failure("activity must be read, write, search, or execute")); }
+                if let Some(fields)=arguments.as_object_mut(){fields.remove("activity");}
+            }
+        }
         let invocation = match Invocation::parse(name, &arguments) {
             Ok(invocation) => invocation,
             Err(error) => return Ok(failure(error)),
@@ -651,6 +661,9 @@ fn process_admission(
     let (scope, metadata) = live_scope(store, task_id)?;
     if !store.process_resources.available_mode(scope.mode) {
         return Err("The selected Host execution environment is unavailable".into());
+    }
+    if store.tasks.get(task_id).is_some_and(|task|task.asta) {
+        return if name=="run_command" {Ok(scope)} else {Err("This process tool is unavailable to Asta".into())};
     }
     let categories = super::tool_categories::effective_categories(
         &store.data_dir, &metadata["runtime_tool_category_overrides"],

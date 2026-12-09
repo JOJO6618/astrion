@@ -73,6 +73,9 @@ const scrollModule = compile(fs.readFileSync(path.join(repo, 'static/src/composa
   './elementScrollFollow': followModule
 });
 
+// ChatArea imports its thresholds/evidence gates from the shared conversation module.
+const conversationFollow = compile(fs.readFileSync(path.join(repo, 'static/src/composables/conversationScrollFollow.ts'), 'utf8'));
+
 async function flush() { await vue.nextTick(); await Promise.resolve(); await vue.nextTick(); }
 
 function mainList() {
@@ -118,9 +121,10 @@ function mainList() {
       }
     };
   `;
-  return new Function('Element', 'ResizeObserver', 'nextTick', ts.transpileModule(setup, {
+  return new Function('Element', 'ResizeObserver', 'nextTick', 'decideConversationScroll', 'conversationFollowTarget', 'conversationRelockTop', 'RELOCK_ANIMATION_MS', ts.transpileModule(setup, {
     compilerOptions: { target: ts.ScriptTarget.ES2020 }
-  }).outputText)(Element, Observer, vue.nextTick);
+  }).outputText)(Element, Observer, vue.nextTick, conversationFollow.decideConversationScroll,
+    conversationFollow.conversationFollowTarget, conversationFollow.conversationRelockTop, conversationFollow.RELOCK_ANIMATION_MS);
 }
 
 function minimalGroup() {
@@ -143,4 +147,4 @@ function minimalGroup() {
   }).outputText)(followModule.createElementScrollFollow);
 }
 
-module.exports = { Element, Observer, flush, mainList, minimalGroup, ...followModule, ...scrollModule };
+module.exports = { Element, Observer, flush, mainList, minimalGroup, conversationFollow, ...followModule, ...scrollModule };

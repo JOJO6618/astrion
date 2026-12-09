@@ -37,6 +37,7 @@ export const routeMethods = {
       if (path === 'settings' || path.startsWith('settings/')) this.settingsRoute = path;
       else if (path === 'git') this.gitRoute = path;
       else if (path === 'schedules') this.schedulesRoute = path;
+      else if (path === 'asta') this.astaRoute = path;
       else this.workflowDemoRoute = path;
       this.initialRouteResolved = true;
       if (path !== 'git') return;
@@ -188,6 +189,7 @@ export const routeMethods = {
   isConversationIndependentRoute() {
     const normalizedPath = browserLocation.pathname.replace(/^\/+|\/+$/g, '');
     return (
+      normalizedPath === 'asta' ||
       normalizedPath === 'git' ||
       normalizedPath === 'schedules' ||
       normalizedPath === 'workflows' ||
@@ -196,6 +198,16 @@ export const routeMethods = {
       normalizedPath === 'settings' ||
       normalizedPath.startsWith('settings/')
     );
+  },
+  openAstaPage() {
+    if (useConversationTabsStore().enabled) return this.openDesktopPage('/asta');
+    this.leaveConversationView();
+    browserLocation.assign('/asta');
+  },
+  navigateFromAsta(target) {
+    if (target.route) { browserLocation.assign(target.route); return; }
+    if (target.workspaceId && target.conversationId)
+      browserLocation.assign('/' + target.conversationId + '?workspace_id=' + encodeURIComponent(target.workspaceId));
   },
   openSchedulesPage() {
     if (useConversationTabsStore().enabled) return this.openDesktopPage('/schedules');

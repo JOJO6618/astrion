@@ -22,6 +22,8 @@ import FilesTab from './tabs/FilesTab.vue';
 import BrowserTab from './tabs/BrowserTab.vue';
 import SubAgentsTab from './tabs/SubAgentsTab.vue';
 import ReviewAgentsTab from './tabs/ReviewAgentsTab.vue';
+import AstaTab from './tabs/AstaTab.vue';
+import DreamTab from './tabs/DreamTab.vue';
 import AppearanceTab from './tabs/AppearanceTab.vue';
 import UsageStatsTab from './tabs/UsageStatsTab.vue';
 import StorageTab from './tabs/StorageTab.vue';
@@ -120,6 +122,8 @@ const SECTION_COMPONENTS: Record<SettingsSection, Component> = {
   browser: BrowserTab,
   'sub-agents': SubAgentsTab,
   'review-agents': ReviewAgentsTab,
+  dream: DreamTab,
+  asta: AstaTab,
   appearance: AppearanceTab
 };
 

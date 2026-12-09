@@ -1,0 +1,1033 @@
+{
+  "title": "Asta 主对话工具定义 · 参数审阅稿",
+  "format": "tools 数组使用 OpenAI Chat function 外形。parameters 是 JSON Schema Draft 7；条件必填和互斥也是定义的一部分。此文件用于审阅，尚未注册到运行时。",
+  "scope": "本次按要求省略 browser_* 的定义。web_search、extract_webpage 及创建子智能体时的浏览器开关仍在清单内。",
+  "conventions": [
+    "按启用工具意图说明的情形展示 intent。它供操作反馈使用，不成为消息正文。普通 Agent 的 intent 由 runtime/tool_intent.rs 随设置增删；Asta 是否对每个工具都需要 intent 可在此稿审阅。",
+    "可选字段可省略。这里展示应用层参数，不含提供商按协议补出的 nullable 包装。所有 schema 独立展开。",
+    "索引里的来源是现有 Host 参照代码。标为‘拟定’的函数名、字段或路由是本稿提供的可讨论写法，不代表已经存在同名实现。"
+  ],
+  "index": [
+    {
+      "area": "消息、命令、媒体",
+      "names": ["send_message_to_user", "run_command", "read_mediafile"],
+      "source": [
+        "prompts/asta/static.txt",
+        "backend-rust/src/process_runtime/tools.rs",
+        "backend-rust/src/tools/media.rs"
+      ]
+    },
+    {
+      "area": "工作区与历史回顾",
+      "names": ["list_workspaces", "conversation_search", "conversation_review"],
+      "source": ["backend-rust/src/runtime/conversation_review/agent_tools.rs"]
+    },
+    {
+      "area": "工作区派工",
+      "names": [
+        "create_workspace_conversation",
+        "send_to_conversation",
+        "get_conversation_status",
+        "stop_conversation_task"
+      ],
+      "source": ["prompts/asta/static.txt"],
+      "note": "原三件套加后来确认的停止本次运行。四项为 Asta 专用接口。"
+    },
+    {
+      "area": "子智能体",
+      "names": [
+        "create_sub_agent",
+        "send_message_to_sub_agent",
+        "get_sub_agent_status",
+        "answer_sub_agent_question",
+        "stop_sub_agent",
+        "terminate_sub_agent"
+      ],
+      "source": ["backend-rust/src/sub_agents/protocol.rs"]
+    },
+    {
+      "area": "记忆",
+      "names": [
+        "update_memory",
+        "search_project_memory",
+        "recall_project_memory",
+        "update_project_memory"
+      ],
+      "source": [
+        "backend-rust/src/knowledge/global_memory.rs",
+        "backend-rust/src/knowledge/project_tools.rs"
+      ]
+    },
+    {
+      "area": "定时任务与技能",
+      "names": ["read_skill", "query_schedules", "submit_schedule", "manage_schedule"],
+      "source": [
+        "backend-rust/src/knowledge/project_tools.rs",
+        "backend-rust/src/runtime/schedule_tools.rs",
+        "backend-rust/src/schedules/schema.rs",
+        "agentskills/scheduled-tasks/SKILL.md"
+      ]
+    },
+    {
+      "area": "个性化与 Dream",
+      "names": ["manage_personalization", "manage_dream_settings"],
+      "source": ["backend-rust/src/web_assets/personalization/mod.rs"],
+      "note": "个性化复用现有参数；Dream 是独立拟定接口。"
+    },
+    {
+      "area": "公开网页检索",
+      "names": ["web_search", "extract_webpage"],
+      "source": ["backend-rust/src/tools/web.rs"]
+    }
+  ],
+  "review_notes": {
+    "send_message_to_user": "已定一次调用一条消息、一条消息只有一种类型，不同类型同时发送时并行调用。拟用顶层 type、text、attachments、card。附件数组中每项必须与消息类型一致，实际文件类型由宿主校验。同类附件能否在一条消息里有多个尚未定，本稿允许。卡片使用已注册类型。定时任务卡和异步选项回复卡的交互已定，形象、个性化设置和对话跳转按用户提出的场景起草。ask_user 的每个选项都是点击后按原样发送的真人消息，发送入口按当时忙闲选择普通发送或引导。卡片前应有简短文字介绍。同批两个调用按声明顺序显示介绍、再显示卡片。按钮、状态和操作由宿主呈现。",
+    "run_command": "去掉 modified_files；保留后台、超时和单次完全访问。新增用途字段 activity，暂列 read/write/search/execute。intent 仍描述具体对象。后台命令完成通知复用普通 Host 的既有投递机制。",
+    "history": "工作区回顾新增 workspace_id。普通 Chat 使用独立存储，拟用 scope=chat 指定它；该路由字段及 Chat 的保存位置尚未定。普通 Chat 自己的记忆与 Asta 的 MEMORY.md 分开。",
+    "workspace_dispatch": "新建使用用户在目标工作区手动新建时的全部默认配置。关闭 Asta 时，已派往工作区的对话继续执行。新建与续发都可传文字、图片和文件，受理后只报告投递状态，任务结束后带来源回送最终文字。当前工作区附件可用相对路径，跨工作区附件用绝对路径。停止时传工作区 ID 和对话 ID，直接停止目标对话此刻的任务。",
+    "create_sub_agent": "保留现有 name/summary/task/intelligence/timeout_seconds。两档权限语义已定，枚举取值暂拟 workspace_readonly/workspace_write；workspace_id 和 browser_enabled 指定本次派工目标。原协议的 working_dir 与可选 worktree 是否仍需暴露待审，本稿按所选工作区执行。Asta 直属实例总数不限。关闭 Asta 时停止归属于它的在运行子智能体。Dream 的临时整理员和汇总员由 Dream 调度，用完释放，不进入这组管理工具。子智能体完成通知沿用现有链路。所选模型不可用时先用设置的低档子模型，再用全局默认模型。",
+    "memory": "update_memory 参数沿用按序号操作的形式，但目标是与 run_command 共享的 Asta 专属 MEMORY.md。普通 Chat 的记忆路径由宿主单独注入，仅在用户明确要求时按该路径修改。若允许命令任意编辑 Markdown，条目编号、读后更新及并发冲突的映射需要接入时完善。工作区专题记忆三项明确使用 workspace_id；覆盖沿用同一工作区同一专题的读取版本。",
+    "schedules": "submit_schedule 新增可选的 Asta 自用计划标志，字段暂名 for_asta，默认 false。执行者另在计划中指定，默认后台子智能体，也可直接投给 Asta；Asta 空闲时唤醒，运行中按引导插入本轮。普通工作区计划通过 YAML 的 target.workspace_id 指定目标。自用计划的简式 YAML 见 personal_schedule_proposal。",
+    "manage_personalization": "原样沿用现有八个可写 field。七项提示词注入是另一层配置。道德准则和成人内容虽进入提示词，现有工具不允许用这两个 field 更新；若要修改，需另行决定是否扩充。",
+    "manage_dream_settings": "已定可从主对话提交与设置页共享的 Dream 配置。工具名、read/update、局部更新字段名、首次时长的单位和模型标识形式为拟定。首次启用询问是否回顾，默认 7 天，草案用 0 表示跳过历史。设置页的已总结天数由宿主从实际进度读取。nightly_time 为唯一夜间整理时间。Dream 只纳入内容更新，并发上限 50。分组和汇总模型不可用时先用设置的低档子模型，再用全局默认模型。组失败耗尽重试后先交付注明缺口的部分报告。Dream 汇总后通过内部消息投递报告路径，主对话用当前模型处理。"
+  },
+  "personal_schedule_proposal": {
+    "status": "自用计划 YAML 审阅稿。执行者和回报方式已定。sub_agent 的层级、字段名和条件必填规则为建议。envelope_schema 仅校验外层和执行条件，时间规则复用工作区调度器，覆盖更新另核对 id 和 revision。",
+    "enabled": "已受托的安排可显式启用；新的主动推荐显式传 false。省略 enabled 的保存默认值仍待定。",
+    "envelope_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "revision": { "type": "integer", "minimum": 1 },
+        "schedule": { "type": "object" },
+        "message": { "type": "string", "minLength": 1 },
+        "enabled": { "type": "boolean" },
+        "executor": { "enum": ["sub_agent", "asta"], "default": "sub_agent" },
+        "sub_agent": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "workspace_id": { "type": "string", "minLength": 1 },
+            "access_level": { "type": "string", "enum": ["workspace_readonly", "workspace_write"] },
+            "browser_enabled": { "type": "boolean" }
+          },
+          "required": ["workspace_id", "access_level", "browser_enabled"]
+        }
+      },
+      "required": ["schedule", "message"],
+      "if": { "required": ["executor"], "properties": { "executor": { "const": "asta" } } },
+      "then": { "properties": { "sub_agent": false } },
+      "else": { "required": ["sub_agent"] }
+    },
+    "example": {
+      "schedule": { "type": "weekly", "timezone": "Asia/Shanghai", "days": [1, 2, 3, 4, 5], "times": ["09:00"] },
+      "message": "检查官网工作区自上次检查以来新增的评审请求，将标题和位置交回 Asta。只有发现新请求时才提醒用户。",
+      "executor": "sub_agent",
+      "sub_agent": { "workspace_id": "<官网工作区实际 ID>", "access_level": "workspace_readonly", "browser_enabled": false },
+      "enabled": true
+    }
+  },
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "send_message_to_user",
+        "description": "向用户发送一条消息。一次只发文字、图片、视频、文件或卡片中的一种。不同类型需要一起送达时，并行调用多次。发卡前先用独立文字气泡简短介绍；同批时文字调用在前、卡片在后。图片和视频平铺在对话流里，图片可放大，视频点击播放，普通文件点击后在用户电脑上打开。用户有一步可执行的操作时，选用 card 中相应的交互卡片。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string", "description": "操作目的，不进入气泡。" },
+            "type": { "type": "string", "enum": ["text", "image", "video", "file", "card"] },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "description": "文字消息正文，可流式显示。"
+            },
+            "attachments": {
+              "type": "array",
+              "minItems": 1,
+              "description": "本条消息中同一种类型的附件，每个文件按本条 type 呈现。",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "相对路径以 Asta 当前工作区根目录为基准。其他工作区的文件必须提供绝对路径。"
+                  }
+                },
+                "required": ["path"]
+              }
+            },
+            "card": {
+              "description": "一张交互卡片。由宿主根据类型和真实目标呈现；计划状态和对话标题取自宿主。",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "异步提问。用户点击一个选项，就把按钮文字作为本人回复发送。",
+                  "properties": {
+                    "type": { "const": "ask_user" },
+                    "question": { "type": "string", "pattern": "\\S" },
+                    "options": {
+                      "type": "array", "minItems": 2, "uniqueItems": true,
+                      "items": { "type": "string", "pattern": "\\S" },
+                      "description": "每项既是显示文案，也是真人点选时发送的文字。"
+                    }
+                  },
+                  "required": ["type", "question", "options"]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": { "const": "schedule" },
+                    "schedule_id": { "type": "string", "minLength": 1, "description": "已保存并核实的计划 ID。" }
+                  },
+                  "required": ["type", "schedule_id"]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "展示当前助手名称和形象，打开自定义入口。",
+                  "properties": { "type": { "const": "avatar" } },
+                  "required": ["type"]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": { "type": { "const": "settings" }, "section": { "const": "personalization" } },
+                  "required": ["type", "section"]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": { "const": "conversation" },
+                    "workspace_id": { "type": "string", "minLength": 1 },
+                    "conversation_id": { "type": "string", "minLength": 1 }
+                  },
+                  "required": ["type", "workspace_id", "conversation_id"]
+                }
+              ]
+            }
+          },
+          "required": ["intent", "type"],
+          "oneOf": [
+            {
+              "properties": { "type": { "const": "text" }, "attachments": false, "card": false },
+              "required": ["text"]
+            },
+            {
+              "properties": {
+                "type": { "enum": ["image", "video", "file"] },
+                "text": false,
+                "card": false
+              },
+              "required": ["attachments"]
+            },
+            {
+              "properties": { "type": { "const": "card" }, "attachments": false, "text": false },
+              "required": ["card"]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "run_command",
+        "description": "从 Default 工作区执行命令，承担文件读写与搜索。可在已登记工作区与有效授权路径操作。核对过往原话时，按发言日期或用 rg 按内容检索归档和 Dream 报告，再读命中位置的上下文。后台运行尚未结束时返回命令 ID，完成后沿用现有通知。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string", "description": "简短说明操作对象，供形象反馈。" },
+            "activity": {
+              "type": "string",
+              "enum": ["read", "write", "search", "execute"],
+              "description": "命令的主要用途，影响动作显示。"
+            },
+            "command": { "type": "string", "minLength": 1, "description": "要执行的 shell 命令。" },
+            "timeout": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 3600,
+              "description": "秒。前台上限 120，后台上限 3600。"
+            },
+            "run_in_background": { "type": "boolean", "default": false },
+            "request_full_access": {
+              "type": "boolean",
+              "default": false,
+              "description": "只为本条命令申请在沙箱外执行。"
+            },
+            "full_access_reason": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 1000,
+              "description": "说明访问对象及需要沙箱外执行的原因。"
+            }
+          },
+          "required": ["intent", "activity", "command", "timeout"],
+          "allOf": [
+            {
+              "if": {
+                "properties": { "request_full_access": { "const": true } },
+                "required": ["request_full_access"]
+              },
+              "then": { "required": ["full_access_reason"] }
+            },
+            {
+              "if": {
+                "properties": { "run_in_background": { "const": true } },
+                "required": ["run_in_background"]
+              },
+              "else": { "properties": { "timeout": { "maximum": 120 } } }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "read_mediafile",
+        "description": "把本地图片或视频读入当前模型上下文。可读取的媒体种类取决于当前模型能力。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "description": "可读文件的路径；其他工作区的文件可给绝对路径。"
+            }
+          },
+          "required": ["intent", "path"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_workspaces",
+        "description": "列出此机已登记的工作区，返回工作区 ID、名称和根目录绝对路径，标明 Default。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "intent": { "type": "string" } },
+          "required": ["intent"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "conversation_search",
+        "description": "按标题、首条消息和创建日期搜索指定范围内的历史对话。省略检索词可列出最近对话。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "scope": {
+              "type": "string",
+              "enum": ["workspace", "chat"],
+              "default": "workspace",
+              "description": "普通 Chat 是独立范围。"
+            },
+            "workspace_id": { "type": "string", "minLength": 1 },
+            "query": { "type": "string", "description": "标题或首条消息中的文字。" },
+            "keywords": {
+              "type": "array",
+              "maxItems": 3,
+              "items": { "type": "string" },
+              "description": "与 query 合并，最多使用三个关键词。"
+            },
+            "start_date": { "type": "string", "format": "date" },
+            "end_date": { "type": "string", "format": "date" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 10 }
+          },
+          "required": ["intent"],
+          "if": { "properties": { "scope": { "const": "chat" } }, "required": ["scope"] },
+          "then": { "properties": { "workspace_id": false } },
+          "else": { "required": ["workspace_id"] }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "conversation_review",
+        "description": "读取指定工作区或普通 Chat 中的一条对话。已有工作区回顾支持直接读取或保存 Markdown，返回实际保存位置。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "scope": { "type": "string", "enum": ["workspace", "chat"], "default": "workspace" },
+            "workspace_id": { "type": "string", "minLength": 1 },
+            "conversation_id": { "type": "string", "minLength": 1 },
+            "mode": { "type": "string", "enum": ["read", "save"] },
+            "content_mode": {
+              "type": "string",
+              "enum": ["dialogue", "full"],
+              "default": "dialogue"
+            }
+          },
+          "required": ["intent", "conversation_id", "mode"],
+          "if": { "properties": { "scope": { "const": "chat" } }, "required": ["scope"] },
+          "then": { "properties": { "workspace_id": false } },
+          "else": { "required": ["workspace_id"] }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "create_workspace_conversation",
+        "description": "在目标工作区按用户手动新建时的全部默认配置创建普通 Agent 对话并投递首条任务。受理后只报告投递状态。任务结束时带来源回送最终文字。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "workspace_id": { "type": "string", "minLength": 1, "description": "任务目标工作区。" },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "description": "发送给执行者的任务指令。"
+            },
+            "attachments": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": { "type": "string", "enum": ["image", "file"] },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "相对路径以 Asta 当前工作区根目录为基准。其他工作区的文件必须提供绝对路径。"
+                  }
+                },
+                "required": ["type", "path"]
+              },
+              "description": "图片复制到目标上传目录；普通文件按单个文件授予目标对话访问。"
+            }
+          },
+          "required": ["intent", "workspace_id", "message"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "send_to_conversation",
+        "description": "向已有工作区对话派工。目标运行中时作为本轮引导，空闲时开启一轮。受理后只报告投递状态，任务结束时带来源回送最终文字。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "workspace_id": { "type": "string", "minLength": 1 },
+            "conversation_id": { "type": "string", "minLength": 1 },
+            "message": { "type": "string", "minLength": 1 },
+            "attachments": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": { "type": "string", "enum": ["image", "file"] },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "相对路径以 Asta 当前工作区根目录为基准。其他工作区的文件必须提供绝对路径。"
+                  }
+                },
+                "required": ["type", "path"]
+              },
+              "description": "沿用新建派工的图片和普通文件投递方式。"
+            }
+          },
+          "required": ["intent", "workspace_id", "conversation_id", "message"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_conversation_status",
+        "description": "查看指定工作区对话此刻的状态。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "workspace_id": { "type": "string", "minLength": 1 },
+            "conversation_id": { "type": "string", "minLength": 1 }
+          },
+          "required": ["intent", "workspace_id", "conversation_id"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "stop_conversation_task",
+        "description": "按用户明确要求，直接停止该工作区对话当前正在执行的任务，包括用户自己启动的任务。对话空闲时报告当前没有执行中的任务。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "workspace_id": { "type": "string", "minLength": 1 },
+            "conversation_id": { "type": "string", "minLength": 1 }
+          },
+          "required": ["intent", "workspace_id", "conversation_id"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "create_sub_agent",
+        "description": "在所选工作区创建后台子智能体。只读档限制写入，读写档遵守该工作区和全局的有效路径授权。完成后保留为 idle。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "本主对话内唯一的子智能体名称。"
+            },
+            "summary": { "type": "string", "description": "简短任务说明。" },
+            "task": { "type": "string", "minLength": 1, "description": "交给执行者的完整指令。" },
+            "intelligence": {
+              "type": "string",
+              "enum": ["same", "high", "medium", "low"],
+              "description": "模型档位。"
+            },
+            "workspace_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Default 或其他已登记工作区的实际 ID。"
+            },
+            "access_level": {
+              "type": "string",
+              "enum": ["workspace_readonly", "workspace_write"],
+              "description": "本次任务的权限上限。"
+            },
+            "browser_enabled": {
+              "type": "boolean",
+              "description": "是否把共享内置浏览器开放给这个子智能体。"
+            },
+            "timeout_seconds": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "本轮上限，省略表示不限时。"
+            }
+          },
+          "required": [
+            "intent",
+            "name",
+            "summary",
+            "task",
+            "intelligence",
+            "workspace_id",
+            "access_level",
+            "browser_enabled"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "send_message_to_sub_agent",
+        "description": "向具名子智能体续发指令。运行中在安全点读取，空闲时在原上下文开始新一轮。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "name": { "type": "string" },
+            "message": { "type": "string" },
+            "timeout_seconds": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "本轮上限，省略不限时。"
+            }
+          },
+          "required": ["intent", "name", "message"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_sub_agent_status",
+        "description": "查询本主对话的子智能体，含运行中、空闲和已终结实例。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "names": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string" },
+              "description": "省略时查询全部。"
+            }
+          },
+          "required": ["intent"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "answer_sub_agent_question",
+        "description": "回复子智能体提交给 Asta 的某个问题。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "question_id": { "type": "string" },
+            "answer": { "type": "string" }
+          },
+          "required": ["intent", "question_id", "answer"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "stop_sub_agent",
+        "description": "取消指定子智能体当前一轮，保留上下文供后续继续。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "intent": { "type": "string" }, "name": { "type": "string" } },
+          "required": ["intent", "name"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "terminate_sub_agent",
+        "description": "永久终结指定子智能体，此实例无法再续发。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "intent": { "type": "string" }, "name": { "type": "string" } },
+          "required": ["intent", "name"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "update_memory",
+        "description": "按条目更新 Asta 专属 MEMORY.md。与命令读写同一份磁盘内容，以最新版本更新。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "operation": { "type": "string", "enum": ["append", "replace", "delete"] },
+            "content": {
+              "type": "string",
+              "minLength": 1,
+              "description": "追加或替换的条目正文。"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "替换或删除的条目序号，从 1 开始。"
+            }
+          },
+          "required": ["intent", "operation"],
+          "oneOf": [
+            { "properties": { "operation": { "const": "append" } }, "required": ["content"] },
+            {
+              "properties": { "operation": { "const": "replace" } },
+              "required": ["content", "index"]
+            },
+            { "properties": { "operation": { "const": "delete" } }, "required": ["index"] }
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "search_project_memory",
+        "description": "在指定工作区检索专题记忆索引，命中后用 recall_project_memory 查阅全文。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "workspace_id": { "type": "string", "minLength": 1 },
+            "keywords": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "items": { "type": "string" },
+              "description": "任一关键词命中，建议给 2 至 5 个。"
+            },
+            "max_results": { "type": "integer", "minimum": 1, "maximum": 10, "default": 5 }
+          },
+          "required": ["intent", "workspace_id", "keywords"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "recall_project_memory",
+        "description": "读取指定工作区内的专题记忆全文，并记录该工作区这份专题的读取版本。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "workspace_id": { "type": "string", "minLength": 1 },
+            "name": { "type": "string", "description": "专题名，不含 .md 后缀。" }
+          },
+          "required": ["intent", "workspace_id", "name"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "update_project_memory",
+        "description": "创建或覆盖指定工作区的专题记忆。覆盖前先在同一工作区读取该专题全文。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "workspace_id": { "type": "string", "minLength": 1 },
+            "name": { "type": "string", "description": "专题名，不含 .md 后缀。" },
+            "description": { "type": "string", "description": "索引用单行说明。" },
+            "content": { "type": "string", "description": "Markdown 正文。" }
+          },
+          "required": ["intent", "workspace_id", "name", "description", "content"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "read_skill",
+        "description": "按技能 ID 或名称读取 SKILL.md 全文。编写或修改工作区计划前读取 scheduled-tasks。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "skill_name": { "type": "string", "minLength": 1 }
+          },
+          "required": ["intent", "skill_name"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "query_schedules",
+        "description": "列出当前账户跨工作区计划、单项配置或运行记录。给 schedule_id 时按 ID 查询；工作区及启用状态用于列表筛选。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "schedule_id": { "type": "string" },
+            "workspace_id": { "type": "string" },
+            "enabled": { "type": "boolean" },
+            "include_runs": { "type": "boolean", "description": "同时取出该计划的运行记录。" },
+            "fields": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "definition",
+                  "next_at",
+                  "next_dates",
+                  "created_at",
+                  "updated_at",
+                  "last_run",
+                  "active_run",
+                  "runs"
+                ]
+              }
+            }
+          },
+          "required": ["intent"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "submit_schedule",
+        "description": "读取 YAML 并校验保存计划。给 Asta 提交自用计划时传 for_asta=true；普通工作区计划在 YAML 中给 target.workspace_id。覆盖已有计划时 YAML 须带原 id 和最新 revision。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "file_path": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Asta 能读取的计划 YAML 文件路径。"
+            },
+            "overwrite": { "type": "boolean", "default": false },
+            "for_asta": {
+              "type": "boolean",
+              "default": false,
+              "description": "是否给 Asta 提交自用计划。省略时按普通工作区计划处理。"
+            }
+          },
+          "required": ["intent", "file_path"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "manage_schedule",
+        "description": "启用、暂停、删除计划，立即启动一次运行，或停止指定运行。暂停或删除计划后，已开始的运行单独管理。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "schedule_id": { "type": "string" },
+            "action": { "type": "string", "enum": ["enable", "pause", "delete", "run", "stop"] },
+            "revision": { "type": "integer", "minimum": 1, "description": "已观察到的计划版本。" },
+            "run_id": { "type": "string", "minLength": 1, "description": "要停止的那次运行。" },
+            "request_id": { "type": "string", "description": "立即运行的幂等标识，重试时复用。" }
+          },
+          "required": ["intent", "schedule_id", "action"],
+          "if": { "properties": { "action": { "const": "stop" } } },
+          "then": { "required": ["run_id"] }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "manage_personalization",
+        "description": "读取共享个人偏好，或更新一个现有工具允许修改的字段。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "action": { "type": "string", "enum": ["read", "update"] },
+            "field": {
+              "type": "string",
+              "enum": [
+                "self_identify",
+                "user_name",
+                "profession",
+                "tone",
+                "considerations",
+                "theme",
+                "communication_style",
+                "conversation_continuity"
+              ]
+            },
+            "value": { "type": "string", "description": "更新后的值；取值规则沿用共享设置。" }
+          },
+          "required": ["intent", "action"],
+          "if": { "properties": { "action": { "const": "update" } } },
+          "then": {
+            "required": ["field", "value"],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "field": { "enum": ["self_identify", "user_name", "profession", "tone"] }
+                  }
+                },
+                "then": { "properties": { "value": { "maxLength": 20 } } }
+              },
+              {
+                "if": { "properties": { "field": { "enum": ["considerations"] } } },
+                "then": { "properties": { "value": { "maxLength": 2000 } } }
+              },
+              {
+                "if": { "properties": { "field": { "enum": ["theme"] } } },
+                "then": { "properties": { "value": { "enum": ["classic", "light", "dark"] } } }
+              },
+              {
+                "if": { "properties": { "field": { "enum": ["communication_style"] } } },
+                "then": { "properties": { "value": { "enum": ["default", "human_like", "auto"] } } }
+              },
+              {
+                "if": { "properties": { "field": { "enum": ["conversation_continuity"] } } },
+                "then": { "properties": { "value": { "enum": ["high", "medium", "low"] } } }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "manage_dream_settings",
+        "description": "读取 Dream 设置或提交局部更改，和设置页共用一份配置。update 只修改本次提供的字段。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "action": { "type": "string", "enum": ["read", "update"] },
+            "changes": {
+              "type": "object",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "properties": {
+                "enabled": { "type": "boolean", "description": "是否启用 Dream。" },
+                "initial_lookback_days": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 7,
+                  "description": "首次开启时供选择的历史回顾天数，默认 7 天。本稿用 0 表示跳过历史。后续按增量整理。局部更新省略此字段时保留原选择。"
+                },
+                "excluded_workspace_ids": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": { "type": "string", "minLength": 1 },
+                  "description": "替换排除的工作区列表。空数组表示包含全部工作区。"
+                },
+                "include_chat": {
+                  "type": "boolean",
+                  "description": "是否包含普通 Chat，初始默认包含。"
+                },
+                "batch_model_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "分批整理模型，取自已配置模型。"
+                },
+                "summary_model_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "最终报告汇总模型。"
+                },
+                "nightly_time": {
+                  "type": "string",
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "description": "本地夜间整理时间 HH:MM；使用唯一的夜间时钟。"
+                }
+              }
+            }
+          },
+          "required": ["intent", "action"],
+          "if": { "properties": { "action": { "const": "update" } } },
+          "then": { "required": ["changes"] },
+          "else": { "properties": { "changes": false } }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "web_search",
+        "description": "搜索公开网页并返回带来源 ID 的结果。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "query": { "type": "string", "minLength": 1 },
+            "max_results": {
+              "type": "integer",
+              "description": "默认 10，实际最大值由搜索服务决定。"
+            },
+            "topic": { "type": "string", "enum": ["general", "news", "finance"] },
+            "time_range": {
+              "type": "string",
+              "description": "day、week、month 或 year。",
+              "enum": ["day", "week", "month", "year", "d", "w", "m", "y"]
+            },
+            "days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "description": "仅限新闻。与 time_range、日期区间互斥。"
+            },
+            "start_date": { "type": "string", "format": "date" },
+            "end_date": {
+              "type": "string",
+              "format": "date",
+              "description": "须与 start_date 同时给出，且不早于 start_date。"
+            },
+            "country": { "type": "string" },
+            "include_domains": { "type": "array", "items": { "type": "string" }, "maxItems": 300 }
+          },
+          "required": ["intent", "query"],
+          "dependencies": { "start_date": ["end_date"], "end_date": ["start_date"] },
+          "allOf": [
+            {
+              "if": { "required": ["days"] },
+              "then": {
+                "required": ["topic"],
+                "properties": {
+                  "topic": { "const": "news" },
+                  "time_range": false,
+                  "start_date": false,
+                  "end_date": false
+                }
+              }
+            },
+            {
+              "if": { "required": ["time_range"] },
+              "then": { "properties": { "start_date": false, "end_date": false } }
+            },
+            {
+              "if": { "required": ["country"] },
+              "then": { "properties": { "topic": { "const": "general" } } }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "extract_webpage",
+        "description": "提取指定公开网页正文并保留引用来源，正文超过 80000 字符时拒绝。",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intent": { "type": "string" },
+            "url": { "type": "string", "format": "uri", "pattern": "^https?://" },
+            "extract_depth": { "type": "string", "enum": ["basic", "advanced"] }
+          },
+          "required": ["intent", "url"]
+        }
+      }
+    }
+  ]
+}

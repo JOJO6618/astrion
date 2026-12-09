@@ -101,9 +101,15 @@ impl ScheduleService {
         -> Result<Value> {
         let text = std::str::from_utf8(bytes).map_err(|_|ScheduleError::invalid("计划文件必须为 UTF-8。"))?;
         let value = yaml::parse(text)?;
+        if value.get("executor").is_some(){return Err(ScheduleError::forbidden("Only Asta may submit personal plans"));}
         let principal = HostPrincipal::new(Some(scope.workspace.clone()));
         let source = json!({"kind":"agent","conversation_id":scope.conversation,"file_path":path});
-        self.submit_scoped_at(&principal,&value,&json!(scope.workspace),overwrite,Timestamp::now(),Some((scope,&source)))
+        self.submit_scoped_at(&principal,&value,&json!(scope.workspace),overwrite,Timestamp::now(),Some((scope,&source)),None)
+    }
+
+    pub(crate) fn submit_asta(&self,value:&Value,workspace:&Value,overwrite:bool,conversation:&str,path:&str)->Result<Value>{
+        let source=json!({"kind":"asta","conversation_id":conversation,"file_path":path});
+        self.submit_scoped_at(&HostPrincipal::new(Some("asta".into())),value,workspace,overwrite,Timestamp::now(),None,Some(&source))
     }
 
     pub(crate) fn manage_agent(&self, scope: &AgentScheduleScope, args: &Value) -> Result<Value> {
@@ -128,6 +134,9 @@ impl ScheduleService {
         fs2::FileExt::try_lock_exclusive(&lease).map_err(|error| {
             ScheduleError::unavailable(format!("定时任务调度锁不可用：{error}"))
         })?;
+        for run in self.0.store.active()? {
+            self.0.adapter.recover(&run.invocation()?)?;
+        }
         self.0.store.recover(Timestamp::now())?;
         Ok(ScheduleOwner {
             service: self.clone(),
@@ -148,7 +157,7 @@ impl ScheduleService {
 
     fn submit_at(&self, host: &HostPrincipal, value: &Value, workspace: &Value, overwrite: bool, now: Timestamp)
         -> Result<Value> {
-        self.submit_scoped_at(host,value,workspace,overwrite,now,None)
+        self.submit_scoped_at(host,value,workspace,overwrite,now,None,None)
     }
 
     fn submit_scoped_at(
@@ -159,6 +168,7 @@ impl ScheduleService {
         overwrite: bool,
         now: Timestamp,
         agent: Option<(&AgentScheduleScope,&Value)>,
+        origin: Option<&Value>,
     ) -> Result<Value> {
         let _mutations = self.0.mutations.lock().map_err(ScheduleError::storage)?;
         let value = schema::input(value)?;
@@ -171,6 +181,9 @@ impl ScheduleService {
         } else {
             None
         };
+        if agent.is_some() && previous.as_ref().is_some_and(|plan|plan.definition.get("executor").is_some()) {
+            return Err(ScheduleError::forbidden("Agent tools cannot replace personal plans"));
+        }
         let (definition, rule) = schema::normalize(
             &value,
             workspace,
@@ -210,7 +223,7 @@ impl ScheduleService {
             .then(|| rule.next(now))
             .flatten();
         let page = json!({"kind":"page"});
-        let source = agent.map_or(&page, |(_,source)| source);
+        let source = origin.unwrap_or_else(||agent.map_or(&page, |(_,source)| source));
         let plan = self.0.store.put(
             definition,
             &principal,
@@ -286,6 +299,11 @@ impl ScheduleService {
         ))
     }
 
+    pub(crate) fn pause_asta_plans(&self) -> Result<()> {
+        let _mutations = self.0.mutations.lock().map_err(ScheduleError::storage)?;
+        self.0.store.pause_asta_plans(Timestamp::now())
+    }
+
     pub fn manage(
         &self,
         id: &str,
@@ -315,6 +333,7 @@ impl ScheduleService {
         let _mutations = self.0.mutations.lock().map_err(ScheduleError::storage)?;
         let mut plan = self.0.store.get(id, false)?;
         if let Some(scope) = agent {
+            if plan.definition.get("executor").is_some(){return Err(ScheduleError::forbidden("Only Asta may manage personal plans"));}
             if revision.is_some_and(|revision| revision != plan.revision) {
                 return Err(ScheduleError::conflict("计划版本已更新"));
             }
@@ -541,7 +560,13 @@ impl ScheduleOwner {
             }
         };
         if run.stop_requested {
-            self.cancel(&request, &admission);
+            if let Err(error) = inner.adapter.cancel(&request, &admission) {
+                return inner.store.observe(run, RunUpdate {
+                    state: RunState::Stopping, task_id: None,
+                    reason: Some(format!("cancel_failed: {error}")), summary: None,
+                    waiting_since: run.waiting_since.clone(), timeout: false,
+                }, now);
+            }
         }
         let observed = match inner.adapter.observe(&request, &admission) {
             Ok(observed) => observed,
@@ -639,3 +664,7 @@ fn terminal(state: RunState, reason: impl Into<String>) -> RunUpdate {
 #[cfg(test)]
 #[path = "../../../test/2026-11-24_Rust后端/schedules_service.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-09_Asta/scheduler.rs"]
+mod asta_scheduler_tests;

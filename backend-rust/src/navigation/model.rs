@@ -33,6 +33,7 @@ pub(super) enum Placement {
 #[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum PageType {
+    Asta,
     Settings,
     Workflows,
     Git,

@@ -143,6 +143,7 @@ interface PersonalForm {
   minimal_expand_height_limited: boolean;
   enhanced_tool_display_categories: string[];
   enabled_skills: string[];
+  reply_language: string;
   self_identify: string;
   user_name: string;
   use_custom_names: boolean;
@@ -380,6 +381,7 @@ const defaultForm = (): PersonalForm => ({
   minimal_expand_height_limited: loadCachedMinimalExpandHeightLimited(),
   enhanced_tool_display_categories: [],
   enabled_skills: [],
+  reply_language: 'auto',
   self_identify: '',
   user_name: '',
   use_custom_names: false,
@@ -676,6 +678,7 @@ export const usePersonalizationStore = defineStore('personalization', {
         enabled_skills: Array.isArray(data.enabled_skills)
           ? data.enabled_skills.filter((item: unknown) => typeof item === 'string')
           : [],
+        reply_language: data.reply_language || 'auto',
         self_identify: data.self_identify || '',
         user_name: data.user_name || '',
         use_custom_names: !!data.use_custom_names,

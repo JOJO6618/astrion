@@ -34,6 +34,8 @@ const ICON_FILES: Record<string, string> = {
   browser: 'browser',
   'sub-agents': 'bot',
   'review-agents': 'eye-check',
+  dream: 'moon',
+  asta: 'asta',
   appearance: 'palette',
   admin: 'shield'
 };

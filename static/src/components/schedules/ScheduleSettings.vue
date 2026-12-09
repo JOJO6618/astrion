@@ -26,7 +26,9 @@ const emit = defineEmits<{ (event: 'toggle-advanced'): void }>();
 const d = computed(() => props.definition);
 const s = computed(() => props.definition.schedule);
 const c = computed(() => props.definition.configuration);
-const existing = computed(() => d.value.target.conversation.mode === 'existing');
+const personal = computed(() => Boolean(d.value.executor));
+const subAgent = computed(() => (d.value.executor === 'sub_agent' ? d.value.sub_agent : undefined));
+const existing = computed(() => !personal.value && d.value.target.conversation.mode === 'existing');
 const inherit = computed(() => c.value.mode === 'inherit');
 const goalOn = computed(() => d.value.goal.mode !== 'off');
 const option = (value: string, key = value) => ({ value, label: t(`schedules.${key}`) });
@@ -52,6 +54,24 @@ const weekdays = [1, 2, 3, 4, 5, 6, 0];
 const workspaces = computed(() =>
   props.options.workspaces.map((item) => ({ value: item.id, label: item.label }))
 );
+const childWorkspaces = computed(() => {
+  const id = subAgent.value?.workspace_id;
+  const available = workspaces.value;
+  return id && !available.some((item) => item.value === id)
+    ? [
+        { value: id, label: t('schedules.unavailableWorkspace', { id }), disabled: true },
+        ...available
+      ]
+    : available;
+});
+const executors = computed(() => [
+  option('asta', 'executorAsta'),
+  option('sub_agent', 'executorChild')
+]);
+const childPermissions = computed(() => [
+  option('workspace_readonly', 'perm_readonly'),
+  option('workspace_write', 'childReadWrite')
+]);
 const modelOptions = computed(() =>
   props.options.models.map((item) => ({ key: item.value, label: item.label }))
 );
@@ -154,6 +174,35 @@ function numberOrUndefined(text: string) {
 }
 
 // ---- 执行位置 ----
+function setExecutor(executor: string) {
+  if (executor !== 'asta' && executor !== 'sub_agent') return;
+  props.edit((draft) => {
+    draft.executor = executor;
+    if (executor === 'sub_agent') {
+      draft.sub_agent ??= {
+        workspace_id: '',
+        access_level: 'workspace_readonly',
+        browser_enabled: false
+      };
+    }
+  });
+}
+function setChildPermission(permission: string) {
+  if (permission !== 'workspace_readonly' && permission !== 'workspace_write') return;
+  props.edit((draft) => {
+    if (draft.sub_agent) draft.sub_agent.access_level = permission;
+  });
+}
+function setChildWorkspace(workspace: string) {
+  props.edit((draft) => {
+    if (draft.sub_agent) draft.sub_agent.workspace_id = workspace;
+  });
+}
+function toggleChildBrowser() {
+  props.edit((draft) => {
+    if (draft.sub_agent) draft.sub_agent.browser_enabled = !draft.sub_agent.browser_enabled;
+  });
+}
 function setWorkspace(id: string) {
   props.edit((draft) => {
     draft.target.workspace_id = id;
@@ -408,7 +457,54 @@ function setGoalLimit(key: 'max_turns' | 'max_tokens', text: string) {
     </div>
   </section>
 
-  <section class="sch-form-section">
+  <section v-if="personal" class="sch-form-section">
+    <h3 class="sch-section-title">
+      <ScheduleIcon name="asta" />{{ t('schedules.sectionExecution') }}
+    </h3>
+    <div class="sch-field-grid">
+      <div class="sch-field">
+        <span class="sch-field-label">{{ t('schedules.executor') }}</span>
+        <UiSelect
+          :model-value="d.executor || ''"
+          :options="executors"
+          :label="t('schedules.executor')"
+          @update:model-value="setExecutor"
+        />
+      </div>
+      <template v-if="subAgent">
+        <div class="sch-field">
+          <span class="sch-field-label">{{ t('schedules.workspace') }}</span>
+          <UiSelect
+            :model-value="subAgent.workspace_id"
+            :options="childWorkspaces"
+            :label="t('schedules.workspace')"
+            :placeholder="t('schedules.chooseWorkspace')"
+            icon="folder"
+            @update:model-value="setChildWorkspace"
+          />
+        </div>
+        <div class="sch-field">
+          <span class="sch-field-label">{{ t('schedules.childAccess') }}</span>
+          <UiSelect
+            :model-value="subAgent.access_level"
+            :options="childPermissions"
+            :label="t('schedules.childAccess')"
+            @update:model-value="setChildPermission"
+          />
+        </div>
+        <div class="sch-notification-row">
+          <span>{{ t('schedules.childBrowser') }}</span>
+          <UiSwitch
+            :checked="subAgent.browser_enabled"
+            :label="t('schedules.childBrowser')"
+            @toggle="toggleChildBrowser"
+          />
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <section v-else class="sch-form-section">
     <h3 class="sch-section-title">
       <ScheduleIcon name="folder" />{{ t('schedules.sectionTarget') }}
     </h3>
@@ -469,6 +565,18 @@ function setGoalLimit(key: 'max_turns' | 'max_tokens', text: string) {
     </div>
   </section>
 
+  <section v-if="personal" class="sch-form-section">
+    <div class="sch-field">
+      <label for="sch-asta-description">{{ t('schedules.astaDescription') }}</label>
+      <input
+        id="sch-asta-description"
+        class="sch-input"
+        :value="d.description || ''"
+        @input="edit((draft) => (draft.description = ($event.target as HTMLInputElement).value))"
+      />
+    </div>
+  </section>
+
   <section class="sch-form-section">
     <h3 class="sch-section-title">{{ t('schedules.sectionMessage') }}</h3>
     <div
@@ -486,7 +594,7 @@ function setGoalLimit(key: 'max_turns' | 'max_tokens', text: string) {
     />
   </section>
 
-  <section class="sch-form-section">
+  <section v-if="!personal" class="sch-form-section">
     <div class="sch-section-inline">
       <h3 class="sch-section-title">
         <ScheduleIcon name="bot" />{{ t('schedules.sectionModel') }}
@@ -604,7 +712,7 @@ function setGoalLimit(key: 'max_turns' | 'max_tokens', text: string) {
     </template>
   </section>
 
-  <section class="sch-form-section">
+  <section v-if="!personal" class="sch-form-section">
     <div class="sch-goal-row">
       <div class="sch-goal-title">{{ t('schedules.goal') }}</div>
       <UiSwitch :checked="goalOn" :label="t('schedules.goal')" @toggle="toggleGoal" />
@@ -653,17 +761,19 @@ function setGoalLimit(key: 'max_turns' | 'max_tokens', text: string) {
       :aria-expanded="advancedOpen"
       @click="emit('toggle-advanced')"
     >
-      <span>{{ t('schedules.advanced') }}</span
+      <span>{{ t(personal ? 'schedules.policies' : 'schedules.advanced') }}</span
       ><ScheduleIcon name="chevron-down" />
     </button>
     <div v-if="advancedOpen" class="sch-advanced-fields">
       <div class="sch-field-grid">
         <div class="sch-field">
-          <span class="sch-field-label">{{ t('schedules.busy') }}</span>
+          <span class="sch-field-label">{{
+            t(personal ? 'schedules.astaBusy' : 'schedules.busy')
+          }}</span>
           <UiSelect
             :model-value="d.policies.busy"
             :options="busyOptions"
-            :label="t('schedules.busy')"
+            :label="t(personal ? 'schedules.astaBusy' : 'schedules.busy')"
             @update:model-value="edit((draft) => (draft.policies.busy = $event))"
           />
         </div>
@@ -677,7 +787,7 @@ function setGoalLimit(key: 'max_turns' | 'max_tokens', text: string) {
           />
         </div>
       </div>
-      <div class="sch-notification-row">
+      <div v-if="!personal" class="sch-notification-row">
         <span>{{ t('schedules.notify') }}</span>
         <UiSwitch
           :checked="d.notifications.enabled"

@@ -24,6 +24,10 @@ const MAX_IMAGE: usize = 25 * 1024 * 1024;
 type Kind = (&'static str, &'static str, &'static str);
 
 fn inspect(bytes: &[u8]) -> Result<Kind, ChatError> {
+    inspect_with_limit(bytes, MAX_IMAGE)
+}
+
+fn inspect_with_limit(bytes: &[u8], image_limit: usize) -> Result<Kind, ChatError> {
     if bytes.is_empty() || bytes.len() > MAX_VIDEO {
         return Err(ChatError::bad_request("Media is empty or exceeds 100 MB"));
     }
@@ -36,8 +40,8 @@ fn inspect(bytes: &[u8]) -> Result<Kind, ChatError> {
             ImageFormat::Bmp => "bmp",
             _ => return Err(ChatError::bad_request("Unsupported image format")),
         };
-        if bytes.len() > MAX_IMAGE {
-            return Err(ChatError::bad_request("Image exceeds 25 MB"));
+        if bytes.len() > image_limit {
+            return Err(ChatError::bad_request(format!("Image exceeds {} MB", image_limit / (1024 * 1024))));
         }
         let reader = || ImageReader::with_format(Cursor::new(bytes), format);
         let invalid = |_| ChatError::bad_request("Unsupported image format or dimensions");
@@ -172,12 +176,16 @@ pub(super) async fn download(
     State(mode): State<ChatMode>,
     RoutePath(id): RoutePath<String>,
 ) -> Response {
+    download_at(mode.root.clone(), id).await
+}
+
+pub(crate) async fn download_at(root: std::path::PathBuf, id: String) -> Response {
     let result = tokio::task::spawn_blocking(move || {
         let digest = id.strip_prefix("sha256:")?;
         if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return None;
         }
-        let store = BlobStore::open(&mode.root)?;
+        let store = BlobStore::open(&root)?;
         let entry = store.entry(&id)?;
         if !matches!(entry["kind"].as_str(), Some("image" | "video")) {
             return None;
@@ -201,6 +209,22 @@ pub(super) async fn download(
     match result {
         Ok(Some(response)) => response,
         Ok(None) => error(ChatError::not_found("Chat media unavailable")).into_response(),
+        Err(err) => error(ChatError::storage(err)).into_response(),
+    }
+}
+
+// Asta owns Agent media, independently of the account Chat store and its GC.
+pub(crate) async fn upload_at(root: std::path::PathBuf, form: Result<Multipart, MultipartRejection>) -> Response {
+    let bytes = match file_bytes(form).await {
+        Ok(bytes) => bytes,
+        Err(err) => return error(err).into_response(),
+    };
+    match tokio::task::spawn_blocking(move || {
+        let kind = inspect_with_limit(&bytes, 50 * 1024 * 1024)?;
+        save(&root, &bytes, kind)
+    }).await {
+        Ok(Ok(data)) => Json(json!({"success":true,"data":data})).into_response(),
+        Ok(Err(err)) => error(err).into_response(),
         Err(err) => error(ChatError::storage(err)).into_response(),
     }
 }

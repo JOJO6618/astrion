@@ -18,6 +18,7 @@ pub(super) struct Execution {
     pub(super) actor_gate: ActorGate,
     pub(super) catalog: Option<CatalogSource>,
     pub(super) fixed_model: Option<ModelConfig>,
+    pub(super) assistant_slots:Mutex<HashMap<String,Arc<tokio::sync::Semaphore>>>,
 }
 
 #[derive(Default)]
@@ -158,13 +159,14 @@ impl SubAgents {
         let fixed_access = Access::parse(&args["access_level"])?;
         fixed_access.check_parent(access)?;
         let requested_tree = super::worktree::Request::parse(&args["worktree"], metadata, fixed_access, access)?;
-        let prefs = self.preferences()?;
+        let mut prefs = self.preferences()?;
+        let assistant=metadata["asta"]==true;
+        if assistant {for level in ["low","medium","high"]{let key=format!("sub_agent_model_{level}");if metadata[&key].as_str().is_some_and(|value|!value.is_empty()){prefs[&key]=metadata[&key].clone();}}}
         let model = match intelligence {
             "same" => model.clone(),
             "high" | "medium" | "low" => {
-                let key = prefs[format!("sub_agent_model_{intelligence}")].as_str()
-                    .filter(|key| !key.trim().is_empty()).ok_or("该智能程度尚未配置可用模型。")?;
-                self.resolve_model(key, reasoning_effort)?
+                let key = prefs[format!("sub_agent_model_{intelligence}")].as_str().unwrap_or_default();
+                self.resolve_with_fallback(key,reasoning_effort,&prefs)?
             }
             _ => return Err("intelligence必须选择same、high、medium或low。".into()),
         };
@@ -172,8 +174,8 @@ impl SubAgents {
             .filter(|value| (1..=9_007_199_254_740_991).contains(value)).unwrap_or(20);
         let mut live = self.lock()?;
         let mut doc = self.registry.document().map_err(storage)?;
-        let records = matching(&doc, parent);
-        if records.values().filter(|record| string(record, "status") != Some("terminated")).count() as u64 >= capacity {
+        let records = if assistant {doc["tasks"].as_object().into_iter().flatten().filter(|(_,record)|record["conversation_id"]==parent.conversation_id).filter_map(|(id,row)|row.as_object().map(|row|(id.clone(),row.clone()))).collect()} else {matching(&doc,parent)};
+        if !assistant && records.values().filter(|record| string(record, "status") != Some("terminated")).count() as u64 >= capacity {
             return Err(format!("当前对话未终结的子智能体已达上限（{capacity} 个）。"));
         }
         if find_name(&records, name).is_some() {
@@ -236,9 +238,9 @@ impl SubAgents {
             let mut record = json!({"task_id":task_id,"agent_id":agent_id,"name":name,"display_name":name,
                 "summary":summary,"task":task,"conversation_id":parent.conversation_id,
                 "access_level":access,"workspace_root":parent.root,"working_dir":working,"execution_root":execution_root,
-                "worktree_revision":worktree_revision,
+                "worktree_revision":worktree_revision,"asta_schedule":metadata["asta_schedule"],"asta_owner":assistant,"browser_enabled":assistant&&args["browser_enabled"]==true,"rust_workspace_id":parent.workspace_id,
                 "rust_scope_identity":identity(&parent.root, &working, execution).map_err(storage)?,"rust_owner":owner,
-                "model_key":model.key(),"intelligence":intelligence,"reasoning_effort":reasoning_effort,"thinking_mode":"thinking",
+                "model_key":model.key(),"fallback_low_model":prefs["sub_agent_model_low"],"intelligence":intelligence,"reasoning_effort":reasoning_effort,"thinking_mode":"thinking",
                 "cost_tracking_version":1,
                 "status":"idle","round_id":0,"created_at":time,"updated_at":time,"pending_work":[],"work_paused":false,
                 "compress_threshold_tokens":prefs["sub_agent_compress_threshold_tokens"].as_u64().unwrap_or(250_000)});
@@ -289,7 +291,27 @@ impl SubAgents {
         Ok(json!({"success":true,"results":results}))
     }
 
-    pub(crate) fn send(&self, parent: &Parent, args: &Value) -> Result<Value, String> {
+    pub(crate) fn cancel_schedule(&self,parent:&Parent,name:&str,run:&str)->Result<(),String>{
+        let mut live=self.lock()?;let mut doc=self.registry.document().map_err(storage)?;
+        let records=matching(&doc,parent);
+        let Some(id)=find_name(&records,name)else{return Ok(());};
+        let record=&records[id];
+        if record.get("asta_owner")!=Some(&Value::Bool(true)) || record["asta_schedule"]["run_id"]!=run || record["status"]=="terminated" {return Ok(());}
+        let actual=assistant_parent(&doc["tasks"][id],parent)?;
+        let _gate=self.execution.actor_gate.work(&actual,id)?;
+        let row=&mut doc["tasks"][id];
+        row["pending_work"]=json!([]);row["work_paused"]=json!(true);row["waiting_for_slot"]=json!(false);
+        row["updated_at"]=json!(now());
+        if !live.workers.contains_key(id){row["status"]=json!("idle");row["end_reason"]=json!("stopped");}
+        sync_instance(&mut doc,&parent.conversation_id,id)?;
+        self.registry.store(&doc).map_err(storage)?;
+        if let Some(worker)=live.workers.get_mut(id){worker.send_replace(Stop::Master);}
+        Ok(())
+    }
+
+    pub(crate) fn send(&self,parent:&Parent,args:&Value)->Result<Value,String>{self.send_with_schedule(parent,args,None)}
+    pub(crate) fn send_schedule(&self,parent:&Parent,args:&Value,schedule:&Value)->Result<Value,String>{self.send_with_schedule(parent,args,Some(schedule))}
+    fn send_with_schedule(&self, parent: &Parent, args: &Value, schedule:Option<&Value>) -> Result<Value, String> {
         let name = protocol::name(&args["name"])?;
         let text = protocol::text(args, "message")?;
         let budget = protocol::timeout(args)?;
@@ -299,8 +321,14 @@ impl SubAgents {
         let id = find_name(&records, name).ok_or_else(|| format!("当前对话不存在子智能体「{name}」。"))?;
         let record = &mut doc["tasks"][id];
         let canonical_name = record["name"].clone();
+        if let Some(schedule)=schedule {
+            if record["asta_owner"]!=true{return Err("Plan child is not owned by Asta".into());}
+            if record["asta_schedule"]["run_id"]==schedule["run_id"] {return Ok(json!({"success":true,"duplicate":true}));}
+            if running(object(record)?){return Err("The plan child is still running".into());}
+        }
         let _dispatch = self.check_resumable(&live, parent, id, record)?;
         queue(record, text, budget)?;
+        if let Some(schedule)=schedule{record["asta_schedule"]=schedule.clone();}
         self.registry.store(&doc).map_err(storage)?;
         self.launch_locked(&mut live, &mut doc, parent, id)?;
         Ok(json!({"success":true,"name":canonical_name,"message":"消息已接收；本轮结束后会自动通知。"}))
@@ -351,6 +379,23 @@ impl SubAgents {
         self.stop_locked(&mut live, &mut doc, parent, id, if terminate { Stop::Terminate } else { Stop::User })
     }
 
+    /// Asta owns one parent conversation across multiple explicitly chosen workspaces.
+    pub(crate) fn stop_assistant_children(&self, parent: &Parent) -> Result<usize, String> {
+        let mut live=self.lock()?;
+        let mut doc=self.registry.document().map_err(storage)?;
+        let rows=doc["tasks"].as_object().ok_or("Invalid child registry")?.clone();
+        let mut count=0;
+        for (id,row) in rows {
+            if row["conversation_id"]!=parent.conversation_id || !row.as_object().is_some_and(running){continue;}
+            let root=row["workspace_root"].as_str().map(PathBuf::from).ok_or("Missing child workspace")?;
+            let workspace_id=row["rust_workspace_id"].as_str().unwrap_or(&parent.workspace_id).to_owned();
+            let target=Parent{workspace_id,root,conversation_id:parent.conversation_id.clone()};
+            self.stop_locked(&mut live,&mut doc,&target,&id,Stop::User)?;
+            count+=1;
+        }
+        Ok(count)
+    }
+
     pub(super) fn stop_all(&self, parent: &Parent, terminate: bool) -> Result<usize, String> {
         let mut live = self.lock()?;
         let mut doc = self.registry.document().map_err(storage)?;
@@ -366,6 +411,8 @@ impl SubAgents {
     }
 
     fn stop_locked(&self, live: &mut Live, doc: &mut Value, parent: &Parent, id: &str, stop: Stop) -> Result<Value, String> {
+        let actual=assistant_parent(&doc["tasks"][id],parent)?;
+        let parent=&actual;
         let _stop = self.execution.actor_gate.work(parent, id)?;
         let record = doc["tasks"].get(id).and_then(Value::as_object)
             .filter(|record| record_belongs(record, parent)).ok_or("子智能体任务不存在。")?;
@@ -450,6 +497,8 @@ impl SubAgents {
 
     fn launch_with_context(&self, live: &mut Live, doc: &mut Value, parent: &Parent, id: &str,
         initial: Option<(Context, ModelConfig, ActorLease)>) -> Result<(), String> {
+        let actual=assistant_parent(&doc["tasks"][id],parent)?;
+        let parent=&actual;
         if live.shutting_down || live.workers.contains_key(id) {
             if let Some((mut context, model, _)) = initial {
                 self.registry.store_with_context(doc, Some(&mut context)).map_err(storage)?;
@@ -461,7 +510,8 @@ impl SubAgents {
         let fields = object(&record)?;
         if record["status"] == "terminated" { return Ok(()); }
         let queued = record["pending_work"].as_array().is_some_and(|queue| !queue.is_empty());
-        let start = record["work_paused"] != true && queued;
+        let resume_waiting = record["asta_owner"] == true && record["waiting_for_slot"] == true && record["work_paused"] != true;
+        let start = record["work_paused"] != true && (queued || resume_waiting);
         let interrupted = running(fields);
         if !start && !interrupted { return Ok(()); }
         let (mut context, lease, initial_model) = if let Some((context, model, lease)) = initial {
@@ -491,7 +541,10 @@ impl SubAgents {
             Some(model) => model.clone(),
             None => self.model(live, id, &record)?,
         }.with_session(id, false);
-        let (timeout, checkpoints) = consume_work(&mut doc["tasks"][id], &mut context, true)?;
+        doc["tasks"][id]["model_key"]=json!(model.key());
+        live.models.insert(id.into(),model.clone());
+        let (timeout, checkpoints) = if resume_waiting { (None, Vec::new()) } else { consume_work(&mut doc["tasks"][id], &mut context, true)? };
+        if record["asta_owner"] == true { doc["tasks"][id]["waiting_for_slot"] = json!(true); }
         sync_instance(doc, &parent.conversation_id, id)?;
         self.registry.store_consumed_work(doc, &mut context, parent, &checkpoints).map_err(storage)?;
         if let Some(model) = initial_model { live.models.insert(id.into(), model); }
@@ -506,6 +559,8 @@ impl SubAgents {
     }
 
     pub(super) fn check_resumable(&self, live: &Live, parent: &Parent, id: &str, record: &Value) -> Result<ActorLease, String> {
+        let actual=assistant_parent(record,parent)?;
+        let parent=&actual;
         let lease = self.execution.actor_gate.work(parent, id)?;
         if record["status"] == "terminated" { return Err("该子智能体已终结，不能继续激活。".into()); }
         if let Some(value) = record.get("rust_remote") {
@@ -525,7 +580,49 @@ impl SubAgents {
     fn model(&self, live: &Live, id: &str, record: &Value) -> Result<ModelConfig, String> {
         if let Some(model) = live.models.get(id) { return Ok(model.clone()); }
         let key = record["model_key"].as_str().ok_or("原模型不可用。")?;
-        self.resolve_model(key, record["reasoning_effort"].as_str())
+        self.resolve_with_fallback(key, record["reasoning_effort"].as_str(),&self.preferences()?)
+    }
+
+    fn resolve_with_fallback(&self,key:&str,reasoning:Option<&str>,prefs:&Value)->Result<ModelConfig,String>{
+        let default=self.execution.catalog.as_ref().and_then(|source|source.load().default_key().map(str::to_owned));
+        let mut error="No child model is available".to_owned();
+        for key in [Some(key),prefs["sub_agent_model_low"].as_str(),default.as_deref()].into_iter().flatten().filter(|key|!key.is_empty()){
+            match self.resolve_model(key,reasoning){Ok(model)=>return Ok(model),Err(reason)=>error=reason}
+        }
+        Err(error)
+    }
+
+    pub(super) fn fallback_model(&self, id:&str, attempted:&HashSet<String>) -> Result<Option<ModelConfig>,String> {
+        let mut live=self.lock()?;
+        let mut doc=self.registry.document().map_err(storage)?;
+        let record=doc["tasks"][id].clone();
+        let prefs=self.preferences()?;
+        let catalog=self.execution.catalog.as_ref().map(CatalogSource::load);
+        let low=record["fallback_low_model"].as_str().filter(|key|!key.is_empty()).or_else(||prefs["sub_agent_model_low"].as_str());
+        for key in [low,catalog.as_ref().and_then(|catalog|catalog.default_key())].into_iter().flatten().filter(|key|!key.is_empty()) {
+            if !attempted.contains(key) && let Ok(model)=self.resolve_model(key,record["reasoning_effort"].as_str()) {
+                doc["tasks"][id]["model_key"]=json!(model.key());self.registry.store(&doc).map_err(storage)?;live.models.insert(id.into(),model.clone());return Ok(Some(model));
+            }
+        }
+        Ok(None)
+    }
+
+    pub(super) fn assistant_slots(&self,conversation:&str)->Result<Arc<tokio::sync::Semaphore>,String>{
+        let mut slots=self.execution.assistant_slots.lock().map_err(storage)?;
+        Ok(slots.entry(conversation.into()).or_insert_with(||Arc::new(tokio::sync::Semaphore::new(50))).clone())
+    }
+
+    pub(super) fn assistant_slot_acquired(&self,parent:&Parent,id:&str,context:&mut Context)->Result<Option<Instant>,String>{
+        let live=self.lock()?;
+        if live.workers.get(id).is_none_or(|worker|worker.borrow().cancelled()){return Err("子智能体已停止。".into());}
+        let mut doc=self.registry.document().map_err(storage)?;
+        let record=&mut doc["tasks"][id];
+        record["waiting_for_slot"]=json!(false);
+        record["updated_at"]=json!(now());
+        let timeout=record["timeout_seconds"].as_u64().and_then(|seconds|Instant::now().checked_add(Duration::from_secs(seconds)));
+        sync_instance(&mut doc,&parent.conversation_id,id)?;
+        self.registry.store_with_context(&doc,Some(context)).map_err(storage)?;
+        Ok(timeout)
     }
 
     fn resolve_model(&self, key: &str, reasoning: Option<&str>) -> Result<ModelConfig, String> {
@@ -593,6 +690,7 @@ impl SubAgents {
         let status = if terminated { "terminated" } else { "idle" };
         context.set_status(status, reason);
         record["status"] = json!(status);
+        record["waiting_for_slot"] = json!(false);
         record["end_reason"] = json!(reason);
         record["updated_at"] = json!(now());
         let stopped_output = (reason == "stopped").then(|| {
@@ -602,6 +700,7 @@ impl SubAgents {
         if let Some(text) = content.as_deref() {
             record["final_result"] = json!(text);
             if notify && !text.trim().is_empty() {
+                let text=if record["asta_schedule"].is_object(){format!("<asta_schedule schedule_id=\"{}\" run_id=\"{}\">\n原始指令：\n{}\n\n执行报告：\n{}\n</asta_schedule>",record["asta_schedule"]["schedule_id"].as_str().unwrap_or_default(),record["asta_schedule"]["run_id"].as_str().unwrap_or_default(),record["asta_schedule"]["message"].as_str().unwrap_or_default(),text)}else{text.to_owned()};
                 let report = message_id("msg");
                 remember_report(record, context.work_anchor(), &report);
                 push_notice(&mut doc, parent, notice(NoticeType::Output, &name, None, &report, text.trim()))?;
@@ -641,7 +740,7 @@ pub(super) fn object(value: &Value) -> Result<&Record, String> { value.as_object
 pub(super) fn matching(doc: &Value, parent: &Parent) -> Records {
     doc["tasks"].as_object().into_iter().flat_map(|tasks| tasks.iter()).filter_map(|(id, value)| {
         let record = value.as_object()?;
-        (super::valid_task_id(id) && string(record, "task_id") == Some(id) && record_belongs(record, parent)).then(|| (id.clone(), record.clone()))
+        (super::valid_task_id(id) && string(record, "task_id") == Some(id) && (record_belongs(record, parent) || doc["states"][&parent.conversation_id]["asta_owner"]==true && record.get("asta_owner")==Some(&Value::Bool(true)) && string(record,"conversation_id")==Some(parent.conversation_id.as_str()))).then(|| (id.clone(), record.clone()))
     }).collect()
 }
 
@@ -692,8 +791,10 @@ pub(super) fn sync_instance(doc: &mut Value, parent: &str, id: &str) -> Result<(
     let row = json!({"agent_id":record["agent_id"],"display_name":record["name"],"task_id":id,
         "status":record["status"],"summary":record["summary"],"created_at":record["created_at"],
         "last_output":record["final_result"].as_str().unwrap_or_default().chars().take(500).collect::<String>()});
+    let assistant=record["asta_owner"]==true;
     let state = &mut doc["states"][parent];
     if state.is_null() { *state = json!({"conversation_id":parent,"agents":[],"pending_master_messages":[]}); }
+    if assistant{state["asta_owner"]=json!(true);}
     if state["agents"].is_null() { state["agents"] = json!([]); }
     let agents = state["agents"].as_array_mut().ok_or("无效的子智能体协作状态。")?;
     if let Some(agent) = agents.iter_mut().find(|agent| agent["task_id"] == id) {
@@ -711,13 +812,24 @@ fn push_stop_notice(doc: &mut Value, parent: &Parent, name: &str, report: &str) 
 pub(super) fn push_notice(doc: &mut Value, parent: &Parent, text: String) -> Result<(), String> {
     let state = &mut doc["states"][&parent.conversation_id];
     if state.is_null() { *state = json!({"conversation_id":parent.conversation_id,"agents":[],"pending_master_messages":[]}); }
-    if state["rust_workspace_root"].as_str().is_some_and(|root| !super::same_path(Path::new(root), &parent.root)) {
+    if state["asta_owner"]!=true && state["rust_workspace_root"].as_str().is_some_and(|root| !super::same_path(Path::new(root), &parent.root)) {
         return Err("重复的主对话 ID 无法共享子智能体消息队列。".into());
     }
-    state["rust_workspace_root"] = json!(parent.root);
+    if state["asta_owner"]!=true{state["rust_workspace_root"] = json!(parent.root);}
     if state["pending_master_messages"].is_null() { state["pending_master_messages"] = json!([]); }
     state["pending_master_messages"].as_array_mut().ok_or("无效的子智能体消息队列。")?.push(json!(text));
     Ok(())
 }
 
 pub(super) fn now() -> f64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64() }
+
+fn assistant_parent(record:&Value,fallback:&Parent)->Result<Parent,String>{
+    if record["asta_owner"]!=true{return Ok(fallback.clone());}
+    if record["conversation_id"]!=fallback.conversation_id{return Err("Child belongs to another assistant".into());}
+    Ok(Parent{workspace_id:record["rust_workspace_id"].as_str().ok_or("Missing child workspace identity")?.into(),
+        root:PathBuf::from(record["workspace_root"].as_str().ok_or("Missing child workspace root")?),conversation_id:fallback.conversation_id.clone()})
+}
+
+#[cfg(test)]
+#[path="../../../test/2026-12-09_Asta/children.rs"]
+mod assistant_tests;

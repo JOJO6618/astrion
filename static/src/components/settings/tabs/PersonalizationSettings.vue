@@ -2,7 +2,8 @@
 import { computed } from 'vue';
 import UiSelect from '@/components/ui/UiSelect.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
-import { t } from '@/locales';
+import { currentLocale, t } from '@/locales';
+import { replyLanguageOptions } from '@/utils/replyLanguages';
 import { usePersonalizationStore } from '@/stores/personalization';
 
 const personalization = usePersonalizationStore();
@@ -66,6 +67,9 @@ const selects = computed(() =>
     }))
   }))
 );
+const languages = computed(() =>
+  replyLanguageOptions(currentLocale.value, form.value.reply_language)
+);
 const toneOptions = computed(() =>
   personalization.tonePresets.map((tone) => ({ value: tone, label: tone }))
 );
@@ -87,6 +91,21 @@ const toneOptions = computed(() =>
         />
         <UiSwitch decorative :checked="form.enabled" />
       </label>
+      <div class="stg-select-row">
+        <span class="stg-row-copy">
+          <span class="stg-row-title">{{ $t('personalization.replyLanguageTitle') }}</span>
+          <span class="stg-row-desc">{{ $t('personalization.replyLanguageDesc') }}</span>
+        </span>
+        <UiSelect
+          :model-value="form.reply_language"
+          :options="languages"
+          :label="$t('personalization.replyLanguageTitle')"
+          align-end
+          @update:model-value="
+            (value) => personalization.updateField({ key: 'reply_language', value })
+          "
+        />
+      </div>
       <label v-for="field in textFields" :key="field.key" class="stg-input-row">
         <span class="stg-row-copy">
           <span class="stg-row-title">{{ $t(`personalization.${field.label}Title`) }}</span>
@@ -160,7 +179,9 @@ const toneOptions = computed(() =>
           :placeholder="$t('personalization.considerationsPlaceholder')"
           rows="6"
           maxlength="2000"
-          @input="personalization.updateConsiderations(($event.target as HTMLTextAreaElement).value)"
+          @input="
+            personalization.updateConsiderations(($event.target as HTMLTextAreaElement).value)
+          "
           @focus="personalization.clearFeedback()"
         ></textarea>
       </label>

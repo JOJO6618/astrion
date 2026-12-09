@@ -66,6 +66,10 @@
           <span class="sidebar-nav-label">{{ $t('sidebar.workflows') }}</span>
         </button>
 
+        <button v-if="!chatMode" type="button" class="sidebar-nav-row" @click="$emit('open-asta')">
+          <span class="sidebar-nav-icon" aria-hidden="true"><span class="icon" :style="iconSrcStyle('asta')"></span></span>
+          <span class="sidebar-nav-label">{{ $t('asta.title') }}</span>
+        </button>
         <button
           v-if="!chatMode"
           type="button"
@@ -1143,6 +1147,7 @@ const emit = defineEmits<{
   (event: 'pin-workspace', workspaceId: string): void;
   (event: 'open-workflows'): void;
   (event: 'open-schedules'): void;
+  (event: 'open-asta'): void;
   (event: 'open-git'): void;
 }>();
 

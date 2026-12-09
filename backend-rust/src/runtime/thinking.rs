@@ -69,7 +69,7 @@ impl<'a> ThinkingStream<'a> {
         self.selected["output_index"].clone()
     }
 
-    fn ensure(&mut self, kind: &'static str) -> Result<usize, String> {
+    fn ensure(&mut self, kind: &'static str, native_summary: bool) -> Result<usize, String> {
         let key = self.selected["item_id"]
             .as_str()
             .filter(|id| !id.is_empty())
@@ -114,29 +114,32 @@ impl<'a> ThinkingStream<'a> {
             self.active = Some(index);
         }
         let block = &self.blocks[index];
-        self.runtime.emit(
-            self.task,
-            &format!("{kind}_start"),
-            json!({
-                "response_message_id":self.response,"block_id":block.id,"block_order":order,
-                "thinking_generation":block.id,"streaming":!late,
-            }),
-        )?;
+        let mut event = json!({
+            "response_message_id":self.response,"block_id":block.id,"block_order":order,
+            "thinking_generation":block.id,"streaming":!late,
+        });
+        if native_summary {
+            event["native_summary"] = Value::Bool(true);
+        }
+        self.runtime.emit(self.task, &format!("{kind}_start"), event)?;
         Ok(index)
     }
 
     pub(crate) fn push(&mut self, text: &str) -> Result<(), String> {
-        self.push_kind("thinking", text)
+        self.push_kind("thinking", text, false)
+    }
+    pub(super) fn push_native(&mut self, text: &str) -> Result<(), String> {
+        self.push_kind("thinking", text, true)
     }
     pub(crate) fn push_text(&mut self, text: &str) -> Result<(), String> {
-        self.push_kind("text", text)
+        self.push_kind("text", text, false)
     }
 
-    fn push_kind(&mut self, kind: &'static str, text: &str) -> Result<(), String> {
+    fn push_kind(&mut self, kind: &'static str, text: &str, native_summary: bool) -> Result<(), String> {
         if text.is_empty() {
             return Ok(());
         }
-        let index = self.ensure(kind)?;
+        let index = self.ensure(kind, native_summary)?;
         let block = &mut self.blocks[index];
         block.text.push_str(text);
         if let Some(auxiliary) = &block.auxiliary {
@@ -152,7 +155,7 @@ impl<'a> ThinkingStream<'a> {
         // A late provider section belongs to its original, already closed block.
         if block.ended {
             self.runtime.emit(self.task, &format!("{kind}_end"), json!({
-                "full_content":block.text,"response_message_id":self.response,"block_id":block.id,
+                "full_content":block.text,"response_message_id":self.response,"block_id":block.id,"streaming":false,
             }))?;
             if let Some(auxiliary) = &block.auxiliary {
                 auxiliary.end();

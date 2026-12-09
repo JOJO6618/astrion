@@ -11,6 +11,9 @@ export default {
   logoutTitle: 'Sign out',
 
   // ── Personalization ──
+  replyLanguageTitle: 'Reply language',
+  replyLanguageDesc: 'Automatic follows your messages and uses the computer’s language for the first greeting.',
+  replyLanguageAuto: 'Detect automatically',
   preferencesTitle: 'Enable personalized prompts',
   preferencesDesc: 'Use the preferences below in conversations',
   selfIdentifyTitle: "AI agent's name",

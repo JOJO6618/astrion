@@ -22,6 +22,7 @@ const props = withDefaults(
     placeholder?: string;
     label?: string;
     alignEnd?: boolean;
+    disabled?: boolean;
   }>(),
   { extraOptions: () => [], placeholder: '', label: '', alignEnd: false }
 );
@@ -78,6 +79,7 @@ function toggleGroup(id: string) {
 }
 
 function toggle() {
+  if (props.disabled) return;
   if (!open.value) {
     query.value = '';
     collapsed.value = [];
@@ -90,6 +92,7 @@ function close(restoreFocus: boolean) {
 }
 function pick(key: string) {
   close(true);
+  if (props.disabled) return;
   emit('update:modelValue', key);
 }
 
@@ -117,6 +120,7 @@ watch(open, async (value) => {
     :placeholder="!selectedLabel"
     :open="open"
     :label="label"
+    :disabled="disabled"
     haspopup="dialog"
     @click="toggle"
   />

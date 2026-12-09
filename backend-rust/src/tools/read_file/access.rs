@@ -97,6 +97,21 @@ impl Workspace {
             private_path: None, private_identity, attachment: None })
     }
 
+    pub(in crate::tools) fn open_assistant_materials(root: &Path, data_dir: &Path) -> io::Result<Self> {
+        let relative=root.strip_prefix(data_dir).map_err(|_|ErrorKind::PermissionDenied)?;
+        if !["asta/memory","asta/archives","chat/memory","dream/batches"].iter().any(|allowed|relative==Path::new(allowed)) {
+            return Err(ErrorKind::PermissionDenied.into());
+        }
+        let mut directory=open_startup_directory(data_dir)?;
+        let private_identity=Identity::of(&directory.dir_metadata()?);
+        for component in relative.components(){
+            let Component::Normal(name)=component else{return Err(ErrorKind::PermissionDenied.into());};
+            directory=directory.open_dir_nofollow(name)?;
+        }
+        Ok(Self{directory,startup_path:root.to_owned(),canonical_path:root.to_owned(),private_path:None,
+            private_identity,data_path:data_dir.to_owned(),attachment:None})
+    }
+
     pub fn open(workspace: &Path, data_dir: &Path) -> io::Result<Self> {
         let startup_path = std::path::absolute(workspace)?;
         let canonical_path = startup_path.canonicalize()?;
@@ -138,6 +153,13 @@ impl Workspace {
             data_path,
             attachment: None,
         })
+    }
+
+    /// Validate a regular file through this capability before a native user action.
+    pub(crate) fn verified_path(&self, raw_path: &str) -> Result<PathBuf, String> {
+        let path = self.relative_path(raw_path)?;
+        self.open_regular(&path).map_err(open_error)?;
+        Ok(self.canonical_path.join(path))
     }
 
     pub fn read(&self, raw_path: &str) -> Result<(String, Vec<u8>, u64), String> {

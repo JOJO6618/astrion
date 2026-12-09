@@ -201,7 +201,7 @@ export class BrowserAI {
       this.reveal(owner, tab, payload);
       if (ACTION_OPS.has(op) || (remote && op === 'handle_dialog' && args.accept === true)) this.guardSite(tab, payload);
       const previousDownload = tab.aiDownload;
-      const download = payload.download_dir && DOWNLOAD_OPS.has(op) ? { dir: payload.download_dir, until: Infinity, items: [] } : null;
+      const download = DOWNLOAD_OPS.has(op) && (payload.download_dir || payload.allow_downloads === false) ? { dir: payload.download_dir, denied: payload.allow_downloads === false, until: Infinity, items: [] } : null;
       if (download) tab.aiDownload = download;
       let result;
       try {
@@ -218,6 +218,7 @@ export class BrowserAI {
           if (!download.until && tab.aiDownload === download) tab.aiDownload = previousDownload;
         }
       }
+      if (download?.deniedCount) result.notes = [...(result.notes || []), '只读权限已取消页面触发的下载。'];
       if (restored) { result.notes = [...(result.notes || []), '该标签已在内存回收后重新加载，原页面运行状态已丢失。']; tab.restored = false; }
       if (download?.items.length) {
         const features = manager.profileFeatures?.(profile);

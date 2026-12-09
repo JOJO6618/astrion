@@ -33,8 +33,11 @@ pub struct ResponsesSseParser {
     output_indexes: HashMap<u64, usize>,
     refusal: String,
     tool_names: Vec<String>,
+    tool_ids: Vec<String>,
     arguments: BTreeMap<usize, String>,
+    preview_index: Option<usize>,
     summaries: BTreeMap<(String, i64), String>,
+    summary_started: bool,
     summary_emitted: bool,
     output_items: BTreeMap<u64, Value>,
     content_indexes: HashMap<String, u64>,
@@ -61,8 +64,11 @@ impl ResponsesSseParser {
             output_indexes: HashMap::new(),
             refusal: String::new(),
             tool_names: Vec::new(),
+            tool_ids: Vec::new(),
             arguments: BTreeMap::new(),
+            preview_index: None,
             summaries: BTreeMap::new(),
+            summary_started: false,
             summary_emitted: false,
             output_items: BTreeMap::new(),
             content_indexes: HashMap::new(),
@@ -104,6 +110,7 @@ impl ResponsesSseParser {
         payload: &str,
         at: Duration,
     ) -> Result<Vec<Value>, ResponsesApiError> {
+        self.preview_index = None;
         if let Some(error) = &self.failure {
             return Err(error.clone());
         }
@@ -149,10 +156,9 @@ impl ResponsesSseParser {
                 }
             }
             "response.reasoning_summary_text.delta" => {
-                self.summaries
-                    .entry(summary_key(&event))
-                    .or_default()
-                    .push_str(&string_or_empty(&event["delta"]));
+                self.summary_started |= event["delta"].as_str().is_some_and(|delta| !delta.trim().is_empty());
+                let delta = string_or_empty(&event["delta"]);
+                self.summaries.entry(summary_key(&event)).or_default().push_str(&delta);
             }
             "response.reasoning_summary_text.done" => {
                 let buffered = self
@@ -185,6 +191,7 @@ impl ResponsesSseParser {
             "response.function_call_arguments.delta" => {
                 let index = self.call_index(&event["item_id"], &event["output_index"])?;
                 self.arguments.entry(index).or_default().push_str(&string_or_empty(&event["delta"]));
+                self.preview_index = Some(index);
             }
             "response.output_item.done" => {
                 let item = &event["item"];
@@ -210,6 +217,8 @@ impl ResponsesSseParser {
         }
         Ok(chunks)
     }
+
+    pub(crate) fn summary_started(&self) -> bool { self.summary_started }
 
     /// Whether a `response.completed` event has been received.
     pub fn is_completed(&self) -> bool {
@@ -263,6 +272,7 @@ impl ResponsesSseParser {
         }
         let name = value_or(&item["name"], &Value::Null);
         self.tool_names.push(string_or_empty(name));
+        self.tool_ids.push(string_or_empty(&item["call_id"]));
         chat_delta(json!({
             "tool_calls": [{
                 "index": index,
@@ -274,6 +284,18 @@ impl ResponsesSseParser {
     }
 
     pub(crate) fn refusal(&self) -> &str { &self.refusal }
+
+    /// Display-only accumulated arguments. Formal chunks still pass through
+    /// sanitization at completion and must not concatenate this preview.
+    pub(crate) fn tool_preview(&self) -> Option<crate::chat::ToolCallDelta<'_>> {
+        let index = self.preview_index?;
+        Some(crate::chat::ToolCallDelta {
+            index: index as u64,
+            id: self.tool_ids.get(index)?,
+            name: self.tool_names.get(index)?,
+            arguments: self.arguments.get(&index)?,
+        })
+    }
 
     fn invalid_call(&mut self, message: &str) -> ResponsesApiError {
         let error = ResponsesApiError { code: Some("malformed_tool_call".into()), message: message.into() };

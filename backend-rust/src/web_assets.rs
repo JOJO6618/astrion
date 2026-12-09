@@ -69,6 +69,7 @@ impl WebAssets {
             .route("/settings/{*section}", page(Page::Main))
             .route("/git", page(Page::Main))
             .route("/schedules", page(Page::Main))
+            .route("/asta", page(Page::Main))
             .route("/workflows", page(Page::Main))
             .route("/workflow/{*name}", page(Page::Main))
             .route("/terminal", page(Page::Terminal))
@@ -160,7 +161,8 @@ async fn conversation(
     session: Option<Extension<BrowserSession>>,
 ) -> Response {
     let id = id.strip_prefix("conv_").unwrap_or(&id);
-    let valid = match id.strip_prefix("import_") {
+    let hex_id = id.strip_prefix("import_").or_else(|| id.strip_prefix("asta_dispatch_"));
+    let valid = match hex_id {
         Some(hash) => hash.len() == 32 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
         None => id.len() == 19 && id.bytes().enumerate().all(|(index, byte)| match index {
             8 | 15 => byte == b'_',

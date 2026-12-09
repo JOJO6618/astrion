@@ -195,8 +195,9 @@ ipcMain.handle('shell:browser-panel-states', (event) => fromChrome(event) ? Obje
  *  否则切换内嵌面板。tab/view 由调用方按可信 sender / chrome active key 解析；
  *  独立窗口按已验证资料的 owner 精确匹配，isCurrent 拦截异步验证期间的 active/placement 变化。 */
 async function toggleBrowserForTab(tab, view, isCurrent, toggleEmbedded) {
-  if (!tab || (tab.kind !== 'conv' && tab.kind !== 'new')) return false;
-  if (!nativeBrowser) return false;
+  if (!nativeBrowser || !tab) return false;
+  const astaPage = tab.kind === 'page' && tab.page_type === 'asta';
+  if (!astaPage && tab.kind !== 'conv' && tab.kind !== 'new') return false;
   let focused = false;
   try {
     focused = await nativeBrowser.focusPopoutForTab(tab, view, isCurrent);
@@ -333,7 +334,7 @@ export function focusMainWindow(route = '') {
   // Dock 点击（activate）/ 快捷对话的「打开桌面端」如果在这里把窗口拉回来，
   // ShipIt 就会判定仍有实例在运行并放弃本次安装。
   if (isUpdaterInstalling()) return;
-  const target = ['/settings/quick-chat', '/schedules'].includes(route) ? route : '';
+  const target = ['/settings/quick-chat', '/schedules', '/asta'].includes(route) ? route : '';
   if (!backendPort) {
     if (target || pendingMainRoute === null) pendingMainRoute = target;
     if (!startupView?.loaded) return;

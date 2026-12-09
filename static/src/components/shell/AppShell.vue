@@ -18,6 +18,7 @@
 <script setup lang="ts">
 import { browserLocation } from '@/utils/browserLocation';
 import { computed, onMounted } from 'vue';
+import { useAstaNotifications } from '@/composables/useAstaNotifications';
 import { useScheduleNotifications } from '@/composables/useScheduleNotifications';
 import ConfirmDialog from '@/components/shell/ConfirmDialog.vue';
 import EasterEggOverlay from '@/components/shell/EasterEggOverlay.vue';
@@ -30,6 +31,7 @@ import { useNativeBrowserStore, nativeBrowserAvailable } from '@/stores/nativeBr
 import { shellBridge } from '@/stores/conversationTabs';
 import { browserConversationPage } from '@/components/browser/browserScope';
 useScheduleNotifications();
+useAstaNotifications();
 onMounted(() => {
   document.getElementById('initial-conversation-opening')?.remove();
   const ready = shellBridge()?.initialContentReady;

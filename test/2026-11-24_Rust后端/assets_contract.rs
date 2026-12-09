@@ -691,6 +691,7 @@ async fn browser_auth_and_personalization_persist_language_and_split_settings() 
     let initial: Value = initial.json().await.unwrap();
     assert_eq!(initial["data"]["ui_locale"], "zh-CN");
     assert_eq!(initial["data"]["theme"], "dark");
+    assert_eq!(initial["data"]["reply_language"], "auto");
     assert_eq!(initial["data"]["self_identify"], "Saved assistant");
     assert_eq!(initial["data"]["user_name"], "Saved user");
     assert_eq!(initial["data"]["profession"], "Saved role");
@@ -716,12 +717,16 @@ async fn browser_auth_and_personalization_persist_language_and_split_settings() 
         .await
         .unwrap();
     assert_eq!(csrf_denied.status(), StatusCode::FORBIDDEN);
-    let updated = write(json!({"ui_locale":"en-US", "enabled_skills":[], "search_provider":" EXA ",
+    let updated = write(json!({"ui_locale":"en-US", "reply_language":"zh-hant", "enabled_skills":[], "search_provider":" EXA ",
         "exa_api_key":"synthetic-exa", "show_git_status_bar": false, "chat_default_thinking_mode": false,
         "unknown_field":"ignore", "considerations":[" one ", "two"], "recent_conversations_prompt_limit": 100}))
         .send().await.unwrap();
     assert_eq!(updated.status(), StatusCode::OK);
     let updated: Value = updated.json().await.unwrap();
+    assert_eq!(updated["data"]["reply_language"], "zh-Hant");
+    assert_eq!(write(json!({"reply_language":"invalid value"})).send().await.unwrap().status(), StatusCode::BAD_REQUEST);
+    let reloaded: Value = read().send().await.unwrap().json().await.unwrap();
+    assert_eq!(reloaded["data"]["reply_language"], "zh-Hant");
     assert_eq!(updated["data"]["considerations"], "one\ntwo");
     assert_eq!(updated["data"]["recent_conversations_prompt_limit"], 30);
     assert_eq!(updated["data"]["theme"], "dark");

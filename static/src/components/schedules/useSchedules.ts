@@ -1,9 +1,20 @@
 // 定时任务页面的数据层：后端计划库是唯一权威；页面只保存每个计划的本地草稿。
+export type ScheduleKind = 'workspace' | 'asta';
+
+export interface ScheduleSubAgent {
+  workspace_id: string;
+  access_level: 'workspace_readonly' | 'workspace_write';
+  browser_enabled: boolean;
+}
+
 export interface ScheduleDefinition {
   schema_version: number;
+  executor?: 'asta' | 'sub_agent';
+  sub_agent?: ScheduleSubAgent;
   id?: string;
   revision?: number;
   name: string;
+  description?: string;
   message: string;
   enabled: boolean;
   schedule: {
@@ -41,6 +52,7 @@ export interface ScheduleRun {
   schedule_id: string;
   state: string;
   conversation_id: string | null;
+  definition?: ScheduleDefinition;
   reason: string | null;
   summary: string | null;
   scheduled_for: string;
@@ -120,18 +132,62 @@ export function localTimezone() {
   }
 }
 
-export function newDefinition(name: string, workspace: string): ScheduleDefinition {
+export function newDefinition(
+  name: string,
+  workspace: string,
+  kind: ScheduleKind = 'workspace'
+): ScheduleDefinition {
+  const personal = kind === 'asta';
   return {
     schema_version: 1,
+    ...(personal ? { executor: 'asta' } : {}),
     name,
     message: '',
     enabled: false,
     schedule: { type: 'daily', timezone: localTimezone(), times: ['09:00'] },
-    target: { workspace_id: workspace, conversation: { mode: 'new' } },
+    target: { workspace_id: personal ? '' : workspace, conversation: { mode: 'new' } },
     configuration: { mode: 'inherit' },
     goal: { mode: 'off' },
-    policies: { busy: 'skip', missed: 'skip', approval_timeout_seconds: 3600 },
-    notifications: { enabled: true }
+    policies: {
+      busy: personal ? 'merge' : 'skip',
+      missed: personal ? 'latest' : 'skip',
+      approval_timeout_seconds: 3600
+    },
+    notifications: { enabled: !personal }
+  };
+}
+
+export function scheduleWorkspace(definition: ScheduleDefinition): string {
+  if (!definition.executor) return definition.target.workspace_id;
+  return definition.executor === 'sub_agent' ? definition.sub_agent?.workspace_id || '' : '';
+}
+
+export function scheduleInput(definition: ScheduleDefinition): Partial<ScheduleDefinition> {
+  if (!definition.executor) return definition;
+  const {
+    schema_version,
+    id,
+    revision,
+    name,
+    description,
+    message,
+    enabled,
+    schedule,
+    executor,
+    policies
+  } = definition;
+  return {
+    schema_version,
+    id,
+    revision,
+    name,
+    description,
+    message,
+    enabled,
+    schedule,
+    executor,
+    policies,
+    ...(executor === 'sub_agent' ? { sub_agent: definition.sub_agent } : {})
   };
 }
 
@@ -141,7 +197,7 @@ export const cloneDefinition = (value: ScheduleDefinition): ScheduleDefinition =
 export const sameDefinition = (
   a: ScheduleDefinition | undefined,
   b: ScheduleDefinition | undefined
-) => JSON.stringify(a) === JSON.stringify(b);
+) => JSON.stringify(a && scheduleInput(a)) === JSON.stringify(b && scheduleInput(b));
 
 export function downloadText(text: string, filename: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/yaml;charset=utf-8' }));

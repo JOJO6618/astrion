@@ -390,6 +390,7 @@ impl RuntimeScheduleAdapter {
 
 impl ScheduleAdapter for RuntimeScheduleAdapter {
     fn validate(&self, definition: &Value, principal: &Value) -> Result<Option<Value>> {
+        if definition.get("executor").is_some(){return self.runtime.validate_asta_schedule(definition).map(|_|Some(json!({"asta":true}))).map_err(ScheduleError::invalid);}
         self.resolve(definition, principal)
             .map(|(_, snapshot, _, _)| {
                 (definition["target"]["conversation"]["mode"] == "new").then_some(snapshot)
@@ -397,10 +398,12 @@ impl ScheduleAdapter for RuntimeScheduleAdapter {
     }
 
     fn agent_settings(&self, definition: &Value, principal: &Value) -> Result<Value> {
+        if definition.get("executor").is_some(){self.runtime.validate_asta_schedule(definition).map_err(ScheduleError::invalid)?;return Ok(json!({"permission_mode":"unrestricted","execution_mode":"sandbox","network_permission":"full"}));}
         self.resolve(definition, principal).map(|(_,settings,_,_)| settings)
     }
 
     fn check_dispatch(&self, definition: &Value, principal: &Value) -> Result<()> {
+        if definition.get("executor").is_some(){return self.runtime.validate_asta_schedule(definition).map_err(ScheduleError::unavailable);}
         match self.resolve(definition, principal) {
             Err(error) if defer_error(&error) => Err(error),
             // An invalid conversation or model should produce a normal failed run when due.
@@ -409,6 +412,7 @@ impl ScheduleAdapter for RuntimeScheduleAdapter {
     }
 
     fn start(&self, request: &ScheduleInvocation) -> std::result::Result<Admission, StartError> {
+        if request.definition.get("executor").is_some(){return self.runtime.start_asta_schedule(request);}
         let definition = &request.definition;
         let (workspace, snapshot, model, saved_metadata) = self
             .resolve(definition, &request.principal)
@@ -507,7 +511,15 @@ impl ScheduleAdapter for RuntimeScheduleAdapter {
         })
     }
 
+    fn recover(&self, request: &ScheduleInvocation) -> Result<()> {
+        if request.definition.get("executor").is_some() {
+            self.runtime.recover_asta_schedule(request).map_err(ScheduleError::storage)?;
+        }
+        Ok(())
+    }
+
     fn observe(&self, request: &ScheduleInvocation, admission: &Admission) -> Result<Observation> {
+        if request.definition.get("executor").is_some(){return self.runtime.observe_asta_schedule(request,admission).map_err(ScheduleError::storage);}
         let workspace = self.scope(&request.definition, &request.principal)?;
         let mut observed = self
             .runtime
@@ -524,6 +536,7 @@ impl ScheduleAdapter for RuntimeScheduleAdapter {
     }
 
     fn cancel(&self, request: &ScheduleInvocation, admission: &Admission) -> Result<()> {
+        if request.definition.get("executor").is_some(){return self.runtime.cancel_asta_schedule(request,admission).map_err(ScheduleError::storage);}
         let workspace = self.scope(&request.definition, &request.principal)?;
         self.runtime
             .cancel_scheduled_task(&workspace, &admission.conversation_id, &admission.task_id)

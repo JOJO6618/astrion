@@ -72,13 +72,32 @@ async fn enqueue(
         }
     };
     let result = tokio::task::spawn_blocking(move || {
-        let mut item = guidance_item(&payload)?;
-        let mut store = runtime.store()?;
-        verify_workspace_binding(&store, principal.workspace_id(), Some(&workspace.path))?;
+        if principal.workspace_id()!=workspace.id { return Err(RuntimeError::new(403,"Guidance workspace mismatch")); }
+        runtime.enqueue_guidance(&workspace,&id,&payload,None)
+    }).await;
+    match result {
+        Ok(Ok(body)) => (StatusCode::OK, Json(body)),
+        Ok(Err(error)) => failed(error),
+        Err(_) => failed(RuntimeError::new(500, "Runtime operation interrupted")),
+    }
+}
+
+impl Runtime {
+    pub(crate) fn enqueue_guidance(&self,workspace:&RegisteredWorkspace,id:&str,payload:&Value,
+        identity:Option<(&str,Option<&str>)>)->Result<Value,RuntimeError> {
+        let mut item = guidance_item(payload)?;
+        if let Some((id,source))=identity {
+            item["id"]=json!(id);
+            item["source"]=json!(if source.is_some(){"asta_notice"}else{"asta_human"});
+            item["host_source"]=json!(source);
+            if payload["message"].as_str().is_some_and(|text|!text.trim().is_empty()){item["text"]=payload["message"].clone();}
+        }
+        let mut store = self.store()?;
+        verify_workspace_binding(&store, &workspace.id, Some(&workspace.path))?;
         let task = store
             .tasks
-            .get(&id)
-            .filter(|task| task.workspace_id == principal.workspace_id())
+            .get(id)
+            .filter(|task| task.workspace_id == workspace.id)
             .ok_or_else(RuntimeError::task_not_found)?;
         if task.status != Status::Running
             || task.cancel_requested
@@ -97,7 +116,7 @@ async fn enqueue(
         }
         let immediate = crate::web_assets::personalization::immediate_guidance(&store.data_dir)
             .map_err(RuntimeError::storage)?;
-        if has_attachments(&item) && runtime.attachments_are_local_only(&task.workspace_id, &task.conversation_id)? {
+        if has_attachments(&item) && self.attachments_are_local_only(&task.workspace_id, &task.conversation_id)? {
             item["local_attachments_only"] = json!(true);
             item["media_paths_only"] = json!(true);
         }
@@ -116,22 +135,17 @@ async fn enqueue(
         };
         item["ultra_selected"] = json!(selected);
         let queued = ensure_array(&mut state["guidance"]);
+        if queued.iter().any(|previous|previous["id"]==item["id"]) {return Ok(json!({"success":true,"duplicate":true}));}
         queued.push(item);
         let count = task.guidance_count + 1;
         db.set_field(&task.conversation_id,"metadata",QUEUE,&state).map_err(RuntimeError::storage)?;
-        let task = store.tasks.get_mut(&id).expect("task is locked");
+        let task = store.tasks.get_mut(id).expect("task is locked");
         task.guidance_count = count;
         if immediate {
             task.guidance_interrupt.cancel();
         }
         task.updated_at = now();
         Ok(json!({"success":true,"data":{"task_id":id,"queued_count":count}}))
-    })
-    .await;
-    match result {
-        Ok(Ok(body)) => (StatusCode::OK, Json(body)),
-        Ok(Err(error)) => failed(error),
-        Err(_) => failed(RuntimeError::new(500, "Runtime operation interrupted")),
     }
 }
 
@@ -427,8 +441,9 @@ pub(super) fn finish(
     };
     messages.extend(notices.iter().cloned());
     let main_task = task.kind == "chat";
-    if main_task || has_queue || !messages.is_empty() {
+    if task.asta || main_task || has_queue || !messages.is_empty() {
         store.append_with_metadata(&task.workspace_id, &task.conversation_id, messages, ts, None, None, speed, |meta| {
+            if task.asta {meta["asta_active_task"]=Value::Null;}
             if main_task {
                 crate::conversation_idle::record_finish(meta, ts);
             }
@@ -499,15 +514,20 @@ pub(super) fn consume(
             durable.push(item["notice"].clone());
             continue;
         }
-        let text = item
-            .as_str()
-            .or_else(|| item["text"].as_str())
-            .unwrap_or_default()
-            .trim();
-        if text.is_empty() {
-            continue;
-        }
-        let user = runtime_message("guidance", text, "chat");
+        let raw_text = item.as_str().or_else(||item["text"].as_str()).unwrap_or_default();
+        let asta=matches!(item["source"].as_str(),Some("asta_human"|"asta_notice"));
+        let text=if asta {raw_text}else{raw_text.trim()};
+        if text.trim().is_empty() {continue;}
+        let user = if asta {
+            json!({"message_id":item["id"],"role":"user","content":text,
+                "metadata":if item["source"]=="asta_human" {json!({"asta_user":true})}
+                    else {json!({
+                        "source":item["host_source"],
+                        "runtime_injected":true,
+                        "is_auto_generated":true,
+                        "starts_work":false,
+                    })}})
+        }else{runtime_message("guidance", text, "chat")};
         durable.extend(attachment_messages(&mut media, user, item, local_only)?);
         if let Some(selected) = item["ultra_selected"].as_bool()
             && let Some(notice) = super::ultra::apply(&mut effective, selected)

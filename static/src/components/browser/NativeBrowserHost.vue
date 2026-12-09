@@ -1,5 +1,6 @@
 <template><BrowserPanel v-if="available && store.open && conversationPage" ref="panel" /></template>
 <script setup lang="ts">
+import { useAstaStore } from '@/stores/asta';
 import { browserLocation } from '@/utils/browserLocation';
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useNativeBrowserStore, nativeBrowserAvailable } from '@/stores/nativeBrowser';
@@ -16,7 +17,8 @@ const store = useNativeBrowserStore(),
   navigation = useConversationTabsStore();
 const panel = ref<InstanceType<typeof BrowserPanel> | null>(null);
 const conversationPage = computed(() => browserConversationPage(browserLocation.pathname));
-const scope = computed(() => browserScopeForNavigation(navigation, browserLocation.pathname));
+const asta = useAstaStore();
+const scope = computed(() => browserScopeForNavigation(navigation, browserLocation.pathname, asta.snapshot));
 watch(
   [() => store.open, () => JSON.stringify(scope.value)],
   () => {

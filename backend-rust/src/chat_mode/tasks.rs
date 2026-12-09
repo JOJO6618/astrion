@@ -475,9 +475,11 @@ impl ChatMode {
                     .complete_with_updates(&messages, &tools, &mut RoundBudget::default(), |update| {
                         let delta = match update {
                             StreamDelta::ContentBlock(block) => { thinking.select(block); return; }
-                            StreamDelta::Thinking(delta) => { let _ = thinking.push(delta); return; }
+                            StreamDelta::Thinking(delta) | StreamDelta::NativeSummaryThinking(delta) => { let _ = thinking.push(delta); return; }
+                            StreamDelta::NativeThinkingStart => return,
                             StreamDelta::NativeSummary(summary) => { thinking.native_summary(summary); return; }
                             StreamDelta::Usage(value) => { streamed_usage = Some(value.clone()); return; }
+                            StreamDelta::ToolCallPreview(_) => return,
                             StreamDelta::ToolCall(update) => {
                                 let events = tool_stream.push(update);
                                 tool_started |= !events.is_empty();

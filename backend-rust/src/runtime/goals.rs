@@ -214,6 +214,7 @@ impl Runtime {
             outcome = Outcome::Failed(GoalFailure::from_message(&error.message));
             let _ = store.finish_with_activity(id, Err(error.message), running);
         }
+        if let Some(service)=self.asta_service(){if let Err(error)=service.task_finished(&store,id){eprintln!("Asta task receipt: {error}");}}
         if store.shutting_down { return None; }
         let (run, workspace_id, approval) = assignment?;
         let finished = match self.goals.finish(&run, outcome) {
@@ -243,6 +244,7 @@ impl Runtime {
         let remote_host = self.remote_host.clone();
         let personalization = self.personalization.clone();
         let schedules = self.schedules.clone();
+        let asta = self.asta.clone();
         move || {
             let result = (|| -> Result<(), RuntimeError> {
                 let Some(owner) = store.upgrade() else { return Ok(()) };
@@ -259,6 +261,7 @@ impl Runtime {
                         remote_host: remote_host.clone(),
                         personalization: personalization.clone(),
                         schedules: schedules.clone(),
+                        asta: asta.clone(),
                     };
                     match runtime.recover_goal(&workspace_id, &project_path, ticket, model.clone(), approval.clone()) {
                         Ok(()) => Dispatch::Started,

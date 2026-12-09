@@ -529,6 +529,9 @@ fn public_state(state: State, lookup: &Lookup) -> Value {
                 }
             }
             let mut tab = json!(tab);
+            if tab["page_type"]=="asta"&&let Some((workspace,conversation))=lookup.app.runtime.assistant_identity(){
+                tab["browser_scope"]=json!({"mode":"agent","workspace":workspace,"conversation":conversation});
+            }
             tab["running"] = json!(running);
             tab["awaiting_human_approval"] = json!(approval);
             tab["awaiting_user_answer"] = json!(question);
