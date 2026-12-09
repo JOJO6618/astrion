@@ -447,6 +447,14 @@ impl Runtime {
             messages.push(json!({"role":"user","message_id":Uuid::new_v4().to_string(),"timestamp":stamp,
                 "content":format!("请依据下方摘要与运行时状态继续工作。\n\n压缩记录文件：{path}\n\n本次压缩摘要：\n{summary}\n\n当前运行时状态：\n{state}"),
                 "metadata":{"message_source":"compression_handoff"}}));
+            if let Some(mut notice) = self.goals.restoration_prompt(&id).map_err(|error| error.message)?
+                && !messages.iter().any(|message| message["metadata"]["deep_compacted"] != true
+                    && message["metadata"]["source"] == "goal_prompt" && message["content"] == notice["content"])
+            {
+                notice["message_id"] = json!(Uuid::new_v4().to_string());
+                notice["timestamp"] = json!(stamp);
+                messages.push(notice);
+            }
             let count = messages.len();
             let record = json!({"count":round,"compact_file":path,"created_at":stamp,"source_conversation_id":id,"compressed_conversation_id":id,"user_inputs_before":inputs.len(),"summary":summary});
             let mut records = previous_records;
