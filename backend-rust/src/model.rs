@@ -54,23 +54,28 @@ pub async fn complete_with_options(
     options: &RequestOptions,
     mut on_text: impl FnMut(&str),
 ) -> Result<Completion, String> {
-    complete_with_updates(endpoint, api_key, model, messages, tools, options, |delta| {
+    complete_with_updates(endpoint, api_key, model, messages, tools, options, None, |delta| {
         if let StreamDelta::Text(text) = delta { on_text(text); }
     }).await
 }
 
 pub(crate) async fn complete_with_updates(
     endpoint: &str, api_key: Option<&str>, model: &str, messages: &[Value], tools: &[Value],
-    options: &RequestOptions, on_delta: impl FnMut(StreamDelta<'_>),
+    options: &RequestOptions, budget: Option<(&mut RoundBudget, u64)>, on_delta: impl FnMut(StreamDelta<'_>),
 ) -> Result<Completion, String> {
     if let Ok(mut url) = Url::parse(endpoint)
         && url.path().trim_end_matches('/').rsplit('/').next() == Some("responses")
     {
         url.set_fragment(None);
-        return complete_responses(&url, api_key, model, messages, tools, options, on_delta).await;
+        return complete_responses(&url, api_key, model, messages, tools, options, budget, on_delta).await;
     }
+    let bounded = budget.map(|(budget, window)| {
+        let mut options = options.clone();
+        budget.apply_chat(&mut options, window, messages, tools);
+        options
+    });
     let history = chat_history(messages);
-    chat::complete_with_updates(endpoint, api_key, model, &history, tools, options, on_delta).await
+    chat::complete_with_updates(endpoint, api_key, model, &history, tools, bounded.as_ref().unwrap_or(options), on_delta).await
 }
 
 async fn complete_responses(
@@ -80,6 +85,7 @@ async fn complete_responses(
     messages: &[Value],
     tools: &[Value],
     options: &RequestOptions,
+    budget: Option<(&mut RoundBudget, u64)>,
     on_delta: impl FnMut(StreamDelta<'_>),
 ) -> Result<Completion, String> {
     let headers = chat::request_headers(&options.headers)?;
@@ -97,6 +103,7 @@ async fn complete_responses(
     });
     let mut body = build_responses_body(request);
     chat::apply_extra_params(&mut body, &options.extra_params);
+    budget::apply_responses_limits(&mut body, budget);
     let response = chat::post_sse(endpoint.as_str(), api_key, &body, "Responses", headers).await?;
     collect_responses(response, tools, connection, on_delta).await
 }
