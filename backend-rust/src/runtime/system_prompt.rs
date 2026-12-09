@@ -1,6 +1,8 @@
 //! The complete initial Agent system is persisted with the first admitted turn.
 
 mod sections;
+pub use sections::asta_personalization_prompt;
+pub(super) use sections::start_time;
 pub(crate) use sections::personalization as personalization_prompt;
 
 /// 运行期模式切换通知复用同一份段落渲染，避免与首次冻结的系统提示词规则漂移。
@@ -56,6 +58,10 @@ pub(super) fn freeze(
         .ok_or_else(|| RuntimeError::bad_request("Invalid conversation metadata"))?;
     let prefix = model.subscription.as_ref().map_or("", |request| request.instructions.as_str());
     freeze_metadata(metadata, prefix, |metadata| {
+        if metadata.get("asta")==Some(&Value::Bool(true)) {
+            let service=runtime.asta_service().ok_or_else(||RuntimeError::storage("Asta service is unavailable"))?;
+            return super::asta::prompt::build(&service,metadata,model,&created_at);
+        }
         let root = &store.workspaces[workspace_id];
         let knowledge = Knowledge::open(root, &store.data_dir).map_err(RuntimeError::storage)?;
         let preferences = metadata.get("custom_personalization_config")

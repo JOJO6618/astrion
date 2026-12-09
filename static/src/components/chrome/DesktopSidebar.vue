@@ -37,6 +37,7 @@
       @rename-workspace="renameWorkspace"
       @open-workflows="openPage('/workflows')"
       @open-schedules="openPage('/schedules')"
+      @open-asta="openPage('/asta')"
       @open-git="openGit"
     />
   </div>

@@ -256,7 +256,7 @@ impl SubAgents {
         record: &mut Value,
         context: &mut Context,
     ) -> Result<Option<ChildScope>, String> {
-        if record["rust_worktree"]["mode"] == "independent" {
+        if record["asta_owner"]==true || record["rust_worktree"]["mode"] == "independent" {
             return Ok(None);
         }
         let metadata = self.parent_worktree(parent)?;

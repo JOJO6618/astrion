@@ -134,6 +134,9 @@ impl SubAgents {
 
 pub(super) fn notice_queue<'a>(doc: &'a Value, parent: &Parent) -> Option<&'a Vec<Value>> {
     let state = &doc["states"][&parent.conversation_id];
+    if state["asta_owner"]==true {
+        return state["pending_master_messages"].as_array();
+    }
     if let Some(root) = state["rust_workspace_root"].as_str() {
         if !super::same_path(Path::new(root), &parent.root) { return None; }
     } else {

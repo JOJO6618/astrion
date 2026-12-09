@@ -71,6 +71,8 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'agents',
     titleKey: 'settings.groupAgents',
     items: [
+      { id: 'asta', labelKey: 'asta.title', icon: 'asta' },
+      { id: 'dream', labelKey: 'dream.title', icon: 'dream' },
       { id: 'sub-agents', labelKey: 'settings.navSubAgents', icon: 'sub-agents' },
       { id: 'review-agents', labelKey: 'settings.navReviewAgents', icon: 'review-agents' }
     ]
@@ -99,6 +101,8 @@ export const SECTION_TITLE_KEYS: Record<SettingsSection, string> = {
   browser: 'settings.browserTitle',
   'sub-agents': 'settings.subAgentsTitle',
   'review-agents': 'settings.reviewAgentsTitle',
+  dream: 'dream.title',
+  asta: 'asta.title',
   appearance: 'settings.appearanceTitle'
 };
 
@@ -118,6 +122,7 @@ const entries = (section: SettingsSection, list: Array<string | [string, string]
 const P = 'personalization.';
 
 const SEARCH_ENTRIES: SearchEntry[] = [
+  ...entries('dream', ['dream.enabled', 'dream.nightlyTime', 'dream.groupModel', 'dream.summaryModel', 'dream.sources']),
   ...entries('model-pref', [
     `${P}defaultModelTitle`,
     `${P}defaultThinkingModeTitle`,
@@ -133,6 +138,7 @@ const SEARCH_ENTRIES: SearchEntry[] = [
   ]),
   ...entries('personalization', [
     [`${P}preferencesTitle`, `${P}preferencesDesc`],
+    [`${P}replyLanguageTitle`, `${P}replyLanguageDesc`],
     [`${P}selfIdentifyTitle`, `${P}selfIdentifyDesc`],
     [`${P}userNameTitle`, `${P}userNameDesc`],
     [`${P}professionTitle`, `${P}professionDesc`],

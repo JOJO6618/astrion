@@ -298,7 +298,7 @@ impl WorkspaceSource {
 impl WorkspaceIndex {
     fn permits(&self, scope: &BrowserScope) -> bool {
         match scope.0 {
-            BrowserKind::Agent => self.registered.contains(&scope.1),
+            BrowserKind::Agent => scope.1=="asta" || self.registered.contains(&scope.1),
             BrowserKind::Chat => scope.1.is_empty(),
         }
     }
@@ -534,12 +534,13 @@ impl BrowserRuntime for RuntimeQueries {
                 )
             })
             .collect();
+        let assistant=self.runtime.assistant_identity();
         let mut directories = BTreeMap::new();
         Ok(owners
             .iter()
             .map(|scope| {
                 let BrowserScope(kind, workspace, id) = scope;
-                let exists = if !id.starts_with("conv_") {
+                let exists = if assistant.as_ref().is_some_and(|(saved_workspace,saved_id)|workspace==saved_workspace&&id==saved_id){Some(true)}else if !id.starts_with("conv_") {
                     Some(true)
                 } else if id == "conv_" || !valid_id(id, 185) {
                     None
@@ -593,11 +594,13 @@ impl RuntimeQueries {
             Err(error) => return Err(error),
         };
         let document: Value = serde_json::from_slice(&bytes)?;
+        let assistant=self.runtime.assistant_identity();
         Ok(document["host"]["tabs"]
             .as_array()
             .into_iter()
             .flatten()
             .filter_map(|tab| {
+                if tab["kind"]=="page"&&tab["page_type"]=="asta"{return assistant.as_ref().map(|(workspace,conversation)|BrowserScope(BrowserKind::Agent,workspace.clone(),conversation.clone()));}
                 if !matches!(tab["kind"].as_str(), Some("conv" | "new")) {
                     return None;
                 }

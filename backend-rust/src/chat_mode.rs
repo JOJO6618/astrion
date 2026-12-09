@@ -13,7 +13,7 @@ mod duplicate;
 mod handoff;
 mod media;
 mod media_gc;
-mod media_http;
+pub(crate) mod media_http;
 mod memory;
 mod model;
 mod routes;

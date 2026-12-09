@@ -490,3 +490,8 @@ async fn conversation_bootstrap(
 #[cfg(test)]
 #[path = "../../../test/2026-11-24_Rust后端/web_status_contract.rs"]
 mod tests;
+
+/// Resolve exactly the settings shown by the manual new-conversation page.
+pub(crate) fn new_agent_defaults(data:&std::path::Path,catalog:&crate::catalog::Catalog)->Value {
+    Personalization::load(data).draft_settings(catalog,&Value::Null)
+}

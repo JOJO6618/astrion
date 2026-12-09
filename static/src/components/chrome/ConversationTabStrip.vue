@@ -52,11 +52,12 @@
         >
           <i class="foot foot-l"></i><i class="foot foot-r"></i>
           <span
-            v-if="tab.kind === 'page'"
+            v-if="tab.kind === 'page' && tab.pageType !== 'asta'"
             class="tab-icon"
             :style="pageIconStyle(tab)"
             aria-hidden="true"
           ></span>
+          <AstaActor v-if="tab.pageType === 'asta' && asta.snapshot" class="asta-tab-portrait" :appearance="asta.snapshot.settings.appearance" portrait />
           <span v-if="statusOf(tab)" class="tab-status" :class="statusOf(tab)"></span>
           <span class="tab-title">{{ titleOf(tab) }}</span>
           <button
@@ -71,6 +72,7 @@
         </div>
       </div>
     </div>
+    <button v-if="astaBrowser" class="chrome-icon asta-browser-toggle" :aria-label="t('asta.browser')" @click="desktopSidebarBridge()?.toggleBrowserPanel?.(tabsStore.activeKey)"><span class="settings-icon" :style="iconSrcStyle('browser')" aria-hidden="true"></span></button>
     <div v-if="isWindows" class="window-controls">
       <button
         class="wc-btn"
@@ -109,6 +111,9 @@
 // Independent chrome view. Server commands own structure; animations only project presentation.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
+import { useAstaStore } from '@/stores/asta';
+import AstaActor from '@/components/asta/AstaActor.vue';
+import { desktopSidebarBridge, hasDesktopBrowserPanel } from './desktopSidebarBridge';
 import { t } from '@/locales';
 import { iconSrcStyle, type IconKey } from '@/utils/icons';
 import { isWindowsDesktopShell } from '@/utils/desktopPlatform';
@@ -126,9 +131,14 @@ import {
 } from './tabReorder';
 
 const tabsStore = useConversationTabsStore();
+const asta = useAstaStore();
+const astaBrowser = computed(() => hasDesktopBrowserPanel() && tabsStore.activeTab?.pageType === 'asta');
+let astaTimer: ReturnType<typeof setInterval> | undefined;
+function loadAsta() { if (tabsStore.tabs.some(tab => tab.pageType === 'asta')) void asta.load(); }
 const { activeKey } = storeToRefs(tabsStore);
 const settingsIconStyle = iconSrcStyle('settings');
 const PAGE_ICONS: Record<string, IconKey> = {
+  asta: 'asta',
   settings: 'settings',
   workflows: 'workflow',
   git: 'gitBranch',
@@ -204,6 +214,7 @@ watch(activeKey, (key) => {
 });
 function titleOf(tab: ConversationTab): string {
   if (tab.kind === 'page') {
+    if (tab.pageType === 'asta') return asta.snapshot?.name || 'Asta';
     if (tab.pageType === 'workflows') return t('appUi.tabStripPageWorkflows');
     if (tab.pageType === 'schedules') return t('appUi.tabStripPageSchedules');
     if (tab.pageType === 'git')
@@ -575,6 +586,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
+  loadAsta(); astaTimer = setInterval(loadAsta, 3000);
   if (isWindows) {
     void syncWindowState();
     windowStateTimer = window.setInterval(syncWindowState, 1000);
@@ -583,7 +595,7 @@ onMounted(() => {
   sidebarPollTimer = window.setInterval(syncSidebarState, 150);
 });
 onBeforeUnmount(() => {
-  disposed = true;
+  disposed = true; clearInterval(astaTimer);
   closeTimers.forEach((timer) => window.clearTimeout(timer));
   closeTimers.clear();
   window.removeEventListener('keydown', onKeydown);
@@ -593,3 +605,18 @@ onBeforeUnmount(() => {
   endDrag();
 });
 </script>
+
+<style scoped>
+.tab .asta-tab-portrait {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.tab .asta-tab-portrait :deep(img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+</style>

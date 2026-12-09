@@ -8,6 +8,14 @@ const RETRY_DELAY: Duration = Duration::from_secs(10);
 pub(crate) const EMPTY_REPLY: &str = "Model returned no final text, tool call, or refusal";
 pub(crate) const MALFORMED_CALL: &str = "Malformed model tool call: ";
 
+/// Configuration, authorization and exhausted-account errors warrant another
+/// configured model; temporary transport/rate-limit errors keep normal retries.
+pub(crate) fn unavailable(error: &str) -> bool {
+    let error = error.to_lowercase();
+    ["http 401", "http 403", "http 404", "model_not_found", "invalid_api_key",
+        "insufficient_quota", "account_deactivated"].iter().any(|marker| error.contains(marker))
+}
+
 fn empty_output(error: &str) -> bool {
     matches!(error, EMPTY_REPLY | "Chat Completions ended with no assistant output or finish reason")
 }

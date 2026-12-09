@@ -12,6 +12,9 @@ export default {
   logoutTitle: '退出登录',
 
   // ── 个性化 ──
+  replyLanguageTitle: '回复语言',
+  replyLanguageDesc: '自动检测时跟随你的用语，首次主动问候使用电脑语言。',
+  replyLanguageAuto: '自动检测',
   preferencesTitle: '启用个性化提示',
   preferencesDesc: '让智能体在对话中使用下方的偏好设置',
   selfIdentifyTitle: 'AI 智能体自称',

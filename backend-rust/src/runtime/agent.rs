@@ -26,6 +26,7 @@ pub(super) async fn run(
 ) -> Result<Vec<Value>, String> {
     let thinking = super::thinking_auxiliary::ThinkingWork::for_task(runtime, task_id, &model);
     let result = run_inner(runtime, task_id, model, messages, tools, billing_scope, saved_context_tokens, thinking.as_ref()).await;
+    if tools.is_asta() && let Some(service)=runtime.asta_service(){service.close_streams(task_id)?;}
     if result.is_ok() && let Some(thinking) = &thinking { thinking.finish().await; }
     result
 }
@@ -70,17 +71,20 @@ async fn run_inner(
     let mut rounds: u64 = 0;
     let mut batch_sequence = 0;
     let mut before_first_request = true;
+    let mut asta_sent_batch = false;
+    let mut asta_end_turn = false;
     'round: loop {
+        let prior_message_count = messages.len();
+        if tools.is_asta() && let Some(service)=runtime.asta_service(){service.close_streams(task_id)?;}
         let (interrupt, guidance) = runtime.consume_interrupted_guidance(task_id, None)?;
         messages.extend(guidance);
         rounds += 1;
         if workflow {
             messages.extend(runtime.take_remote_notices(task_id)?);
-            runtime.queue_auto_compression(task_id)?;
-            let preserve_input = std::mem::take(&mut before_first_request);
-            if let Some(compacted) = runtime.compress_turn(task_id, &model, preserve_input).await? {
-                messages = compacted;
-                budget = RoundBudget::new(None);
+            if !tools.is_asta(){
+                runtime.queue_auto_compression(task_id)?;
+                let preserve_input=std::mem::take(&mut before_first_request);
+                if let Some(compacted)=runtime.compress_turn(task_id,&model,preserve_input).await?{messages=compacted;budget=RoundBudget::new(None);}
             }
         }
         if workflow && runtime.task_has_approval_scope(task_id)? && let Some(notice) = runtime.apply_browser_settings(task_id)? {
@@ -102,6 +106,28 @@ async fn run_inner(
         } else {
             None
         };
+        // The final send is already committed. If anything new arrived, give
+        // that input to the model instead of closing the turn.
+        if std::mem::take(&mut asta_end_turn) && messages.len() == prior_message_count {
+            let guidance = runtime.guidance_after_response(task_id, None).await?;
+            if guidance.is_empty() {
+                match runtime.finish_agent_context(task_id, &model, None).await? {
+                    std::ops::ControlFlow::Break(reply) => return Ok(reply),
+                    std::ops::ControlFlow::Continue(history) => {
+                        messages = history;
+                        budget = RoundBudget::new(None);
+                    }
+                }
+            }
+            messages.extend(guidance);
+            asta_sent_batch = false;
+            rounds = 0;
+            continue;
+        }
+        if tools.is_asta() && let Some(service)=runtime.asta_service()
+            && let Some(compacted)=service.compress_for_task(task_id,&model,&messages).await? {
+            messages=compacted;budget=RoundBudget::new(None);asta_sent_batch=false;
+        }
         let goal_prompt = goal.as_ref().map(|run| runtime.goals.prompt(run)).transpose()
             .map_err(|error| error.message)?.flatten();
         let goal_version = goal_prompt.as_ref().and_then(|prompt| prompt["metadata"]["goal_version"].as_u64()).unwrap_or_default();
@@ -117,6 +143,9 @@ async fn run_inner(
         } else {
             None
         };
+        // New input/notices invalidate the previous send acknowledgement.
+        // Media added by this tool batch and wire projections do not.
+        if messages.len() != prior_message_count { asta_sent_batch = false; }
         let requested_binding = if workflow { runtime.remote_binding(task_id)? } else { None };
         let request = media::model_messages(with_instructions.as_deref().unwrap_or(&messages), &media_data, images, videos);
         let request = crate::mcp::model_messages(&request, images);
@@ -131,10 +160,11 @@ async fn run_inner(
                 model_key: model.key(), model_id: &model.model, identity: &model.price_identity, responses,
             }).await;
             runtime.emit(task_id, "api_request_start", retry.start_event())?;
-            let (result, bill, stream) = stream_completion(runtime, task_id, &model, &request, &round_schemas, &used_ids, &mut budget, bill, workflow, intent_enabled, thinking, &interrupt).await?;
+            let (result, bill, stream) = stream_completion(runtime, task_id, &model, &request, &round_schemas, &used_ids, asta_sent_batch, &mut budget, bill, workflow, intent_enabled, thinking, &interrupt).await?;
             let Some(result) = result else {
                 let (_, guidance) = runtime.consume_interrupted_guidance(task_id, Some(stream.has_output()))?;
                 messages.extend(guidance);
+                asta_sent_batch = false;
                 rounds -= 1;
                 continue 'round;
             };
@@ -156,6 +186,7 @@ async fn run_inner(
                         _ = interrupt.cancelled() => {
                             let (_, guidance) = runtime.consume_interrupted_guidance(task_id, Some(false))?;
                             messages.extend(guidance);
+                            asta_sent_batch = false;
                             rounds -= 1;
                             continue 'round;
                         }
@@ -174,6 +205,7 @@ async fn run_inner(
             runtime.emit(task_id, "text_end", event)?;
         }
         let speed = super::work_speed::sample(&completion);
+        let measured_context=completion.usage.as_ref().is_some_and(|usage|["current_context_tokens","prompt_tokens","input_tokens"].iter().any(|key|usage[key].as_u64().is_some()));
         if settled && let Some(usage) = completion.usage {
             let runtime = runtime.clone();
             let id = task_id.to_owned();
@@ -190,15 +222,19 @@ async fn run_inner(
                 .await
                 .map_err(|_| "Usage writer exited unexpectedly".to_owned())??;
         }
+        if settled && measured_context && tools.is_asta() && let Some(service)=runtime.asta_service() {
+            service.record_request_estimate(&messages)?;
+        }
 
         // The user can change categories while the model is producing its calls.
-        let disabled = if workflow && completion.message["tool_calls"].as_array().is_some_and(|calls| !calls.is_empty()) {
+        let disabled = if workflow && !tools.is_asta() && completion.message["tool_calls"].as_array().is_some_and(|calls| !calls.is_empty()) {
             super::tool_categories::disabled_tools(&runtime.task_tool_categories(task_id)?.rows)
         } else {
             Default::default()
         };
         let calls = validated_calls(&completion.message, &mut used_ids, deferred.as_ref(), &complete_schemas, |name, arguments| {
             if disabled.contains(name) { return Ok(false); }
+            if tools.handles(name) { return tools.validate(name, arguments).map(|_| false); }
             if let Some(run) = &goal
                 && runtime.goals.interaction_denied(run, name, arguments, false).map_err(|error| error.message)?
             {
@@ -232,6 +268,7 @@ async fn run_inner(
             active.validate(name, arguments).map(|_| false)
         })?;
         if calls.is_empty() {
+            asta_sent_batch = false;
             if workflow && max_rounds.is_none_or(|limit| rounds < limit) {
                 let mut notices = runtime.drain_sub_agent_notices(task_id, Some(completion.message.clone()))?;
                 let preceding = notices.is_empty().then(|| completion.message.clone());
@@ -296,10 +333,17 @@ async fn run_inner(
         let mut answers = runtime.wait_for_questions(task_id, questions, &interrupt).await?;
         let mut browser_images = Vec::new();
         let independent_tool = calls.len() == 1;
+        let mut asta_introduction_failed = false;
+        let mut finish_after_send = tools.is_asta() && calls.iter().any(|call| {
+            call.name == "send_message_to_user" && call.arguments["end_turn"] == true
+        });
         for call in calls {
+            let asta_send = tools.is_asta() && call.name == "send_message_to_user";
+            let asta_text = asta_send && call.arguments["type"] == "text";
+            let blocked_card = asta_send && call.arguments["type"] == "card" && asta_introduction_failed;
             let answer = answers.remove(&call.id);
             let tool_disabled = disabled.contains(&call.name)
-                || (workflow && answer.is_none() && !crate::mcp::is_tool(&call.name)
+                || (workflow && !tools.is_asta() && answer.is_none() && !crate::mcp::is_tool(&call.name)
                     && super::tool_categories::disabled_tool_names(&runtime.task_tool_categories(task_id)?.rows)
                         .any(|name| name == call.name));
             let remote=if workflow {runtime.remote_binding(task_id)?} else {None};
@@ -315,11 +359,14 @@ async fn run_inner(
             {
                 batch.push(json!({"role":"tool","tool_call_id":call.id,"name":call.name,
                     "content":super::guidance::skipped_tool().to_string()}));
+                finish_after_send = false;
                 continue;
             }
             tool_count += 1;
             let mut read_state = None;
-            let mut result = if tool_disabled {
+            let mut result = if blocked_card {
+                json!({"success":false,"error_code":"asta_introduction_not_delivered","error":"前面的介绍文字未送达，本卡片未发送。请先重试介绍，再发送卡片；复用已有计划和已经成功的消息。"})
+            } else if tool_disabled {
                 json!({"success":false,"error_code":"tool_disabled","error":super::tool_categories::DISABLED_MESSAGE})
             } else if target_changed && (call.name == crate::sub_agents::protocol::CREATE || !super::remote_connection::local_while_connected(&call.name)) {
                 json!({"success":false,"error_code":"remote_binding_changed","error":"执行目标已在本轮请求期间变更，请核对当前工作区后重试。"})
@@ -386,6 +433,9 @@ async fn run_inner(
                 } else {
                     json!({"success":false,"error":"只读或计划模式不触发彩蛋。"})
                 }
+            } else if tools.handles(&call.name) {
+                tools.execute_for(runtime, task_id, &call.id, &model, &call.name, call.arguments.clone()).await
+                    .unwrap_or_else(|error| json!({"success":false,"error":error}))
             } else if workflow && super::schedule_tools::supports(&call.name) {
                 runtime.execute_schedule_tool(task_id,&call.id,&call.name,&call.arguments,&batch).await
             } else if workflow && call.name == personalization::CREATE_SKILL {
@@ -539,9 +589,13 @@ async fn run_inner(
                     result
                 } else {
                     let active: &dyn AgentTools = rebound.as_ref().map(|tools| tools as &dyn AgentTools).unwrap_or(tools);
-                    active.execute(&call.name, arguments).await?
+                    active.execute_for(runtime, task_id, &call.id, &model, &call.name, arguments).await?
                 }
             };
+            if asta_text && result["success"] != true {
+                asta_introduction_failed = true;
+            }
+            finish_after_send = finish_after_send && result["success"] == true;
             if let Some(binding) = &remote
                 && !super::remote_connection::local_while_connected(&call.name)
                 && let Some(fields) = result.as_object_mut()
@@ -559,6 +613,9 @@ async fn run_inner(
             }
             if let Some((id, args)) = monitor && result["success"] != false {
                 runtime.capture_process_monitor(task_id, &id, MonitorStage::After, &call.name, &args).await;
+            }
+            if tools.is_asta() {
+                runtime.record_asta_activity(task_id, "asta_tool_end", &json!({"id":call.id}))?;
             }
             let media_reference = result["media_ref"].as_object().map(|_| result.clone());
             let content = match result {
@@ -586,6 +643,9 @@ async fn run_inner(
             }
             Ok::<_, String>(guidance)
         }).await.map_err(|_| "Tool batch writer exited unexpectedly".to_owned())??;
+        asta_end_turn = finish_after_send && guidance.is_empty();
+        asta_sent_batch = tools.is_asta() && guidance.is_empty()
+            && super::asta::messages::successful_send_batch(&batch);
         for row in &mut batch {
             if row["role"]=="tool" { row.as_object_mut().unwrap().remove("name"); }
         }
@@ -625,7 +685,7 @@ impl StreamProgress {
 }
 
 async fn stream_completion(
-    runtime: &Runtime, task_id: &str, model: &ModelConfig, request: &[Value], schemas: &[Value], used_ids: &HashSet<String>,
+    runtime: &Runtime, task_id: &str, model: &ModelConfig, request: &[Value], schemas: &[Value], used_ids: &HashSet<String>, asta_sent_batch: bool,
     budget: &mut RoundBudget, mut bill: RequestBilling, track_preview: bool, intent_enabled: bool, work: Option<&super::thinking_auxiliary::ThinkingWork>,
     interrupt: &CancellationToken,
 ) -> Result<(Option<Result<Completion, String>>, RequestBilling, StreamProgress), String> {
@@ -638,6 +698,8 @@ async fn stream_completion(
     let mut proposed_targets = Vec::new();
     let mut tool_stream = super::tool_call_stream::ToolCallStream::with_intent(intent_enabled);
     let mut tool_started = false;
+    let mut asta_stream=super::asta::messages::SendStream::new(runtime,task_id);
+    let is_asta = asta_stream.is_active();
     let (abort, failed) = oneshot::channel();
     let mut abort = Some(abort);
     let mut streamed_usage = None;
@@ -650,9 +712,17 @@ async fn stream_completion(
             let emitted = match delta {
                 StreamDelta::ContentBlock(block) => { thinking.select(block); Ok(()) }
                 StreamDelta::Thinking(delta) => thinking.push(delta),
+                StreamDelta::NativeSummaryThinking(delta) if is_asta => thinking.push_native(delta),
+                StreamDelta::NativeSummaryThinking(delta) => thinking.push(delta),
+                StreamDelta::NativeThinkingStart if is_asta => runtime.record_asta_activity(task_id, "asta_native_thinking", &Value::Null),
+                StreamDelta::NativeThinkingStart => Ok(()),
                 StreamDelta::NativeSummary(summary) => { thinking.native_summary(summary); Ok(()) }
                 StreamDelta::Usage(value) => { streamed_usage = Some(value.clone()); Ok(()) }
+                StreamDelta::ToolCallPreview(update) => asta_stream.push(&update),
                 StreamDelta::ToolCall(update) => {
+                    if let Err(error)=asta_stream.push(&update) {
+                        let _=abort.take().expect("stream writer").send(error);return;
+                    }
                     let events = tool_stream.push(update);
                     tool_started |= !events.is_empty();
                     // Arguments are streaming: the reasoning display closes before
@@ -689,7 +759,13 @@ async fn stream_completion(
         return Ok((None, bill, progress));
     };
     if abort.is_none() { return Err("Could not publish streamed task text".into()); }
-    if let Some((usage, duration)) = crate::model::retry::discard_invalid(&mut completion, streamed_usage, |id| used_ids.contains(id))
+    // Asta sends its visible reply through a tool. A decoded, normal empty final
+    // after that successful send is a valid end of turn, not a missing reply.
+    let sent_empty_final = completion.as_ref().is_ok_and(|reply|
+        crate::model::retry::check_reply(&reply.message, |id| used_ids.contains(id)).err().as_deref()
+            == Some(crate::model::retry::EMPTY_REPLY)) && asta_sent_batch;
+    if !sent_empty_final
+        && let Some((usage, duration)) = crate::model::retry::discard_invalid(&mut completion, streamed_usage, |id| used_ids.contains(id))
         && bill.settle_success(usage.as_ref(), duration).await.map_err(|error| error.to_string())?
         && let Some(usage) = usage {
         runtime.record_usage(task_id, &usage, Some(model.key()), Default::default())?;
@@ -698,6 +774,7 @@ async fn stream_completion(
         }
     }
     if let Ok(completion) = &mut completion {
+        asta_stream.ready();
         thinking.end()?;
         thinking.attach(&mut completion.message);
         thinking.keep();

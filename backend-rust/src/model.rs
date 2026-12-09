@@ -113,12 +113,17 @@ async fn collect_responses(
     let mut assistant = Assistant::default();
     let mut responses_duration_ms = None;
     let mut on_event = |event: &str, data: &str| {
+        let summary_started = parser.summary_started();
         let chunks = parser.push_data(data).map_err(responses_error)?;
+        if !summary_started && parser.summary_started() { on_delta(StreamDelta::NativeThinkingStart); }
         if event == "error" {
             return Err(format!(
                 "Responses stream error: {}",
                 chat::error_detail(data)
             ));
+        }
+        if let Some(preview) = parser.tool_preview() {
+            on_delta(StreamDelta::ToolCallPreview(preview));
         }
         for chunk in chunks {
             if let Some(duration) = chunk["_response_output_timing"]["duration_ms"].as_u64() {
@@ -126,7 +131,10 @@ async fn collect_responses(
             }
             let summary = chunk["_reasoning_summary"].as_str().map(str::to_owned);
             if let Some(block) = chunk.get("_content_block") { on_delta(StreamDelta::ContentBlock(block)); }
-            assistant.push_value(chunk, &mut on_delta)?;
+            assistant.push_value(chunk, &mut |delta| match delta {
+                StreamDelta::Thinking(text) if summary.is_some() => on_delta(StreamDelta::NativeSummaryThinking(text)),
+                _ => on_delta(delta),
+            })?;
             if let Some(summary) = summary { on_delta(StreamDelta::NativeSummary(&summary)); }
         }
         Ok(parser.is_completed())

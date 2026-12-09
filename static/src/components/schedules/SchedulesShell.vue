@@ -28,9 +28,12 @@ import {
   newDefinition,
   sameDefinition,
   scheduleApi,
+  scheduleInput,
+  scheduleWorkspace,
   yamlFilename,
   type ScheduleConversation,
   type ScheduleDefinition,
+  type ScheduleKind,
   type ScheduleMenuItem,
   type ScheduleOptions,
   type SchedulePlan,
@@ -87,6 +90,8 @@ const planById = computed(() => {
 });
 const workspaceName = (id: string) =>
   options.value.workspaces.find((item) => item.id === id)?.label || id;
+const executorName = (executor: ScheduleDefinition['executor']) =>
+  t(executor === 'sub_agent' ? 'schedules.executorChild' : 'schedules.executorAsta');
 const isLocal = (key: string) => localKeys.value.includes(key);
 const definitionFor = (key: string) => drafts.value[key] || planById.value.get(key)?.definition;
 const isDirty = (key: string) =>
@@ -96,6 +101,7 @@ const isDirty = (key: string) =>
 
 const current = computed(() => (selectedKey.value ? drafts.value[selectedKey.value] : undefined));
 const currentPlan = computed(() => planById.value.get(selectedKey.value));
+const currentWorkspace = computed(() => (current.value ? scheduleWorkspace(current.value) : ''));
 const currentDirty = computed(() => !!current.value && isDirty(selectedKey.value));
 const currentLocal = computed(() => isLocal(selectedKey.value));
 const activeRun = computed(() =>
@@ -111,17 +117,26 @@ const entries = computed(() => [
     plan
   }))
 ]);
+function matchesFilter(definition: ScheduleDefinition) {
+  const filter = workspaceFilter.value;
+  if (filter === 'all') return true;
+  if (filter === 'asta') return Boolean(definition.executor);
+  return filter === `workspace:${scheduleWorkspace(definition)}`;
+}
 const visible = computed(() => {
   const query = search.value.trim().toLowerCase();
-  return entries.value.filter(
-    ({ definition }) =>
-      definition &&
-      (workspaceFilter.value === 'all' ||
-        definition.target.workspace_id === workspaceFilter.value) &&
-      `${definition.name} ${definition.message} ${workspaceName(definition.target.workspace_id)}`
-        .toLowerCase()
-        .includes(query)
-  );
+  return entries.value.filter(({ definition }) => {
+    if (!definition || !matchesFilter(definition)) return false;
+    const terms = [
+      definition.name,
+      definition.description,
+      definition.message,
+      workspaceName(scheduleWorkspace(definition))
+    ];
+    if (definition.executor)
+      terms.push(t('schedules.astaPersonal'), executorName(definition.executor));
+    return terms.join(' ').toLowerCase().includes(query);
+  });
 });
 const groups = computed(() =>
   [
@@ -145,12 +160,18 @@ function rowStatus(plan: SchedulePlan | undefined) {
     return { text: t('schedules.rowFailed'), tone: 'is-error' };
   return null;
 }
+const workspaceItems = computed(() =>
+  options.value.workspaces.map((item) => ({ value: item.id, label: item.label }))
+);
 const filterItems = computed<ScheduleMenuItem[]>(() => [
-  { value: 'all', label: t('schedules.allWorkspaces') },
-  ...options.value.workspaces.map((item) => ({ value: item.id, label: item.label }))
+  { value: 'all', label: t('schedules.allPlans') },
+  { value: 'asta', label: t('schedules.astaPersonal'), icon: 'asta' },
+  ...workspaceItems.value.map((item) => ({ value: `workspace:${item.value}`, label: item.label }))
 ]);
-const filterLabel = computed(() =>
-  workspaceFilter.value === 'all' ? t('schedules.workspace') : workspaceName(workspaceFilter.value)
+const filterLabel = computed(
+  () =>
+    filterItems.value.find((item) => item.value === workspaceFilter.value)?.label ||
+    t('schedules.allPlans')
 );
 
 // ---------------- 同步后端 ----------------
@@ -219,7 +240,6 @@ watch(
     JSON.stringify([
       selectedKey.value,
       current.value?.schedule,
-      current.value?.target.workspace_id,
       currentPlan.value?.definition.schedule,
       currentPlan.value?.next_dates
     ]),
@@ -235,17 +255,8 @@ watch(
     }
     previewTimer = setTimeout(async () => {
       try {
-        const data = await scheduleApi<{ next_dates: string[] }>('/validate', {
-          definition: {
-            schema_version: 1,
-            name: 'preview',
-            message: 'preview',
-            enabled: false,
-            schedule: draft.schedule,
-            target: { workspace_id: draft.target.workspace_id, conversation: { mode: 'new' } },
-            configuration: { mode: 'inherit' },
-            goal: { mode: 'off' }
-          }
+        const data = await scheduleApi<{ next_dates: string[] }>('/preview', {
+          schedule: draft.schedule
         });
         if (!retired && request === previewGeneration)
           preview.value = { dates: data.next_dates, error: '' };
@@ -261,7 +272,9 @@ watch(
 // 已有对话模式按工作区读取对话列表。
 watch(
   () =>
-    current.value?.target.conversation.mode === 'existing' ? current.value.target.workspace_id : '',
+    !current.value?.executor && current.value?.target.conversation.mode === 'existing'
+      ? current.value.target.workspace_id
+      : '',
   async (workspace) => {
     if (!workspace || conversations.value[workspace]) return;
     conversations.value[workspace] = null;
@@ -277,10 +290,12 @@ watch(
   },
   { immediate: true }
 );
-const currentConversations = computed(() => {
-  const workspace = current.value?.target.workspace_id || '';
-  return workspace in conversations.value ? conversations.value[workspace] : null;
-});
+const currentConversations = computed(() =>
+  !current.value?.executor ? (conversations.value[currentWorkspace.value] ?? null) : null
+);
+
+const runDefinition = (run: ScheduleRun) =>
+  run.definition ?? planById.value.get(run.schedule_id)?.definition;
 
 const nextLabel = computed(() => {
   if (activeRun.value) return t('schedules.nextRunning');
@@ -302,10 +317,14 @@ async function saveCurrent(showMessage = true): Promise<string | null> {
   if (!current.value || saving.value) return null;
   if (yamlEdits.value[key] !== undefined && !(await applyYaml(false))) return null;
   const draft = drafts.value[key];
+  if (draft.executor === 'sub_agent' && !scheduleWorkspace(draft)) {
+    fail(t('schedules.chooseWorkspace'));
+    return null;
+  }
   saving.value = true;
   try {
     const saved = await scheduleApi<SchedulePlan>('', {
-      definition: draft,
+      definition: scheduleInput(draft),
       overwrite: !!draft.id
     });
     if (retired) return null;
@@ -403,10 +422,14 @@ async function duplicate() {
   copy.name = t('schedules.copyName', { name: source.name }).slice(0, 80);
   copy.enabled = false;
   try {
-    const saved = await scheduleApi<SchedulePlan>('', { definition: copy, overwrite: false });
+    const saved = await scheduleApi<SchedulePlan>('', {
+      definition: scheduleInput(copy),
+      overwrite: false
+    });
     if (retired) return;
     upsertPlan(saved);
     collapsed.value.stopped = false;
+    if (!matchesFilter(saved.definition)) workspaceFilter.value = 'all';
     search.value = '';
     select(saved.definition.id || '');
     toast(t('schedules.duplicated'), 'success');
@@ -428,7 +451,9 @@ async function yamlFor(key: string): Promise<string> {
   if (!definition) return '';
   if (!isDirty(key) && definition.id)
     return (await scheduleApi<{ yaml: string }>(`/${definition.id}/yaml`)).yaml;
-  return (await scheduleApi<{ yaml: string }>('/validate', { definition })).yaml;
+  return (
+    await scheduleApi<{ yaml: string }>('/validate', { definition: scheduleInput(definition) })
+  ).yaml;
 }
 async function downloadYaml() {
   try {
@@ -514,7 +539,7 @@ async function applyYaml(showMessage = true): Promise<boolean> {
   try {
     const data = await scheduleApi<{ definition: ScheduleDefinition; yaml: string }>('/validate', {
       yaml: text,
-      workspace_id: draft.target.workspace_id
+      workspace_id: draft.executor ? defaultWorkspace() : draft.target.workspace_id
     });
     const next = data.definition;
     if (
@@ -540,11 +565,16 @@ async function applyYaml(showMessage = true): Promise<boolean> {
   }
 }
 function openConversation(run: ScheduleRun) {
-  const workspace =
-    definitionFor(run.schedule_id)?.target.workspace_id || current.value?.target.workspace_id;
-  if (!run.conversation_id || !workspace) return;
+  const definition = runDefinition(run);
+  if (!run.conversation_id || !definition) return;
   dialog.value = null;
   const tabs = useConversationTabsStore();
+  if (definition.executor) {
+    if (tabs.enabled) void tabs.openPage('/asta').catch(fail);
+    else browserLocation.assign('/asta');
+    return;
+  }
+  const workspace = definition.target.workspace_id;
   if (tabs.enabled)
     void tabs.openConversationTab({ conversationId: run.conversation_id, workspaceId: workspace });
   else
@@ -553,7 +583,7 @@ function openConversation(run: ScheduleRun) {
 
 // ---------------- 新建 / 导入 / 重命名 ----------------
 type Dialog =
-  | { kind: 'create'; name: string; workspace: string }
+  | { kind: 'create'; name: string; workspace: string; scheduleKind: ScheduleKind }
   | { kind: 'rename'; name: string }
   | { kind: 'saveRun' }
   | { kind: 'delete'; busy?: boolean }
@@ -563,14 +593,30 @@ type Dialog =
 const dialog = ref<Dialog | null>(null);
 const dialogInput = ref<HTMLInputElement>();
 const defaultWorkspace = () =>
-  workspaceFilter.value !== 'all' ? workspaceFilter.value : options.value.workspaces[0]?.id || '';
+  workspaceFilter.value.startsWith('workspace:')
+    ? workspaceFilter.value.slice('workspace:'.length)
+    : options.value.workspaces[0]?.id || '';
+const scheduleKinds = computed(() => [
+  { value: 'workspace', label: t('schedules.workspacePlan') },
+  { value: 'asta', label: t('schedules.astaPersonal') }
+]);
+function setCreateKind(kind: string) {
+  if (dialog.value?.kind === 'create' && (kind === 'workspace' || kind === 'asta')) {
+    dialog.value.scheduleKind = kind;
+  }
+}
 
 function onCreateMenu(value: string) {
   if (value === 'import') importInput.value?.click();
   else openCreate();
 }
 function openCreate() {
-  dialog.value = { kind: 'create', name: '', workspace: defaultWorkspace() };
+  dialog.value = {
+    kind: 'create',
+    name: '',
+    workspace: defaultWorkspace(),
+    scheduleKind: workspaceFilter.value === 'asta' ? 'asta' : 'workspace'
+  };
 }
 function confirmCreate() {
   const state = dialog.value;
@@ -581,7 +627,9 @@ function confirmCreate() {
     return;
   }
   const key = `local_${crypto.randomUUID()}`;
-  drafts.value[key] = newDefinition(name.slice(0, 80), state.workspace);
+  const definition = newDefinition(name.slice(0, 80), state.workspace, state.scheduleKind);
+  drafts.value[key] = definition;
+  if (!matchesFilter(definition)) workspaceFilter.value = 'all';
   localKeys.value = [key, ...localKeys.value];
   collapsed.value.stopped = false;
   search.value = '';
@@ -745,12 +793,14 @@ onBeforeUnmount(() => {
             type="button"
             class="sch-list-tool"
             :class="{ 'is-active': workspaceFilter !== 'all' }"
-            :aria-label="t('schedules.filterWorkspace', { name: filterLabel })"
+            :aria-label="t('schedules.filterPlans', { name: filterLabel })"
             aria-haspopup="listbox"
             :aria-expanded="menu === 'filter'"
             @click="menu = menu === 'filter' ? '' : 'filter'"
           >
-            <ScheduleIcon name="folder" /><span>{{ filterLabel }}</span
+            <ScheduleIcon :name="workspaceFilter === 'asta' ? 'asta' : 'folder'" /><span>{{
+              filterLabel
+            }}</span
             ><ScheduleIcon name="chevron-down" class="sch-tool-chevron" />
           </button>
         </div>
@@ -798,7 +848,11 @@ onBeforeUnmount(() => {
                           >{{ rowStatus(entry.plan)?.text }}</span
                         >
                       </span>
-                      <span class="sch-plan-row-schedule">{{ cadence(entry.definition) }}</span>
+                      <span class="sch-plan-row-schedule">{{
+                        entry.definition.executor
+                          ? joinWide(t('schedules.astaPersonal'), cadence(entry.definition))
+                          : cadence(entry.definition)
+                      }}</span>
                     </button>
                     <div v-if="!group.items.length" class="sch-group-empty">
                       {{
@@ -830,10 +884,12 @@ onBeforeUnmount(() => {
               </button>
             </h2>
             <div class="sch-detail-meta">
-              <ScheduleIcon name="folder" /><span>{{
-                workspaceName(current.target.workspace_id)
-              }}</span
-              ><span>·</span><span>{{ nextLabel }}</span>
+              <ScheduleIcon :name="current.executor ? 'asta' : 'folder'" />
+              <span v-if="current.executor">{{ executorName(current.executor) }}</span>
+              <span v-if="current.executor && currentWorkspace">·</span>
+              <span v-if="currentWorkspace">{{ workspaceName(currentWorkspace) }}</span>
+              <span v-if="current.executor || currentWorkspace">·</span>
+              <span>{{ nextLabel }}</span>
             </div>
           </div>
           <div class="sch-detail-actions">
@@ -950,7 +1006,7 @@ onBeforeUnmount(() => {
       :anchor="filterButton"
       :items="filterItems"
       :value="workspaceFilter"
-      :label="t('schedules.filterWorkspace', { name: filterLabel })"
+      :label="t('schedules.filterPlans', { name: filterLabel })"
       @close="closeMenu"
       @select="workspaceFilter = $event"
     />
@@ -984,10 +1040,19 @@ onBeforeUnmount(() => {
             />
           </div>
           <div class="sch-field">
+            <span class="sch-field-label">{{ t('schedules.planType') }}</span>
+            <UiSelect
+              :model-value="dialog.scheduleKind"
+              :options="scheduleKinds"
+              :label="t('schedules.planType')"
+              @update:model-value="setCreateKind"
+            />
+          </div>
+          <div v-if="dialog.scheduleKind === 'workspace'" class="sch-field">
             <span class="sch-field-label">{{ t('schedules.workspace') }}</span>
             <UiSelect
               v-model="dialog.workspace"
-              :options="options.workspaces.map((item) => ({ value: item.id, label: item.label }))"
+              :options="workspaceItems"
               :label="t('schedules.workspace')"
               icon="folder"
             />
@@ -1160,7 +1225,7 @@ onBeforeUnmount(() => {
               joinWide(
                 shortDate(
                   dialog.run.scheduled_for || dialog.run.created_at,
-                  current?.schedule.timezone
+                  runDefinition(dialog.run)?.schedule.timezone
                 ),
                 t(`schedules.state_${dialog.run.state}`),
                 runDuration(dialog.run)
@@ -1191,7 +1256,13 @@ onBeforeUnmount(() => {
               :disabled="!dialog.run.conversation_id"
               @click="openConversation(dialog.run)"
             >
-              {{ t('schedules.openConversation') }}
+              {{
+                t(
+                  runDefinition(dialog.run)?.executor
+                    ? 'schedules.openAsta'
+                    : 'schedules.openConversation'
+                )
+              }}
             </button>
           </template>
         </ScheduleDialog>

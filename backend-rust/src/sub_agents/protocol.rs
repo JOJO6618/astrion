@@ -103,8 +103,12 @@ pub(super) fn timeout(args: &Value) -> Result<Option<u64>, String> {
 
 pub(super) fn public_record(record: &Record) -> Value {
     let mut public = Value::Object(["status", "summary", "created_at", "updated_at", "model_key", "intelligence",
-        "access_level", "round_id", "end_reason", "final_result", "name", "working_dir"]
+        "access_level", "round_id", "end_reason", "final_result", "name", "working_dir", "waiting_for_slot", "browser_enabled", "rust_workspace_id"]
         .into_iter().map(|key| (key.into(), record.get(key).cloned().unwrap_or_default())).collect());
+    if record.get("asta_owner")==Some(&Value::Bool(true)){
+        public["schedule_run_id"]=record.get("asta_schedule").map(|value|value["run_id"].clone()).unwrap_or_default();
+        public["pending_work"]=json!(record.get("pending_work").and_then(Value::as_array).is_some_and(|rows|!rows.is_empty()));
+    }
     if let Some(worktree) = record.get("rust_worktree") {
         public["worktree"] = json!({"mode":worktree["mode"],"branch":worktree["branch"],
             "directory":record["execution_root"].as_str().or_else(|| string(record, "working_dir"))});

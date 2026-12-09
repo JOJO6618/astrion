@@ -118,7 +118,7 @@
 
 - **界面外框统一系统无衬线**：标题、列表、标签、按钮、菜单、表单。字体栈：
   `-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif`
-- **对话正文保留 Iowan 衬线**（`_global.scss` body 字体）；代码用等宽。
+- **普通对话正文保留 Iowan 衬线**（`_global.scss` body 字体）。Asta 页面统一使用系统无衬线，覆盖消息正文、卡片和输入文字。代码用等宽。
 - 页面与组件内不再写 `font: inherit` 让控件继承衬线；需要 `font: inherit` 时，页面根节点必须先设上面的无衬线字体栈（§8 旧 Git 页反例）。
 
 | 用途                               | 字号 / 行高 | 字重           |

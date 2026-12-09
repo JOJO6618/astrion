@@ -11,6 +11,7 @@
     "conversation_continuity": "medium",
     "morality_level": "medium",
     "adult_content_restriction": "medium",
+    "reply_language": "auto",
     "self_identify": "",
     "user_name": "",
     "use_custom_names": false,

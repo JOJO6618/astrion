@@ -37,6 +37,7 @@ pub(crate) struct ParentAccess {
 
 #[derive(Clone, Copy)]
 pub(super) enum Access {
+    ReadOnly,
     WorkDir,
     Workspace,
     Sandbox,
@@ -46,6 +47,7 @@ pub(super) enum Access {
 impl Access {
     pub(super) fn parse(raw: &Value) -> Result<Self, String> {
         match raw.as_str() {
+            Some("workspace_readonly") => Ok(Self::ReadOnly),
             Some("working_dir_write") => Ok(Self::WorkDir),
             Some("workspace_write") => Ok(Self::Workspace),
             Some("sandbox_write") => Ok(Self::Sandbox),
@@ -60,7 +62,7 @@ impl Access {
 
     pub(super) fn check_parent(self, parent: ParentAccess) -> Result<(), String> {
         let allowed = match self {
-            Self::WorkDir | Self::Workspace => true,
+            Self::ReadOnly | Self::WorkDir | Self::Workspace => true,
             Self::Sandbox => !parent.limited,
             Self::Full => !parent.limited && parent.direct && parent.unrestricted,
         };
@@ -124,6 +126,7 @@ pub(super) struct ChildScope {
     task: TaskScope,
     access: Access,
     can_switch_worktree: bool,
+    assistant:bool,
 }
 
 impl ChildScope {
@@ -172,7 +175,7 @@ impl ChildScope {
         } else { None };
         let can_switch_worktree = access.supports_worktree() && worktree.is_some_and(|state| state["can_switch"] == true);
         let remote = record.get("rust_remote").cloned().map(serde_json::from_value).transpose().map_err(|error| error.to_string())?;
-        Ok(Self { remote, workspace, working, execution, writer_root, identity: current, reader, external, writer, task, access, can_switch_worktree })
+        Ok(Self { remote, workspace, working, execution, writer_root, identity: current, reader, external, writer, task, access, can_switch_worktree, assistant:record.get("asta_owner")==Some(&Value::Bool(true)) })
     }
 
     pub(super) fn check(&self) -> Result<(), String> {
@@ -192,6 +195,14 @@ impl ChildScope {
 
     pub(super) fn can_switch_worktree(&self) -> bool { self.can_switch_worktree }
 
+    pub(super) fn media_root(&self,runtime:&Runtime,path:&str)->Result<PathBuf,String>{
+        if Path::new(path).starts_with(&self.execution){return Ok(self.execution.clone());}
+        if self.assistant{return runtime.assistant_child_file_root(self.task.principal().workspace_id(),&self.workspace,Path::new(path),false);}
+        Ok(self.workspace.clone())
+    }
+
+    pub(super) fn can_write(&self)->bool{!matches!(self.access,Access::ReadOnly)}
+
     pub(super) fn process_mode(&self) -> ExecutionMode {
         match self.access {
             Access::Full => ExecutionMode::Direct,
@@ -204,14 +215,15 @@ impl ChildScope {
         let principal = self.task.principal();
         let fixed_write_root = match self.access {
             Access::WorkDir => Some(self.working.clone()),
-            Access::Workspace => Some(self.workspace.clone()),
-            Access::Sandbox | Access::Full => None,
+            Access::Workspace if !self.assistant => Some(self.workspace.clone()),
+            Access::Workspace => None,
+            Access::ReadOnly | Access::Sandbox | Access::Full => None,
         };
         let scope = Scope {
             owner: Owner { user: principal.username().into(), workspace_id: principal.workspace_id().into(),
                 workspace: self.workspace.clone(), conversation: self.task.conversation_id().into(), actor: Some(actor.into()) },
             execution_root: self.execution.clone(),
-            access: SandboxAccess { write: true, network: Network::Restricted },
+            access: SandboxAccess { write: !matches!(self.access,Access::ReadOnly), network: Network::Restricted },
             mode: self.process_mode(), approval_required: false,
         };
         Ok((scope, fixed_write_root))
@@ -249,6 +261,8 @@ impl ChildScope {
             Some((reader, _, _)) if Path::new(args["path"].as_str().unwrap_or_default()).starts_with(&self.execution) => (reader, &self.execution),
             _ => (&self.reader, &self.workspace),
         };
+        if self.assistant && !Path::new(args["path"].as_str().unwrap_or_default()).starts_with(root)
+            && let Some(result)=runtime.read_assistant_child_path(self.task.principal().workspace_id(),&self.workspace,&args){return Ok(result);}
         let mut result = reader.execute(&args);
         absolute_result(&mut result, root);
         Ok(result)
@@ -258,6 +272,7 @@ impl ChildScope {
         &self, runtime: &Runtime, data: &Path, anchor: Option<&str>,
         id: &str, name: &str, mut args: Value, history: &[Value],
     ) -> Result<Value, String> {
+        if !self.can_write(){return Err("This child has read-only workspace access".into());}
         args["file_path"] = json!(self.file_path(runtime, &args["file_path"])?);
         let request = ToolRequest {
             tool_call_id: id.into(), tool_name: name.into(),
@@ -265,6 +280,9 @@ impl ChildScope {
             preview: Default::default(), approval_type: ApprovalType::SandboxWrite, browser_site: None,
         };
         let target = request.arguments["file_path"].as_str().ok_or("缺少文件路径参数。")?;
+        if self.assistant && !Path::new(target).starts_with(&self.workspace){
+            return runtime.write_assistant_child_path(self.task.principal().workspace_id(),&self.workspace,&request,&self.task,history);
+        }
         let (reader, read_root, writer, task, root) = match &self.external {
             Some((reader, writer, task)) if Path::new(target).starts_with(&self.execution) => {
                 (reader, &self.execution, writer, task, &self.execution)

@@ -74,6 +74,10 @@ impl Runtime {
     ) -> Result<Value, RuntimeError> {
         let mut store = self.store()?;
         verify_workspace_binding(&store, &ws.id, Some(&ws.path))?;
+        let (header, count) = store.header(&ws.id, id)?;
+        if header["metadata"]["asta"] == true {
+            return Err(RuntimeError::new(409, "Asta uses its own four-part compression lifecycle"));
+        }
         let recent = store
             .compression_requests
             .entry(settings.principal.username().to_owned())
@@ -89,7 +93,6 @@ impl Runtime {
             return Err(RuntimeError::new(429, "压缩请求过于频繁，请稍后重试"));
         }
         recent.push_back(instant);
-        let (header, count) = store.header(&ws.id, id)?;
         if count == 0 {
             return Err(RuntimeError::bad_request("对话尚无可压缩的消息"));
         }

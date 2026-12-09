@@ -1,20 +1,78 @@
 ---
 name: scheduled-tasks
-description: 创建、查询和管理 Astrion 定时 Agent 任务。用于每天、每周、每月、单次、固定间隔或 cron 自动执行，指定工作区、新建或已有对话，调整配置、目标和忙碌/漏跑策略，或查看运行记录。不是操作系统定时器，不支持关机执行和事件触发。
+description: 创建、查询和管理 Astrion 工作区定时任务，以及 Asta 给自己安排的提醒、后续检查和推荐计划。涵盖单次、周期和 cron 规则、执行者选择、启停与运行记录。
 ---
 
 # 定时 Agent 任务
 
-计划在 Astrion 后端运行期间执行。桌面关闭窗口仍驻留，显式退出应用后停止；重启按漏跑策略处理。只支持 Agent，不能指定 Chat 对话。
+计划由 Astrion 后端按时间触发。桌面关闭窗口仍驻留，显式退出应用或关机后停止，重启按漏跑策略处理。工作区计划的目标只能是新建或已有的 Agent 对话。Asta 给自己安排后续工作时，使用下节的自用计划格式。
 
-## 流程
+## Asta 给自己写定时任务
+
+**仅 Asta 本体给自己写计划时使用本节。如果你不是 Asta，必须跳过本节全部说明和示例，直接按下方「工作区计划的流程」操作。** Asta 派出的子智能体和工作区 Agent 也遵守这条跳过规则。Asta 本体给普通工作区创建计划时，同样使用工作区流程。
+
+在提供 `for_asta` 参数的 Asta 对话中，用 `run_command` 把计划写成 YAML。两种执行者都需要 `schedule` 和 `message`。时间按下方「时间规则」填写，指令应写明检查范围、交付内容和提醒条件。再写 `description`，用 1–20 个字说明这项计划的用途，卡片正文显示这句话；不要在这里重复指令，也不要把指令抄进来。
+
+**交给子智能体的检查。** `executor` 默认取 `sub_agent`。本审阅稿建议在 `sub_agent` 下显式保存三个执行条件，省略 `executor` 时同样填写。`workspace_id` 取已登记工作区的实际 ID，`access_level` 取 `workspace_readonly` 或 `workspace_write`，`browser_enabled` 表示这次执行是否可用共享浏览器。权限仍以执行时该工作区的有效授权为限。子智能体把原始指令和检查结果按既有子智能体通知机制交回 Asta，由 Asta 按用户约定决定是否提醒。
+
+例如，用户要求每个工作日检查官网工作区里新增的评审请求。将下面的占位值换成实际工作区 ID，再保存为 `plans/asta-review.yaml`。
+
+```yaml
+schedule:
+  type: weekly
+  timezone: Asia/Shanghai
+  days: [1, 2, 3, 4, 5]
+  times: ['09:00']
+name: 官网评审提醒
+description: 工作日上午检查官网新增评审，有新请求才提醒
+message: 检查官网工作区自上次检查以来新增的评审请求，将标题和位置交回 Asta。只有发现新请求时才提醒用户。
+executor: sub_agent
+sub_agent:
+  workspace_id: '<官网工作区实际 ID>'
+  access_level: workspace_readonly
+  browser_enabled: false
+enabled: true
+```
+
+调用 `submit_schedule` 时使用以下参数。`for_asta` 放在工具调用里。保存后，用实际计划 ID 查询 `query_schedules`，核对指令、执行者、工作区与权限、启用状态和下次执行时间，再向用户确认。
+
+```json
+{"intent":"保存评审提醒","file_path":"plans/asta-review.yaml","for_asta":true}
+```
+
+**需要 Asta 结合最近对话判断的事。** 在 YAML 中写 `executor: asta`，到点时，空闲的 Asta 由这条指令唤醒；Asta 正在运行时，指令带定时来源作为引导插入本轮。此类计划省略整个 `sub_agent` 配置。下面是一项由 Asta 主动推荐的每周回顾，先用 `enabled: false` 保存。拿到真实计划 ID 后，分别发送推荐理由和定时任务卡，由用户点击卡片开启。用户明确安排的任务，或为履行现有委托所需的后续检查，可以直接写 `enabled: true`。
+
+```yaml
+schedule:
+  type: weekly
+  timezone: Asia/Shanghai
+  days: [5]
+  times: ['17:00']
+name: 每周回顾
+description: 每周五整理还在等结果的事
+message: 回顾本周与用户的对话，列出你已答应跟进、目前仍在等结果的事项，并告诉用户最新进展。
+executor: asta
+enabled: false
+```
+
+向用户交付上例的计划时，先用一句话介绍用途，例如“每周五我可以把还在等结果的事整理给你，点开启就会按时提醒。”再用 `send_message_to_user` 发独立的定时任务卡。将占位符替换为刚保存并核对过的计划 ID。
+
+```json
+{"intent":"发送每周回顾卡","type":"card","card":{"type":"schedule","schedule_id":"<计划 ID>"}}
+```
+
+宿主在卡上显示实际时间和当前状态，正文用计划里的 `description`。待启用时由用户点“开启”，保存成功后显示“已开启”和下次执行时间。已经启用的受托计划直接呈现当前状态。
+
+更新自用计划时，先查询已保存的配置，把 `id` 和最新 `revision` 写回 YAML，再以 `for_asta: true`、`overwrite: true` 提交。没有触发时间的长期约定写入 Asta 的记忆。
+
+## 工作区计划的流程
 
 1. 从用户的话确定指令、时间、时区、目标工作区和新建/已有对话。缺少时区时使用当前用户明确的本地时区；无法确定的关键时间不能猜。
-2. 用 `write_file` 创建 YAML，再用 `submit_schedule(file_path, overwrite=false)` 验证保存。文件只是提交材料，数据库中的配置为权威；改文件不会自动改计划。
+2. 普通 Agent 用 `write_file` 写 YAML，Asta 用 `run_command`。调用 `submit_schedule(file_path, overwrite=false)` 验证保存。工作区计划省略 `for_asta`。文件只是提交材料，数据库中的配置为权威；改文件不会自动改计划。
 3. 用 `query_schedules` 核对 ID、revision、next_dates 和已保存配置，然后报告实际状态。保存成功不等于任务已经执行成功。
 4. 更新时先查询，保留明确 `id` 和最新 `revision`，提交 `overwrite=true`。验证或版本冲突失败不会修改旧计划。更新只影响后续运行，已受理运行保留快照。
 
-用户可从对话列表更多菜单复制对话 ID，从工作区管理复制工作区 ID。ID 是定位标识，不是授权凭据。工作区可省略，提交时固定为当前调用工具的工作区。不要发明模型名或工作区 ID；工具不提供模型/工作区枚举，无法从上下文确定时使用继承或询问用户。
+用户可从对话列表更多菜单复制对话 ID，从工作区管理复制工作区 ID。ID 是定位标识，不是授权凭据。省略 `target.workspace_id` 时，目标固定为提交工具所在的工作区。Asta 给其他工作区创建计划时，在 YAML 的 `target.workspace_id` 填入工作区列表中的实际 ID。模型可以沿用已有配置。
 
 ```yaml
 schema_version: 1
@@ -53,7 +111,7 @@ notifications:
 
 夏令时不存在的当地时间跳过，重复时间仅执行第一次。所有 `times` 使用 HH:MM，最多 24 个。不要混入不属于该频率的字段。
 
-## 对话与配置
+## 工作区计划的对话与配置
 
 已有对话：`target.conversation: {mode: existing, id: conv_...}`。默认沿用执行时该对话的配置。新对话的默认设置在保存时固定，之后不随用户默认值漂移。
 

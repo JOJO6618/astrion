@@ -165,13 +165,13 @@ impl SummaryJob {
         let mut budget = RoundBudget::default();
         let result = tokio::time::timeout(REQUEST_TIMEOUT, model.complete_with_updates(&messages, &[], &mut budget, |delta| {
             match delta {
-                StreamDelta::Text(text) | StreamDelta::Thinking(text) => {
+                StreamDelta::Text(text) | StreamDelta::Thinking(text) | StreamDelta::NativeSummaryThinking(text) => {
                     received_output |= !text.is_empty();
                     bill.observe_text(text);
                 }
                 StreamDelta::Usage(value) => usage = Some(value.clone()),
-                StreamDelta::NativeSummary(_) | StreamDelta::ContentBlock(_) => (),
-                StreamDelta::ToolCall(_) => (),
+                StreamDelta::NativeThinkingStart | StreamDelta::NativeSummary(_) | StreamDelta::ContentBlock(_) => (),
+                StreamDelta::ToolCall(_) | StreamDelta::ToolCallPreview(_) => (),
             }
         })).await;
         let completion = result.ok().and_then(Result::ok);

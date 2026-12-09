@@ -26,7 +26,9 @@
          否则设置页等独立视图（v-if settingsRoute 等）下组件不渲染，点按钮无反应。 -->
     <SandboxSetupDialog />
     <CommandBlockingDialog />
+    <ImageLightbox />
     <SettingsShell v-if="settingsRoute" @close="closeSettingsPage" />
+    <AstaShell v-else-if="astaRoute" @navigate="navigateFromAsta" />
     <SchedulesShell v-else-if="schedulesRoute" @close="closeSettingsPage" />
     <GitShell v-else-if="gitRoute" :workspace-id="currentHostWorkspaceId" @close="closeGitPage" />
     <WorkflowDemoShell v-else-if="workflowDemoRoute" :route-path="workflowDemoRoute" />
@@ -73,6 +75,7 @@
           @pin-workspace="handlePinWorkspaceFromSidebar"
           @open-workflows="openWorkflowsPage"
           @open-schedules="openSchedulesPage"
+          @open-asta="openAstaPage"
           @open-git="openGitPage"
         />
 
@@ -435,7 +438,7 @@
         @close="closePathAuthorizationDialog"
         @save="savePathAuthorization"
       />
-      <ImageLightbox />
+
       <transition name="overlay-fade">
         <ConversationReviewDialog
           v-if="reviewDialogOpen"
@@ -674,6 +677,7 @@
               @pin-workspace="handlePinWorkspaceFromSidebar"
               @open-workflows="openWorkflowsPage"
               @open-schedules="openSchedulesPage"
+          @open-asta="openAstaPage"
               @open-git="openGitPage"
             />
           </div>
@@ -744,6 +748,7 @@ import { useTutorialStore } from './stores/tutorial';
 import { usePersonalizationStore } from './stores/personalization';
 import { useNativeBrowserStore, nativeBrowserAvailable } from './stores/nativeBrowser';
 import { useConversationTabsStore } from './stores/conversationTabs';
+import { useAstaStore } from './stores/asta';
 import { browserScopeForNavigation } from './components/browser/browserScope';
 import { browserBridge } from './components/browser/types';
 import { openExternal } from './utils/openExternal';
@@ -794,7 +799,7 @@ const openInNativeBrowser = async (url: string) => {
     return;
   }
   const browser = useNativeBrowserStore();
-  const scope = browserScopeForNavigation(useConversationTabsStore(), browserLocation.pathname);
+  const scope = browserScopeForNavigation(useConversationTabsStore(), browserLocation.pathname, useAstaStore().snapshot);
   // 非对话页（设置/Git/工作流）没有浏览器作用域，退回系统浏览器
   if (!scope) {
     void openExternal(url);

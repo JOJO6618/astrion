@@ -8,6 +8,8 @@ pub async fn serve(
     router: Router,
     runtime: Runtime,
     schedules: ScheduleService,
+    dream: astrion_headless::dream::Dream,
+    asta: astrion_headless::runtime::asta::Asta,
     notice_catalog: CatalogSource,
     notice_model: Option<ModelConfig>,
 ) -> io::Result<()> {
@@ -16,6 +18,11 @@ pub async fn serve(
     let owner = schedules.acquire_owner().map_err(io::Error::other)?;
     let (stop, receiver) = watch::channel(false);
     let notice_worker = tokio::spawn(run_background_notices(runtime.clone(), notice_catalog, notice_model, receiver.clone()));
+    let asta_streams = asta.clone();
+    let asta_stop=receiver.clone();
+    let asta_worker=tokio::spawn(async move{asta.run(asta_stop).await;});
+    let dream_stop = receiver.clone();
+    let dream_worker = tokio::spawn(async move { dream.run(dream_stop).await; });
     let scheduler = tokio::spawn(owner.run(receiver));
     let signal_stop = stop.clone();
     let signal = async move {
@@ -30,6 +37,7 @@ pub async fn serve(
             _ = tokio::signal::ctrl_c() => (),
             _ = crate::desktop_stop::desktop_stop() => (),
         }
+        asta_streams.close_activity_streams();
         signal_stop.send_replace(true);
     };
     let result = axum::serve(
@@ -43,11 +51,15 @@ pub async fn serve(
     stop.send_replace(true);
     let scheduler_result = scheduler.await;
     let notice_result = notice_worker.await;
+    let asta_result=asta_worker.await;
+    let dream_result = dream_worker.await;
     let drained = drain(&runtime).await;
     runtime.shutdown_process_resources().map_err(io::Error::other)?;
     runtime.shutdown_mcp_resources().await.map_err(io::Error::other)?;
     drained?;
     notice_result.map_err(io::Error::other)?;
+    asta_result.map_err(io::Error::other)?;
+    dream_result.map_err(io::Error::other)?;
     scheduler_result
         .map_err(io::Error::other)?
         .map_err(io::Error::other)?;

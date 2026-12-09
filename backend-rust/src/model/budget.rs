@@ -10,6 +10,10 @@ pub(crate) struct RoundBudget {
 }
 
 impl RoundBudget {
+    pub(crate) fn estimate(messages: &[Value], tools: &[Value]) -> u64 {
+        messages.iter().chain(tools).map(estimate_chars).sum::<u64>().div_ceil(4)
+    }
+
     pub(crate) fn new(saved_input: Option<u64>) -> Self {
         Self {
             last_input: saved_input,
@@ -35,7 +39,7 @@ impl RoundBudget {
         messages: &[Value],
         tools: &[Value],
     ) {
-        let estimated = messages.iter().chain(tools).map(estimate_chars).sum::<u64>().div_ceil(4);
+        let estimated = Self::estimate(messages, tools);
         // A saved conversation has the last upstream measurement, but no comparable
         // local estimate. Subsequent rounds can account for newly appended tool output.
         let input = match (self.last_input, self.last_estimate) {

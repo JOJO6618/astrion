@@ -1,0 +1,131 @@
+.asta-shell {
+  --asta-activity-height:18px;
+  --asta-bottom-inset:max(20px,env(safe-area-inset-bottom));
+  --asta-scroll-bottom:calc(var(--asta-bottom-inset) + var(--asta-composer-overlap,0px));
+  // The actor keeps its size at the top; docked above the composer it is 50% larger.
+  --asta-top-width:156px; --asta-top-height:100.1px; --asta-top-space:137px;
+  --asta-dock-width:234px; --asta-dock-height:150.15px;
+  --asta-place-move:.56s cubic-bezier(.32,.72,.2,1);
+  position:relative; flex:1; min-width:0; min-height:0; height:var(--app-viewport); overflow:hidden; background:var(--surface-panel); color:var(--text-primary);
+  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Microsoft YaHei',sans-serif;
+  button,input { font-family:inherit; }
+  button { cursor:pointer; }
+  button:disabled { cursor:default; }
+  button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+}
+// End the viewport where the composer's top corners meet its vertical edges.
+.asta-scroll.messages-area { position:absolute; inset:0 0 var(--asta-scroll-bottom); min-height:0; overscroll-behavior:contain; padding:0 24px; }
+// Center in the width including the scrollbar gutter. Reserve the portion of
+// the footer that overlaps the viewport so the last message stops above it.
+.asta-flow { width:min(820px,calc(100% + var(--asta-scrollbar-width,0px))); margin:0; margin-inline-start:max(0px,calc((100% + var(--asta-scrollbar-width,0px) - 820px) / 2)); padding-bottom:max(0px,calc(var(--asta-footer-height,86px) - var(--asta-scroll-bottom))); }
+.asta-history-head {
+  box-sizing:content-box;
+  min-height:30px;
+  padding:calc(var(--asta-top-space) + var(--asta-activity-height)) 0 8px;
+  text-align:center;
+  color:var(--text-muted);
+  transition:padding-top var(--asta-place-move);
+  button { border:0; background:none; color:inherit; font-size:12px; padding:8px; }
+}
+.asta-header { position:absolute; inset:0 0 auto; height:56px; z-index:2; pointer-events:none; }
+// Activity line plus actor. actorDock.ts picks the place and slides between them.
+.asta-person {
+  --asta-actor-width:var(--asta-top-width); --asta-actor-height:var(--asta-top-height);
+  position:absolute; z-index:2; top:5px; left:calc(50% - var(--asta-top-width) / 2); width:var(--asta-top-width);
+  display:flex; flex-direction:column; align-items:center; pointer-events:none;
+  transform-origin:0 0; transition:transform var(--asta-place-move);
+  .asta-actor,.asta-name { pointer-events:auto; }
+  // Messages pass behind the docked actor. A static tint keeps text from mixing with it.
+  &::before {
+    content:''; position:absolute; inset:-4% -10% -4%; z-index:-1; pointer-events:none;
+    background:radial-gradient(closest-side, color-mix(in srgb, var(--surface-panel) 72%, transparent) 55%, transparent);
+    opacity:0; transition:opacity .3s ease;
+  }
+}
+.asta-shell[data-actor-place='dock'] {
+  .asta-history-head { padding-top:24px; }
+  .asta-dock-spacer { height:calc(var(--asta-activity-height) + var(--asta-dock-height)); }
+  .asta-person {
+    --asta-actor-width:var(--asta-dock-width); --asta-actor-height:var(--asta-dock-height);
+    top:auto; left:auto; width:var(--asta-dock-width);
+    // Right edge of the 820px message column and composer.
+    right:calc(24px + max(0px, (100% - 868px) / 2));
+    // Stand on the composer's top edge (the footer's 12px top padding) and follow it as it grows.
+    bottom:calc(var(--asta-footer-height,86px) - 10px);
+    &::before { opacity:1; }
+  }
+  .asta-activity { max-width:min(30em, calc(var(--asta-dock-width) + 48px)); }
+}
+.asta-dock-spacer { height:0; transition:height var(--asta-place-move); }
+.asta-shell.asta-place-instant {
+  .asta-person,.asta-person::before,.asta-dock-spacer,.asta-history-head { transition:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .asta-person,.asta-person::before,.asta-dock-spacer,.asta-history-head { transition:none; }
+}
+.asta-activity {
+  width:max-content;
+  max-width:min(30em, calc(var(--asta-shell-width,100vw) - 104px));
+  min-height:var(--asta-activity-height);
+  color:var(--text-muted);
+  font-size:12px;
+  line-height:var(--asta-activity-height);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  text-align:center;
+}
+.asta-shell .asta-name { border:0; padding:0 10px 3px; margin:0; color:var(--text-primary); background:none; font-size:15px; line-height:22px; }
+.asta-message-row { display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding:8px 0; min-width:0; &.is-user { align-items:flex-end; } }
+.asta-context-reset {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin:20px 0;
+  color:var(--text-muted);
+  font-size:12px;
+  &::before, &::after { content:''; flex:1; border-top:1px solid var(--border-default); }
+}
+.asta-stamp { width:100%; text-align:center; color:var(--text-muted); font-size:11px; line-height:20px; margin:20px 0 12px; }
+.asta-bubble { max-width:86%; min-width:0; padding:11px 15px; border-radius:17px; background:var(--highlight); color:var(--text-primary); font-size:14px; line-height:1.75; overflow-wrap:anywhere;
+  > :first-child { margin-top:0; } > :last-child { margin-bottom:0; }
+  pre { overflow-x:auto; white-space:pre; max-width:100%; } p { margin:0 0 8px; } table { display:block; overflow:auto; } img { max-width:100%; }
+}
+.is-user .asta-bubble { background:var(--chip-bg); border-bottom-right-radius:6px; }
+.asta-message-row:not(.is-user) .asta-bubble { border-bottom-left-radius:6px; }
+[data-theme='dark'] .asta-bubble { background:var(--badge-bg); }
+.asta-media-row { width:min(86%,440px); img,video { display:block; width:100%; height:auto; max-height:440px; object-fit:contain; border-radius:12px; } }
+.asta-message-image { border:0; background:none; padding:0; display:block; width:100%; }
+.asta-file-row button { padding:8px 12px; border:0; border-radius:8px; background:var(--chip-bg); color:var(--text-primary); text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; text-align:left; }
+.asta-message-status { font-size:11px; color:var(--text-muted); }
+.asta-footer { position:absolute; inset:auto 0 0; padding:12px 24px var(--asta-bottom-inset); z-index:3; min-width:0; pointer-events:none; > * { pointer-events:auto; } }
+.asta-enable { display:flex; justify-content:center; padding:20px; }
+.asta-error { color:var(--state-danger); font-size:12px; line-height:1.5; margin:0 auto 8px; max-width:820px; button { border:0; background:none; color:inherit; text-decoration:underline; margin-left:8px; } }
+.asta-compose.stadium-input-wrapper { width:100%; max-width:820px; margin:0 auto; }
+// Reuse the normal conversation's stadium shell and buttons with Asta's grid and typography.
+.asta-compose-shell.stadium-shell {
+  display:grid; grid-template-columns:32px minmax(0,1fr) 32px;
+  grid-template-areas:'files files files' 'attach text send'; align-items:center; gap:0 10px;
+  &.is-multiline { grid-template-areas:'files files files' 'text text text' 'attach . send'; border-color:var(--border-default); }
+  .asta-attach { grid-area:attach; padding:0; }
+  .asta-send { grid-area:send; padding:0; }
+  .asta-compose-text,.asta-line-probe { font-family:inherit; font-size:15px; line-height:23px; white-space:pre-wrap; word-break:normal; overflow-wrap:break-word; letter-spacing:normal; padding:0 4px; box-sizing:border-box; }
+  .asta-compose-text { grid-area:text; height:23px; min-height:23px; max-height:min(8lh,28dvh); border-radius:0; scrollbar-width:thin; }
+  .asta-compose-text:focus-visible { outline:none; }
+  &.is-multiline .asta-compose-text { margin-block:2px 8px; }
+  .asta-line-probe { position:absolute; grid-column:2; inset-inline:0; top:0; height:0; min-height:0; visibility:hidden; pointer-events:none; overflow:hidden; }
+}
+body[data-theme='light'] .asta-compose-shell.stadium-shell { background:var(--surface-panel); }
+body[data-theme='dark'] .asta-compose-shell.stadium-shell.is-multiline { border-color:var(--border-card-strong); }
+.asta-header-action { position:absolute; top:14px; right:18px; pointer-events:auto; }
+.asta-file-row { display:flex; flex-wrap:wrap; gap:8px; max-width:86%; }
+.asta-compose-attachments { grid-area:files; display:flex; gap:10px; flex-wrap:wrap; align-items:center; max-height:min(150px,22dvh); overflow-y:auto; overscroll-behavior:contain; padding:8px 8px 6px; margin:-3px -2px 6px; scrollbar-width:thin; }
+.asta-attachment { position:relative; flex:none; }
+.asta-thumbnail { width:60px; height:60px; padding:0; border:0; background:var(--chip-bg); border-radius:8px; object-fit:cover; overflow:hidden; img { display:block; width:100%; height:100%; object-fit:cover; } }
+.asta-remove { position:absolute; right:-5px; top:-5px; border:1px solid var(--border-default); background:var(--surface-panel); color:var(--text-primary); width:20px; height:20px; border-radius:50%; padding:2px; display:grid; place-items:center; .ui-icon { width:12px; height:12px; } }
+.asta-file-chip { display:flex; align-items:center; gap:8px; border:1px solid var(--border-default); background:var(--chip-bg); padding:8px; border-radius:8px; height:60px; box-sizing:border-box; max-width:220px; > span { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; } small { display:block; color:var(--text-muted); font-size:10px; margin-top:2px; } button { border:0; color:var(--text-muted); background:none; padding:2px; } }
+@media(max-width:600px) {
+  .asta-shell { --asta-bottom-inset:max(16px,env(safe-area-inset-bottom)); --asta-top-width:127.4px; --asta-top-height:94.9px; --asta-top-space:123px; }
+  .asta-scroll.messages-area { padding:0 14px; }
+  .asta-footer { padding:10px 14px var(--asta-bottom-inset); }
+}

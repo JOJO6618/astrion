@@ -56,6 +56,7 @@ const ICON_FILES = Object.freeze({
   atom: 'atom',
   book: 'book',
   bot: 'bot',
+  asta: 'asta',
   browser: 'browser',
   brain: 'brain',
   brainCog: 'brain-cog',

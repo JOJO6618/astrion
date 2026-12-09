@@ -27,6 +27,7 @@ import { createMigrationWindow } from './migration-window.js';
 import { setMainWindowBackend, showStartupWindow, focusMainWindow, isManagedView, conversationNotificationWindows } from './window.js';
 import { startConversationNotifications } from './conversation-notifications.js';
 import { startQuickEntry } from './quick/controller.js';
+import { startAstaNotifications } from './asta-notifications.js';
 import { startScheduleNotifications } from './schedule-notifications.js';
 import { setBrowserDataRoot } from './browser/index.js';
 import { desktopSupported } from './platform.js';
@@ -133,6 +134,7 @@ export async function startBackendAndCreateWindow(rust) {
   });
   setMainWindowBackend(port);
   startScheduleNotifications(port, route => focusMainWindow(route));
+  startAstaNotifications(port, { openMain: route => focusMainWindow(route), focusedWindow: conversationNotificationWindows.focusedWindow });
   // An explicit desktop launch always opens its main window, including when
   // Quick Chat is enabled. Closing it can still keep Quick Chat running.
   focusMainWindow();

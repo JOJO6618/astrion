@@ -1,6 +1,7 @@
 //! Python-compatible schedule storage, HTTP routes, and explicit scheduler ownership.
 
 mod clock;
+mod personal;
 mod routes;
 mod runtime;
 mod scheduler;
@@ -135,6 +136,10 @@ pub trait ScheduleAdapter: Send + Sync + 'static {
     fn observe(&self, request: &ScheduleInvocation, admission: &Admission) -> Result<Observation>;
 
     fn cancel(&self, request: &ScheduleInvocation, admission: &Admission) -> Result<()>;
+
+    /// Revoke durable side effects of a previous process before workers activate.
+    /// This also covers a crash after dispatch but before admission was recorded.
+    fn recover(&self, _request: &ScheduleInvocation) -> Result<()> { Ok(()) }
 
     /// Report why execution is unavailable while plan management may still be available.
     fn scheduler_error(&self) -> Option<&str> {
@@ -284,3 +289,6 @@ impl Observation {
         }
     }
 }
+
+/// Parse a plan through the same strict YAML decoder used by the settings UI.
+pub(crate) fn parse_definition(text:&str)->Result<Value>{yaml::parse(text)}

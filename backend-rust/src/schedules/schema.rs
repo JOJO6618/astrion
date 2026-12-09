@@ -85,6 +85,7 @@ pub(super) fn normalize(
     now: Timestamp,
     previous: Option<&Value>,
 ) -> Result<(Value, Rule)> {
+    if value.get("executor").is_some(){return super::personal::normalize(value,now,previous);}
     let plan = object(
         value,
         &[
@@ -92,6 +93,7 @@ pub(super) fn normalize(
             "id",
             "revision",
             "name",
+            "description",
             "enabled",
             "schedule",
             "target",
@@ -115,6 +117,16 @@ pub(super) fn normalize(
         .as_str()
         .filter(|text| !text.trim().is_empty() && text.chars().count() <= 100000)
         .ok_or_else(|| ScheduleError::invalid("message：需要非空任务指令（最多 100000 字符）"))?;
+    let description = match plan.get("description") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(
+            value
+                .as_str()
+                .ok_or_else(|| ScheduleError::invalid("description：需要一句非空说明"))?
+                .trim(),
+        ),
+    };
+    let description = description.filter(|text| !text.is_empty());
     let enabled = boolean(
         plan.get("enabled").unwrap_or(&Value::Bool(false)),
         "enabled",
@@ -205,6 +217,9 @@ pub(super) fn normalize(
     let mut result = json!({"schema_version":1, "name":name, "message":message, "enabled":enabled, "schedule":schedule,
         "target":{"workspace_id":workspace_id,"conversation":normalized_conversation}, "configuration":configuration, "goal":goal,
         "policies":{"busy":busy,"missed":missed,"approval_timeout_seconds":timeout}, "notifications":{"enabled":notify}});
+    if let Some(description) = description {
+        result["description"] = json!(description);
+    }
     if let Some(id) = plan.get("id") {
         result["id"] = json!(identifier(id, "id")?);
     }

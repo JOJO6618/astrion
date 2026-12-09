@@ -215,14 +215,14 @@ export class ViewManager {
 
   // ---- 视图创建/销毁 ----
   createForTab(tab) {
-    return this.attachView({ key: tab.key, kind: tab.kind, url: `${this.origin}${buildViewPath(tab)}`, lastShown: Number(this.recency[tab.key]) || 0 });
+    return this.attachView({ key: tab.key, kind: tab.kind, pageType: tab.page_type || '', url: `${this.origin}${buildViewPath(tab)}`, lastShown: Number(this.recency[tab.key]) || 0 });
   }
-  attachView({ key, kind, url, lastShown }) {
+  attachView({ key, kind, pageType = '', url, lastShown }) {
     const view = this.createView({ key, url, legacy: kind === 'legacy' });
     view.setVisible(false);
     view.setBounds(this.mainBounds(kind));
     this.window.contentView.addChildView(view);
-    const entry = createEntry({ key, kind, view, window: this.window, url, lastShown });
+    const entry = createEntry({ key, kind, pageType, view, window: this.window, url, lastShown });
     this.entries.set(key, entry);
     view.webContents.on?.('render-process-gone', (_event, details) => {
       if (details?.reason !== 'clean-exit' && this.entries.get(key) === entry) this.handleCrash(key);
@@ -656,12 +656,12 @@ export class ViewManager {
   }
   browserPanelReady(contents) {
     const entry = this.entryForContents(contents);
-    if (!entry || !['conv', 'new'].includes(entry.kind)) return;
+    if (!entry || !(['conv', 'new'].includes(entry.kind) || (entry.kind === 'page' && entry.pageType === 'asta'))) return;
     if (this.browserPanels.has(entry.key)) contents.send('shell:browser-panel-open', this.browserPanels.get(entry.key));
   }
   reportBrowserPanel(contents, open) {
     const entry = this.entryForContents(contents);
-    if (entry && ['conv', 'new'].includes(entry.kind)) this.setBrowserPanel(entry.key, open);
+    if (entry && (['conv', 'new'].includes(entry.kind) || (entry.kind === 'page' && entry.pageType === 'asta'))) this.setBrowserPanel(entry.key, open);
   }
   /** 主侧边栏入口：只切换当前显示标签的内嵌面板（active 防陈旧点击）。 */
   toggleBrowserPanel(key) {
@@ -675,7 +675,7 @@ export class ViewManager {
     return this.toggleEntryBrowserPanel(this.entryForContents(contents));
   }
   toggleEntryBrowserPanel(entry) {
-    if (!entry || !['conv', 'new'].includes(entry.kind) || !alive(entry.view)) return false;
+    if (!entry || !(['conv', 'new'].includes(entry.kind) || (entry.kind === 'page' && entry.pageType === 'asta')) || !alive(entry.view)) return false;
     const open = !this.browserPanels.get(entry.key);
     this.setBrowserPanel(entry.key, open);
     entry.view.webContents.send('shell:browser-panel-open', open);
