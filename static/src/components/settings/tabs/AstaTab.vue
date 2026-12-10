@@ -106,7 +106,19 @@ onMounted(async () => {
         <label class="stg-input-row"><span class="stg-row-title">{{ $t('asta.hardLimit') }}</span><input v-model.number="hard" class="stg-number-input" type="number" min="1" step="1000" :disabled="asta.saving" @blur="limits" @keydown.enter="limits" /></label>
       </div>
       <div class="stg-section-divider"><span class="stg-section-divider__label">{{ $t('asta.children') }}</span></div>
-      <div class="stg-card"><div v-for="tier in tiers" :key="tier" class="stg-select-row"><span class="stg-row-title">{{ $t(`asta.${tier}`) }}</span><UiModelSelect :model-value="settings[`sub_agent_model_${tier}`]" :label="$t(`asta.${tier}`)" :options="models" :extra-options="[{ key: '', label: $t('asta.inherit') }]" :disabled="asta.saving" align-end @update:model-value="value => asta.configure({ [`sub_agent_model_${tier}`]: value } as Partial<AstaSettings>)" /></div>
+      <div class="stg-card">
+        <div v-for="tier in tiers" :key="tier" class="stg-select-row">
+          <span class="stg-row-title">{{ $t(`asta.${tier}`) }}</span>
+          <UiModelSelect
+            :model-value="settings[`sub_agent_model_${tier}`]"
+            :label="$t(`asta.${tier}`)"
+            :options="models"
+            :extra-options="[{ key: '', label: $t('personalization.subAgentModelUnconfigured') }]"
+            :disabled="asta.saving"
+            align-end
+            @update:model-value="value => asta.configure({ [`sub_agent_model_${tier}`]: value } as Partial<AstaSettings>)"
+          />
+        </div>
         <div class="stg-action-row">
           <span class="stg-row-desc">{{ $t('asta.importModelsDesc') }}</span>
           <button type="button" class="stg-secondary-button" :disabled="asta.saving" @click="importModels">

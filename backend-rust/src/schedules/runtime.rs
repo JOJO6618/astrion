@@ -403,7 +403,9 @@ impl ScheduleAdapter for RuntimeScheduleAdapter {
     }
 
     fn check_dispatch(&self, definition: &Value, principal: &Value) -> Result<()> {
-        if definition.get("executor").is_some(){return self.runtime.validate_asta_schedule(definition).map_err(ScheduleError::unavailable);}
+        if definition.get("executor").is_some() {
+            return self.runtime.check_asta_schedule_dispatch(definition).map_err(ScheduleError::unavailable);
+        }
         match self.resolve(definition, principal) {
             Err(error) if defer_error(&error) => Err(error),
             // An invalid conversation or model should produce a normal failed run when due.
