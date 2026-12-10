@@ -1,8 +1,7 @@
 // ═══ 桌面端顶部 chrome 条（浏览器式对话标签条）═══
 // 仅桌面壳启用（.chrome-tab-strip 由 ConversationTabStrip.vue 渲染）。
-// 形态规则（用户定稿，与 cache/tab-strip-demo 一致）：
-// - hover（未选中）：完整圆角矩形，四向间距 6px（距上边界 6、距交界线 6、相邻 3+3=6）
-// - 选中：主体与 hover 同边界，仅底部延伸直落交界线，下两角反向圆角外翻与内容区融合
+// 形态规则：
+// - hover 与选中均使用完整圆角矩形。上下各留 6px，相邻标签底色间隔 6px。
 // - 切换瞬时无动画；关闭 = 沉入下方消失 + 其余标签 FLIP 补位
 // 颜色全部走 token（--chrome-bar-* 定义于 base/_tokens.scss，三主题+首屏回退已补齐）。
 
@@ -117,14 +116,13 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px 0 10px; // 上下差 2px = 文字从居中微移下 1px
+  padding: 0 8px 0 10px;
   color: var(--text-primary);
   cursor: pointer;
   white-space: nowrap;
 }
 
-// hover（未选中）：完整圆角矩形，四向间距均为 6px；文字颜色不变，只靠底色区分
-.chrome-tab-strip .tab:not(.active):hover::before {
+.chrome-tab-strip .tab:is(:hover, .active)::before {
   content: '';
   position: absolute;
   inset: 6px 3px;
@@ -133,43 +131,11 @@
   z-index: -1;
 }
 
-// 选中：主体与 hover 同边界（顶 6px、两侧 3px 内缩），仅底部延伸到交界线，
-// 下两角反向圆角外翻，与下方内容区同色融合
 .chrome-tab-strip .tab.active {
   cursor: default;
 }
 .chrome-tab-strip .tab.active::before {
-  content: '';
-  position: absolute;
-  left: 3px;
-  right: 3px;
-  top: 6px;
-  bottom: 0; // 底部落到交界线
   background: var(--surface-base);
-  border-radius: 8px 8px 0 0;
-  z-index: -1;
-  // 选中态瞬时切换：点击后 hover 立刻变选中，无背景过渡动画
-}
-
-// 反向圆角脚：位于选中主体（内缩 3px）的底部两角外侧，交界线处填满
-.chrome-tab-strip .tab .foot {
-  display: none;
-}
-.chrome-tab-strip .tab.active .foot {
-  display: block;
-  position: absolute;
-  bottom: 0;
-  width: 10px;
-  height: 10px;
-  pointer-events: none;
-}
-.chrome-tab-strip .tab.active .foot-l {
-  left: -7px; // = 主体内缩 3px - 脚宽 10px
-  background: radial-gradient(circle at 0 0, transparent 9.5px, var(--surface-base) 10px);
-}
-.chrome-tab-strip .tab.active .foot-r {
-  right: -7px;
-  background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--surface-base) 10px);
 }
 
 .chrome-tab-strip .tab .tab-title {

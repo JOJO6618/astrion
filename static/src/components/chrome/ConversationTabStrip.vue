@@ -50,7 +50,6 @@
           @pointerdown="onTabPointerDown(tab, $event)"
           @auxclick="onTabAuxClick(tab, $event)"
         >
-          <i class="foot foot-l"></i><i class="foot foot-r"></i>
           <span
             v-if="tab.kind === 'page' && tab.pageType !== 'asta'"
             class="tab-icon"

@@ -74,6 +74,12 @@
   width: 100%;
 }
 
+// Keep the width reveal while showing the panel contents at full opacity on open.
+.conversation-sidebar--desktop:not(.collapsed) .conversation-sidebar-inner
+  :is(.conversation-sidebar-mode, .sidebar-nav-label, .conversation-search, .conversation-list, .conversation-type-switch) {
+  transition: none;
+}
+
 .conversation-sidebar--desktop.collapsed .conversation-sidebar-inner {
   pointer-events: none;
 }
@@ -91,12 +97,6 @@
   border-radius: calc(var(--desktop-content-radius) - var(--sidebar-float-inset));
   background: var(--popover-surface);
   box-shadow: var(--popover-shadow);
-  opacity: 1;
-  visibility: visible;
-  transition:
-    opacity 140ms ease,
-    transform 140ms ease,
-    visibility 0s;
 }
 
 .desktop-sidebar-rail.is-narrow .collapsed .conversation-sidebar-inner {
@@ -116,7 +116,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .conversation-sidebar.conversation-sidebar--desktop,
-  .desktop-sidebar-rail.is-narrow .conversation-sidebar-inner,
   .desktop-sidebar-rail.is-narrow .collapsed .conversation-sidebar-inner {
     transition: none;
   }
