@@ -85,13 +85,15 @@ const preferFloatingLayout = computed(() => {
   const available = viewportWidth.value - expandedSidebarWidth.value - widths.occupied;
   return available < widths.full - conversationWidthTolerance;
 });
-// Keep the layout chosen on open even when navigation changes the available width.
-const expandedLayout = ref<'floating' | 'pushed' | null>(null);
-const closingFloatingPanel = ref(false);
+type SidebarLayout = 'floating' | 'pushed';
+// Keep the layout chosen on open through its closing transition.
+const expandedLayout = ref<SidebarLayout | null>(null);
+const closingLayout = ref<SidebarLayout | null>(null);
 const floating = computed(() => expandedLayout.value === 'floating');
-const floatingLayout = computed(() =>
-  expandedLayout.value === null ? closingFloatingPanel.value || preferFloatingLayout.value : floating.value
-);
+const floatingLayout = computed(() => {
+  const layout = expandedLayout.value ?? closingLayout.value;
+  return layout === null ? preferFloatingLayout.value : layout === 'floating';
+});
 let restorePushedPanel = !ui.sidebarCollapsed;
 const bridge = desktopSidebarBridge();
 const data = useDesktopSidebarData();
@@ -156,13 +158,13 @@ function openFloatingPanel() {
   window.clearTimeout(leaveTimer);
   leaveTimer = 0;
   restorePushedPanel = false;
-  closingFloatingPanel.value = false;
+  closingLayout.value = null;
   expandedLayout.value = 'floating';
 }
 
 function openPushedPanel() {
   restorePushedPanel = false;
-  closingFloatingPanel.value = false;
+  closingLayout.value = null;
   expandedLayout.value = 'pushed';
   ui.setSidebarCollapsed(false);
 }
@@ -173,6 +175,7 @@ watch(preferFloatingLayout, (preferFloating) => {
 
 function toggleSidebar() {
   if (expandedLayout.value === 'pushed') {
+    closingLayout.value = 'pushed';
     expandedLayout.value = null;
     ui.setSidebarCollapsed(true);
   } else if (floating.value || preferFloatingLayout.value) {
@@ -183,7 +186,7 @@ function toggleSidebar() {
 }
 
 function openOnHover(event: PointerEvent) {
-  if (event.pointerType === 'touch') return;
+  if (event.pointerType === 'touch' || closingLayout.value === 'pushed') return;
   if (floating.value || (expandedLayout.value === null && preferFloatingLayout.value)) openFloatingPanel();
 }
 
@@ -191,7 +194,7 @@ function dismissFloatingPanel(restoreFocus = true) {
   window.clearTimeout(leaveTimer);
   leaveTimer = 0;
   if (!floating.value) return;
-  closingFloatingPanel.value = true;
+  closingLayout.value = 'floating';
   expandedLayout.value = null;
   if (restoreFocus) rail.value?.querySelector<HTMLElement>('.conversation-sidebar-toggle')?.focus({ preventScroll: true });
 }
@@ -246,7 +249,7 @@ function syncOverlay() {
   if (frame) return;
   frame = requestAnimationFrame(() => {
     frame = 0;
-    const raised = floating.value || closingFloatingPanel.value || hasSidebarPopup();
+    const raised = floating.value || closingLayout.value === 'floating' || hasSidebarPopup();
     if (raised !== overlayRaised) {
       overlayRaised = raised;
       bridge?.setChromeOverlay?.(raised);
@@ -254,15 +257,17 @@ function syncOverlay() {
   });
 }
 
-watch(floating, async (open, _, onCleanup) => {
+watch(expandedLayout, async (openLayout, _, onCleanup) => {
   syncOverlay();
-  if (open || !closingFloatingPanel.value) return;
+  const closing = closingLayout.value;
+  if (openLayout || !closing) return;
   let cancelled = false;
   onCleanup(() => { cancelled = true; });
-  const panel = rail.value?.querySelector('#desktop-conversation-panel');
+  const selector = closing === 'floating' ? '#desktop-conversation-panel' : '.conversation-sidebar--desktop';
+  const panel = rail.value?.querySelector(selector);
   await Promise.allSettled(panel?.getAnimations().map((animation) => animation.finished) ?? []);
   if (cancelled) return;
-  closingFloatingPanel.value = false;
+  closingLayout.value = null;
   syncOverlay();
 }, { flush: 'post' });
 
