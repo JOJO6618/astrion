@@ -16,6 +16,7 @@ export function dataState() {
     settingsRoute: '',
     gitRoute: '',
     schedulesRoute: '',
+    astaRoute: '',
     // 轮询模式标志（禁用 WebSocket 事件处理）
     usePollingMode: true,
     // 后台子智能体等待状态

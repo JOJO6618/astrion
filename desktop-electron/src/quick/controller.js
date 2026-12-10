@@ -23,7 +23,15 @@ let anchorDisplayId, inputRegions, visibility;
 let config = defaultQuickConfig();
 let gateway;
 let quickRendererReady;
+const conversationFonts = new Map();
 const settingsPath = quickSettingsPath();
+
+export function broadcastQuickConversationFont(kind, value) {
+  conversationFonts.set(kind, value);
+  if (quickWindow && !quickWindow.isDestroyed()) {
+    quickWindow.webContents.send(`shell:conversation-font-${kind}-changed`, value);
+  }
+}
 
 export function quickEnabled() { return config.enabled; }
 export async function startQuickEntry({ debug = false, port, dataRoot, dataDir, staticRoot, workspacePath, openMain, isManagedView } = {}) {
@@ -103,7 +111,11 @@ export async function startQuickEntry({ debug = false, port, dataRoot, dataDir, 
     await showQuickEntry();
   });
   ipcMain.on('quick:ready', (event) => {
-    if (trusted(event) && event.sender === quickWindow.webContents) resolveRendererReady();
+    if (!trusted(event) || event.sender !== quickWindow.webContents) return;
+    for (const [kind, value] of conversationFonts) {
+      quickWindow.webContents.send(`shell:conversation-font-${kind}-changed`, value);
+    }
+    resolveRendererReady();
   });
   let connection;
   ipcMain.handle('quick:request', async (event, request) => {

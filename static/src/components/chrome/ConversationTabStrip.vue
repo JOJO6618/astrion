@@ -1,7 +1,7 @@
 <template>
   <header
     class="chrome-tab-strip"
-    :class="{ 'is-windows': isWindows, 'sidebar-fuse': sidebarOpen }"
+    :class="{ 'is-windows': isWindows }"
     @mousedown="onBarMouseDown"
     @dblclick="onBarDoubleClick"
   >
@@ -11,10 +11,10 @@
       :aria-label="t('appUi.tabStripSettingsHint')"
       @click="onOpenSettings"
     >
-      <span class="settings-icon" :style="settingsIconStyle" aria-hidden="true"></span>
+      <span class="chrome-button-icon" :style="settingsIconStyle" aria-hidden="true"></span>
     </button>
     <button class="chrome-icon new-tab-btn" :aria-label="newTabHint" @click="onNewTab">
-      <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" /></svg>
+      <span class="chrome-button-icon" :style="newConversationIconStyle" aria-hidden="true"></span>
     </button>
     <button
       v-if="tabsStore.commandError || tabsStore.syncError"
@@ -50,7 +50,6 @@
           @pointerdown="onTabPointerDown(tab, $event)"
           @auxclick="onTabAuxClick(tab, $event)"
         >
-          <i class="foot foot-l"></i><i class="foot foot-r"></i>
           <span
             v-if="tab.kind === 'page'"
             class="tab-icon"
@@ -109,10 +108,10 @@
 // Independent chrome view. Server commands own structure; animations only project presentation.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
+import { useAstaStore } from '@/stores/asta';
 import { t } from '@/locales';
 import { iconSrcStyle, type IconKey } from '@/utils/icons';
 import { isWindowsDesktopShell } from '@/utils/desktopPlatform';
-import { SIDEBAR_COLLAPSED_STORAGE_KEY } from '@/stores/ui';
 import { useConversationTabsStore, type ConversationTab } from '@/stores/conversationTabs';
 import {
   dragStep,
@@ -126,9 +125,14 @@ import {
 } from './tabReorder';
 
 const tabsStore = useConversationTabsStore();
+const asta = useAstaStore();
+let astaTimer: ReturnType<typeof setInterval> | undefined;
+function loadAsta() { if (tabsStore.tabs.some(tab => tab.pageType === 'asta')) void asta.load(); }
 const { activeKey } = storeToRefs(tabsStore);
 const settingsIconStyle = iconSrcStyle('settings');
+const newConversationIconStyle = iconSrcStyle('newConversation');
 const PAGE_ICONS: Record<string, IconKey> = {
+  asta: 'asta',
   settings: 'settings',
   workflows: 'workflow',
   git: 'gitBranch',
@@ -141,16 +145,6 @@ const isWindows = isWindowsDesktopShell();
 const modKey = isWindows ? 'Ctrl' : '⌘';
 const newTabHint = computed(() => t('appUi.tabStripNewTabHint', { mod: modKey }));
 const closeHint = computed(() => t('appUi.tabStripCloseHint', { mod: modKey }));
-const sidebarOpen = ref(false);
-let sidebarPollTimer = 0;
-function syncSidebarState() {
-  try {
-    sidebarOpen.value = window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === '0';
-  } catch {
-    /* Preserve the current sidebar projection. */
-  }
-}
-
 const tabsEl = ref<HTMLElement | null>(null);
 const closingTabs = ref(new Map<string, { tab: ConversationTab; index: number }>());
 const closingKeys = computed(() => new Set(closingTabs.value.keys()));
@@ -204,6 +198,7 @@ watch(activeKey, (key) => {
 });
 function titleOf(tab: ConversationTab): string {
   if (tab.kind === 'page') {
+    if (tab.pageType === 'asta') return asta.snapshot?.name || 'Asta';
     if (tab.pageType === 'workflows') return t('appUi.tabStripPageWorkflows');
     if (tab.pageType === 'schedules') return t('appUi.tabStripPageSchedules');
     if (tab.pageType === 'git')
@@ -575,20 +570,18 @@ function onKeydown(event: KeyboardEvent) {
 }
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
+  loadAsta(); astaTimer = setInterval(loadAsta, 3000);
   if (isWindows) {
     void syncWindowState();
     windowStateTimer = window.setInterval(syncWindowState, 1000);
   }
-  syncSidebarState();
-  sidebarPollTimer = window.setInterval(syncSidebarState, 150);
 });
 onBeforeUnmount(() => {
-  disposed = true;
+  disposed = true; clearInterval(astaTimer);
   closeTimers.forEach((timer) => window.clearTimeout(timer));
   closeTimers.clear();
   window.removeEventListener('keydown', onKeydown);
   if (windowStateTimer) window.clearInterval(windowStateTimer);
-  if (sidebarPollTimer) window.clearInterval(sidebarPollTimer);
   cleanupDragArm();
   endDrag();
 });

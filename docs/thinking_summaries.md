@@ -45,7 +45,7 @@ Rust Agent 与 Chat 共用 `runtime/thinking_auxiliary.rs` 的辅助摘要调度
 
 ## 显示与持久化
 
-`modules/thinking_summary/` 负责调度、请求与独立显示存储。以实际 ConversationManager 的对话目录为根，存储位置为：
+Rust 调度与模型请求见 `backend-rust/src/runtime/thinking_auxiliary.rs`，显示事件与独立摘要文件见 `backend-rust/src/runtime/thinking.rs`。文件相对于实际对话存储目录写入。
 
 `<实际对话目录>/thinking_summaries/<conversation_id>.json`
 
@@ -56,6 +56,8 @@ Rust Agent 与 Chat 共用 `runtime/thinking_auxiliary.rs` 的辅助摘要调度
 统一 bootstrap 在脱离模型上下文的显示副本上装配独立摘要；运行投影按回复与 generation 定位思考动作，不只查找当前活动思考。Chat 整树显示副本同样装配，以便旧分支展示。
 
 极简行在首个摘要前显示原始首行，之后显示摘要并复用扫动替换动画；相同文字不重播。只有思考的组结束后保留最新摘要；已进入工具阶段的组继续显示工具。展开区域始终使用完整原始思考。
+
+工具之后再次思考时，当前行显示最新思考／摘要并继续运行扫光。`settled` 只代表该条文字完成入场，单个思考小节的 `streaming=false` 也不单独触发工具最终统计；后续出现有效正文或任务结束时，才按既有入场收尾规则切最终汇总。空 `text_start` 不算正文边界。进入思考阶段会退役上一批工具滚筒；工具最终统计使用独立完成身份，不冒充思考摘要已入场。2026-12-09 此项微调仅执行必要前端构建，实际动画由用户验收。
 
 Responses 原生摘要（`NativeSummaryBlock`）的发布粒度是**每个原生小节完成一次**：小节文本折成单行后作为最新摘要发布，revision 递增；与上一条文字相同则跳过，不重复写盘和发事件。取消、重试与辅助摘要同一套语义（`api_request_start` 时 cancel + `clear_saved`，新块使用新 generation）。因此历史装配、扫动动画、持久化路径完全复用，不新增前端逻辑。
 

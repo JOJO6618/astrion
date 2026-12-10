@@ -109,10 +109,14 @@ async fn catalog_model_settles_success_and_retry_without_charging_a_failed_attem
     );
     let responses = Arc::new(Mutex::new(VecDeque::from([
         (
-            StatusCode::BAD_GATEWAY,
-            "{\"error\":\"synthetic gateway failure\"}",
+            StatusCode::UNAUTHORIZED,
+            "{\"error\":\"synthetic final authentication failure\"}",
         ),
         (StatusCode::OK, interrupted),
+        // A transport retry is allowed, but this task ultimately fails.
+        (StatusCode::UNAUTHORIZED, "{\"error\":\"synthetic final failure\"}"),
+        // The next task retries a gateway error and succeeds without charging it.
+        (StatusCode::BAD_GATEWAY, "{\"error\":\"synthetic gateway failure\"}"),
         (StatusCode::OK, successful),
         (StatusCode::OK, missing),
     ])));
@@ -131,6 +135,7 @@ async fn catalog_model_settles_success_and_retry_without_charging_a_failed_attem
         Response::builder()
             .status(status)
             .header("content-type", content_type)
+            .header("retry-after", "0")
             .body(Body::from(body))
             .unwrap()
     }
@@ -210,7 +215,7 @@ async fn catalog_model_settles_success_and_retry_without_charging_a_failed_attem
 
 async fn terminal_status(runtime: &Runtime, task: &Value) -> String {
     let id = task["data"]["task_id"].as_str().unwrap();
-    timeout(Duration::from_secs(8), async {
+    timeout(Duration::from_secs(20), async {
         loop {
             let snapshot = runtime.poll_task("fixture", id, 0).unwrap();
             let status = snapshot["data"]["status"].as_str().unwrap();

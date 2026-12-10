@@ -1,8 +1,6 @@
 # Providers API 契约（2026-09-24；多连接 / 多账号 2026-10-29）
 
-> 后端实现：`server/providers.py` + `modules/provider_manager.py`（Codex 账号：
-> `server/codex_auth.py` + `utils/api_client/codex/accounts.py`）。
-> 权限：全部端点需登录 + **管理员**（host / docker 模式管理员），非管理员 403。
+> Host 路由与管理员会话校验见 `backend-rust/src/providers.rs`。模型发现、存储及 Codex 账号管理见 `backend-rust/src/providers/`。历史 Python 接口可在迁移快照 `fb0a27032` 查阅。
 > 目录数据：`config/providers_catalog.json`；凭证与模型缓存：`<DATA_DIR>/providers.json`（0600，永不在 API 输出明文 key）；Codex 账号凭证：`<DATA_DIR>/codex_auth.json`（主账号）+ `<DATA_DIR>/codex_accounts/<connection_id>.json`，账号索引 `<DATA_DIR>/codex_accounts.json`（只存哈希/时间，不存 token），模型缓存 `<DATA_DIR>/codex_models/<connection_id>.json`（主账号沿用旧 `codex_models.json`）。
 
 ## 多连接模型（2026-10-29）

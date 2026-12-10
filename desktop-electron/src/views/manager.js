@@ -120,6 +120,14 @@ export class ViewManager {
     }
   }
 
+  broadcastConversationFont(kind, value, source) {
+    for (const { view } of this.entries.values()) {
+      const contents = view.webContents;
+      if (!contents || contents.isDestroyed() || contents === source) continue;
+      contents.send(`shell:conversation-font-${kind}-changed`, value);
+    }
+  }
+
   // ---- 收敛 ----
   reconcile() {
     const raw = this.snapshot;
@@ -149,7 +157,12 @@ export class ViewManager {
       if (tab?.kind === 'conv' || tab?.kind === 'new') this.moveToDetached(this.createForTab(tab), { focus: false });
     }
     for (const key of plan.hide) this.hideEntry(this.entries.get(key));
-    if (!plan.active) { this.activeKey = ''; this.evict(); return; }
+    if (!plan.active) {
+      this.activeKey = '';
+      this.sendConversationLayout();
+      this.evict();
+      return;
+    }
     const entry = this.entries.get(plan.active) || this.createForTab(tabs.get(plan.active));
     this.display(entry);
     this.evict();
@@ -193,6 +206,7 @@ export class ViewManager {
       this.scheduleRecencySave();
     }
     if (!entry.shown) this.setShown(entry, true);
+    if (switched || !wasShown) this.sendConversationLayout();
     // 键盘焦点只在“切换到它/刚显示”时移入，且仅当所在窗口已是焦点窗口：
     // display 会在每次快照收敛时调用，WebContents.focus() 在 macOS 上还会激活窗口/应用（抢焦点）。
     if (focus && !this.chromeOverlay && (switched || !wasShown) && alive(entry.view) && entry.window?.isFocused?.()) entry.view.webContents.focus();
@@ -215,15 +229,18 @@ export class ViewManager {
 
   // ---- 视图创建/销毁 ----
   createForTab(tab) {
-    return this.attachView({ key: tab.key, kind: tab.kind, url: `${this.origin}${buildViewPath(tab)}`, lastShown: Number(this.recency[tab.key]) || 0 });
+    return this.attachView({ key: tab.key, kind: tab.kind, pageType: tab.page_type || '', url: `${this.origin}${buildViewPath(tab)}`, lastShown: Number(this.recency[tab.key]) || 0 });
   }
-  attachView({ key, kind, url, lastShown }) {
+  attachView({ key, kind, pageType = '', url, lastShown }) {
     const view = this.createView({ key, url, legacy: kind === 'legacy' });
     view.setVisible(false);
     view.setBounds(this.mainBounds(kind));
     this.window.contentView.addChildView(view);
-    const entry = createEntry({ key, kind, view, window: this.window, url, lastShown });
+    const entry = createEntry({ key, kind, pageType, view, window: this.window, url, lastShown });
     this.entries.set(key, entry);
+    view.webContents.on?.('did-start-navigation', (_event, _url, sameDocument, isMainFrame) => {
+      if (isMainFrame && !sameDocument) this.reportConversationLayout(view.webContents, null);
+    });
     view.webContents.on?.('render-process-gone', (_event, details) => {
       if (details?.reason !== 'clean-exit' && this.entries.get(key) === entry) this.handleCrash(key);
     });
@@ -234,7 +251,10 @@ export class ViewManager {
     const entry = this.entries.get(key);
     if (!entry) return;
     this.entries.delete(key);
-    if (this.activeKey === key) this.activeKey = '';
+    if (this.activeKey === key) {
+      this.activeKey = '';
+      this.sendConversationLayout();
+    }
     if (this.drag?.key === key) this.clearDrag();
     // 先退役浏览器宿主（其网页标签停放到主窗口），再关闭视图。
     try { this.hooks.onViewDestroyed?.(entry); } catch (err) { console.error('[astrion-desktop] 视图销毁回调失败:', err); }
@@ -263,7 +283,10 @@ export class ViewManager {
     }
     const from = entry.window;
     if (from && from !== window && !from.isDestroyed?.()) { try { from.contentView.removeChildView(entry.view); } catch { /* 未挂载 */ } }
-    if (this.activeKey === entry.key) this.activeKey = '';
+    if (this.activeKey === entry.key) {
+      this.activeKey = '';
+      this.sendConversationLayout();
+    }
     if (alive(entry.view)) {
       window.contentView.addChildView(entry.view);
       entry.view.setBounds(detachedContentBounds(window.getContentBounds()));
@@ -654,14 +677,39 @@ export class ViewManager {
     const root = this.window.contentView;
     if (root.children.at(-1) !== this.chromeView) root.addChildView(this.chromeView);
   }
+  reportConversationLayout(contents, layout) {
+    const entry = this.entryForContents(contents);
+    if (!entry || isLegacy(entry)) return;
+    let widths = null;
+    if (layout !== null) {
+      const { width, viewport, fullWidth } = layout || {};
+      if (![width, viewport, fullWidth].every((value) => Number.isFinite(value) && value > 0)) return;
+      const zoom = contents.getZoomFactor();
+      widths = { occupied: Math.max(0, viewport - width) * zoom, full: fullWidth * zoom };
+    }
+    const previous = entry.conversationLayout;
+    if (previous?.occupied === widths?.occupied && previous?.full === widths?.full) return;
+    entry.conversationLayout = widths;
+    if (entry === this.getActiveEntry() && entry.placement === 'main') this.sendConversationLayout();
+  }
+  sendConversationLayout() {
+    if (this.disposed || !alive(this.chromeView)) return;
+    const entry = this.getActiveEntry();
+    const widths = entry?.conversationLayout;
+    const zoom = this.chromeView.webContents.getZoomFactor?.() ?? 1;
+    this.sendChrome('shell:conversation-layout', {
+      key: entry?.key || '',
+      widths: widths ? { occupied: widths.occupied / zoom, full: widths.full / zoom } : null
+    });
+  }
   browserPanelReady(contents) {
     const entry = this.entryForContents(contents);
-    if (!entry || !['conv', 'new'].includes(entry.kind)) return;
+    if (!entry || !(['conv', 'new'].includes(entry.kind) || (entry.kind === 'page' && entry.pageType === 'asta'))) return;
     if (this.browserPanels.has(entry.key)) contents.send('shell:browser-panel-open', this.browserPanels.get(entry.key));
   }
   reportBrowserPanel(contents, open) {
     const entry = this.entryForContents(contents);
-    if (entry && ['conv', 'new'].includes(entry.kind)) this.setBrowserPanel(entry.key, open);
+    if (entry && (['conv', 'new'].includes(entry.kind) || (entry.kind === 'page' && entry.pageType === 'asta'))) this.setBrowserPanel(entry.key, open);
   }
   /** 主侧边栏入口：只切换当前显示标签的内嵌面板（active 防陈旧点击）。 */
   toggleBrowserPanel(key) {
@@ -675,7 +723,7 @@ export class ViewManager {
     return this.toggleEntryBrowserPanel(this.entryForContents(contents));
   }
   toggleEntryBrowserPanel(entry) {
-    if (!entry || !['conv', 'new'].includes(entry.kind) || !alive(entry.view)) return false;
+    if (!entry || !(['conv', 'new'].includes(entry.kind) || (entry.kind === 'page' && entry.pageType === 'asta')) || !alive(entry.view)) return false;
     const open = !this.browserPanels.get(entry.key);
     this.setBrowserPanel(entry.key, open);
     entry.view.webContents.send('shell:browser-panel-open', open);

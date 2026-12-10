@@ -105,7 +105,7 @@ function renderToolResult(): string {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   line-height: 1.6;
 }
 
@@ -133,7 +133,7 @@ function renderToolResult(): string {
 }
 
 .tool-param--mono .tool-param-value {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
 }
 
 .tool-param--block .tool-param-text {
@@ -146,7 +146,7 @@ function renderToolResult(): string {
 }
 
 .tool-param--mono .tool-param-text {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   line-height: 1.5;
   max-height: calc(1.5em * 8);
 }
@@ -160,7 +160,7 @@ function renderToolResult(): string {
 }
 
 .tool-result-section-label {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -216,7 +216,7 @@ function renderToolResult(): string {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   line-height: 1.5;
 }
 
@@ -226,7 +226,7 @@ function renderToolResult(): string {
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: 6px;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -237,14 +237,14 @@ function renderToolResult(): string {
 }
 
 .tool-result-text {
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .tool-result-empty {
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   color: var(--text-tertiary);
 }
 
@@ -253,7 +253,7 @@ function renderToolResult(): string {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   line-height: 1.6;
 }
 
@@ -278,7 +278,7 @@ function renderToolResult(): string {
   padding-right: 92px;
   overflow-wrap: anywhere;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   font-weight: 600;
 }
 
@@ -287,7 +287,7 @@ function renderToolResult(): string {
   top: 10px;
   right: 0;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
 }
 
 .schedule-result-plan:first-child > .schedule-result-plan-state {
@@ -317,7 +317,7 @@ function renderToolResult(): string {
 .schedule-result-run-heading {
   margin-bottom: 3px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: calc(11px * var(--conversation-font-scale, 1));
   font-weight: 600;
 }
 
@@ -326,7 +326,7 @@ function renderToolResult(): string {
   padding-right: 92px;
   overflow-wrap: anywhere;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
 }
 
 .schedule-result-run-state {
@@ -334,7 +334,7 @@ function renderToolResult(): string {
   top: 8px;
   right: 0;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: calc(11px * var(--conversation-font-scale, 1));
 }
 
 .schedule-result-run-state.is-failed,
@@ -357,7 +357,7 @@ function renderToolResult(): string {
 /* 错误与提醒：只用文字颜色区分，不加底色块（保持与其余内容同一左边缘） */
 .tool-result-error,
 .tool-result-warning {
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -386,7 +386,7 @@ function renderToolResult(): string {
 
 .search-result-title {
   font-weight: 600;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   color: var(--text-primary);
   overflow-wrap: anywhere;
@@ -394,7 +394,7 @@ function renderToolResult(): string {
 
 .search-result-url,
 .search-result-detail {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   line-height: 1.5;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -418,7 +418,7 @@ function renderToolResult(): string {
 
 /* 记忆搜索匹配片段：单行展示，过长不折行直接省略号截断 */
 .search-match-snippet {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   line-height: 1.5;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -429,7 +429,7 @@ function renderToolResult(): string {
 /* 文件内搜索命中 / 提取片段：扁平条目，用 ⋯ 分隔 */
 .search-match-line,
 .segment-range {
-  font-size: 11px;
+  font-size: calc(11px * var(--conversation-font-scale, 1));
   font-weight: 600;
   color: var(--text-secondary);
   margin-bottom: 2px;
@@ -445,7 +445,7 @@ function renderToolResult(): string {
 
 /* 文件差异 */
 .tool-result-diff {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   line-height: 1.5;
 }
 
@@ -493,7 +493,7 @@ function renderToolResult(): string {
 }
 
 .diff-separator .diff-content {
-  font-size: 16px;
+  font-size: calc(16px * var(--conversation-font-scale, 1));
   font-weight: 700;
   line-height: 1.1;
 }
@@ -538,7 +538,7 @@ function renderToolResult(): string {
 
 .sub-agent-status-name {
   font-weight: 600;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -548,12 +548,12 @@ function renderToolResult(): string {
 
 .sub-agent-status-state {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
 }
 
 .sub-agent-status-detail {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   line-height: 1.5;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -578,7 +578,7 @@ function renderToolResult(): string {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   line-height: 1.6;
 }
 
@@ -630,7 +630,7 @@ function renderToolResult(): string {
 .output-label {
   font-weight: 600;
   margin-bottom: 6px;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
 }
 
 .code-block pre,
@@ -642,7 +642,7 @@ function renderToolResult(): string {
   border-radius: 6px;
   overflow-x: auto;
   font-family: 'Monaco', 'Menlo', 'Consolas', monospace;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   line-height: 1.5;
   white-space: pre-wrap;
   word-wrap: break-word;
@@ -677,7 +677,7 @@ function renderToolResult(): string {
   padding: 6px 8px;
   margin: 4px 0;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   line-height: 1.5;
 }
 
@@ -698,7 +698,7 @@ function renderToolResult(): string {
 
 /* 彩蛋 */
 .easter-egg-content {
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

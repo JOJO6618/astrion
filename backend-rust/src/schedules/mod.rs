@@ -1,6 +1,7 @@
 //! Python-compatible schedule storage, HTTP routes, and explicit scheduler ownership.
 
 mod clock;
+mod personal;
 mod routes;
 mod runtime;
 mod scheduler;
@@ -18,6 +19,14 @@ use serde_json::{Value, json};
 use std::fmt;
 
 pub type Result<T> = std::result::Result<T, ScheduleError>;
+
+pub(crate) fn asta_completion_notification_instruction(plan: &Value) -> &'static str {
+    if plan["notify_on_completion"] == true {
+        "本次定时任务已开启完成通知。任务开始时保持静默。执行结束后，使用 send_message_to_user 向用户汇报结果，并在这条消息中设置 notify: true。\n\n"
+    } else {
+        ""
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct ScheduleError {
@@ -135,6 +144,10 @@ pub trait ScheduleAdapter: Send + Sync + 'static {
     fn observe(&self, request: &ScheduleInvocation, admission: &Admission) -> Result<Observation>;
 
     fn cancel(&self, request: &ScheduleInvocation, admission: &Admission) -> Result<()>;
+
+    /// Revoke durable side effects of a previous process before workers activate.
+    /// This also covers a crash after dispatch but before admission was recorded.
+    fn recover(&self, _request: &ScheduleInvocation) -> Result<()> { Ok(()) }
 
     /// Report why execution is unavailable while plan management may still be available.
     fn scheduler_error(&self) -> Option<&str> {
@@ -284,3 +297,6 @@ impl Observation {
         }
     }
 }
+
+/// Parse a plan through the same strict YAML decoder used by the settings UI.
+pub(crate) fn parse_definition(text:&str)->Result<Value>{yaml::parse(text)}

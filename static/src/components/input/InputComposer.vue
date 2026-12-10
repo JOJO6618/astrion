@@ -286,6 +286,7 @@
               v-if="selectedFiles && selectedFiles.length"
               :files="selectedFiles"
               removable
+              variant="composer"
               @remove="$emit('remove-file', $event)"
             />
           </div>

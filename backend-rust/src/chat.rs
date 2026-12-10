@@ -33,9 +33,14 @@ pub(crate) enum StreamDelta<'a> {
     ContentBlock(&'a Value),
     Text(&'a str),
     Thinking(&'a str),
+    NativeSummaryThinking(&'a str),
+    /// The first nonempty Responses summary fragment, before the full summary is available.
+    NativeThinkingStart,
     NativeSummary(&'a str),
     Usage(&'a Value),
     ToolCall(ToolCallDelta<'a>),
+    /// Raw Responses arguments for incremental display, never execution.
+    ToolCallPreview(ToolCallDelta<'a>),
 }
 
 /// Accumulated state of one tool call after the latest stream fragment.

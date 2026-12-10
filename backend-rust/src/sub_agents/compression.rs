@@ -105,7 +105,7 @@ pub(super) fn compact_with_memory(context: &mut Context, root: &Path, data: &Pat
     messages.splice(1..split, [summary]);
     doc["stats"]["compress_round"] = json!(round);
     doc["stats"]["current_context_tokens"] = json!(0);
-    doc["external_session_id"] = json!(uuid::Uuid::new_v4().to_string());
+    if doc["asta_owner"]!=true{doc["external_session_id"] = json!(uuid::Uuid::new_v4().to_string());}
     context.rewrite_history = true;
     Ok(Some(round))
 }

@@ -4,6 +4,7 @@
 @use './base/global';
 @use './components/chrome/tab-strip';
 @use './components/sidebar/conversation';
+@use './components/chrome/desktop-sidebar';
 @use './components/panels/resource-panel';
 @use './components/overlays/overlays';
 
@@ -15,11 +16,6 @@ body[data-theme='dark'] {
   height: 100%;
   overflow: hidden;
   background: transparent;
-}
-
-.desktop-sidebar-rail {
-  align-self: flex-start;
-  --sidebar-viewport: calc(100dvh - 46px);
 }
 
 #chrome-app .toast-stack {

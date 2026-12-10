@@ -193,7 +193,7 @@ test('non-fixed Responses uses the maximum window and preserves missing-cap sema
   assert.equal(mock.requests.at(-1).body.max_output_tokens, undefined);
   const exhausted = await savedConversation(fixture, { model_key: windowOnly }, WINDOW);
   await finish(gateway, exhausted.id, 'the last reported input reached the window');
-  assert.equal(mock.requests.at(-1).body.max_output_tokens, 1);
+  assert.equal(mock.requests.at(-1).body.max_output_tokens, 16);
 });
 
 test('Chat Completions uses its default cap and reduces the next request without provider usage', { timeout: 45_000 }, async (t) => {

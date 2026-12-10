@@ -114,6 +114,23 @@ impl Runtime {
         Ok(writable_task(&mut store, task_id)?.goal_run.clone())
     }
 
+    /// Consume accepted goal edits and capture their version under the same writer lock.
+    pub(super) fn goal_request_context(&self, run: &GoalRun) -> Result<(u64, Vec<Value>), String> {
+        let mut store = self.store().map_err(|error| error.message)?;
+        let task = writable_task(&mut store, &run.task_id)?;
+        let guidance = if task.guidance_count > 0 {
+            let local_only = self.attachments_are_local_only(&task.workspace_id, &task.conversation_id)
+                .map_err(|error| error.message)?;
+            let consumed = super::guidance::consume(&store, &store.tasks[&run.task_id], &[], now(), local_only)
+                .map_err(|error| error.message)?;
+            consumed.publish(store.tasks.get_mut(&run.task_id).expect("goal task is locked"))
+        } else {
+            Vec::new()
+        };
+        let version = self.goals.version(run).map_err(|error| error.message)?.unwrap_or_default();
+        Ok((version, guidance))
+    }
+
     pub(super) async fn review_goal_turn(
         &self, run: &GoalRun, goal_version: u64, assistant: &Value, messages: &[Value],
     ) -> Result<Vec<Value>, String> {
@@ -214,6 +231,7 @@ impl Runtime {
             outcome = Outcome::Failed(GoalFailure::from_message(&error.message));
             let _ = store.finish_with_activity(id, Err(error.message), running);
         }
+        if let Some(service)=self.asta_service(){if let Err(error)=service.task_finished(&store,id){eprintln!("Asta task receipt: {error}");}}
         if store.shutting_down { return None; }
         let (run, workspace_id, approval) = assignment?;
         let finished = match self.goals.finish(&run, outcome) {
@@ -243,6 +261,7 @@ impl Runtime {
         let remote_host = self.remote_host.clone();
         let personalization = self.personalization.clone();
         let schedules = self.schedules.clone();
+        let asta = self.asta.clone();
         move || {
             let result = (|| -> Result<(), RuntimeError> {
                 let Some(owner) = store.upgrade() else { return Ok(()) };
@@ -259,6 +278,7 @@ impl Runtime {
                         remote_host: remote_host.clone(),
                         personalization: personalization.clone(),
                         schedules: schedules.clone(),
+                        asta: asta.clone(),
                     };
                     match runtime.recover_goal(&workspace_id, &project_path, ticket, model.clone(), approval.clone()) {
                         Ok(()) => Dispatch::Started,

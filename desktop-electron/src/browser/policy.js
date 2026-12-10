@@ -30,6 +30,7 @@ export function ownerScopeId(owner) {
 }
 /** 对话标签（导航快照行）对应的浏览器 owner 作用域；与 renderer 的 scope 推导一致，页面标签返回空串。 */
 export function popoutScopeId(tab) {
+  if (tab?.kind === 'page' && tab.page_type === 'asta' && tab.browser_scope?.conversation) { try { return scopeKey(tab.browser_scope); } catch { return ''; } }
   if (!tab || (tab.kind !== 'conv' && tab.kind !== 'new')) return '';
   try {
     return scopeKey({ mode: tab.conversation_kind, workspace: tab.workspace_id || '', conversation: tab.conversation_id || tab.key });
@@ -79,10 +80,10 @@ export function clipBounds(rect, mainBounds) {
   if (width < 1 || height < 1) return null;
   return { x: mainBounds.x + x, y: mainBounds.y + y, width, height };
 }
-// 与后端对话路由一致（server/app_legacy.py ConversationIdConverter）：
+// 与 Rust 对话页面路径一致（web_assets.rs）。
 // 对话页是裸路径 /<id>，旧式 /conv_<id> 仍兼容。
 export function browserRoute(pathname) {
-  return /^\/(?:$|new\/?$|(?:conv_)?(?:\d{8}_\d{6}_\d{3}|import_[0-9a-f]{32})\/?$|chat(?:\/[^/]+)?\/?$)/.test(pathname);
+  return /^\/(?:$|asta\/?$|new\/?$|(?:conv_)?(?:\d{8}_\d{6}_\d{3}|(?:import|asta_dispatch)_[0-9a-f]{32})\/?$|chat(?:\/[^/]+)?\/?$)/.test(pathname);
 }
 export function trustedFrame(event, view, origin, route = browserRoute) {
   try {

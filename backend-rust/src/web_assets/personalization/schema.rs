@@ -68,6 +68,11 @@ pub(super) fn normalize(
                     raw
                 })
             }
+            "reply_language" => match raw.as_str().and_then(crate::reply_language::preference) {
+                Some(language) => json!(language),
+                None if validating_update && input.contains_key(key) => return Err("Invalid reply language"),
+                None => default.clone(),
+            },
             "considerations" => json!(considerations(raw)),
             "default_run_mode" => match strtolower(raw).as_str() {
                 "deep" | "thinking" => json!("thinking"),
@@ -129,6 +134,8 @@ pub(super) fn normalize(
             "webpage_direct_extract_domains" => json!(domains(raw)),
             "thinking_summary_interval_seconds" => bounded(raw, 1, 3600, default),
             "recent_conversations_prompt_limit" => bounded(raw, 1, 30, default),
+            "conversation_font_size" => bounded(raw, 13, 24, default),
+            "conversation_font_family" => exact(raw, &["serif", "sans-serif"], default),
             "goal_max_turns" => bounded(raw, 1, 100, default),
             "goal_max_tokens" => bounded(raw, 1_000, 100_000_000, default),
             "shallow_compress_trigger_tokens" | "deep_compress_trigger_tokens" => {
@@ -175,6 +182,7 @@ pub(super) fn normalize(
             "enabled_skills" | "skills_catalog_snapshot" => json!(strings(raw, usize::MAX)),
             "hidden_models" => json!(strings(raw, 500)),
             "sidebar_pinned_workspaces" => json!(strings(raw, 100)),
+            "sidebar_pinned_conversations" => json!(pinned_conversations(raw)),
             "sidebar_workspace_order" => json!(strings(raw, 200)),
             "tool_loading_deferred" => json!(deferred_tools(raw)),
             "goal_end_conditions" => json!(goal_end_conditions(raw)),
@@ -307,6 +315,28 @@ pub(super) fn strings(value: &Value, limit: usize) -> Vec<&str> {
         .map(str::trim)
         .filter(|name| !name.is_empty() && seen.insert(*name))
         .take(limit)
+        .collect()
+}
+
+fn pinned_conversations(value: &Value) -> Vec<Value> {
+    let mut seen = HashSet::new();
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|pin| {
+            let workspace_id = pin.get("workspace_id")?.as_str()?.trim();
+            let conversation_id = pin.get("conversation_id")?.as_str()?.trim();
+            if conversation_id.is_empty()
+                || conversation_id.len() > 512
+                || workspace_id.len() > 512
+                || !seen.insert((workspace_id, conversation_id))
+            {
+                return None;
+            }
+            Some(json!({"workspace_id": workspace_id, "conversation_id": conversation_id}))
+        })
+        .take(100)
         .collect()
 }
 

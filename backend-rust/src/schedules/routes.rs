@@ -7,9 +7,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use jiff::Timestamp;
 use serde_json::{Value, json};
 
-use super::{HostPrincipal, Result, ScheduleError, ScheduleService, schema, yaml};
+use super::{HostPrincipal, Result, ScheduleError, ScheduleService, clock::Rule, schema, yaml};
 
 const MAX_BODY_BYTES: usize = 300_000;
 
@@ -25,6 +26,7 @@ pub fn router(service: ScheduleService) -> Router {
             "/api/schedules/validate",
             post(validate).options(post_options),
         )
+        .route("/api/schedules/preview", post(preview).options(post_options))
         .route("/api/schedules/options", get(options).options(get_options))
         .route("/api/schedules/{id}", get(detail).options(get_options))
         .route(
@@ -145,6 +147,17 @@ async fn validate(
 ) -> Reply {
     let body = payload(request).await?;
     respond(move || service.validate(&host, definition(&body), &body["workspace_id"])).await
+}
+
+async fn preview(request: Request) -> Reply {
+    let body = payload(request).await?;
+    schema::object(&body, &["schedule"], "请求")?;
+    respond(move || {
+        let now = Timestamp::now();
+        let (rule, _) = Rule::read(&body["schedule"], now, None)?;
+        Ok(json!({"next_dates":rule.next_dates(now)}))
+    })
+    .await
 }
 
 fn definition(body: &Value) -> &Value {

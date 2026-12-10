@@ -4,15 +4,18 @@
 
 > 命名：`Astr-`（星）+ `-ion`（粒子）。Agent 像星际间传递信号的粒子，把人类意图传递到工具、文件、终端与子智能体之间。
 
-![Astrion 主界面](screenshots/main-ui.png)
+[下载 Astrion](https://astrion.io/download.html) · [中文文档与 English docs](https://astrion.io/docs.html) · [国内文档入口](https://astrion.cyjai.com/docs.html)
+
+![Astrion 主界面示例](screenshots/main-ui.png)
 
 ---
 
-## ⚠️ 重要声明
+## 平台与使用范围
 
 - **本项目处于开发中，不要用于正式生产环境。**
 - 宿主机沙箱已在 **macOS（sandbox-exec）** 与 **Windows（WSL2）** 完成测试。**Linux 首批适配 Ubuntu 24.04**（bwrap + seccomp + AppArmor + systemd/cgroup IP 过滤），由管理员安装 Rust 沙箱助手，Astrion 本体以普通用户运行。Rust 助手的生产安装及其它 Linux 发行版尚需实机验收。详见 [Linux Host 沙箱](docs/agents_details/linux_host_sandbox.md)。
-- 主仓交付 **Host Web、本机 CLI、macOS / Windows 桌面端（含 Quick Chat）与本机沙箱**。多用户 Web 服务、Docker 镜像、普通账号、API 用户与 Android 工程归入独立 Docker 版的拆分范围。现有 Docker 部署继续使用对应旧版本，详见 [拆分方案](docs/docker_fork_split_plan.md)。
+- macOS 桌面包支持 Apple Silicon，Windows 提供 x64 安装包。Host Web 和 CLI 可以从源码运行。公开的 Astrion Remote（Beta）覆盖完整桌面端和 Linux x86_64 Relay。
+- 多用户 Docker 版独立维护，现有部署沿用对应版本。仓库里的 `android-remote/` 是 Remote 客户端源码。旧 Docker Android 客户端沿用原部署与发布渠道。详见 [Docker 拆分记录](docs/docker_fork_split_plan.md)。
 - 本项目的大量设计借鉴了 **Codex、Claude Code、OpenCode、OpenClaw** 等智能体产品的优秀实践，特此致谢。
 
 ## 核心特性
@@ -20,10 +23,11 @@
 - **完整的 Agent 循环**：流式输出 + 工具调用编排，内置文件操作、持久终端、网络检索、图片/视频理解、待办与记忆等工具
 - **Host 优先**：Host Web、CLI 与桌面端共用同一个本机后端；终端执行走宿主机 OS 沙箱，不依赖 Docker
 - **双层安全模型**：权限模式（`readonly` / `approval` / `auto_approval` / `unrestricted`）× 执行环境（沙箱 / 直接执行）
-- **子智能体与多智能体**：主进程内并行子智能体（独立上下文、可后台运行）；实验性多智能体团队模式
-- **技能系统（Skills）**：可插拔技能包，模型按需加载（内置技能包未随公开仓库分发，可在 `<数据根目录>/host/agentskills/` 下自行创建）
-- **MCP 扩展**：接入任意 MCP 服务，工具自动映射进 Agent 工具箱
-- **提供商与模型体系**：内置 21 家服务商目录，填入 API key 自动拉取全部可用模型；Chat Completions / Responses 双协议支持；也兼容手写 OpenAI 兼容条目与 Codex 订阅 OAuth；模型可见性按用户开关，思考模式切换、推理强度档位、多模态声明齐全
+- **子智能体**可在后台并行处理任务，保留独立上下文并按名字续接。
+- **Asta（Beta）**是常驻个人助手，可以派发工作区任务与安排定时跟进。**Dream（Beta）**可按所选来源回顾对话并把结果交给 Asta。两项适用于已提供相应入口的版本。
+- **技能系统（Skills）**从仓库的 `agentskills/` 提供内置技能，模型按需检索和读取。个人技能可通过设置与技能工具管理。
+- **MCP 扩展**支持接入 stdio 或 Streamable HTTP 服务，并按主智能体、子智能体与工作区配置生效范围。
+- **提供商与模型**支持 Chat Completions 和 OpenAI Responses，可连接 API、ChatGPT 订阅和本地推理服务。可按模型设置推理强度与多模态能力。
 - **工程化细节**：对话持久化与跨工作区搜索、文件版本快照回滚、Token 统计、日志轮转、运行态数据外置（源码树零污染）
 
 ## 运行模式
@@ -46,7 +50,9 @@
 
 ## 快速开始
 
-**环境要求**：Rust（含 Cargo）、Node.js 18+。
+桌面端可直接使用[官网安装包](https://astrion.io/download.html)。打开应用后，在「设置 → 提供商」连接模型。
+
+从源码运行 Host Web 需要 Rust、Cargo，以及 Node.js 22.13 或更新的受支持版本，推荐 Node.js 24 LTS。
 
 ```bash
 # 1. 克隆
@@ -114,7 +120,7 @@ Host 运行态数据默认位于 **`~/.astrion/astrion/`**。桌面端默认使�
 
 1. **具体目录变量**：`DATA_DIR` / `LOGS_DIR`（单独覆盖某个目录）
 2. **`ASTRION_DATA_ROOT`**：整体搬迁数据根目录
-3. 兜底默认：`~/.astrion/astrion/host/`
+3. Host Web 默认实际数据目录是 `~/.astrion/astrion/host/data/`，日志目录是 `~/.astrion/astrion/host/logs/`。
 
 以上均写在仓库根目录 `.env` 或系统环境变量中。
 
@@ -123,7 +129,7 @@ Host 运行态数据默认位于 **`~/.astrion/astrion/`**。桌面端默认使�
 **推荐方式**：`<数据根目录>/settings.json`（统一配置）或系统环境变量。
 **开发备用**：仓库根目录 `.env`（`setup.sh` 向导生成，`cp .env.example .env` 手动编辑亦可）。
 
-加载优先级：系统环境变量 > settings.json > .env。
+一般按系统环境变量、`settings.json`、`.env` 的优先顺序读取。数据根是例外，读取仓库 `.env` 时其中的 `ASTRION_DATA_ROOT` 会优先确定数据根及 `settings.json` 的位置。macOS 的额外可写路径通过界面的「路径授权」管理，部署配置见 [权限与沙箱](docs/agents_details/permission_and_sandbox.md)。
 
 ### settings.json
 
@@ -135,7 +141,6 @@ Host 运行态数据默认位于 **`~/.astrion/astrion/`**。桌面端默认使�
   "terminal": {
     "sandbox_mode": "host",
     "execution_mode_default": "sandbox",
-    "macos_writable_paths": "",
     "project_max_storage_mb": 2048
   },
   "server": { "port": 8091, "host": "127.0.0.1" },
@@ -158,7 +163,6 @@ Host 运行态数据默认位于 **`~/.astrion/astrion/`**。桌面端默认使�
 |---|---|---|
 | `terminal.sandbox_mode` | `TERMINAL_SANDBOX_MODE` | **启动模式**：`host`（主仓仅交付 Host；旧 `web` / `docker` 部署继续使用对应旧版本，见拆分方案） |
 | `terminal.execution_mode_default` | `HOST_EXECUTION_MODE_DEFAULT` | 宿主机执行环境默认：`sandbox` / `direct` |
-| `terminal.macos_writable_paths` | `HOST_SANDBOX_MACOS_WRITABLE_PATHS` | macOS 沙箱额外可写白名单（逗号分隔） |
 | `terminal.project_max_storage_mb` | `PROJECT_MAX_STORAGE_MB` | 单项目存储上限 |
 | `server.port` / `server.host` | `WEB_SERVER_PORT` / `WEB_SERVER_HOST` | Web 监听 |
 | `admin.secondary_password_hash` | `ADMIN_SECONDARY_PASSWORD_HASH` | 敏感操作二级密码（未配置时相关管理接口校验失败） |
@@ -177,9 +181,9 @@ Host 运行态数据默认位于 **`~/.astrion/astrion/`**。桌面端默认使�
 
 系统不内置任何供应商模型。**推荐通过设置页连接提供商**；旧版的手写 `custom_models.json` 方式完整保留兼容。模型库由三条路径合并而成：
 
-1. **设置页连接提供商（推荐）**：Web 界面「设置 → 提供商」内置 21 家服务商目录（DeepSeek、Moonshot、智谱、阿里云百炼、火山方舟、SiliconFlow、MiniMax、OpenAI、OpenRouter、Google Gemini、xAI、Groq、Together、Mistral、OpenCode Zen/Go，以及本地 Ollama / LM Studio），填入 API key 即自动拉取该服务商全部可用模型注册进模型库；也可以添加自定义 OpenAI 兼容提供商。凭证保存在 `<数据根目录>/host/data/providers.json`（0600 权限，不纳入 git）。
+1. **在设置中连接提供商**。打开「设置 → 提供商」，选择 API 服务、编程订阅或本地推理服务。连接后优先在线发现模型。有静态清单的服务可以在在线列表不可用时使用清单。也可添加自定义兼容服务。服务凭证存储在 `<DATA_DIR>/providers.json`。
 2. **手写 custom_models.json（旧版兼容）**：旧版的手动注册方式，完整保留且已 UI 化——手写条目自动出现在设置页「模型」分区的「自定义」分组，可在界面直接增删改（字段见下表）。
-3. **Codex 订阅 OAuth**：OpenAI 在目录中拆为两条——`OpenAI`（API key）与 `OpenAI Codex`（ChatGPT Pro/Plus 订阅授权，在设置页连接，授权后自动获取订阅包含的模型）。
+3. **Codex 订阅 OAuth**。在「设置 → 提供商」选择带有「ChatGPT 订阅 · OAuth」标记的 OpenAI 条目。授权后会列出该订阅可用的模型。
 
 **协议支持**：Chat Completions 与 OpenAI **Responses** 双协议（Responses 按加密 reasoning 处理，多轮回传保持推理连续性）。Anthropic Messages / Google 原生协议的模型会正常注册显示，但当前版本调用时会明确报错（不做协议适配）。
 
@@ -212,8 +216,8 @@ Host 运行态数据默认位于 **`~/.astrion/astrion/`**。桌面端默认使�
 子智能体、审核智能体、标题生成等辅助调用的模型**统一来自主模型注册表**（提供商同步 + 手写 custom + Codex 合并），不再有独立的子智能体模型库——旧版 `sub_agent_models.json` 已于 2026-09 彻底废弃（无向后兼容，`SUB_AGENT_MODELS_CONFIG_FILE` 同步失效）。
 
 - **配置点各自独立**：设置页「子智能体」默认模型、「审核智能体」各自的模型、「通用」标题生成模型、多智能体角色定义的 `model` 字段；
-- **留空走自动规则**：注册表第一个可见模型（纯 Codex 环境下优先选 `-luna` 轻量款）；
-- **创建锁**：子智能体创建时记录所用模型 key，重跑/恢复强制复用同一模型。
+- **子智能体模型**优先使用选定档位，随后尝试低档和模型库默认模型。`same` 从主智能体模型开始。运行中模型不可用时也可能回退。
+- **审核和标题生成**各自使用独立配置和相应的默认选模规则。
 
 ### Host 登录与管理员二级验证
 
@@ -239,7 +243,7 @@ node -e "const c=require('node:crypto'); const p=require('node:fs').readFileSync
 ├── prompts/                 # 系统提示词
 ├── static/src/              # Vue 3 + TypeScript Web 前端
 ├── cli/                     # opentui + React 19 终端 CLI（bun，命令名 astrion）
-├── desktop/                 # 桌面壳与原生模块
+├── desktop/                 # Rust 打包装配、旧桌面壳记录与共用原生模块
 ├── desktop-electron/        # macOS / Windows Electron 桌面端
 ├── scripts/                 # 安装、构建与维护脚本
 └── docs/                    # 设计文档
@@ -247,6 +251,7 @@ node -e "const c=require('node:crypto'); const p=require('node:fs').readFileSync
 
 ## 文档与测试
 
+- 用户指南在[官网文档](https://astrion.io/docs.html)。开发文档和历史记录见[仓库索引](docs/README.md)。
 - 宿主机沙箱与权限模型：[docs/agents_details/permission_and_sandbox.md](docs/agents_details/permission_and_sandbox.md)
 - Linux Host 沙箱安装与限制：[docs/agents_details/linux_host_sandbox.md](docs/agents_details/linux_host_sandbox.md)
 - 运行态数据路径：[docs/agents_details/runtime_data_paths.md](docs/agents_details/runtime_data_paths.md)

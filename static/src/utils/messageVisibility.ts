@@ -100,6 +100,10 @@ export function messageStartsWork(message: any): boolean {
   const source = normalizeSource(
     meta.message_source || meta.source || message?.message_source || message?.source
   );
+  // Older Asta records share a source for task inputs and in-flight guidance.
+  if (source === 'asta_dispatch') {
+    return meta.runtime_injected !== true;
+  }
   if (source === 'guidance' || source === 'goal_prompt' || source === 'skill') {
     return false;
   }

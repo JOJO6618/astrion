@@ -1,3 +1,9 @@
+@property --conversation-full-width {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* 聊天容器整体布局，保证聊天区可见并支持上下滚动 */
 .chat-container {
   --chat-surface-color: var(--surface-panel);
@@ -5,12 +11,19 @@
   --user-bubble-max-ratio: 60%;
   /* 流式宽度：两侧空白固定（消息侧 ≈49px / 输入栏侧 ≈53px），窗口变窄只压缩轨宽；
      57px 的取值与旧 94% 公式在轨宽 900px 临界点处连续，移动端仍覆盖为 100% */
-  --chat-rail-fluid: calc(100% - 57px);
+  --chat-rail-gutter: 57px;
+  --chat-content-padding: 24px;
+  --chat-rail-fluid: calc(100% - var(--chat-rail-gutter));
   --chat-scrollbar-width: 8px;
+  --chat-scrollbar-compensation: 0.94;
+  --conversation-full-width: calc(
+    var(--chat-rail-max) + 2 * var(--chat-content-padding) + var(--chat-rail-gutter) +
+      var(--chat-scrollbar-width) * (1 - var(--chat-scrollbar-compensation))
+  );
   --chat-rail-width: min(var(--chat-rail-max), var(--chat-rail-fluid));
   --chat-message-rail-width: min(
     var(--chat-rail-max),
-    calc(var(--chat-rail-fluid) + (var(--chat-scrollbar-width) * 0.94))
+    calc(var(--chat-rail-fluid) + var(--chat-scrollbar-width) * var(--chat-scrollbar-compensation))
   );
   --chat-content-x: 0px;
   --composer-base-height: calc(90px + var(--app-bottom-inset));
@@ -93,11 +106,17 @@
 
 /* 核心聊天区样式，确保对话内容在主面板中可见 */
 .chat-area-shell {
+  --conversation-font-scale: var(--conversation-font-preference, 1);
+  font-size: calc(1em * var(--conversation-font-scale));
   flex: 1;
   min-height: 0;
   position: relative;
   display: flex;
   flex-direction: column;
+}
+
+.chat-area-shell :is(.message-text, .text-output .text-content) {
+  font-family: var(--conversation-font-family);
 }
 
 .chat-area-shell > .messages-area {
@@ -193,7 +212,7 @@
 .quick-nav-preview-user {
   flex-shrink: 0;
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--conversation-font-scale, 1));
   line-height: 1.45;
   color: var(--text-primary);
   white-space: nowrap;
@@ -206,7 +225,7 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   color: var(--text-secondary);
 }
@@ -242,7 +261,7 @@
 }
 
 .quick-nav-preview-ai :deep(code) {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   background: var(--surface-muted);
   border-radius: 4px;
@@ -253,7 +272,7 @@
   margin: 0 0 4px;
   white-space: pre-wrap;
   word-break: break-all;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
 }
 
 .quick-nav-preview-ai :deep(h1),
@@ -262,7 +281,7 @@
 .quick-nav-preview-ai :deep(h4),
 .quick-nav-preview-ai :deep(h5),
 .quick-nav-preview-ai :deep(h6) {
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--conversation-font-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
   margin: 0 0 4px;
@@ -283,7 +302,7 @@
      消息轨居中轴不随内容长短漂移；JS 实测（--chat-scrollbar-width）
      因此恒等于槽位宽度，既有 left/宽度补偿在两态下自动一致 */
   scrollbar-gutter: stable;
-  padding: 24px;
+  padding: 24px var(--chat-content-padding, 24px);
   padding-top: 30px;
   padding-bottom: 20px;
   min-height: 0;
@@ -419,9 +438,14 @@
 
   .messages-area {
     padding-top: 8px;
+    scrollbar-gutter: auto;
+  }
+
+  /* Asta 页面自带与输入栏对齐的左右内边距（宽屏 24px、≤600px 14px），
+     不能被这里的移动端 12px 覆盖，否则消息列会比输入栏左右各宽出几像素 */
+  .messages-area:not(.asta-scroll) {
     padding-left: 12px !important;
     padding-right: 12px !important;
-    scrollbar-gutter: auto;
   }
 
   /* 窗口化后每个 message-block 都是包装项的首子，:first-child 会匹配所有块，改用显式 class */
@@ -656,15 +680,6 @@
   align-self: flex-start;
 }
 
-/* 首尾元素贴合气泡内边距，避免 XML 内容换行导致的空段落撑开间距 */
-.user-message.user-message--multi-agent .bubble-text .markdown-text-segment > *:first-child {
-  margin-top: 0;
-}
-
-.user-message.user-message--multi-agent .bubble-text .markdown-text-segment > *:last-child {
-  margin-bottom: 0;
-}
-
 .user-message.user-message--multi-agent .bubble-text p:empty {
   display: none;
 }
@@ -736,16 +751,20 @@
   border-top: 1px solid var(--border-default);
 }
 
-/* 代码/表格底色基于气泡色 chip-bg 派生，避免与气泡背景融为一体 */
-.user-message.user-message--multi-agent .bubble-text code {
+/* 代码/表格底色基于气泡色 chip-bg 派生，避免与气泡背景融为一体。
+   范围覆盖所有用户气泡（普通消息同样走 Markdown 渲染），不能只限 multi-agent：
+   没有 font-family 时 <code> 会落回 UA 的 monospace，macOS 上解析成 Courier
+   （笔画极细带衬线），深色气泡里只剩一圈轮廓线，内容读不出来。 */
+.user-message .message-text .bubble-text code {
   font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'Consolas', 'Menlo', 'Monaco', 'Courier New', monospace;
   background: color-mix(in srgb, var(--text-primary) 7%, var(--chip-bg));
+  color: var(--text-primary);
   padding: 2px 5px;
   border-radius: 4px;
   font-size: 0.9em;
 }
 
-.user-message.user-message--multi-agent .bubble-text pre {
+.user-message .message-text .bubble-text pre {
   background: color-mix(in srgb, var(--text-primary) 5%, var(--chip-bg));
   padding: 10px 12px;
   border-radius: 8px;
@@ -753,9 +772,10 @@
   margin: 10px 0;
 }
 
-.user-message.user-message--multi-agent .bubble-text pre code {
+.user-message .message-text .bubble-text pre code {
   background: transparent;
   padding: 0;
+  font-size: inherit;
 }
 
 .user-message.user-message--multi-agent .bubble-text table {
@@ -803,7 +823,7 @@
   padding: 8px 14px 8px 0;
   text-align: left;
   vertical-align: top;
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
 }
 
 .user-message.user-message--multi-agent .bubble-text th:last-child,
@@ -844,7 +864,7 @@
 
 .user-message .message-header,
 .assistant-message .message-header {
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
   margin-bottom: 10px;
@@ -853,7 +873,7 @@
 
 .assistant-work-status {
   margin-left: 8px;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   font-weight: 500;
   color: var(--text-secondary);
 }
@@ -862,7 +882,7 @@
   display: inline-flex;
   align-items: center;
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   font-weight: 500;
   letter-spacing: 0.05em;
 }
@@ -892,9 +912,8 @@
 
 .user-message .message-text,
 .assistant-message .message-text {
-  padding: 16px 20px;
   border-radius: 18px;
-  font-size: 15px;
+  font-size: calc(15px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   box-shadow: none;
   color: var(--text-primary);
@@ -906,6 +925,7 @@
 .user-message .message-text {
   --user-bubble-bg: var(--chip-bg);
   background: var(--user-bubble-bg);
+  padding: 9px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -913,6 +933,10 @@
   max-width: min(100%, max(320px, var(--user-bubble-max-ratio)));
   width: fit-content; /* 根据内容自适应宽度 */
   align-self: flex-end; /* 确保靠右 */
+}
+
+.user-bubble-text:has(> .bubble-text[data-single-line]:only-child) {
+  border-radius: 999px;
 }
 
 .user-message.user-message--compact .message-text {
@@ -947,7 +971,7 @@
 
 .user-message.user-message--brief .compact-brief-text {
   flex: 0 0 auto;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--conversation-font-scale, 1));
   letter-spacing: 0.04em;
   white-space: nowrap;
   opacity: 0.9;
@@ -975,6 +999,21 @@
   white-space: normal;
   word-break: normal;
   overflow-wrap: anywhere;
+}
+
+/* Markdown 的顶层块在 .md-html-chunk 内，首尾留白由气泡的 padding 提供。 */
+.user-bubble-text .markdown-renderer > .markdown-text-segment:first-child > .md-html-chunk:first-child {
+  > :first-child,
+  > :is(blockquote, ul, ol):first-child > :first-child {
+    margin-block-start: 0;
+  }
+}
+
+.user-bubble-text .markdown-renderer > .markdown-text-segment:last-child > .md-html-chunk:last-child {
+  > :last-child,
+  > :is(blockquote, ul, ol):last-child > :last-child {
+    margin-block-end: 0;
+  }
 }
 
 .user-message .message-text.user-bubble-text.is-history-loading .bubble-text {
@@ -1077,11 +1116,11 @@
 }
 
 .user-bubble-time {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
   margin-left: auto;
   padding-left: 8px;
-  line-height: 20px;
+  line-height: calc(20px * var(--conversation-font-scale, 1));
   user-select: none;
 }
 
@@ -1091,13 +1130,13 @@
   justify-content: flex-end;
   align-items: center;
   gap: 5px;
-  height: 22px;
+  min-height: calc(22px * var(--conversation-font-scale, 1));
   margin-top: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
 
   button {
-    height: 22px;
+    min-height: calc(22px * var(--conversation-font-scale, 1));
     padding: 0 3px;
     border: 0;
     background: transparent;
@@ -1135,13 +1174,13 @@
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
-  height: 20px;
+  min-height: calc(20px * var(--conversation-font-scale, 1));
   margin-top: 6px;
 }
 
 .assistant-token-speed-value {
-  font-size: 12px;
-  line-height: 20px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
+  line-height: calc(20px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
   user-select: none;
 }
@@ -1264,6 +1303,7 @@
 }
 
 .assistant-message .message-text {
+  padding: 16px 20px;
   background: var(--highlight);
   border-left: 4px solid var(--accent);
 }
@@ -1304,7 +1344,7 @@
   gap: 0.08em;
   padding: 8px 0 16px;
   margin: 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--conversation-font-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
   letter-spacing: 0.08em;
@@ -1340,7 +1380,7 @@
   white-space: normal;
   word-wrap: break-word;
   font-family: 'SF Mono', 'Monaco', 'Consolas', monospace;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   color: var(--text-secondary);
   scrollbar-width: none;
@@ -1370,8 +1410,8 @@
   background: transparent;
   transition: background-color 0.2s ease;
   position: relative;
-  min-height: 36px;
-  max-height: 36px;
+  min-height: calc(36px * var(--conversation-font-scale, 1));
+  max-height: calc(36px * var(--conversation-font-scale, 1));
   overflow: hidden;
 }
 
@@ -1425,7 +1465,7 @@ body[data-theme='dark'] .collapsible-header:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   color: var(--text-primary);
 }
 
@@ -1475,7 +1515,7 @@ body[data-theme='dark'] .collapsible-header:hover {
 
 .content-inner {
   padding: 13px 13px 13px 37px;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   color: var(--text-secondary);
   scrollbar-width: none;
@@ -1604,7 +1644,7 @@ body[data-theme='dark'] .collapsible-header:hover {
 
 .more-desc {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
 }
 
 .stacked-enter-from {
@@ -1677,7 +1717,7 @@ body[data-theme='dark'] .collapsible-header:hover {
 }
 
 .status-text {
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   color: var(--text-primary);
   font-weight: 500;
   white-space: nowrap;
@@ -1690,7 +1730,7 @@ body[data-theme='dark'] .collapsible-header:hover {
 
 .tool-desc {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   margin-left: 8px;
   white-space: nowrap;
   overflow: hidden;
@@ -1724,7 +1764,7 @@ body[data-theme='dark'] .collapsible-header:hover {
 .text-output {
   margin: 16px 0;
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: calc(15px * var(--conversation-font-scale, 1));
   line-height: 1.7;
 }
 
@@ -1754,18 +1794,18 @@ body[data-theme='dark'] .collapsible-header:hover {
 }
 
 .chat-inline-card__pending-tip {
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
 }
 
 .chat-inline-card__error {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
   text-align: center;
 }
 
 .chat-inline-card__caption {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
   text-align: center;
   line-height: 1.4;
@@ -1838,7 +1878,7 @@ body[data-theme='dark'] .collapsible-header:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: calc(16px * var(--conversation-font-scale, 1));
   line-height: 1;
   /* ⋯ 字形视觉重心偏下，上抬补偵使其看起来居中 */
   padding-bottom: 5px;
@@ -1875,7 +1915,7 @@ body[data-theme='dark'] .collapsible-header:hover {
 }
 
 .chat-inline-html__pending-tip {
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
 }
 
@@ -2256,7 +2296,7 @@ show-html[data-rendered='1'] {
   padding: 11px 18px 11px 0;
   text-align: left;
   vertical-align: top;
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
 }
 
 .text-output .text-content th:last-child,
@@ -2289,7 +2329,7 @@ show-html[data-rendered='1'] {
   background: linear-gradient(135deg, color-mix(in srgb, var(--state-info) 8%, transparent), color-mix(in srgb, var(--state-info) 8%, transparent));
   border-left: 4px solid var(--state-info);
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   line-height: 1.5;
 }
 
@@ -2302,7 +2342,7 @@ show-html[data-rendered='1'] {
 .sub-agent-system-summary-line {
   padding: 0 20px 0 15px;
   margin: 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--conversation-font-scale, 1));
   line-height: 1.7;
   color: var(--text-secondary);
 }
@@ -2360,7 +2400,7 @@ show-html[data-rendered='1'] {
 
 .code-language {
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   line-height: 1;
   letter-spacing: -0.01em;
   font-family: inherit;
@@ -2417,7 +2457,7 @@ show-html[data-rendered='1'] {
   font-feature-settings:
     'liga' 0,
     'calt' 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--conversation-font-scale, 1));
   line-height: 1.64;
   overflow-x: auto;
   max-width: 100%;
@@ -2555,11 +2595,11 @@ a.md-download-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 20px;
+  height: calc(20px * var(--conversation-font-scale, 1));
   padding: 0 7px;
   margin: 0 2px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   line-height: 1;
   white-space: nowrap;
   vertical-align: middle; // 几何中心对齐「基线 + x字高/2」——与文字完全上下居中，且 20px 盒仍在 25.5px 行框内不撑行
@@ -2617,7 +2657,7 @@ a.md-download-link {
     height: 12px;
     border-radius: 3px;
     flex: none;
-    font-size: 8px;
+    font-size: calc(8px * var(--conversation-font-scale, 1));
     font-weight: 700;
     // 字母兜底走中性灰阶，与悬停卡来源图标一致（accent 只用于状态与品牌元素）
     color: var(--text-primary);

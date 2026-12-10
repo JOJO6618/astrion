@@ -9,8 +9,6 @@
 .conversation-sidebar-mode {
   width: calc(100% - var(--conversation-icon-cell) - 8px);
   height: var(--conversation-header-height);
-  opacity: 1;
-  transition: opacity 220ms ease 80ms;
 }
 
 .conversation-sidebar-toggle {
@@ -54,9 +52,11 @@
   transform: translateX(0);
 }
 
-.conversation-sidebar.collapsed .conversation-sidebar-mode {
+.conversation-sidebar:not(.conversation-sidebar--desktop).collapsed .conversation-sidebar-mode {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition-delay: 0ms;
+  transition:
+    opacity 220ms ease,
+    visibility 0s linear 220ms;
 }

@@ -108,10 +108,16 @@ impl ReadFile {
         Workspace::open_registered(root, data).map(Self)
     }
 
+    pub(crate) fn open_assistant_materials(root: &Path, data: &Path) -> io::Result<Self> {
+        Workspace::open_assistant_materials(root, data).map(Self)
+    }
+
     pub(super) fn open_registered_file(&self, path: &str) -> io::Result<std::fs::File> {
         let relative = self.0.relative_path(path).map_err(io::Error::other)?;
         Ok(self.0.open_regular(&relative)?.into_std())
     }
+
+    pub(crate) fn verified_path(&self,path:&str)->Result<std::path::PathBuf,String>{self.0.verified_path(path)}
 
     pub(crate) fn checked_relative_path(&self, path: &str) -> Result<std::path::PathBuf, String> {
         self.0.relative_path(path)

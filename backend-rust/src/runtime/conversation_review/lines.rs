@@ -44,7 +44,7 @@ fn action_result(tool: &Value) -> String {
 }
 
 /// A row can contain embedded newlines. Python's limit counts rows, not visual lines.
-pub(super) fn build(messages: &Value, full: bool, limit: Option<i64>) -> Vec<String> {
+pub(in crate::runtime) fn build(messages: &Value, full: bool, limit: Option<i64>) -> Vec<String> {
     let mut rows = Vec::new();
     let cap = limit.filter(|n| *n > 0).unwrap_or(i64::MAX) as usize;
     for msg in messages.as_array().into_iter().flatten() {

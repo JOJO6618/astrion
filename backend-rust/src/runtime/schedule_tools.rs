@@ -188,7 +188,7 @@ impl Runtime {
     }
 }
 
-fn query(service: &ScheduleService, args: &Value) -> Result<Value, String> {
+pub(in crate::runtime) fn query(service: &ScheduleService, args: &Value) -> Result<Value, String> {
     let mut plans = if let Some(id) = args["schedule_id"]
         .as_str()
         .filter(|id| !id.trim().is_empty())

@@ -4,7 +4,7 @@
 
 ## 唯一写者与状态
 
-Rust 后端的唯一标签写者在 `backend-rust/src/navigation/`（`model.rs` 结构与迁移，`commands.rs` 命令，`store.rs` 存储、幂等与核验）。`backend-rust/src/navigation.rs` 装配认证用户、可信工作区、存在性查询及运行态。标签查询不得创建执行实例或读取完整历史。
+Rust 后端的唯一标签写者在 `backend-rust/src/navigation/`（`model.rs` 结构与迁移，`commands.rs` 命令，`store.rs` 存储、幂等与核验，`persistence.rs` 跨版本磁盘格式）。`backend-rust/src/navigation.rs` 装配认证用户、可信工作区、存在性查询及运行态。标签查询不得创建执行实例或读取完整历史。
 
 存储 `<DATA_DIR>/conversation_tabs.json` 按用户名分键，version=3，单后端进程内加锁串行，原子文件替换。成功写入递增 revision，GET 在迁移、初始化或核验改变状态时写入。
 
@@ -15,6 +15,8 @@ Rust 后端的唯一标签写者在 `backend-rust/src/navigation/`（`model.rs` 
 - 已删除：`navigation`、`resume_key`、单一 `renderer_id`、`commit`、`resume`。每个视图一生只绑定一个标签，不再有「同一文档改指向另一目标」。
 
 迁移：v1/v2 一次迁到 v3（保留顺序、全部 `placement=main`；active 取 `active_key`→`resume_key`→首个标签；丢弃 navigation 与 renderer_id）。损坏 JSON、无效结构（含悬空 active、detached 的非对话标签、缺 workspace 的 git 页）与未知版本明确报错，不当空状态覆盖。
+
+**Asta 开发版与旧桌面版共用资料（2026-12-10）**：HTTP 快照仍返回完整 Asta 页面标签；磁盘 v3 的 `tabs` 只保存旧版识别的标签，Asta 标签、位置和 renderer 存入同一用户状态的 `asta_page_tabs` 扩展（version=1）。旧版通过已有额外字段保留机制忽略并保留该扩展，普通对话同步不受影响。Asta 活动时，磁盘 `active_key` 指向仍存在的普通主标签或为空；新版读取时仅在该回退活动项未被旧版改变的情况下恢复 Asta 聚焦。既有 `page_type=asta` 格式首次成功读取后原子重写；对话数据库不迁移、不清空。损坏扩展仍明确报错，不默默丢弃。
 
 ## HTTP 命令
 
@@ -51,7 +53,7 @@ CrossPet 聚焦：create/open/workspace/activate/page/focus/detach/dock/close �
 - **chrome 视图**：唯一轮询 `GET`（500ms）并转发每个更新快照；点击标签 `astrionShell.show(key)` 后发 `activate`；拖拽排序发 `reorder`；拖出对话标签或空白新对话标签在指针离开标签条 >40px 后发 `dragTab`（tear/move/drop），壳层建独立窗口并回调 `onRequestDetach`→`detach`；独立窗口关闭 `onRequestDock`→`dock`；窗口聚焦 `onWindowFocus`→`focus`；`onRequestPage`→`page`（快捷入口设置深链）。页面标签不可拖出，Esc 取消。
 - **内容视图**：`astrionShell.identity()` 取得固定 `key/placement/visible/state`，`attach {key, renderer_id}`，此后不再切换标签；不轮询标签快照，订阅 `onTabsState`；每个命令响应都 `forwardTabsState`。legacy 兜底页（key 为空）整体降级为网页行为。
 - **常驻侧栏**：`DesktopSidebar.vue` 挂在 chrome 视图，复用 `ConversationSidebar.vue`，独立加载工作区目录、搜索、分页和任务摘要。设置、工作流、定时任务、项目 Git 在同一右侧区域打开。侧栏读取当前标签快照，独立页面以 opener 推导列表模式，按实际活动标签显示高亮。内容视图的侧栏初载及轮询由外壳接管。
-- **原生布局与弹层**：外壳提供侧栏宽度，右侧内容视图从该宽度起排。侧栏浮层打开时，外壳临时抬到内容和原生网页层上方，关闭后恢复。浏览器按钮按当前标签转发，面板和 AI 操作沿用对话作用域。独立对话窗口使用本窗口的完整内容区域。
+- **原生布局与弹层**：外壳接收导航轨与停靠面板的占位宽度，右侧内容视图从该宽度起排。窄窗的对话面板只占浮层空间，外壳将它和其他侧栏弹层临时抬到内容和原生网页层上方，关闭后恢复。内容视图的左侧圆角透出与导航轨同色的窗口底层。浏览器按钮按当前标签转发，面板和 AI 操作沿用对话作用域。独立对话窗口使用本窗口的完整内容区域。
 - 前端实现见 `stores/conversationTabs.ts`、`app/methods/ui/desktopView.ts` 与 `components/chrome/`。
 
 **所有权与发送守卫**：`isDesktopNavigationReady` = 已 attach ∧ `renderers[key]` 是本文档 ∧ 标签仍在 ∧ 标签身份等于可见 session（new↔无对话，conv↔同对话＋工作区）；页面标签不可发送。首条消息用本视图 key `bind`。侧边栏点击本视图已显示的对话为空操作，其余发 `open`/`workspace`/`create`；`focus:"detached"` 时调用 `astrionShell.focusTab(key)`。加载失败只 `fail` 本标签，不另开标签。

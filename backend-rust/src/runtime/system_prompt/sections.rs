@@ -12,7 +12,7 @@ pub(crate) fn personalization(prefs: &Value) -> Option<String> {
     if prefs["enabled"] != true {
         return None;
     }
-    let mut lines = Vec::new();
+    let mut lines = vec![crate::reply_language::instruction(prefs)];
     for (key, prefix, suffix) in [
         ("self_identify", "用户希望你自称：", ""),
         ("user_name", "用户希望你称呼为：", ""),
@@ -40,6 +40,69 @@ pub(crate) fn personalization(prefs: &Value) -> Option<String> {
         lines.push(format!("\n【{name}】\n{}", style.trim()));
     }
     Some(render(include_str!("../../../../prompts/main_agent/dynamic/personalization.txt"), &[("personalization_block", &lines.join("\n"))]))
+}
+
+/// The effective preferences shared by Asta's system prompt and runtime notices.
+#[derive(serde::Deserialize, serde::Serialize)]
+pub(in crate::runtime) struct AstaPersonalization {
+    pub reply_language: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    pub active: Option<AstaActivePreferences>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+pub(in crate::runtime) struct AstaActivePreferences {
+    #[serde(default, skip_serializing)]
+    pub self_identify: String,
+    pub user_name: String,
+    pub profession: String,
+    pub tone: String,
+    pub morality: String,
+    pub adult_content: String,
+}
+
+impl AstaPersonalization {
+    pub fn resolve(prefs: &Value, name: &str) -> Self {
+        let enabled = prefs["enabled"] == true;
+        let reply_language = if enabled {
+            crate::reply_language::instruction(prefs)
+        } else {
+            crate::reply_language::instruction(&serde_json::json!({"ui_locale": prefs["ui_locale"]}))
+        };
+        let text = |key: &str| prefs[key].as_str().unwrap_or_default().to_owned();
+        let active = enabled.then(|| AstaActivePreferences {
+            self_identify: String::new(),
+            user_name: text("user_name"),
+            profession: text("profession"),
+            tone: text("tone"),
+            morality: morality_preference(&prefs["morality_level"]),
+            adult_content: adult_content_preference(&prefs["adult_content_restriction"]),
+        });
+        Self { reply_language, name: Some(name.to_owned()), active }
+    }
+
+    pub fn name(&self) -> &str {
+        self.name.as_deref().or_else(|| self.active.as_ref().map(|prefs| prefs.self_identify.as_str()))
+            .filter(|name| !name.trim().is_empty()).unwrap_or("Asta")
+    }
+
+    pub fn render(&self) -> String {
+        let identity = render(include_str!("../../../../prompts/asta/dynamic/identity.txt").trim(), &[("name", self.name())]);
+        let Some(active) = &self.active else { return format!("{identity}\n\n{}", self.reply_language); };
+        let shared = render(include_str!("../../../../prompts/asta/dynamic/personalization.txt"), &[
+            ("user_name", &active.user_name),
+            ("profession", &active.profession), ("tone", &active.tone),
+            ("reply_language_instruction", &self.reply_language),
+            ("morality_preference", &active.morality),
+            ("adult_content_preference", &active.adult_content),
+        ]);
+        format!("{identity}\n\n{shared}")
+    }
+}
+
+pub fn asta_personalization_prompt(prefs: &Value) -> String {
+    AstaPersonalization::resolve(prefs, "Asta").render()
 }
 
 fn morality_preference(value: &Value) -> String {
@@ -235,7 +298,7 @@ pub(super) fn recent_conversations(store: &Store, workspace: &str, conversation:
         }).collect::<Vec<_>>().join("\n")
 }
 
-pub(super) fn start_time(value: &str) -> String {
+pub(in crate::runtime) fn start_time(value: &str) -> String {
     let value = value.trim();
     let zone = TimeZone::system();
     let instant = OffsetDateTime::parse(value, &Rfc3339)
