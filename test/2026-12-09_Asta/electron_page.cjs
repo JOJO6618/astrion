@@ -79,7 +79,7 @@ async function main() {
     await page.screenshot({ path: path.join(root, 'desktop-asta.png') });
     const chrome = app.context().pages().find(p => new URL(p.url()).pathname === '/chrome');
     assert.ok(chrome, 'Desktop chrome must be mounted');
-    const browserToggle = chrome.locator('.asta-browser-toggle');
+    const browserToggle = chrome.locator('.conversation-sidebar-controls button[aria-pressed]');
     await browserToggle.click();
     await page.locator('.app-root.native-browser-visible').waitFor({ state: 'visible' });
     await browserToggle.click();

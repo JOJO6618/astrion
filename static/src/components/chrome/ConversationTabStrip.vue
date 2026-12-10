@@ -1,7 +1,7 @@
 <template>
   <header
     class="chrome-tab-strip"
-    :class="{ 'is-windows': isWindows, 'sidebar-fuse': sidebarOpen }"
+    :class="{ 'is-windows': isWindows }"
     @mousedown="onBarMouseDown"
     @dblclick="onBarDoubleClick"
   >
@@ -72,7 +72,6 @@
         </div>
       </div>
     </div>
-    <button v-if="astaBrowser" class="chrome-icon asta-browser-toggle" :aria-label="t('asta.browser')" @click="desktopSidebarBridge()?.toggleBrowserPanel?.(tabsStore.activeKey)"><span class="settings-icon" :style="iconSrcStyle('browser')" aria-hidden="true"></span></button>
     <div v-if="isWindows" class="window-controls">
       <button
         class="wc-btn"
@@ -113,11 +112,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia';
 import { useAstaStore } from '@/stores/asta';
 import AstaActor from '@/components/asta/AstaActor.vue';
-import { desktopSidebarBridge, hasDesktopBrowserPanel } from './desktopSidebarBridge';
 import { t } from '@/locales';
 import { iconSrcStyle, type IconKey } from '@/utils/icons';
 import { isWindowsDesktopShell } from '@/utils/desktopPlatform';
-import { SIDEBAR_COLLAPSED_STORAGE_KEY } from '@/stores/ui';
 import { useConversationTabsStore, type ConversationTab } from '@/stores/conversationTabs';
 import {
   dragStep,
@@ -132,7 +129,6 @@ import {
 
 const tabsStore = useConversationTabsStore();
 const asta = useAstaStore();
-const astaBrowser = computed(() => hasDesktopBrowserPanel() && tabsStore.activeTab?.pageType === 'asta');
 let astaTimer: ReturnType<typeof setInterval> | undefined;
 function loadAsta() { if (tabsStore.tabs.some(tab => tab.pageType === 'asta')) void asta.load(); }
 const { activeKey } = storeToRefs(tabsStore);
@@ -151,16 +147,6 @@ const isWindows = isWindowsDesktopShell();
 const modKey = isWindows ? 'Ctrl' : '⌘';
 const newTabHint = computed(() => t('appUi.tabStripNewTabHint', { mod: modKey }));
 const closeHint = computed(() => t('appUi.tabStripCloseHint', { mod: modKey }));
-const sidebarOpen = ref(false);
-let sidebarPollTimer = 0;
-function syncSidebarState() {
-  try {
-    sidebarOpen.value = window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === '0';
-  } catch {
-    /* Preserve the current sidebar projection. */
-  }
-}
-
 const tabsEl = ref<HTMLElement | null>(null);
 const closingTabs = ref(new Map<string, { tab: ConversationTab; index: number }>());
 const closingKeys = computed(() => new Set(closingTabs.value.keys()));
@@ -591,8 +577,6 @@ onMounted(() => {
     void syncWindowState();
     windowStateTimer = window.setInterval(syncWindowState, 1000);
   }
-  syncSidebarState();
-  sidebarPollTimer = window.setInterval(syncSidebarState, 150);
 });
 onBeforeUnmount(() => {
   disposed = true; clearInterval(astaTimer);
@@ -600,7 +584,6 @@ onBeforeUnmount(() => {
   closeTimers.clear();
   window.removeEventListener('keydown', onKeydown);
   if (windowStateTimer) window.clearInterval(windowStateTimer);
-  if (sidebarPollTimer) window.clearInterval(sidebarPollTimer);
   cleanupDragArm();
   endDrag();
 });

@@ -1,26 +1,38 @@
 <template>
-  <aside class="conversation-sidebar" :class="{ collapsed }">
-    <div class="conversation-sidebar-inner">
+  <aside class="conversation-sidebar" :class="{ collapsed, 'conversation-sidebar--desktop': desktopRail }">
+    <div v-if="desktopRail" class="conversation-sidebar-controls">
+      <div id="desktop-sidebar-toggle" class="conversation-sidebar-control-header"></div>
+      <div id="desktop-sidebar-links" class="conversation-primary-actions"></div>
+      <div id="desktop-sidebar-personal" class="conversation-sidebar-control-footer"></div>
+    </div>
+    <div
+      :id="desktopRail ? 'desktop-conversation-panel' : undefined"
+      class="conversation-sidebar-inner"
+      :inert="desktopRail && collapsed"
+    >
       <div class="conversation-sidebar-header">
         <div class="conversation-sidebar-mode" :inert="collapsed" :aria-hidden="collapsed">
           <ModeSwitcher v-if="!collapsed" :mode="chatMode ? 'chat' : 'agent'" />
         </div>
-        <button
-          type="button"
-          class="conversation-sidebar-toggle"
-          :aria-label="
-            collapsed ? $t('sidebar.expandConversations') : $t('sidebar.collapseConversations')
-          "
-          :aria-expanded="!collapsed"
-          data-tutorial="conversation-menu"
-          @click="$emit('toggle')"
-        >
-          <span
-            class="icon"
-            :style="iconSrcStyle(collapsed ? 'panelLeft' : 'panelRight')"
-            aria-hidden="true"
-          ></span>
-        </button>
+        <Teleport to="#desktop-sidebar-toggle" :disabled="!desktopRail" :defer="desktopRail">
+          <button
+            type="button"
+            class="conversation-sidebar-toggle"
+            :aria-label="
+              collapsed ? $t('sidebar.expandConversations') : $t('sidebar.collapseConversations')
+            "
+            :aria-expanded="!collapsed"
+            :aria-controls="desktopRail ? 'desktop-conversation-panel' : undefined"
+            data-tutorial="conversation-menu"
+            @click="$emit('toggle')"
+          >
+            <span
+              class="icon"
+              :style="iconSrcStyle(desktopRail || collapsed ? 'panelLeft' : 'panelRight')"
+              aria-hidden="true"
+            ></span>
+          </button>
+        </Teleport>
       </div>
       <div class="conversation-primary-actions">
         <button
@@ -34,76 +46,99 @@
           </span>
           <span class="sidebar-nav-label">{{ $t('sidebar.newConversation') }}</span>
         </button>
+        <div v-if="desktopRail" id="desktop-sidebar-panel-actions" class="conversation-primary-actions"></div>
 
-        <button
-          v-if="hostWorkspaceEnabled"
-          type="button"
-          class="sidebar-nav-row workspace-entry-btn"
-          :class="{ active: workspaceSwitcherOpen }"
-          :title="workspaceKind === 'project' ? $t('sidebar.project') : $t('sidebar.workspace')"
-          data-tutorial="workspace-toggle"
-          ref="workspaceEntryBtn"
-          @click="toggleWorkspaceSwitcher"
-        >
-          <span class="sidebar-nav-icon" aria-hidden="true">
-            <span class="icon" :style="iconSrcStyle('layers')"></span>
-          </span>
-          <span class="sidebar-nav-label">{{
-            workspaceKind === 'project' ? $t('sidebar.project') : $t('sidebar.workspace')
-          }}</span>
-        </button>
+        <Teleport to="#desktop-sidebar-links" :disabled="!desktopRail" :defer="desktopRail">
+          <button
+            v-if="hostWorkspaceEnabled"
+            type="button"
+            class="sidebar-nav-row workspace-entry-btn"
+            :class="{ active: workspaceSwitcherOpen }"
+            :title="workspaceKind === 'project' ? $t('sidebar.project') : $t('sidebar.workspace')"
+            :aria-expanded="workspaceSwitcherOpen"
+            data-tutorial="workspace-toggle"
+            ref="workspaceEntryBtn"
+            @click="toggleWorkspaceSwitcher"
+          >
+            <span class="sidebar-nav-icon" aria-hidden="true">
+              <span class="icon" :style="iconSrcStyle('layers')"></span>
+            </span>
+            <span class="sidebar-nav-label">{{
+              workspaceKind === 'project' ? $t('sidebar.project') : $t('sidebar.workspace')
+            }}</span>
+          </button>
 
-        <button
-          type="button"
-          class="sidebar-nav-row"
-          :title="$t('sidebar.workflows')"
-          v-if="!chatMode"
-          @click="$emit('open-workflows')"
-        >
-          <span class="sidebar-nav-icon" aria-hidden="true">
-            <span class="icon" :style="iconSrcStyle('workflow')"></span>
-          </span>
-          <span class="sidebar-nav-label">{{ $t('sidebar.workflows') }}</span>
-        </button>
+          <button
+            type="button"
+            class="sidebar-nav-row"
+            :title="$t('sidebar.workflows')"
+            v-if="desktopRail || !chatMode"
+            @click="$emit('open-workflows')"
+          >
+            <span class="sidebar-nav-icon" aria-hidden="true">
+              <span class="icon" :style="iconSrcStyle('workflow')"></span>
+            </span>
+            <span class="sidebar-nav-label">{{ $t('sidebar.workflows') }}</span>
+          </button>
 
-        <button v-if="!chatMode" type="button" class="sidebar-nav-row" @click="$emit('open-asta')">
-          <span class="sidebar-nav-icon" aria-hidden="true"><span class="icon" :style="iconSrcStyle('asta')"></span></span>
-          <span class="sidebar-nav-label">{{ $t('asta.title') }}</span>
-        </button>
-        <button
-          v-if="!chatMode"
-          type="button"
-          class="sidebar-nav-row schedules-entry-btn"
-          :title="$t('sidebar.schedules')"
-          @click="$emit('open-schedules')"
-        >
-          <span class="sidebar-nav-icon" aria-hidden="true">
-            <span class="icon" :style="iconSrcStyle('timer')"></span>
-          </span>
-          <span class="sidebar-nav-label">{{ $t('sidebar.schedules') }}</span>
-        </button>
-        <button v-if="!chatMode" type="button" class="sidebar-nav-row" @click="$emit('open-git')">
-          <span class="sidebar-nav-icon" aria-hidden="true">
-            <span class="icon git-brand-icon" :style="iconSrcStyle('git')"></span>
-          </span>
-          <span class="sidebar-nav-label">{{ $t('sidebar.git') }}</span>
-        </button>
+          <Teleport to="#desktop-sidebar-panel-actions" :disabled="!desktopRail" :defer="desktopRail">
+            <button
+              v-if="desktopRail || !chatMode"
+              type="button"
+              class="sidebar-nav-row"
+              :class="{ active: astaActive }"
+              :aria-current="astaActive ? 'page' : undefined"
+              @click="$emit('open-asta')"
+            >
+              <span class="sidebar-nav-icon" aria-hidden="true">
+                <span class="icon" :style="iconSrcStyle('asta')"></span>
+              </span>
+              <span class="sidebar-nav-label">{{ $t('asta.title') }}</span>
+            </button>
+          </Teleport>
 
-        <button
-          v-if="browserAvailable"
-          type="button"
-          class="sidebar-nav-row"
-          :class="{ active: browserOpen }"
-          :aria-label="$t('browser.title')"
-          :aria-pressed="browserOpen"
-          :disabled="props.desktopBrowser?.enabled === false"
-          @click="toggleBrowser"
-        >
-          <span class="sidebar-nav-icon" aria-hidden="true">
-            <span class="icon" :style="iconSrcStyle('globe')"></span>
-          </span>
-          <span class="sidebar-nav-label">{{ $t('browser.title') }}</span>
-        </button>
+          <button
+            v-if="desktopRail || !chatMode"
+            type="button"
+            class="sidebar-nav-row schedules-entry-btn"
+            :title="$t('sidebar.schedules')"
+            @click="$emit('open-schedules')"
+          >
+            <span class="sidebar-nav-icon" aria-hidden="true">
+              <span class="icon" :style="iconSrcStyle('timer')"></span>
+            </span>
+            <span class="sidebar-nav-label">{{ $t('sidebar.schedules') }}</span>
+          </button>
+          <button
+            v-if="desktopRail || !chatMode"
+            type="button"
+            class="sidebar-nav-row"
+            :title="$t('sidebar.git')"
+            @click="$emit('open-git')"
+          >
+            <span class="sidebar-nav-icon" aria-hidden="true">
+              <span class="icon git-brand-icon" :style="iconSrcStyle('git')"></span>
+            </span>
+            <span class="sidebar-nav-label">{{ $t('sidebar.git') }}</span>
+          </button>
+
+          <button
+            v-if="browserAvailable"
+            type="button"
+            class="sidebar-nav-row"
+            :class="{ active: browserOpen }"
+            :title="$t('browser.title')"
+            :aria-label="$t('browser.title')"
+            :aria-pressed="browserOpen"
+            :disabled="props.desktopBrowser?.enabled === false"
+            @click="toggleBrowser"
+          >
+            <span class="sidebar-nav-icon" aria-hidden="true">
+              <span class="icon" :style="iconSrcStyle('globe')"></span>
+            </span>
+            <span class="sidebar-nav-label">{{ $t('browser.title') }}</span>
+          </button>
+        </Teleport>
 
         <!-- 刷新页面：仅移动端 App 壳内由父级开启（浏览器有自带刷新，不显示） -->
         <button
@@ -900,125 +935,127 @@
 
       <SoftwareUpdateDialog v-if="desktopUpdateStore.isDesktop" />
 
-      <div class="conversation-personal-entry" :class="{ active: personalMenuOpen }">
-        <button
-          ref="personalEntryBtn"
-          type="button"
-          class="sidebar-nav-row sidebar-footer-menu-btn"
-          :title="sessionUsername || $t('sidebar.footerMenu')"
-          :aria-expanded="personalMenuOpen"
-          @click.stop="togglePersonalMenu"
-        >
-          <span class="sidebar-nav-icon" aria-hidden="true">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-              <path
-                fill-rule="evenodd"
-                clip-rule="evenodd"
-                d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
-              ></path>
-            </svg>
-            <!-- 新版本红点：入口藏在菜单里，不展开菜单也要能感知 -->
-            <span v-if="desktopUpdateStore.updateAvailable" class="update-dot"></span>
-          </span>
-          <span class="sidebar-nav-label personal-label">{{
-            sessionUsername || $t('sidebar.footerMenu')
-          }}</span>
-          <span class="personal-menu-caret" aria-hidden="true">
-            <svg viewBox="0 0 16 16" fill="none" width="12" height="12">
-              <path
-                d="M4 10l4-4 4 4"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </span>
-        </button>
-        <!-- 底部菜单使用 fixed 定位。
-             Teleport 到 body + fixed 定位：侧边栏 collapsed 时自身 overflow: hidden
-             会把 absolute 菜单裁成窄条，与 conversation-actions-menu--fixed 同方案 -->
-        <Teleport to="body">
-          <!-- Transition 提供进入/离开动画（对齐 quickdock qd-menu 方案）：
-               菜单锚定在按钮上方，动画始终以按钮为起点——向上弹出、向下收回。
-               位置在 personalMenuPosition ref 中保留，离开动画期间不会跳变 -->
-          <Transition name="personal-menu">
-            <div
-              v-if="personalMenuOpen"
-              class="personal-menu"
-              role="menu"
-              :style="{
-                bottom: personalMenuPosition.bottom + 'px',
-                left: personalMenuPosition.left + 'px'
-              }"
-              @click.stop
-            >
-              <button
-                type="button"
-                class="personal-menu-item"
-                role="menuitem"
-                @click="openSettingsPage"
+      <Teleport to="#desktop-sidebar-personal" :disabled="!desktopRail" :defer="desktopRail">
+        <div class="conversation-personal-entry" :class="{ active: personalMenuOpen }">
+          <button
+            ref="personalEntryBtn"
+            type="button"
+            class="sidebar-nav-row sidebar-footer-menu-btn"
+            :title="sessionUsername || $t('sidebar.footerMenu')"
+            :aria-expanded="personalMenuOpen"
+            @click.stop="togglePersonalMenu"
+          >
+            <span class="sidebar-nav-icon" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  fill-rule="evenodd"
+                  clip-rule="evenodd"
+                  d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
+                ></path>
+              </svg>
+              <!-- 新版本红点：入口藏在菜单里，不展开菜单也要能感知 -->
+              <span v-if="desktopUpdateStore.updateAvailable" class="update-dot"></span>
+            </span>
+            <span class="sidebar-nav-label personal-label">{{
+              sessionUsername || $t('sidebar.footerMenu')
+            }}</span>
+            <span class="personal-menu-caret" aria-hidden="true">
+              <svg viewBox="0 0 16 16" fill="none" width="12" height="12">
+                <path
+                  d="M4 10l4-4 4 4"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+          </button>
+          <!-- 底部菜单使用 fixed 定位。
+               Teleport 到 body + fixed 定位：侧边栏 collapsed 时自身 overflow: hidden
+               会把 absolute 菜单裁成窄条，与 conversation-actions-menu--fixed 同方案 -->
+          <Teleport to="body">
+            <!-- Transition 提供进入/离开动画（对齐 quickdock qd-menu 方案）：
+                 菜单锚定在按钮上方，动画始终以按钮为起点——向上弹出、向下收回。
+                 位置在 personalMenuPosition ref 中保留，离开动画期间不会跳变 -->
+            <Transition name="personal-menu">
+              <div
+                v-if="personalMenuOpen"
+                class="personal-menu"
+                role="menu"
+                :style="{
+                  bottom: personalMenuPosition.bottom + 'px',
+                  left: personalMenuPosition.left + 'px'
+                }"
+                @click.stop
               >
-                <span
-                  class="icon personal-menu-icon"
-                  :style="iconSrcStyle('settings')"
-                  aria-hidden="true"
-                ></span>
-                <span class="personal-menu-label">{{ $t('common.settings') }}</span>
-              </button>
-              <button
-                type="button"
-                class="personal-menu-item"
-                role="menuitem"
-                @click="openHelpDocs"
-              >
-                <span
-                  class="icon personal-menu-icon"
-                  :style="iconSrcStyle('messageQuestion')"
-                  aria-hidden="true"
-                ></span>
-                <span class="personal-menu-label">{{ $t('sidebar.help') }}</span>
-              </button>
-              <!-- 软件更新：仅桌面壳渲染；菜单项红点与个人按钮红点同源 -->
-              <button
-                v-if="desktopUpdateStore.isDesktop"
-                type="button"
-                class="personal-menu-item"
-                role="menuitem"
-                @click="openSoftwareUpdate"
-              >
-                <span
-                  class="icon personal-menu-icon"
-                  :style="iconSrcStyle('refreshCw')"
-                  aria-hidden="true"
-                ></span>
-                <span class="personal-menu-label">{{ $t('update.entryTitle') }}</span>
-                <span
-                  v-if="desktopUpdateStore.updateAvailable"
-                  class="update-dot update-dot--inline"
-                  :title="$t('update.newVersionBadge')"
-                ></span>
-              </button>
-              <template v-if="!desktopShell">
-                <div class="personal-menu-divider" role="separator"></div>
                 <button
                   type="button"
-                  class="personal-menu-item danger"
+                  class="personal-menu-item"
                   role="menuitem"
-                  @click="handleLogout"
+                  @click="openSettingsPage"
                 >
                   <span
                     class="icon personal-menu-icon"
-                    :style="iconSrcStyle('logOut')"
+                    :style="iconSrcStyle('settings')"
                     aria-hidden="true"
                   ></span>
-                  <span class="personal-menu-label">{{ $t('personalization.logoutTitle') }}</span>
+                  <span class="personal-menu-label">{{ $t('common.settings') }}</span>
                 </button>
-              </template>
-            </div>
-          </Transition>
-        </Teleport>
-      </div>
+                <button
+                  type="button"
+                  class="personal-menu-item"
+                  role="menuitem"
+                  @click="openHelpDocs"
+                >
+                  <span
+                    class="icon personal-menu-icon"
+                    :style="iconSrcStyle('messageQuestion')"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="personal-menu-label">{{ $t('sidebar.help') }}</span>
+                </button>
+                <!-- 软件更新：仅桌面壳渲染；菜单项红点与个人按钮红点同源 -->
+                <button
+                  v-if="desktopUpdateStore.isDesktop"
+                  type="button"
+                  class="personal-menu-item"
+                  role="menuitem"
+                  @click="openSoftwareUpdate"
+                >
+                  <span
+                    class="icon personal-menu-icon"
+                    :style="iconSrcStyle('refreshCw')"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="personal-menu-label">{{ $t('update.entryTitle') }}</span>
+                  <span
+                    v-if="desktopUpdateStore.updateAvailable"
+                    class="update-dot update-dot--inline"
+                    :title="$t('update.newVersionBadge')"
+                  ></span>
+                </button>
+                <template v-if="!desktopShell">
+                  <div class="personal-menu-divider" role="separator"></div>
+                  <button
+                    type="button"
+                    class="personal-menu-item danger"
+                    role="menuitem"
+                    @click="handleLogout"
+                  >
+                    <span
+                      class="icon personal-menu-icon"
+                      :style="iconSrcStyle('logOut')"
+                      aria-hidden="true"
+                    ></span>
+                    <span class="personal-menu-label">{{ $t('personalization.logoutTitle') }}</span>
+                  </button>
+                </template>
+              </div>
+            </Transition>
+          </Teleport>
+        </div>
+      </Teleport>
     </div>
     <UiMenu
       :open="runningActionMenuOpen"
@@ -1076,6 +1113,8 @@ const transferDialog = ref<InstanceType<typeof ConversationTransferDialog>>();
 const props = withDefaults(
   defineProps<{
     chatMode?: boolean;
+    desktopRail?: boolean;
+    astaActive?: boolean;
     desktopBrowser?: { enabled: boolean; open: boolean };
     /** 手机抽屉显式展开；桌面未传时沿用全局折叠状态。 */
     collapsed?: boolean;
@@ -1596,6 +1635,12 @@ const runningActionMenuOpen = computed(
 
 watch([openActionMenuId, runningActionMenuOpen], ([id, running], [previousId, wasRunning]) => {
   if (id && id === previousId && running !== wasRunning) closeRunningActionMenu(false);
+});
+
+watch(collapsed, (closed) => {
+  if (!props.desktopRail || !closed) return;
+  openActionMenuId.value = null;
+  openWorkspaceMenuId.value = null;
 });
 
 watch([collapsed, searchActive, isGroupByWorkspaceActive, () => props.currentWorkspaceId], () => {

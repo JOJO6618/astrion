@@ -18,7 +18,7 @@ contextBridge.exposeInMainWorld('astrionQuickSettings', {
 contextBridge.exposeInMainWorld('__ASTRION_DESKTOP__', true);
 // 前端主题底色/主题键 → 壳层（启动与拉伸时未绘制区域的颜色，兼下次启动的首帧主题）。
 contextBridge.exposeInMainWorld('astrionWindow', {
-  surface: color => ipcRenderer.send('window:surface', color),
+  surface: (color, backdrop) => ipcRenderer.send('window:surface', color, backdrop),
   theme: key => ipcRenderer.send('shell:theme', key),
   // 其他标签/窗口切换主题后由壳层广播；返回取消函数。
   onThemeChange: callback => {

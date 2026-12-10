@@ -1,0 +1,123 @@
+.desktop-sidebar-rail {
+  --sidebar-viewport: calc(100dvh - 46px);
+  --sidebar-float-inset: 4px;
+  align-self: flex-start;
+  flex: none;
+}
+
+.conversation-sidebar.conversation-sidebar--desktop {
+  --desktop-panel-width: 276px;
+  width: calc(var(--conversation-collapsed-width) + var(--desktop-panel-width));
+  background: var(--chrome-bar-bg);
+  transition-duration: 180ms;
+}
+
+.conversation-sidebar--desktop::after {
+  content: none;
+}
+
+.conversation-sidebar--desktop.collapsed,
+.desktop-sidebar-rail.is-narrow .conversation-sidebar--desktop {
+  width: var(--conversation-collapsed-width);
+}
+
+.conversation-sidebar-controls {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: var(--conversation-collapsed-width);
+  height: 100%;
+  padding: var(--conversation-header-top-gap) 6px 10px;
+  background: inherit;
+}
+
+.conversation-sidebar-control-header {
+  display: grid;
+  align-items: center;
+  height: var(--conversation-header-height);
+  margin-bottom: var(--conversation-header-bottom-gap);
+}
+
+.conversation-sidebar--desktop .conversation-sidebar-control-header .conversation-sidebar-toggle {
+  position: static;
+  transform: none;
+}
+
+.conversation-sidebar-controls .sidebar-nav-row,
+.conversation-sidebar-controls .sidebar-nav-row.sidebar-footer-menu-btn {
+  grid-template-columns: var(--conversation-icon-cell);
+}
+
+.conversation-sidebar-controls :is(.sidebar-nav-label, .personal-menu-caret) {
+  display: none;
+}
+
+.conversation-sidebar-controls .sidebar-nav-row:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.conversation-sidebar-control-footer {
+  margin-top: auto;
+}
+
+.conversation-sidebar--desktop .conversation-sidebar-inner {
+  position: absolute;
+  inset: 0 auto 0 var(--conversation-collapsed-width);
+  width: var(--desktop-panel-width);
+  height: auto;
+  padding-inline: 8px;
+}
+
+.conversation-sidebar--desktop .conversation-sidebar-mode {
+  width: 100%;
+}
+
+.conversation-sidebar--desktop.collapsed .conversation-sidebar-inner {
+  pointer-events: none;
+}
+
+.desktop-sidebar-rail.is-narrow .conversation-sidebar--desktop {
+  overflow: visible;
+  transition: none;
+}
+
+.desktop-sidebar-rail.is-narrow .conversation-sidebar-inner {
+  inset: var(--sidebar-float-inset) auto var(--sidebar-float-inset)
+    calc(var(--conversation-collapsed-width) + var(--sidebar-float-inset));
+  max-width: calc(100vw - var(--conversation-collapsed-width) - 2 * var(--sidebar-float-inset));
+  border: 1px solid var(--popover-border);
+  border-radius: calc(var(--desktop-content-radius) - var(--sidebar-float-inset));
+  background: var(--popover-surface);
+  box-shadow: var(--popover-shadow);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease,
+    visibility 0s;
+}
+
+.desktop-sidebar-rail.is-narrow .collapsed .conversation-sidebar-inner {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-4px);
+  transition:
+    opacity 100ms ease,
+    transform 100ms ease,
+    visibility 0s 100ms;
+}
+
+.desktop-sidebar-dismiss-area {
+  position: fixed;
+  inset: 46px 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-sidebar.conversation-sidebar--desktop,
+  .desktop-sidebar-rail.is-narrow .conversation-sidebar-inner,
+  .desktop-sidebar-rail.is-narrow .collapsed .conversation-sidebar-inner {
+    transition: none;
+  }
+}
