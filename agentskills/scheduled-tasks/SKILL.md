@@ -43,26 +43,25 @@ enabled: true
 {"intent":"保存评审提醒","file_path":"plans/asta-review.yaml","for_asta":true}
 ```
 
-**需要 Asta 结合最近对话判断的事。** 在 YAML 中写 `executor: asta`，到点时，空闲的 Asta 由这条指令唤醒；Asta 正在运行时，指令带定时来源作为引导插入本轮。此类计划省略整个 `sub_agent` 配置。下面是一项由 Asta 主动推荐的每周回顾，先用 `enabled: false` 保存。拿到真实计划 ID 后，分别发送推荐理由和定时任务卡，由用户点击卡片开启。用户明确安排的任务，或为履行现有委托所需的后续检查，可以直接写 `enabled: true`。
+**需要 Asta 结合最近对话判断的事。** 在 YAML 中写 `executor: asta`，到点时，空闲的 Asta 由这条指令唤醒；Asta 正在运行时，指令带定时来源作为引导插入本轮。此类计划省略整个 `sub_agent` 配置。下面是一项由 Asta 主动推荐的每日回顾，先用 `enabled: false` 保存。示例时区为 `Asia/Shanghai`，实际计划按用户的本地时区填写。拿到真实计划 ID 后，分别发送推荐理由和定时任务卡，由用户点击卡片开启。用户明确安排的任务，或为履行现有委托所需的后续检查，可以直接写 `enabled: true`。
 
 ```yaml
 schedule:
-  type: weekly
+  type: daily
   timezone: Asia/Shanghai
-  days: [5]
-  times: ['17:00']
-name: 每周回顾
-description: 每周五整理还在等结果的事
-message: 回顾本周与用户的对话，列出你已答应跟进、目前仍在等结果的事项，并告诉用户最新进展。
+  times: ['10:00']
+name: 每日回顾
+description: 每天早上10点整理待跟进事项
+message: 回顾最近与用户的对话，列出你已答应跟进、目前仍在等结果的事项，并告诉用户最新进展。
 executor: asta
 notify_on_completion: true
 enabled: false
 ```
 
-向用户交付上例的计划时，先用一句话介绍用途，例如“每周五我可以把还在等结果的事整理给你，点开启就会按时提醒。”再用 `send_message_to_user` 发独立的定时任务卡。将占位符替换为刚保存并核对过的计划 ID。
+向用户交付上例的计划时，先用一句话介绍用途，例如“开启后，我可以每天早上 10 点把还在等结果的事整理给你。”再用 `send_message_to_user` 发独立的定时任务卡。将占位符替换为刚保存并核对过的计划 ID。
 
 ```json
-{"intent":"发送每周回顾卡","type":"card","card":{"type":"schedule","schedule_id":"<计划 ID>"}}
+{"intent":"发送每日回顾卡","type":"card","card":{"type":"schedule","schedule_id":"<计划 ID>"}}
 ```
 
 宿主在卡上显示实际时间和当前状态，正文用计划里的 `description`。待启用时由用户点“开启”，保存成功后显示“已开启”和下次执行时间。已经启用的受托计划直接呈现当前状态。

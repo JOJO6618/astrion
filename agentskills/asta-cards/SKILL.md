@@ -32,10 +32,10 @@ description: Asta 发送交互卡片的用法。首次见面、请用户点选�
 
 卡片显示真实计划状态和计划的 `description`。写计划时用 1–20 个字说明用途。用户点「开启」后，宿主启用对应计划，并在有下次运行时间时显示它。已经启用的计划显示当前状态。
 
-下面示例用于推荐语已排在前面、发卡后即可等用户决定的情况。
+下面以每天早上 10 点的回顾为例。推荐语已排在前面，发卡后即可等用户决定。
 
 ```json
-{"intent":"发送智能体生态周报计划卡","type":"card","card":{"type":"schedule","schedule_id":"<已核对的计划 ID>"},"end_turn":true}
+{"intent":"发送每日回顾计划卡","type":"card","card":{"type":"schedule","schedule_id":"<已核对的计划 ID>"},"end_turn":true}
 ```
 
 ## 自定义 Asta `avatar`
