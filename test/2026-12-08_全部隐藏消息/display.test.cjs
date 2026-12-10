@@ -103,6 +103,10 @@ function settingsFixture(cache) {
     pinia, '@/utils/browserLocation': {}, '@/locales': { t: key => key, currentLocale: { value: 'zh-CN' } },
     './model': { useModelStore: () => ({ setHiddenModels: noop }) },
     '@/utils/theme': { applyThemeKey: noop }, '@/utils/saveQueue': {},
+    '@/utils/conversationFontSize': {
+      conversationFontSize: { value: 15 }, hydrateConversationFontSize: noop,
+      readConversationFontSizeCache: () => null
+    },
     '@/utils/sendShortcut': { DEFAULT_SEND_SHORTCUT: 'mod_enter', normalizeSendShortcut: () => 'mod_enter' }
   }, { window: { localStorage: { getItem: key => storage.get(key) ?? null,
     setItem: (key, value) => storage.set(key, value) } } });

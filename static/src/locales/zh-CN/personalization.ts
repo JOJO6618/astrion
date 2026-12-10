@@ -186,6 +186,8 @@ export default {
   editSummaryLiveDesc: '工作过程中实时列出被修改的文件',
   filePreviewWrapTitle: '预览窗口自动换行显示',
   filePreviewWrapDesc: '文件预览中的长行按面板宽度换行',
+  conversationFontSizeTitle: '对话字号',
+  conversationFontSizeDefault: '{size} px（默认）',
   blockDisplayModeTitle: '堆叠块显示模式',
   blockDisplayModeDesc: '对话中思考与工具调用的展示样式',
   blockDisplayTraditional: '传统列表',

@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue';
 import { t } from '@/locales';
 import { saveDraft, loadDraft } from './drafts';
+import { hydrateConversationFontSize, readConversationFontSizeCache } from '@/utils/conversationFontSize';
 import { DEFAULT_SEND_SHORTCUT, normalizeSendShortcut } from '@/utils/sendShortcut';
 import type { SendShortcut } from '@/utils/sendShortcut';
 
@@ -9,6 +10,7 @@ export interface QuickBridge {
   info(): Promise<any>;
   configure(patch: any): Promise<any>;
   ready(): void;
+  onConversationFontSizeChange?(callback: (size: number) => void): void;
   hide(): void;
   hidden(): void;
   layout(
@@ -106,6 +108,7 @@ export function useQuickRuntime() {
   }
   async function resolvePreferences() {
     const ticket = generation;
+    const fontSizeCache = readConversationFontSizeCache();
     const [nextConfig, catalog] = await Promise.all([
       bridge.info(),
       bridge.request('/api/host/workspaces')
@@ -136,6 +139,7 @@ export function useQuickRuntime() {
     if (ticket !== generation) return;
     config.value = nextConfig;
     sendShortcut.value = normalizeSendShortcut(settings.send_shortcut);
+    hydrateConversationFontSize(settings.conversation_font_size, fontSizeCache);
     workspaces.value = availableWorkspaces;
     models.value = availableModels;
     model.value = availableModels.some((item: any) => item.model_key === desiredModel)

@@ -3,6 +3,15 @@ import { browserLocation } from '@/utils/browserLocation';
 import { t, currentLocale, setLocale } from '@/locales';
 import { useModelStore } from './model';
 import { applyThemeKey } from '@/utils/theme';
+import {
+  confirmConversationFontSizeSaved,
+  conversationFontSize,
+  hasPendingConversationFontSize,
+  hydrateConversationFontSize,
+  normalizeConversationFontSize,
+  readConversationFontSizeCache,
+  selectConversationFontSize
+} from '@/utils/conversationFontSize';
 import { createSaveQueue } from '@/utils/saveQueue';
 import type { SaveQueue, SaveRunContext } from '@/utils/saveQueue';
 import { DEFAULT_SEND_SHORTCUT, normalizeSendShortcut } from '@/utils/sendShortcut';
@@ -125,6 +134,7 @@ interface PersonalForm {
   enhanced_tool_display: boolean;
   compact_message_display: CompactMessageDisplay;
   block_display_mode: BlockDisplayMode;
+  conversation_font_size: number;
   show_status_avatar: boolean;
   show_git_status_bar: boolean;
   send_shortcut: SendShortcut;
@@ -363,6 +373,7 @@ const defaultForm = (): PersonalForm => ({
   enhanced_tool_display: true,
   compact_message_display: 'hide_all',
   block_display_mode: loadCachedBlockDisplayMode(),
+  conversation_font_size: conversationFontSize.value,
   show_status_avatar: true,
   show_git_status_bar: true,
   send_shortcut: DEFAULT_SEND_SHORTCUT,
@@ -544,6 +555,7 @@ export const usePersonalizationStore = defineStore('personalization', {
   },
   actions: {
     async fetchPersonalization() {
+      const fontSizeCache = readConversationFontSizeCache();
       this.loading = true;
       this.error = '';
       try {
@@ -552,7 +564,10 @@ export const usePersonalizationStore = defineStore('personalization', {
         if (!resp.ok || !result.success) {
           throw new Error(result.error || t('common.loadFailed'));
         }
-        this.applyPersonalizationData(result.data || {});
+        this.applyPersonalizationData(result.data || {}, fontSizeCache);
+        if (/^\/settings(?:\/|$)/.test(browserLocation.pathname) && hasPendingConversationFontSize()) {
+          this.scheduleAutoSave('conversation_font_size');
+        }
         this.applyPersonalizationMeta(result);
         this.loaded = true;
       } catch (error: any) {
@@ -561,7 +576,8 @@ export const usePersonalizationStore = defineStore('personalization', {
         this.loading = false;
       }
     },
-    applyPersonalizationData(data: any) {
+    applyPersonalizationData(data: any, fontSizeCache = readConversationFontSizeCache()) {
+      hydrateConversationFontSize(data.conversation_font_size, fontSizeCache);
       // 若后端未返回默认模型（旧版本接口），保持当前已选模型而不是回退到内置模型
       const fallbackModel =
         this.form && typeof this.form.default_model === 'string' ? this.form.default_model : null;
@@ -653,6 +669,7 @@ export const usePersonalizationStore = defineStore('personalization', {
           data.block_display_mode === 'minimal'
             ? data.block_display_mode
             : 'minimal',
+        conversation_font_size: conversationFontSize.value,
         show_status_avatar: data.show_status_avatar !== false,
         show_git_status_bar: data.show_git_status_bar !== false,
         send_shortcut: normalizeSendShortcut(data.send_shortcut),
@@ -973,6 +990,12 @@ export const usePersonalizationStore = defineStore('personalization', {
         this.toggleUpdating = false;
       }
     },
+    updateConversationFontSize(value: string) {
+      const next = normalizeConversationFontSize(value);
+      if (next === conversationFontSize.value) return;
+      selectConversationFontSize(next);
+      this.updateField({ key: 'conversation_font_size', value: next });
+    },
     updateField(payload: { key: keyof PersonalForm; value: any }) {
       if (!payload || !payload.key) {
         return;
@@ -1009,6 +1032,11 @@ export const usePersonalizationStore = defineStore('personalization', {
     async performAutoSave(context: SaveRunContext): Promise<AutoSaveOutcome> {
       const patch = new Map(pendingAutoSave);
       pendingAutoSave.clear();
+      const fontSize = patch.get('conversation_font_size');
+      if (typeof fontSize === 'number' && fontSize !== conversationFontSize.value) {
+        patch.delete('conversation_font_size');
+      }
+      if (!patch.size) return { ok: true, result: {} };
       this.saving = true;
       try {
         const body = JSON.stringify(Object.fromEntries(patch));
@@ -1022,6 +1050,9 @@ export const usePersonalizationStore = defineStore('personalization', {
         const result = await resp.json();
         if (!resp.ok || !result.success) {
           throw new Error(result.error || t('stores.autoSaveFailed'));
+        }
+        if (typeof fontSize === 'number' && patch.has('conversation_font_size')) {
+          confirmConversationFontSizeSaved(fontSize);
         }
         this.error = typeof result.skill_sync_warning === 'string' ? result.skill_sync_warning : '';
         return { ok: true, result };

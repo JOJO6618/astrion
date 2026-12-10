@@ -93,6 +93,8 @@
 
 /* 核心聊天区样式，确保对话内容在主面板中可见 */
 .chat-area-shell {
+  --conversation-font-scale: var(--conversation-font-preference, 1);
+  font-size: calc(1em * var(--conversation-font-scale));
   flex: 1;
   min-height: 0;
   position: relative;
@@ -193,7 +195,7 @@
 .quick-nav-preview-user {
   flex-shrink: 0;
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--conversation-font-scale, 1));
   line-height: 1.45;
   color: var(--text-primary);
   white-space: nowrap;
@@ -206,7 +208,7 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   color: var(--text-secondary);
 }
@@ -242,7 +244,7 @@
 }
 
 .quick-nav-preview-ai :deep(code) {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   background: var(--surface-muted);
   border-radius: 4px;
@@ -253,7 +255,7 @@
   margin: 0 0 4px;
   white-space: pre-wrap;
   word-break: break-all;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
 }
 
 .quick-nav-preview-ai :deep(h1),
@@ -262,7 +264,7 @@
 .quick-nav-preview-ai :deep(h4),
 .quick-nav-preview-ai :deep(h5),
 .quick-nav-preview-ai :deep(h6) {
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--conversation-font-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
   margin: 0 0 4px;
@@ -813,7 +815,7 @@
   padding: 8px 14px 8px 0;
   text-align: left;
   vertical-align: top;
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
 }
 
 .user-message.user-message--multi-agent .bubble-text th:last-child,
@@ -854,7 +856,7 @@
 
 .user-message .message-header,
 .assistant-message .message-header {
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
   margin-bottom: 10px;
@@ -863,7 +865,7 @@
 
 .assistant-work-status {
   margin-left: 8px;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   font-weight: 500;
   color: var(--text-secondary);
 }
@@ -872,7 +874,7 @@
   display: inline-flex;
   align-items: center;
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   font-weight: 500;
   letter-spacing: 0.05em;
 }
@@ -904,7 +906,7 @@
 .assistant-message .message-text {
   padding: 16px 20px;
   border-radius: 18px;
-  font-size: 15px;
+  font-size: calc(15px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   box-shadow: none;
   color: var(--text-primary);
@@ -957,7 +959,7 @@
 
 .user-message.user-message--brief .compact-brief-text {
   flex: 0 0 auto;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--conversation-font-scale, 1));
   letter-spacing: 0.04em;
   white-space: nowrap;
   opacity: 0.9;
@@ -1087,11 +1089,11 @@
 }
 
 .user-bubble-time {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
   margin-left: auto;
   padding-left: 8px;
-  line-height: 20px;
+  line-height: calc(20px * var(--conversation-font-scale, 1));
   user-select: none;
 }
 
@@ -1101,13 +1103,13 @@
   justify-content: flex-end;
   align-items: center;
   gap: 5px;
-  height: 22px;
+  min-height: calc(22px * var(--conversation-font-scale, 1));
   margin-top: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
 
   button {
-    height: 22px;
+    min-height: calc(22px * var(--conversation-font-scale, 1));
     padding: 0 3px;
     border: 0;
     background: transparent;
@@ -1145,13 +1147,13 @@
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
-  height: 20px;
+  min-height: calc(20px * var(--conversation-font-scale, 1));
   margin-top: 6px;
 }
 
 .assistant-token-speed-value {
-  font-size: 12px;
-  line-height: 20px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
+  line-height: calc(20px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
   user-select: none;
 }
@@ -1314,7 +1316,7 @@
   gap: 0.08em;
   padding: 8px 0 16px;
   margin: 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--conversation-font-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
   letter-spacing: 0.08em;
@@ -1350,7 +1352,7 @@
   white-space: normal;
   word-wrap: break-word;
   font-family: 'SF Mono', 'Monaco', 'Consolas', monospace;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   color: var(--text-secondary);
   scrollbar-width: none;
@@ -1380,8 +1382,8 @@
   background: transparent;
   transition: background-color 0.2s ease;
   position: relative;
-  min-height: 36px;
-  max-height: 36px;
+  min-height: calc(36px * var(--conversation-font-scale, 1));
+  max-height: calc(36px * var(--conversation-font-scale, 1));
   overflow: hidden;
 }
 
@@ -1435,7 +1437,7 @@ body[data-theme='dark'] .collapsible-header:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   color: var(--text-primary);
 }
 
@@ -1485,7 +1487,7 @@ body[data-theme='dark'] .collapsible-header:hover {
 
 .content-inner {
   padding: 13px 13px 13px 37px;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   color: var(--text-secondary);
   scrollbar-width: none;
@@ -1614,7 +1616,7 @@ body[data-theme='dark'] .collapsible-header:hover {
 
 .more-desc {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
 }
 
 .stacked-enter-from {
@@ -1687,7 +1689,7 @@ body[data-theme='dark'] .collapsible-header:hover {
 }
 
 .status-text {
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   color: var(--text-primary);
   font-weight: 500;
   white-space: nowrap;
@@ -1700,7 +1702,7 @@ body[data-theme='dark'] .collapsible-header:hover {
 
 .tool-desc {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   margin-left: 8px;
   white-space: nowrap;
   overflow: hidden;
@@ -1734,7 +1736,7 @@ body[data-theme='dark'] .collapsible-header:hover {
 .text-output {
   margin: 16px 0;
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: calc(15px * var(--conversation-font-scale, 1));
   line-height: 1.7;
 }
 
@@ -1764,18 +1766,18 @@ body[data-theme='dark'] .collapsible-header:hover {
 }
 
 .chat-inline-card__pending-tip {
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
 }
 
 .chat-inline-card__error {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
   text-align: center;
 }
 
 .chat-inline-card__caption {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
   text-align: center;
   line-height: 1.4;
@@ -1848,7 +1850,7 @@ body[data-theme='dark'] .collapsible-header:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: calc(16px * var(--conversation-font-scale, 1));
   line-height: 1;
   /* ⋯ 字形视觉重心偏下，上抬补偵使其看起来居中 */
   padding-bottom: 5px;
@@ -1885,7 +1887,7 @@ body[data-theme='dark'] .collapsible-header:hover {
 }
 
 .chat-inline-html__pending-tip {
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
 }
 
@@ -2266,7 +2268,7 @@ show-html[data-rendered='1'] {
   padding: 11px 18px 11px 0;
   text-align: left;
   vertical-align: top;
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
 }
 
 .text-output .text-content th:last-child,
@@ -2299,7 +2301,7 @@ show-html[data-rendered='1'] {
   background: linear-gradient(135deg, color-mix(in srgb, var(--state-info) 8%, transparent), color-mix(in srgb, var(--state-info) 8%, transparent));
   border-left: 4px solid var(--state-info);
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   line-height: 1.5;
 }
 
@@ -2312,7 +2314,7 @@ show-html[data-rendered='1'] {
 .sub-agent-system-summary-line {
   padding: 0 20px 0 15px;
   margin: 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--conversation-font-scale, 1));
   line-height: 1.7;
   color: var(--text-secondary);
 }
@@ -2370,7 +2372,7 @@ show-html[data-rendered='1'] {
 
 .code-language {
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   line-height: 1;
   letter-spacing: -0.01em;
   font-family: inherit;
@@ -2427,7 +2429,7 @@ show-html[data-rendered='1'] {
   font-feature-settings:
     'liga' 0,
     'calt' 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--conversation-font-scale, 1));
   line-height: 1.64;
   overflow-x: auto;
   max-width: 100%;
@@ -2565,11 +2567,11 @@ a.md-download-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 20px;
+  height: calc(20px * var(--conversation-font-scale, 1));
   padding: 0 7px;
   margin: 0 2px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   line-height: 1;
   white-space: nowrap;
   vertical-align: middle; // 几何中心对齐「基线 + x字高/2」——与文字完全上下居中，且 20px 盒仍在 25.5px 行框内不撑行
@@ -2627,7 +2629,7 @@ a.md-download-link {
     height: 12px;
     border-radius: 3px;
     flex: none;
-    font-size: 8px;
+    font-size: calc(8px * var(--conversation-font-scale, 1));
     font-weight: 700;
     // 字母兜底走中性灰阶，与悬停卡来源图标一致（accent 只用于状态与品牌元素）
     color: var(--text-primary);
