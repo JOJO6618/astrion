@@ -32,8 +32,8 @@ Git 是无应用侧栏的独立全屏页，界面形态见 `DESIGN.md` §7「项
 
 ## 实现与维护约束
 
-- Git 查询权威：`modules/project_git/runner.py`；仓库扫描：`discovery.py`；历史与 diff：`history.py`；关联存储及评审提示词：`reviews.py`。
-- Web 蓝图：`server/project_git.py`，在 `server/app_legacy.py` 注册；任务启动和关联查询：`server/project_git_review.py`。
+- Rust 模块位于 `backend-rust/src/project_git/`。命令执行、仓库扫描、历史 diff 分别见 `runner.rs`、`discovery.rs` 和 `history.rs`。
+- 路由和任务启动见 `mod.rs`，评审关联存储与提示词见 `reviews.rs`。
 - 前端：`static/src/components/git/`；双语文案：`static/src/locales/{zh-CN,en-US}/git.ts`。
 - 查询使用轻量 workspace data/context，不为浏览仓库创建 WebTerminal、容器或复制技能。评审启动走正常 `RuntimeService.create_task`，保持既有门闸、任务事件与对话快照链路。
 - 评审会话独立创建，不切换正在使用的 terminal 会话。标题和固定 Git 范围写入会话；关联索引存于 `<工作区 data_dir>/project_git_reviews/<作用域哈希>/<仓库哈希>.json`，原子写入，不落源码目录。
@@ -46,7 +46,7 @@ Git 是无应用侧栏的独立全屏页，界面形态见 `DESIGN.md` §7「项
 
 ## 验证与验收
 
-原始功能的离线回归入口（本次 UI 与范围接入未执行，存量用例可能需要随新范围契约调整）：
+Rust 路由回归通过 `cargo test --locked --manifest-path backend-rust/Cargo.toml --lib project_git::tests` 运行。下面保留早期 Flask 与 UI 夹具的执行记录。
 
 ```bash
 ASTRION_IGNORE_DOTENV=1 /opt/homebrew/bin/python3.11 -B -m unittest discover -s test/2026-10-13_项目Git -p 'test_*.py'

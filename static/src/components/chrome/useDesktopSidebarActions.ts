@@ -2,6 +2,7 @@ import { ref } from 'vue';
 import { chatApi, command, operationId } from '@/chat/api';
 import { t } from '@/locales';
 import { useUiStore } from '@/stores/ui';
+import { usePersonalizationStore } from '@/stores/personalization';
 import { desktopSidebarBridge } from './desktopSidebarBridge';
 import {
   sidebarRequest,
@@ -165,6 +166,7 @@ export function useDesktopSidebarActions(data: DesktopSidebarData) {
         if (result.desktop_navigation && tabs.applyServerSnapshot(result.desktop_navigation))
           tabs.forward(result.desktop_navigation);
       }
+      usePersonalizationStore().replacePinnedConversation(workspace, id);
       data.refreshConversationList({ chat, workspaceId: workspace });
     } catch (error) {
       report(error, t('appMessages.deleteConversationFailedTitle'));

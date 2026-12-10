@@ -11,6 +11,9 @@ export default {
   logoutTitle: 'Sign out',
 
   // ── Personalization ──
+  replyLanguageTitle: 'Reply language',
+  replyLanguageDesc: 'Automatic follows your messages and uses the computer’s language for the first greeting.',
+  replyLanguageAuto: 'Detect automatically',
   preferencesTitle: 'Enable personalized prompts',
   preferencesDesc: 'Use the preferences below in conversations',
   selfIdentifyTitle: "AI agent's name",
@@ -184,6 +187,11 @@ export default {
   editSummaryLiveDesc: 'List edited files live while the agent works',
   filePreviewWrapTitle: 'Wrap file preview lines',
   filePreviewWrapDesc: 'Wrap long lines to the panel width in file previews',
+  conversationFontFamilyTitle: 'Conversation font',
+  conversationFontSerif: 'Serif',
+  conversationFontSansSerif: 'Sans serif',
+  conversationFontSizeTitle: 'Conversation font size',
+  conversationFontSizeDefault: '{size} px (default)',
   blockDisplayModeTitle: 'Block display mode',
   blockDisplayModeDesc: 'How thinking and tool calls appear in conversations',
   blockDisplayTraditional: 'Traditional list',

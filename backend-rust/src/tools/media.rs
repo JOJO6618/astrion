@@ -34,6 +34,28 @@ pub(crate) fn execute(
     images: bool,
     videos: bool,
 ) -> Value {
+    execute_with_store(name, path, images, videos, |kind, mime| {
+        store_tool_media(data, workspace, execution, aliases, path, kind, mime)
+    })
+}
+
+/// Reuse the same media projection with an already scoped, read-only capability.
+pub(crate) fn execute_with_reader(
+    data: &Path, reader: &crate::tools::read_file::ReadFile,
+    name: &str, path: &str, images: bool, videos: bool,
+) -> Value {
+    execute_with_store(name, path, images, videos, |kind, mime| {
+        let bytes = reader.read_bytes(path)?;
+        let limit = if kind == "image" { 10 * 1024 * 1024 } else { 50 * 1024 * 1024 };
+        if bytes.is_empty() || bytes.len() > limit { return Err("媒体为空或超出大小限制。".into()); }
+        crate::runtime::guidance::media::store_verified_media(data, &bytes, mime, kind, Some(path))
+    })
+}
+
+fn execute_with_store(
+    name: &str, path: &str, images: bool, videos: bool,
+    store: impl FnOnce(&str, &str) -> Result<Value, String>,
+) -> Value {
     let allowed = |kind| match name {
         IMAGE => kind == "image" && images,
         VIDEO => kind == "video" && videos,
@@ -57,7 +79,7 @@ pub(crate) fn execute(
     let Some((kind, mime)) = kind.filter(|(kind, _)| allowed(*kind)) else {
         return json!({"success":false,"error":"文件格式不受支持，或当前模型无法读取该类媒体。"});
     };
-    match store_tool_media(data, workspace, execution, aliases, path, kind, mime) {
+    match store(kind, mime) {
         Ok(reference) => {
             json!({"success":true,"path":path,"size":reference["size"],"media_ref":reference,"message":"媒体已附加。"})
         }
@@ -88,7 +110,7 @@ pub(crate) fn model_messages<'a>(
         .filter(|call| {
             matches!(
                 crate::runtime::tool_loading::target_name(call).as_deref(),
-                Some(IMAGE | VIDEO | READ)
+                Some(IMAGE | VIDEO | READ | "browser_take_screenshot")
             )
         })
         .filter_map(|call| call["id"].as_str())

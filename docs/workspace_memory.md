@@ -19,7 +19,7 @@
 
 ## 权限与写入
 
-- `modules/workspace_memory.py` 只注册当前工作区的精确外置记忆目录。`host_sandbox_policy` 在用户配置与环境授权之外并入此内置资源能力，不回写全局或工作区手动授权设置，也不授权共享 memory/data 根。
+- `backend-rust/src/runtime/host_policy.rs` 注册当前工作区的精确外置记忆目录。内置资源授权与手动路径规则独立，仅授予当前记忆目录。
 - 三平台 Host 沙箱计划及原生 FileManager 共用现有授权入口；readonly／plan 的写入限制不变。子实例获得 Host 记忆读根，不追加此隐式写根。
 - 子智能体按提示词向主智能体汇报记忆更新。工具操作仍按实例的固定权限执行。
 - Rust 的原生文件工具按主工作区绑定计算同一个记忆目录。普通 `read_file` 可读其中的常驻文件和专题文件，主智能体的 `write_file`／`edit_file` 通过当前对话的写入权限检查后可修改。目录从数据根的打开句柄逐级访问；显式拒绝路径优先，子智能体只获得内置读取权限。
@@ -29,11 +29,9 @@
 
 ## 执行边界与代码入口
 
-- 路径和 Host 绑定：`modules/workspace_memory.py`、`modules/file_manager/base.py`、`modules/host_sandbox_policy.py`。
-- 快照与模板：`modules/workspace_memory_context.py`、`core/main_terminal_parts/context/messages.py`。
-- 免预读和版本保护：`modules/workspace_memory_tools.py`、`core/main_terminal_parts/tools_execution.py`。
-- 主压缩：`server/deep_compression.py`、`utils/context_manager/compression_mixin.py`。
-- 子创建与压缩：`modules/sub_agent/named.py`、`modules/sub_agent/history.py`。
+- Rust 路径解析与 Host 绑定见 `backend-rust/src/knowledge/` 和 `runtime/host_policy.rs`。
+- 主快照见 `knowledge/prompt.rs`、`runtime/system_prompt.rs`，压缩失效由 `runtime/compression.rs` 和 `runtime/shallow.rs` 接入。
+- 文件工具的免预读和版本保护见 `runtime/knowledge_tools.rs`，子智能体从 `backend-rust/src/sub_agents/` 装配自己的快照。
 - 内容与元数据通过已绑定后端文件接口读取，后端拒绝不得改读服务端源码镜像。当前外置位置解析仅支持受信任 Local 后端，绑定其它后端会明确报不支持，不能暗中回落本地。
 - 冻结正文会像其它系统提示词一样进入对话记录；“私有”指不存入代码仓库，不意味着不向模型发送或自动从对话导出中剔除。
 
@@ -44,7 +42,7 @@
 - 每个工作区先无覆盖复制并保留修改时间，再逐文件核验内容和源身份。目标同名同内容可复用，内容不同则按内容摘要另存。清理前写入 `00_READ_ME_项目记忆已迁移.md`。只清理已核验的一级 Markdown 记忆。遇到变更、权限错误或中断，可对剩余文件重试。
 - 文件身份按 `st_dev`／`st_ino`／`st_size`／`st_mtime_ns` 比较；Windows 额外排除 `st_ctime_ns`——同一文件在句柄 `fstat` 与路径 `stat`/`lstat` 下分别取到最后写入时间和创建时间，纳入比较会让清理必然中止（macOS/POSIX 两者同源，仍参与比较）。
 - 迁移不更新已有对话的 `frozen_system_prompt` 或子智能体已保存的系统提示词。专题名称读取在运行时解析，本轮不会要求用户重建对话。
-- 实现入口为 `modules/project_memory.py`、`modules/project_memory_migration.py`、`server/project_memory_migration.py` 和 `ProjectMemoryMigrationDialog.vue`。
+- 专题文件和迁移入口见 `backend-rust/src/knowledge/{topics.rs,migration/}` 与 `ProjectMemoryMigrationDialog.vue`。
 
 ## 验证
 

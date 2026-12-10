@@ -74,7 +74,9 @@ async fn idle_background_batch_enters_history_and_model_input_in_one_task() {
     };
     let mut store = runtime.store().unwrap();
     let task = runtime.admit_goal_task_with_notice(&mut store, workspace, &payload, &model,
-        admission, None, Origin::Automatic, None, std::slice::from_ref(&first)).unwrap();
+        admission, None, Origin::Automatic, super::super::AdmissionNotices {
+            preceding: std::slice::from_ref(&first), ..Default::default()
+        }).unwrap();
     let wire = task.messages.iter().filter(|row| row["role"] == "user").map(|row| &row["content"])
         .collect::<Vec<_>>();
     assert_eq!(wire, [&first["content"], &last["content"]]);

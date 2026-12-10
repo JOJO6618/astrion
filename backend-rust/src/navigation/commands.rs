@@ -228,6 +228,7 @@ impl State {
             path if path.starts_with("/workflow/") => PageType::Workflows,
             "/git" => PageType::Git,
             "/schedules" => PageType::Schedules,
+            "/asta" => PageType::Asta,
             _ => return Err(NavigationError::invalid("Invalid desktop page")),
         };
         if !payload["page_type"].is_null()

@@ -36,10 +36,14 @@ import goal from './en-US/goal';
 import usageStats from './en-US/usageStats';
 import storageStats from './en-US/storageStats';
 import browser from './en-US/browser';
+import asta from './en-US/asta';
+import dream from './en-US/dream';
 
 type DeepString<T> = { [K in keyof T]: T[K] extends string ? string : DeepString<T[K]> };
 
 const enUS: DeepString<typeof zhCN> = {
+  asta,
+  dream,
   browser,
   goal,
   usageStats,

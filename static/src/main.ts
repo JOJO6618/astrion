@@ -6,9 +6,12 @@ import 'katex/dist/katex.min.css';
 import 'prismjs/themes/prism.css';
 import './styles/index.scss';
 import { installTheme } from './utils/theme';
+import { installConversationFontSize } from './utils/conversationFontSize';
 import { installI18n } from './locales';
 import { restoreRemoteConversation } from './utils/remoteBrowser';
 import { browserLocation } from './utils/browserLocation';
+import { hasDesktopSidebar } from './components/chrome/desktopSidebarBridge';
+import { desktopConversationLayout } from './components/chrome/desktopConversationLayout';
 
 // Select before importing/mounting Agent lifecycle or workspace resources.
 restoreRemoteConversation();
@@ -21,4 +24,7 @@ const pinia = createPinia();
 app.use(pinia);
 installI18n(app);
 installTheme();
+installConversationFontSize();
+app.directive('desktop-conversation-layout', desktopConversationLayout);
+document.documentElement.classList.toggle('desktop-workspace', hasDesktopSidebar());
 app.mount('#app');

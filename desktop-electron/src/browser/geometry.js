@@ -17,7 +17,9 @@ export function browserBounds(host) {
       rect = { x: rect.x, y: rect.y, width: Math.max(0, rect.width + width - viewport.width),
         height: Math.max(0, rect.height + height - viewport.height) };
     } else {
-      const panelWidth = Math.max(380, Math.min(viewport.panelWidth, width - 360));
+      // Match the panel CSS so the native page cannot cover the left cutouts at high zoom.
+      const minPanelWidth = main.x > 0 ? Math.min(380, width - 16) : 380;
+      const panelWidth = Math.max(minPanelWidth, Math.min(viewport.panelWidth, width - 360));
       const surfaceWidth = Math.max(0, panelWidth - viewport.surfaceInset);
       const right = viewport.width - rect.x - rect.width;
       rect = { x: width - right - surfaceWidth, y: rect.y, width: surfaceWidth,
@@ -44,9 +46,11 @@ export function setBrowserSurfaceColor(manager, payload, window = manager.window
   const text = themeColor(typeof payload === 'object' && payload ? payload.textColor : '');
   const chrome = themeColor(typeof payload === 'object' && payload ? payload.chromeColor : '');
   if (!surface) return;
-  // 初始主题可能与缓存相同，但窗口根 View 仍需要明确的不透明背景。
-  window.setBackgroundColor(surface);
-  window.contentView.setBackgroundColor(surface);
+  // 主窗口底层由桌面壳着色，浏览器只给独立窗口设置背景。
+  if (!manager.views || window !== manager.window) {
+    window.setBackgroundColor(surface);
+    window.contentView.setBackgroundColor(surface);
+  }
   const textChanged = !!text && text !== manager.textColor;
   const chromeChanged = !!chrome && chrome !== manager.chromeColor;
   const changed = surface !== manager.surfaceColor || textChanged;

@@ -74,6 +74,10 @@ impl Runtime {
     ) -> Result<Value, RuntimeError> {
         let mut store = self.store()?;
         verify_workspace_binding(&store, &ws.id, Some(&ws.path))?;
+        let (header, count) = store.header(&ws.id, id)?;
+        if header["metadata"]["asta"] == true {
+            return Err(RuntimeError::new(409, "Asta uses its own four-part compression lifecycle"));
+        }
         let recent = store
             .compression_requests
             .entry(settings.principal.username().to_owned())
@@ -89,7 +93,6 @@ impl Runtime {
             return Err(RuntimeError::new(429, "压缩请求过于频繁，请稍后重试"));
         }
         recent.push_back(instant);
-        let (header, count) = store.header(&ws.id, id)?;
         if count == 0 {
             return Err(RuntimeError::bad_request("对话尚无可压缩的消息"));
         }
@@ -330,6 +333,16 @@ impl Runtime {
             model.supports_videos(),
         );
         let history = crate::mcp::model_messages(&history, model.supports_images());
+        let metadata = &document["metadata"];
+        let previous_input = if model.uses_responses()
+            && metadata["model_key"] == model.key()
+            && metadata["context_baseline_pending"] != true
+        {
+            document["token_statistics"]["current_context_tokens"].as_u64()
+        } else {
+            None
+        };
+        let mut budget = crate::model::RoundBudget::new(previous_input);
         let mut attempts = 0;
         let summary = loop {
             attempts += 1;
@@ -346,7 +359,7 @@ impl Runtime {
                 )
                 .await;
             let reason = match model
-                .complete(&history, &schemas, |text| bill.observe_text(text))
+                .complete_with_budget(&history, &schemas, &mut budget, |text| bill.observe_text(text))
                 .await
             {
                 Ok(reply) => {
@@ -447,6 +460,14 @@ impl Runtime {
             messages.push(json!({"role":"user","message_id":Uuid::new_v4().to_string(),"timestamp":stamp,
                 "content":format!("请依据下方摘要与运行时状态继续工作。\n\n压缩记录文件：{path}\n\n本次压缩摘要：\n{summary}\n\n当前运行时状态：\n{state}"),
                 "metadata":{"message_source":"compression_handoff"}}));
+            if let Some(mut notice) = self.goals.restoration_prompt(&id).map_err(|error| error.message)?
+                && !messages.iter().any(|message| message["metadata"]["deep_compacted"] != true
+                    && message["metadata"]["source"] == "goal_prompt" && message["content"] == notice["content"])
+            {
+                notice["message_id"] = json!(Uuid::new_v4().to_string());
+                notice["timestamp"] = json!(stamp);
+                messages.push(notice);
+            }
             let count = messages.len();
             let record = json!({"count":round,"compact_file":path,"created_at":stamp,"source_conversation_id":id,"compressed_conversation_id":id,"user_inputs_before":inputs.len(),"summary":summary});
             let mut records = previous_records;

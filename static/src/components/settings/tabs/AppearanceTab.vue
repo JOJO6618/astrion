@@ -3,6 +3,13 @@ import { computed, inject } from 'vue';
 import UiSelect from '@/components/ui/UiSelect.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
 import { t } from '@/locales';
+import {
+  conversationFontFamily,
+  conversationFontSize,
+  DEFAULT_CONVERSATION_FONT_SIZE,
+  MAX_CONVERSATION_FONT_SIZE,
+  MIN_CONVERSATION_FONT_SIZE
+} from '@/utils/conversationFontSize';
 
 defineOptions({ name: 'AppearanceTab' });
 
@@ -63,6 +70,22 @@ const compactMessageItems = computed(() =>
     label: t(option.labelKey),
     description: t(option.descKey)
   }))
+);
+const conversationFontFamilyItems = computed(() => [
+  { value: 'serif', label: t('personalization.conversationFontSerif') },
+  { value: 'sans-serif', label: t('personalization.conversationFontSansSerif') }
+]);
+const conversationFontSizeItems = computed(() =>
+  Array.from({ length: MAX_CONVERSATION_FONT_SIZE - MIN_CONVERSATION_FONT_SIZE + 1 }, (_, index) => {
+    const size = MIN_CONVERSATION_FONT_SIZE + index;
+    return {
+      value: String(size),
+      label:
+        size === DEFAULT_CONVERSATION_FONT_SIZE
+          ? t('personalization.conversationFontSizeDefault', { size })
+          : `${size} px`
+    };
+  })
 );
 const updateTheme = (value: string) => selectThemeOption(value as any);
 const updateLocale = (value: string) => selectLocaleOption(value as any);
@@ -218,6 +241,30 @@ const selectCurrency = (value: string) => {
       <span class="stg-section-divider__label">{{ $t('settings.cardAppearanceMessages') }}</span>
     </div>
     <div class="stg-card">
+      <div class="stg-select-row">
+        <span class="stg-row-copy">
+          <span class="stg-row-title">{{ $t('personalization.conversationFontFamilyTitle') }}</span>
+        </span>
+        <UiSelect
+          :model-value="conversationFontFamily"
+          :options="conversationFontFamilyItems"
+          :label="$t('personalization.conversationFontFamilyTitle')"
+          align-end
+          @update:model-value="personalization.updateConversationFontFamily($event)"
+        />
+      </div>
+      <div class="stg-select-row">
+        <span class="stg-row-copy">
+          <span class="stg-row-title">{{ $t('personalization.conversationFontSizeTitle') }}</span>
+        </span>
+        <UiSelect
+          :model-value="String(conversationFontSize)"
+          :options="conversationFontSizeItems"
+          :label="$t('personalization.conversationFontSizeTitle')"
+          align-end
+          @update:model-value="personalization.updateConversationFontSize($event)"
+        />
+      </div>
       <label class="stg-toggle-row"
         ><span class="stg-row-copy"
           ><span class="stg-row-title">{{ $t('personalization.editSummaryLiveTitle') }}</span

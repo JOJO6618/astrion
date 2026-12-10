@@ -80,6 +80,9 @@ pub(super) struct Task {
     pub(super) actor_anchor: Option<String>,
     pub(super) edit_history: super::modify_history::EditHistory,
     pub(super) kind: &'static str,
+    pub(super) asta: bool,
+    pub(super) asta_activity: Option<super::asta::activity::Tracker>,
+    pub(super) asta_compaction_failed:bool,
     pub(super) max_iterations: Option<u64>,
     pub(super) auto_compression: bool,
     pub(super) compression_pending: bool,
@@ -90,6 +93,7 @@ pub(super) struct Task {
     pub updated_at: f64,
     pub status: Status,
     pub error: Option<String>,
+    pub(super) final_text:Option<String>,
     pub guidance_closed: bool,
     pub guidance_inherited: usize,
     pub guidance_count: usize,
@@ -457,6 +461,7 @@ impl Store {
                 }
             }
         }
+        let final_text=(status==Status::Succeeded).then(||messages.iter().rev().find(|row|row["role"]=="assistant"&&row["tool_calls"].as_array().is_none_or(Vec::is_empty)).and_then(|row|row["content"].as_str()).unwrap_or_default().to_owned());
         let speed = task.work_speed_message_id.as_deref().zip(task.work_speed.summary(ts));
         let queue = super::guidance::finish(self, task, status != Status::Succeeded, messages, ts,
             speed.as_ref().map(|(message_id, summary)| (*message_id, summary)));
@@ -470,6 +475,7 @@ impl Store {
         }
         super::modify_history::finish(self, id, ts);
         let task = self.tasks.get_mut(id).expect("existing task");
+        task.final_text=final_text;
         task.guidance_closed = true;
         task.guidance_count = 0;
         let result = match queue {
@@ -626,6 +632,9 @@ impl Task {
             actor_anchor: None,
             edit_history: Default::default(),
             kind: "chat",
+            asta: false,
+            asta_activity: None,
+            asta_compaction_failed:false,
             max_iterations: None,
             auto_compression: false,
             compression_pending: false,
@@ -636,6 +645,7 @@ impl Task {
             conversation_id,
             status: Status::Running,
             error: None,
+            final_text:None,
             guidance_closed: false,
             guidance_inherited: 0,
             guidance_count: 0,
@@ -699,6 +709,7 @@ impl Task {
 
     pub fn terminal(&mut self, status: Status, error: Option<String>, kind: &str, data: Value, ts: f64) {
         self.emit_at(kind, data, ts);
+        self.finish_asta_activity();
         self.status = status;
         self.crosspet_finished();
         self.error = error;
@@ -708,11 +719,18 @@ impl Task {
         self.chat_progress = super::chat::ChatProgress::default();
     }
 
+    pub(super) fn finish_asta_activity(&mut self) {
+        if let Some(activity) = self.asta_activity.take() { activity.finish(); }
+    }
+
     pub fn emit(&mut self, kind: &str, data: Value) {
         self.emit_at(kind, data, now());
     }
 
     fn emit_at(&mut self, kind: &str, mut data: Value, ts: f64) {
+        if let Some(activity) = &mut self.asta_activity {
+            activity.apply(&self.start.id, kind, &data);
+        }
         if kind == "tool_start"
             && let (Some(call), Some(execution)) = (data["id"].as_str(), data["execution_id"].as_str())
         {

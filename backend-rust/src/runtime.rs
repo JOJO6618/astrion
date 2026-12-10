@@ -1,4 +1,7 @@
 mod agent;
+mod creation;
+pub use creation::agent_creation_metadata;
+pub mod asta;
 pub(crate) mod adaptive_context;
 mod admission_recovery;
 mod first_submission;
@@ -6,6 +9,8 @@ pub use first_submission::FirstSubmission;
 mod approval;
 mod approval_display;
 pub(crate) mod automatic_title;
+mod auxiliary;
+mod maintenance;
 mod billing;
 mod chat;
 mod chat_handoff;
@@ -60,6 +65,7 @@ mod tool_categories;
 mod sub_agent_execution;
 mod system_prompt;
 pub(crate) use system_prompt::personalization_prompt;
+pub use system_prompt::asta_personalization_prompt;
 #[path = "versioning/mod.rs"]
 pub mod versioning;
 mod web_conversations;
@@ -113,6 +119,7 @@ pub struct Runtime {
     sub_agents: Option<Arc<crate::sub_agents::SubAgents>>,
     personalization: Option<crate::web_assets::personalization::Personalization>,
     schedules: Arc<std::sync::OnceLock<crate::schedules::ScheduleLink>>,
+    asta: Arc<std::sync::OnceLock<std::sync::Weak<asta::Inner>>>,
 }
 
 type ToolFuture<'a> = Pin<Box<dyn Future<Output = Result<Value, String>> + Send + 'a>>;
@@ -123,6 +130,12 @@ trait AgentTools: Send + Sync {
     fn execute<'a>(&'a self, name: &'a str, args: Value) -> ToolFuture<'a>;
     fn writer(&self) -> Option<Arc<WorkspaceFileWriter>> { None }
     fn allows_workflow(&self) -> bool { false }
+    fn is_asta(&self) -> bool { false }
+    fn handles(&self, _name: &str) -> bool { false }
+    fn execute_for<'a>(&'a self, _runtime: &'a Runtime, _task: &'a str, _call: &'a str,
+        _model: &'a ModelConfig, name: &'a str, args: Value) -> ToolFuture<'a> {
+        self.execute(name, args)
+    }
 }
 
 impl AgentTools for ToolSet {
@@ -141,6 +154,13 @@ struct TaskAdmission {
     new_conversation_id: Option<String>,
     user_message_metadata: Option<Value>,
     tools: Arc<dyn AgentTools>,
+}
+
+#[derive(Default)]
+struct AdmissionNotices<'a> {
+    hidden: Option<&'a str>,
+    preceding: &'a [Value],
+    asta_preferences: Option<&'a Value>,
 }
 
 struct AdmittedTask {
@@ -261,6 +281,7 @@ impl ModelConfig {
 
     pub fn key(&self) -> &str { &self.key }
     pub(crate) fn model_id(&self) -> &str { &self.model }
+    pub(crate) fn context_limit(&self) -> u64 { self.context_window.unwrap_or(200_000) }
     pub(crate) fn price_identity(&self) -> &PriceIdentity { &self.price_identity }
     pub(crate) fn supports_images(&self) -> bool { matches!(self.prompt_multimodal, "image" | "image,video") }
     pub(crate) fn supports_videos(&self) -> bool { matches!(self.prompt_multimodal, "video" | "image,video") }
@@ -274,6 +295,12 @@ impl ModelConfig {
         if let Some(subscription) = &mut self.subscription {
             if !session_id.is_empty() { subscription.session_id = session_id.to_owned(); }
             subscription.fast = fast;
+        }
+        if !session_id.is_empty() {
+            if self.uses_responses() {
+                self.options.extra_params.insert("prompt_cache_key".into(), json!(session_id));
+            }
+            self = self.with_opencode_headers(Some(session_id), false);
         }
         self
     }
@@ -303,24 +330,19 @@ impl ModelConfig {
         &self, messages: &[Value], tools: &[Value], budget: &mut model::RoundBudget,
         on_delta: impl FnMut(model::StreamDelta<'_>),
     ) -> Result<Completion, String> {
-        let options = self.context_window.map(|window| {
-            let mut options = self.options.clone();
-            budget.apply(&mut options, window, self.endpoint.ends_with("/responses"), messages, tools);
-            options
-        });
-        let options = options.as_ref().unwrap_or(&self.options);
+        let budget = self.context_window.map(|window| (budget, window));
         if let Some(request) = &self.subscription {
             let transport = request.selected.providers.codex_transport(&request.selected.account_id);
             let params = model::codex::CodexRequestOptions {
                 instructions: &request.instructions,
-                reasoning_effort: options.extra_params.get("reasoning").and_then(|value| value["effort"].as_str()),
+                reasoning_effort: self.options.extra_params.get("reasoning").and_then(|value| value["effort"].as_str()),
                 session_id: &request.session_id, fast: request.fast,
-                max_output_tokens: options.max_output_tokens, model_info: &request.selected.model_info,
+                max_output_tokens: self.options.max_output_tokens, model_info: &request.selected.model_info,
             };
-            return model::codex::complete_with_updates(&transport, &self.model, messages, tools, &params, on_delta).await;
+            return model::codex::complete_with_updates(&transport, &self.model, messages, tools, &params, budget, on_delta).await;
         }
         model::complete_with_updates(
-            &self.endpoint, self.api_key.as_deref(), &self.model, messages, tools, options, on_delta,
+            &self.endpoint, self.api_key.as_deref(), &self.model, messages, tools, &self.options, budget, on_delta,
         ).await
     }
 
@@ -388,7 +410,7 @@ impl Runtime {
         let store = Store::open(data_dir.as_ref())?;
         let billing = billing::Billing::new(&store.data_dir);
         let goals = Goals::new(&store.data_dir);
-        Ok(Self { store: Arc::new(Mutex::new(store)), tools, billing, workflow: None, remote_host: None, goals, goal_reviewer: None, sub_agents: None, personalization: None, schedules: Arc::default() })
+        Ok(Self { store: Arc::new(Mutex::new(store)), tools, billing, workflow: None, remote_host: None, goals, goal_reviewer: None, sub_agents: None, personalization: None, schedules: Arc::default(), asta: Arc::default() })
     }
 
     pub fn set_schedule_service(&self, service: &crate::schedules::ScheduleService) {
@@ -644,7 +666,7 @@ impl Runtime {
         approval: Option<TaskApprovalSettings>,
         origin: Origin<'_>,
     ) -> Result<AdmittedTask, RuntimeError> {
-        self.admit_goal_task_with_notice(store, workspace_id, payload, model, admission, approval, origin, None, &[])
+        self.admit_goal_task_with_notice(store, workspace_id, payload, model, admission, approval, origin, AdmissionNotices::default())
     }
 
     fn admit_goal_task_with_notice(
@@ -656,14 +678,17 @@ impl Runtime {
         admission: TaskAdmission,
         mut approval: Option<TaskApprovalSettings>,
         origin: Origin<'_>,
-        hidden_user_notice: Option<&str>,
-        preceding_notices: &[Value],
+        notices: AdmissionNotices<'_>,
     ) -> Result<AdmittedTask, RuntimeError> {
         validate_payload(workspace_id, payload)?;
         if store.shutting_down { return Err(RuntimeError::new(503, "Runtime is shutting down")); }
         verify_workspace_binding(store, workspace_id, None)?;
         let request = GoalRequest::parse(payload)?;
         let message = required_message(payload)?;
+        // Preserve the human's exact input in the permanent assistant thread.
+        let message = if admission.tools.is_asta() {
+            payload["message"].as_str().filter(|text| !text.trim().is_empty()).unwrap_or(message)
+        } else { message };
         let requested_id = optional_string(payload, "conversation_id")?.filter(|id| !id.is_empty());
         if request.action == Some(crate::goals::Action::Continue) && requested_id.is_none() {
             return Err(RuntimeError::bad_request("Continuing a goal requires conversation_id"));
@@ -765,6 +790,11 @@ impl Runtime {
         let completion = Arc::new(TaskCompletion::default());
         let mut task = Task::new(start, workspace_id, conversation_id.clone(), sender);
         task.max_iterations=payload["max_iterations"].as_u64().filter(|n| *n>0);
+        task.asta = tools.is_asta();
+        if task.asta {
+            task.asta_activity = self.asta_service().map(|service| asta::activity::Tracker::new(service.0.activity.clone()));
+            document["metadata"]["asta_active_task"] = json!({"task_id":task_id,"created_at":created_at,"message_id":durable_user["message_id"]});
+        }
         task.completion = Some(completion.clone());
         task.execution_root = execution_root;
         if skill_sync_failed {
@@ -807,10 +837,17 @@ impl Runtime {
                 })
                 .unwrap_or_default();
             let recovered_goal_notices = guidance::admit(&mut document, &mut task);
-            if matches!(origin, Origin::User) {
+            if matches!(origin, Origin::User) || message_metadata.as_ref().is_some_and(|metadata|metadata["asta_dispatch"]==true) {
                 let grants = file_attachments::prepare(store, workspace, &conversation_id, payload)?;
                 file_attachments::merge(&mut document["metadata"], grants);
             }
+            let preference_notice = if task.asta && matches!(origin, Origin::User)
+                && let Some(preferences) = notices.asta_preferences
+            {
+                asta::personalization::notice(&mut document["metadata"][asta::personalization::BASELINE], preferences)?
+            } else {
+                None
+            };
             let document = LegacyDocument::from_value(document).map_err(legacy_error)?;
             let token_statistics = &document.raw()["token_statistics"];
             let billing_scope = billing::BillingScope::main(conversation_id.clone(), token_statistics);
@@ -832,7 +869,7 @@ impl Runtime {
                 emit_user_message(&mut task, text, notice["metadata"].clone());
                 durable.push(notice);
             }
-            for notice in preceding_notices.iter().chain(&recovered_goal_notices) {
+            for notice in notices.preceding.iter().chain(&recovered_goal_notices) {
                 let text = notice["content"].as_str().unwrap_or_default();
                 messages.push(json!({"role":"user","content":text}));
                 let mut event = user_message_event(text, notice["metadata"].clone());
@@ -843,6 +880,10 @@ impl Runtime {
             if matches!(origin, Origin::User) && !create
                 && let Some(notice) = crate::conversation_idle::notice(&document.raw()["metadata"], created_at)
             {
+                messages.push(json!({"role":"user","content":notice["content"]}));
+                durable.push(notice);
+            }
+            if let Some(notice) = preference_notice {
                 messages.push(json!({"role":"user","content":notice["content"]}));
                 durable.push(notice);
             }
@@ -859,6 +900,12 @@ impl Runtime {
             let input_index = prior_count + durable.len();
             durable.extend(submitted);
             let mut model_input = model_input;
+            if request.action.is_some() && let Some(assignment) = assignment {
+                let notice = self.goals.admission_prompt(assignment);
+                model_input.push(json!({"role":"user","content":notice["content"]}));
+                emit_user_message(&mut task, notice["content"].as_str().unwrap_or_default(), notice["metadata"].clone());
+                durable.push(notice);
+            }
             if let Some(notice) = ultra_notice {
                 model_input.push(json!({"role":"user","content":notice["content"]}));
                 durable.push(notice);
@@ -867,7 +914,7 @@ impl Runtime {
                 model_input.push(json!({"role":"user","content":skill["content"]}));
                 durable.push(skill);
             }
-            if let Some(notice) = hidden_user_notice {
+            if let Some(notice) = notices.hidden {
                 let model_notice = json!({"role":"user","content":notice});
                 let mut durable_notice = model_notice.clone();
                 durable_notice["metadata"] = json!({"visibility":"hidden","source":"runtime_notice",
@@ -1025,6 +1072,7 @@ impl Runtime {
                 task.emit("goal_progress", progress);
             }
             task.cancel_requested = true;
+            task.finish_asta_activity();
             if let Some(sender) = task.cancel.take() {
                 let _ = sender.send(());
             }
@@ -1105,6 +1153,13 @@ impl Runtime {
     fn emit(&self, id: &str, kind: &str, data: Value) -> Result<(), String> {
         let mut store = self.store().map_err(|error| error.message)?;
         writable_task(&mut store, id)?.emit(kind, data);
+        Ok(())
+    }
+
+    fn record_asta_activity(&self, id: &str, kind: &str, data: &Value) -> Result<(), String> {
+        let mut store = self.store().map_err(|error| error.message)?;
+        let task = writable_task(&mut store, id)?;
+        if let Some(activity) = &mut task.asta_activity { activity.apply(id, kind, data); }
         Ok(())
     }
 

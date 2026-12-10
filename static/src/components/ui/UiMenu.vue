@@ -31,6 +31,7 @@ const props = withDefaults(
     alignEnd?: boolean;
     /** 宽度下限；默认操作菜单 165、选项菜单 205，带次文字的选项菜单 280。 */
     minWidth?: number;
+    matchAnchorWidth?: boolean;
   }>(),
   { anchor: null, value: undefined, actions: false, label: '', alignEnd: false, minWidth: 0 }
 );
@@ -61,6 +62,7 @@ function choose(item: UiMenuItem) {
     :role="actions ? 'menu' : 'listbox'"
     :label="label"
     :min-width="width"
+    :match-anchor-width="matchAnchorWidth"
     :align-end="alignEnd"
     @close="emit('close', $event)"
   >
@@ -87,6 +89,7 @@ function choose(item: UiMenuItem) {
         <UiIcon v-if="!actions && item.value === value" name="check" class="ui-menu-check" />
       </button>
     </div>
+    <div v-if="$slots.footer" class="ui-menu-footer"><slot name="footer" /></div>
   </UiPopover>
 </template>
 
@@ -211,5 +214,16 @@ function choose(item: UiMenuItem) {
 .ui-menu-item.is-danger,
 .ui-menu-item.is-danger .ui-menu-icon {
   color: var(--state-danger);
+}
+
+/* 菜单底部的固定信息区（不随选项滚动），如当前上下文用量 */
+.ui-menu-footer {
+  flex: none;
+  margin-top: 4px;
+  padding: 8px 8px 2px;
+  border-top: 1px solid var(--popover-border);
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 18px;
 }
 </style>

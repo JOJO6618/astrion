@@ -1,3 +1,4 @@
+import { readConversationFontFamilyCache, readConversationFontSizeCache } from '@/utils/conversationFontSize';
 import { browserLocation } from '@/utils/browserLocation';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { t } from '@/locales';
@@ -295,6 +296,7 @@ export function useChatPage() {
     if (confirmed)
       await run(async () => {
         await command(`/conversations/${id}`, {}, 'DELETE');
+        personalization.replacePinnedConversation('', id);
         if (chat.cid === id) await navigate('');
         await chat.list(conversations.searchQuery);
       });
@@ -375,9 +377,11 @@ export function useChatPage() {
         if (alive) conversations.conversationsLoading = false;
       });
     }
+    const fontSizeCache = readConversationFontSizeCache();
+    const fontFamilyCache = readConversationFontFamilyCache();
     settingsReady = chat.initialize().then(() => {
       if (!alive) return;
-      personalization.applyPersonalizationData(chat.settings?.personalization || {});
+      personalization.applyPersonalizationData(chat.settings?.personalization || {}, fontSizeCache, fontFamilyCache);
       personalization.loaded = true;
     });
     void models

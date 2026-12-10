@@ -58,6 +58,7 @@ export class BrowserFeatures {
     const tab = this.manager.byContents(wc);
     if (!tab || tab.profile !== this.profile) { item.cancel(); return; }
     const ai = [tab.aiDownload, tab.openingDownload].find(call => call && Date.now() < call.until);
+    if (ai?.denied) { ai.deniedCount = (ai.deniedCount || 0) + 1; item.cancel(); return; }
     if (tab.remote && !ai) { item.cancel(); return; }
     const directory = chromiumDownloadPath(ai ? ai.dir : path.join(app.getPath('downloads'), 'Astrion'));
     const id = randomUUID(), name = safeFilename(item.getFilename());

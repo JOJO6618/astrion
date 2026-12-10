@@ -26,7 +26,7 @@ impl Context {
     pub(super) fn new(record: &Value, prompt: &str) -> Self {
         Self { persisted_messages: 0, rewrite_history:false, threshold:250_000, pending_answer_question: None, document: json!({
             "agent_id":record["agent_id"],"task_id":record["task_id"],"name":record["name"],"working_dir":record["working_dir"],
-            "execution_root":record["execution_root"],"status":"idle","round_id":0,
+            "execution_root":record["execution_root"],"asta_owner":record["asta_owner"],"browser_enabled":record["browser_enabled"],"status":"idle","round_id":0,
             "messages":[{"role":"system","content":prompt}],
             "stats":{"runtime_start":now()*1000.0,"api_calls":0,"token_usage":{"prompt":0,"completion":0,"total":0,"cached_input":0}},
         }) }
@@ -163,8 +163,26 @@ pub(super) enum End {
 
 pub(super) async fn supervise(app: SubAgents, parent: Parent, id: String, mut stop: watch::Receiver<Stop>,
     scope: ChildScope, mut context: Context, model: ModelConfig, timeout: Option<Instant>) {
-    let worker = Worker { app: &app, parent: &parent, id: &id, scope: &scope, model: &model, timeout };
-    let result = worker.run(&mut context, &mut stop).await.unwrap_or_else(End::Failed);
+    // Waiting instances remain registered, and can be cancelled without ever
+    // reaching the model. Their per-round budget starts only after admission.
+    let mut permit=None;
+    let mut deadline=timeout;
+    let mut admission_error=None;
+    if context.document["asta_owner"]==true {
+        match app.assistant_slots(&parent.conversation_id) {
+            Ok(slots)=>{
+                let acquired=tokio::select!{biased; _=stop.changed()=>None, result=slots.acquire_owned()=>result.ok()};
+                if let Some(acquired)=acquired {
+                    permit=Some(acquired);
+                    match app.assistant_slot_acquired(&parent,&id,&mut context){Ok(value)=>deadline=value,Err(error)=>admission_error=Some(error)}
+                } else {admission_error=Some("子智能体已停止。".into());}
+            }
+            Err(error)=>admission_error=Some(error),
+        }
+    }
+    let worker = Worker { app: &app, parent: &parent, id: &id, scope: &scope, model: &model, timeout:deadline };
+    let result = if let Some(error)=admission_error{End::Failed(error)}else{worker.run(&mut context, &mut stop).await.unwrap_or_else(End::Failed)};
+    drop(permit);
     if stop.borrow().cancelled() || matches!(result, End::Failed(_) | End::Timeout) {
         if let Some(remote) = scope.remote() { app.runtime.release_remote_child(remote, &id); }
         let runtime = app.runtime.clone();
@@ -193,7 +211,8 @@ impl Worker<'_> {
         scope.write(&self.app.runtime, self.app.registry.data_dir(), context.work_anchor(), id, name, args, context.messages())
     }
 
-    fn web_enabled(&self) -> Result<bool, String> {
+    fn web_enabled(&self, context:&Context) -> Result<bool, String> {
+        if context.document["asta_owner"]==true{return Ok(true);}
         let directory = self.app.registry.data_dir().join("conversations").join(&self.parent.workspace_id);
         let database = Database::open(&directory)?;
         if !database.contains(&self.parent.conversation_id)? {
@@ -218,11 +237,13 @@ impl Worker<'_> {
         let mut base_schemas = protocol::child_schemas();
         base_schemas.extend(knowledge::definitions(KnowledgeAccess::ReadOnly));
         base_schemas.extend(web::definitions());
-        base_schemas.push(web::save_definition());
+        if scope.can_write(){base_schemas.push(web::save_definition());}
+        if !scope.can_write(){base_schemas.retain(|tool|!matches!(tool["function"]["name"].as_str(),Some(WRITE_NAME|EDIT_NAME)));}
         base_schemas.extend(todos::schemas());
         base_schemas.push(media::definition(media::READ));
-        let images = self.model.supports_images();
-        let videos = self.model.supports_videos();
+        if context.document["asta_owner"]==true&&context.document["browser_enabled"]==true{base_schemas.extend(self.app.runtime.browser_schemas());}
+        let mut selected=self.model.clone();
+        let mut attempted=HashSet::from([selected.key().to_owned()]);
         let data = self.app.registry.data_dir();
         if let Some(saved) = self.app.registry.stats(self.id).map_err(io_error)?
             && saved["token_usage"]["total"].as_u64().unwrap_or_default() >
@@ -237,7 +258,9 @@ impl Worker<'_> {
             .unwrap_or(self.id).to_owned();
         let mut budget = RoundBudget::new(context.document["stats"]["current_context_tokens"].as_u64());
         let mut rebound_scope = None;
-        loop {
+        'round: loop {
+            let images=selected.supports_images();
+            let videos=selected.supports_videos();
             if remote.is_none() && let Some(updated) = self.app.child_worktree_at_safe_point(self.parent, self.id, context)? {
                 rebound_scope = Some(updated);
             }
@@ -262,14 +285,14 @@ impl Worker<'_> {
             if remote.is_none() && scope.can_switch_worktree() {
                 schemas.extend(crate::worktree::tools::definitions(true));
             }
-            let opencode = self.model.is_opencode_endpoint();
+            let opencode = selected.is_opencode_endpoint();
             if opencode && context.document["external_session_id"].as_str().is_none_or(|id|id.trim().is_empty()) {
                 context.document["external_session_id"] = json!(uuid::Uuid::new_v4().simple().to_string());
                 // Preserve this actor's provider identity even when the first request fails.
                 context.save(&self.app.registry).map_err(io_error)?;
             }
             let external_id = context.document["external_session_id"].as_str().map(str::trim).filter(|id|!id.is_empty());
-            let model = external_id.map_or_else(||self.model.clone(),|id|self.model.clone().with_session(id,false))
+            let model = external_id.map_or_else(||selected.clone(),|id|selected.clone().with_session(id,false))
                 .with_opencode_headers(external_id.filter(|_|opencode),true);
             let request = media::model_messages(context.messages(), data, images, videos);
             let request = crate::mcp::model_messages(&request, images).into_owned();
@@ -325,6 +348,13 @@ impl Worker<'_> {
                     match response {
                         Ok(completion) => break (completion,billing),
                         Err(error) => {
+                            if crate::model::retry::unavailable(&error)
+                                && let Some(fallback)=self.app.fallback_model(self.id,&attempted)? {
+                                attempted.insert(fallback.key().to_owned());
+                                selected=fallback.with_session(self.id,false);
+                                calling.close();
+                                continue 'round;
+                            }
                             let Some(retry) = retries.next(&retry, &error) else { return Err(error); };
                             calling.close();
                             let wait = self.timeout.map_or(retry.delay, |deadline| retry.delay.min(deadline.saturating_duration_since(Instant::now())));
@@ -400,8 +430,8 @@ impl Worker<'_> {
                     media::READ => {
                         match scope.file_path(&self.app.runtime, &args["path"]) {
                             Ok(path) => {
-                                let root = self.parent.root.clone();
-                                let execution = scope.execution_root().to_owned();
+                                let root = scope.media_root(&self.app.runtime,&path)?;
+                                let execution = root.clone();
                                 let data = data.to_path_buf();
                                 let result = tokio::task::spawn_blocking(move || media::execute(
                                     &data, &root, &execution, &Value::Null, media::READ, &path, images, videos,
@@ -423,7 +453,7 @@ impl Worker<'_> {
                     }
                     web::SAVE => {
                         context.add_stat("web_pages");
-                        if !self.web_enabled()? {
+                        if !self.web_enabled(context)? {
                             Ok(json!({"success":false,"code":"network_disabled","error":"当前对话已禁止联网。"}))
                         } else {
                             let save = tokio::select! {
@@ -450,7 +480,7 @@ impl Worker<'_> {
                         let data = self.app.registry.data_dir();
                         let allowed = match remote_execution.as_ref() {
                             Some(execution) => execution.environment.network_access != "none",
-                            None => self.web_enabled()?,
+                            None => self.web_enabled(context)?,
                         };
                         if !allowed {
                             Ok(json!({"success":false,"code":"network_disabled","error":"当前对话已禁止联网。"}))
@@ -482,6 +512,9 @@ impl Worker<'_> {
                             _ = stop.changed() => return Ok(End::Failed("子智能体已停止。".into())),
                             result = self.app.question(self.parent, self.id, name, args) => result,
                         }
+                    }
+                    name if name.starts_with("browser_")&&context.document["asta_owner"]==true&&context.document["browser_enabled"]==true => {
+                        tokio::select!{biased;_=stop.changed()=>return Ok(End::Failed("子智能体已停止。".into())), result=self.app.browser_tool(self.parent,scope,name,args)=>result}
                     }
                     name if super::processes::is_tool(name) => {
                         if name == "run_command" { context.add_stat("commands"); }

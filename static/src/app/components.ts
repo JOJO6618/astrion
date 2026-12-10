@@ -46,6 +46,7 @@ const SettingsShell = defineAsyncComponent(
   () => import('../components/settings/SettingsShell.vue')
 );
 const GitShell = defineAsyncComponent(() => import('../components/git/GitShell.vue'));
+const AstaShell = defineAsyncComponent(() => import('../components/asta/AstaShell.vue'));
 const SchedulesShell = defineAsyncComponent(
   () => import('../components/schedules/SchedulesShell.vue')
 );
@@ -73,5 +74,6 @@ export const appComponents = {
   WorkflowDemoShell,
   SettingsShell,
   GitShell,
-  SchedulesShell
+  SchedulesShell,
+  AstaShell
 };

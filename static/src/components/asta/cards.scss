@@ -1,0 +1,59 @@
+// User's 2026-12-09 card demo. Colors inherit the production theme tokens.
+.asta-card {
+  --asta-card-surface:var(--highlight);
+  --asta-inset:var(--surface-panel);
+  --asta-inset-hover:color-mix(in srgb,var(--text-primary) 10%,var(--surface-panel));
+  --asta-inset-active:color-mix(in srgb,var(--text-primary) 13%,var(--surface-panel));
+  box-sizing:border-box; width:min(86%,380px); padding:10px; border:0; border-radius:20px;
+  background:var(--asta-card-surface); box-shadow:none; display:flex; flex-direction:column; gap:10px;
+  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Microsoft YaHei',sans-serif;
+  button { font:inherit; cursor:pointer; }
+  button:disabled { cursor:default; }
+  button:focus-visible { outline:2px solid var(--text-secondary); outline-offset:2px; }
+}
+body[data-theme='dark'] .asta-card {
+  --asta-card-surface:var(--badge-bg);
+  --asta-inset:color-mix(in srgb,var(--text-primary) 8%,var(--badge-bg));
+  --asta-inset-hover:color-mix(in srgb,var(--text-primary) 14%,var(--badge-bg));
+  --asta-inset-active:color-mix(in srgb,var(--text-primary) 18%,var(--badge-bg));
+}
+.asta-card-head { display:flex; align-items:center; gap:12px; min-height:48px; }
+.asta-card-tile { flex:none; width:48px; height:48px; border-radius:10px; background:var(--asta-inset); display:grid; place-items:center; color:var(--text-secondary); overflow:hidden;
+  &.is-portrait { position:relative; background:none; border-radius:0; overflow:visible; }
+  // The live portrait is a 156:100 render, rather than the demo’s 256px asset.
+  // Scale its visible body to 40px and center that body in the 48px slot.
+  &.is-portrait .asta-portrait img { position:absolute; width:113px; height:72.4px; max-width:none; left:-32.5px; top:-14.6px; }
+  svg { width:22px; height:22px; }
+}
+.asta-card-head-text { flex:1; min-width:0; padding-right:5px; }
+.asta-card-title { font-size:15px; line-height:22px; font-weight:600; letter-spacing:-.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.asta-card-sub { font-size:13px; line-height:20px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; span { color:var(--text-secondary); } }
+.asta-card-body { padding:0 5px; font-size:13px; line-height:20px; color:var(--text-secondary); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.asta-card .asta-card-action { box-sizing:border-box; position:relative; width:100%; height:40px; padding:0 14px; border:0; border-radius:10px; background:var(--asta-inset); color:var(--text-primary); font-size:14px; font-weight:500; display:flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:background-color 130ms ease,color 130ms ease;
+  &:not(:disabled):hover { background:var(--asta-inset-hover); }
+  &:not(:disabled):active { background:var(--asta-inset-active); }
+  &.primary { background:var(--text-primary); color:var(--surface-panel); }
+  &.primary:not(:disabled):hover,&.primary:not(:disabled):active { background:var(--text-secondary); }
+  &:disabled { color:var(--text-muted); }
+  &.primary:disabled { background:var(--asta-inset); }
+  &.is-done { color:var(--text-secondary); }
+  svg { width:16px; height:16px; flex:none; }
+}
+.asta-card-options { display:flex; flex-direction:column; gap:2px;
+  &.answered .asta-card-option { color:var(--text-muted); }
+  &.answered .asta-card-option.selected { color:var(--text-primary); font-weight:500; svg { visibility:visible; } }
+}
+.asta-card .asta-card-option { height:40px; padding:0 12px 0 15px; border:0; border-radius:4px; background:var(--asta-inset); color:var(--text-primary); font-size:14px; text-align:left; display:flex; align-items:center; gap:10px; transition:background-color 130ms ease,color 130ms ease;
+  &:first-child { border-top-left-radius:10px; border-top-right-radius:10px; }
+  &:last-child { border-bottom-left-radius:10px; border-bottom-right-radius:10px; }
+  span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  svg { width:16px; height:16px; flex:none; visibility:hidden; }
+  &:not(:disabled):hover { background:var(--asta-inset-hover); }
+  &:not(:disabled):active { background:var(--asta-inset-active); }
+}
+.asta-card-error { padding:0 5px; font-size:12px; line-height:18px; color:var(--state-danger);
+  button { border:0; padding:0; margin-left:8px; background:none; color:inherit; font-size:12px; text-decoration:underline; text-underline-offset:3px; }
+}
+.asta-card-skeleton { display:block; height:10px; width:46%; border-radius:5px; background:var(--asta-inset); + .asta-card-skeleton { margin-top:8px; width:68%; } }
+@media(prefers-reduced-motion:no-preference) { .asta-card-skeleton,.asta-card-tile.is-loading { animation:asta-card-pulse 1.4s ease-in-out infinite; } }
+@keyframes asta-card-pulse { 50% { opacity:.55; } }

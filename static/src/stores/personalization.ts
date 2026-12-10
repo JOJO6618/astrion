@@ -2,7 +2,24 @@ import { defineStore } from 'pinia';
 import { browserLocation } from '@/utils/browserLocation';
 import { t, currentLocale, setLocale } from '@/locales';
 import { useModelStore } from './model';
+import type { PinnedConversation } from '@/components/sidebar/pinnedConversation';
 import { applyThemeKey } from '@/utils/theme';
+import {
+  confirmConversationFontFamilySaved,
+  confirmConversationFontSizeSaved,
+  conversationFontFamily,
+  conversationFontSize,
+  hasPendingConversationFontFamily,
+  hasPendingConversationFontSize,
+  hydrateConversationFontFamily,
+  hydrateConversationFontSize,
+  normalizeConversationFontSize,
+  readConversationFontFamilyCache,
+  readConversationFontSizeCache,
+  selectConversationFontFamily,
+  selectConversationFontSize,
+  type ConversationFontFamily
+} from '@/utils/conversationFontSize';
 import { createSaveQueue } from '@/utils/saveQueue';
 import type { SaveQueue, SaveRunContext } from '@/utils/saveQueue';
 import { DEFAULT_SEND_SHORTCUT, normalizeSendShortcut } from '@/utils/sendShortcut';
@@ -125,6 +142,8 @@ interface PersonalForm {
   enhanced_tool_display: boolean;
   compact_message_display: CompactMessageDisplay;
   block_display_mode: BlockDisplayMode;
+  conversation_font_size: number;
+  conversation_font_family: ConversationFontFamily;
   show_status_avatar: boolean;
   show_git_status_bar: boolean;
   send_shortcut: SendShortcut;
@@ -143,6 +162,7 @@ interface PersonalForm {
   minimal_expand_height_limited: boolean;
   enhanced_tool_display_categories: string[];
   enabled_skills: string[];
+  reply_language: string;
   self_identify: string;
   user_name: string;
   use_custom_names: boolean;
@@ -175,6 +195,7 @@ interface PersonalForm {
   agents_skills_scan_enabled: boolean;
   group_sidebar_by_workspace: boolean;
   sidebar_pinned_workspaces: string[];
+  sidebar_pinned_conversations: PinnedConversation[];
   sidebar_workspace_order: string[];
   theme: 'classic' | 'light' | 'dark';
   ui_locale: 'zh-CN' | 'en-US';
@@ -362,6 +383,8 @@ const defaultForm = (): PersonalForm => ({
   enhanced_tool_display: true,
   compact_message_display: 'hide_all',
   block_display_mode: loadCachedBlockDisplayMode(),
+  conversation_font_size: conversationFontSize.value,
+  conversation_font_family: conversationFontFamily.value,
   show_status_avatar: true,
   show_git_status_bar: true,
   send_shortcut: DEFAULT_SEND_SHORTCUT,
@@ -380,6 +403,7 @@ const defaultForm = (): PersonalForm => ({
   minimal_expand_height_limited: loadCachedMinimalExpandHeightLimited(),
   enhanced_tool_display_categories: [],
   enabled_skills: [],
+  reply_language: 'auto',
   self_identify: '',
   user_name: '',
   use_custom_names: false,
@@ -411,6 +435,7 @@ const defaultForm = (): PersonalForm => ({
   agents_skills_scan_enabled: true,
   group_sidebar_by_workspace: false,
   sidebar_pinned_workspaces: [],
+  sidebar_pinned_conversations: [],
   sidebar_workspace_order: [],
   theme: loadCachedTheme(),
   ui_locale: 'zh-CN' as 'zh-CN' | 'en-US',
@@ -542,6 +567,8 @@ export const usePersonalizationStore = defineStore('personalization', {
   },
   actions: {
     async fetchPersonalization() {
+      const fontSizeCache = readConversationFontSizeCache();
+      const fontFamilyCache = readConversationFontFamilyCache();
       this.loading = true;
       this.error = '';
       try {
@@ -550,7 +577,11 @@ export const usePersonalizationStore = defineStore('personalization', {
         if (!resp.ok || !result.success) {
           throw new Error(result.error || t('common.loadFailed'));
         }
-        this.applyPersonalizationData(result.data || {});
+        this.applyPersonalizationData(result.data || {}, fontSizeCache, fontFamilyCache);
+        if (/^\/settings(?:\/|$)/.test(browserLocation.pathname)) {
+          if (hasPendingConversationFontSize()) this.scheduleAutoSave('conversation_font_size');
+          if (hasPendingConversationFontFamily()) this.scheduleAutoSave('conversation_font_family');
+        }
         this.applyPersonalizationMeta(result);
         this.loaded = true;
       } catch (error: any) {
@@ -559,7 +590,9 @@ export const usePersonalizationStore = defineStore('personalization', {
         this.loading = false;
       }
     },
-    applyPersonalizationData(data: any) {
+    applyPersonalizationData(data: any, fontSizeCache = readConversationFontSizeCache(), fontFamilyCache = readConversationFontFamilyCache()) {
+      hydrateConversationFontSize(data.conversation_font_size, fontSizeCache);
+      hydrateConversationFontFamily(data.conversation_font_family, fontFamilyCache);
       // 若后端未返回默认模型（旧版本接口），保持当前已选模型而不是回退到内置模型
       const fallbackModel =
         this.form && typeof this.form.default_model === 'string' ? this.form.default_model : null;
@@ -651,6 +684,8 @@ export const usePersonalizationStore = defineStore('personalization', {
           data.block_display_mode === 'minimal'
             ? data.block_display_mode
             : 'minimal',
+        conversation_font_size: conversationFontSize.value,
+        conversation_font_family: conversationFontFamily.value,
         show_status_avatar: data.show_status_avatar !== false,
         show_git_status_bar: data.show_git_status_bar !== false,
         send_shortcut: normalizeSendShortcut(data.send_shortcut),
@@ -676,6 +711,7 @@ export const usePersonalizationStore = defineStore('personalization', {
         enabled_skills: Array.isArray(data.enabled_skills)
           ? data.enabled_skills.filter((item: unknown) => typeof item === 'string')
           : [],
+        reply_language: data.reply_language || 'auto',
         self_identify: data.self_identify || '',
         user_name: data.user_name || '',
         use_custom_names: !!data.use_custom_names,
@@ -754,6 +790,9 @@ export const usePersonalizationStore = defineStore('personalization', {
         group_sidebar_by_workspace: !!data.group_sidebar_by_workspace,
         sidebar_pinned_workspaces: Array.isArray(data.sidebar_pinned_workspaces)
           ? data.sidebar_pinned_workspaces.filter((item: unknown) => typeof item === 'string')
+          : [],
+        sidebar_pinned_conversations: Array.isArray(data.sidebar_pinned_conversations)
+          ? data.sidebar_pinned_conversations
           : [],
         sidebar_workspace_order: Array.isArray(data.sidebar_workspace_order)
           ? data.sidebar_workspace_order.filter((item: unknown) => typeof item === 'string')
@@ -970,6 +1009,17 @@ export const usePersonalizationStore = defineStore('personalization', {
         this.toggleUpdating = false;
       }
     },
+    updateConversationFontFamily(value: string) {
+      if ((value !== 'serif' && value !== 'sans-serif') || value === conversationFontFamily.value) return;
+      selectConversationFontFamily(value);
+      this.updateField({ key: 'conversation_font_family', value });
+    },
+    updateConversationFontSize(value: string) {
+      const next = normalizeConversationFontSize(value);
+      if (next === conversationFontSize.value) return;
+      selectConversationFontSize(next);
+      this.updateField({ key: 'conversation_font_size', value: next });
+    },
     updateField(payload: { key: keyof PersonalForm; value: any }) {
       if (!payload || !payload.key) {
         return;
@@ -986,6 +1036,14 @@ export const usePersonalizationStore = defineStore('personalization', {
       }
       this.clearFeedback();
       this.scheduleAutoSave(payload.key);
+    },
+    replacePinnedConversation(workspaceId: string, id: string, destination?: PinnedConversation) {
+      const current = this.form.sidebar_pinned_conversations;
+      const index = current.findIndex((pin) => pin.workspace_id === workspaceId && pin.conversation_id === id);
+      if (index === -1) return;
+      const next = [...current];
+      next.splice(index, 1, ...(destination ? [destination] : []));
+      this.updateField({ key: 'sidebar_pinned_conversations', value: next });
     },
     /** 记一次修改，按「停手 1s / 连续修改最长 3s」合并保存（见 utils/saveQueue.ts） */
     scheduleAutoSave(key: keyof PersonalForm) {
@@ -1006,6 +1064,15 @@ export const usePersonalizationStore = defineStore('personalization', {
     async performAutoSave(context: SaveRunContext): Promise<AutoSaveOutcome> {
       const patch = new Map(pendingAutoSave);
       pendingAutoSave.clear();
+      const fontSize = patch.get('conversation_font_size');
+      if (typeof fontSize === 'number' && fontSize !== conversationFontSize.value) {
+        patch.delete('conversation_font_size');
+      }
+      const fontFamily = patch.get('conversation_font_family');
+      if (fontFamily !== undefined && fontFamily !== conversationFontFamily.value) {
+        patch.delete('conversation_font_family');
+      }
+      if (!patch.size) return { ok: true, result: {} };
       this.saving = true;
       try {
         const body = JSON.stringify(Object.fromEntries(patch));
@@ -1019,6 +1086,12 @@ export const usePersonalizationStore = defineStore('personalization', {
         const result = await resp.json();
         if (!resp.ok || !result.success) {
           throw new Error(result.error || t('stores.autoSaveFailed'));
+        }
+        if (typeof fontSize === 'number' && patch.has('conversation_font_size')) {
+          confirmConversationFontSizeSaved(fontSize);
+        }
+        if ((fontFamily === 'serif' || fontFamily === 'sans-serif') && patch.has('conversation_font_family')) {
+          confirmConversationFontFamilySaved(fontFamily);
         }
         this.error = typeof result.skill_sync_warning === 'string' ? result.skill_sync_warning : '';
         return { ok: true, result };

@@ -1,26 +1,39 @@
 <template>
-  <aside class="conversation-sidebar" :class="{ collapsed }">
-    <div class="conversation-sidebar-inner">
+  <aside class="conversation-sidebar" :class="{ collapsed, 'conversation-sidebar--desktop': desktopRail }">
+    <div v-if="desktopRail" class="conversation-sidebar-controls">
+      <div id="desktop-sidebar-toggle" class="conversation-sidebar-control-header"></div>
+      <div id="desktop-sidebar-links" class="conversation-primary-actions"></div>
+      <div id="desktop-sidebar-personal" class="conversation-sidebar-control-footer"></div>
+    </div>
+    <div
+      :id="desktopRail ? 'desktop-conversation-panel' : undefined"
+      class="conversation-sidebar-inner"
+      :inert="desktopRail && collapsed"
+    >
       <div class="conversation-sidebar-header">
         <div class="conversation-sidebar-mode" :inert="collapsed" :aria-hidden="collapsed">
-          <ModeSwitcher v-if="!collapsed" :mode="chatMode ? 'chat' : 'agent'" />
+          <ModeSwitcher :collapsed="collapsed" :mode="chatMode ? 'chat' : 'agent'" />
         </div>
-        <button
-          type="button"
-          class="conversation-sidebar-toggle"
-          :aria-label="
-            collapsed ? $t('sidebar.expandConversations') : $t('sidebar.collapseConversations')
-          "
-          :aria-expanded="!collapsed"
-          data-tutorial="conversation-menu"
-          @click="$emit('toggle')"
-        >
-          <span
-            class="icon"
-            :style="iconSrcStyle(collapsed ? 'panelLeft' : 'panelRight')"
-            aria-hidden="true"
-          ></span>
-        </button>
+        <Teleport to="#desktop-sidebar-toggle" :disabled="!desktopRail" :defer="desktopRail">
+          <button
+            type="button"
+            class="conversation-sidebar-toggle"
+            :aria-label="
+              collapsed ? $t('sidebar.expandConversations') : $t('sidebar.collapseConversations')
+            "
+            :aria-expanded="!collapsed"
+            :aria-controls="desktopRail ? 'desktop-conversation-panel' : undefined"
+            data-tutorial="conversation-menu"
+            @click="$emit('toggle')"
+            @pointerenter="desktopRail && $emit('toggle-pointer-enter', $event)"
+          >
+            <span
+              class="icon"
+              :style="iconSrcStyle(desktopRail || collapsed ? 'panelLeft' : 'panelRight')"
+              aria-hidden="true"
+            ></span>
+          </button>
+        </Teleport>
       </div>
       <div class="conversation-primary-actions">
         <button
@@ -30,76 +43,86 @@
           @click="$emit('create')"
         >
           <span class="sidebar-nav-icon" data-tutorial="quick-new-conversation" aria-hidden="true">
-            <span class="icon" :style="iconSrcStyle('pencil')"></span>
+            <span class="icon" :style="iconSrcStyle('newConversation')"></span>
           </span>
           <span class="sidebar-nav-label">{{ $t('sidebar.newConversation') }}</span>
         </button>
 
-        <button
-          v-if="hostWorkspaceEnabled"
-          type="button"
-          class="sidebar-nav-row workspace-entry-btn"
-          :class="{ active: workspaceSwitcherOpen }"
-          :title="workspaceKind === 'project' ? $t('sidebar.project') : $t('sidebar.workspace')"
-          data-tutorial="workspace-toggle"
-          ref="workspaceEntryBtn"
-          @click="toggleWorkspaceSwitcher"
-        >
-          <span class="sidebar-nav-icon" aria-hidden="true">
-            <span class="icon" :style="iconSrcStyle('layers')"></span>
-          </span>
-          <span class="sidebar-nav-label">{{
-            workspaceKind === 'project' ? $t('sidebar.project') : $t('sidebar.workspace')
-          }}</span>
-        </button>
+        <Teleport to="#desktop-sidebar-links" :disabled="!desktopRail" :defer="desktopRail">
+          <button
+            v-if="hostWorkspaceEnabled"
+            type="button"
+            class="sidebar-nav-row workspace-entry-btn"
+            :class="{ active: workspaceSwitcherOpen }"
+            :title="workspaceKind === 'project' ? $t('sidebar.project') : $t('sidebar.workspace')"
+            :aria-expanded="workspaceSwitcherOpen"
+            data-tutorial="workspace-toggle"
+            ref="workspaceEntryBtn"
+            @click="toggleWorkspaceSwitcher"
+          >
+            <span class="sidebar-nav-icon" aria-hidden="true">
+              <span class="icon" :style="iconSrcStyle('layers')"></span>
+            </span>
+            <span class="sidebar-nav-label">{{
+              workspaceKind === 'project' ? $t('sidebar.project') : $t('sidebar.workspace')
+            }}</span>
+          </button>
 
-        <button
-          type="button"
-          class="sidebar-nav-row"
-          :title="$t('sidebar.workflows')"
-          v-if="!chatMode"
-          @click="$emit('open-workflows')"
-        >
-          <span class="sidebar-nav-icon" aria-hidden="true">
-            <span class="icon" :style="iconSrcStyle('workflow')"></span>
-          </span>
-          <span class="sidebar-nav-label">{{ $t('sidebar.workflows') }}</span>
-        </button>
+          <button
+            type="button"
+            class="sidebar-nav-row"
+            :title="$t('sidebar.workflows')"
+            v-if="desktopRail || !chatMode"
+            @click="$emit('open-workflows')"
+          >
+            <span class="sidebar-nav-icon" aria-hidden="true">
+              <span class="icon" :style="iconSrcStyle('workflow')"></span>
+            </span>
+            <span class="sidebar-nav-label">{{ $t('sidebar.workflows') }}</span>
+          </button>
 
-        <button
-          v-if="!chatMode"
-          type="button"
-          class="sidebar-nav-row schedules-entry-btn"
-          :title="$t('sidebar.schedules')"
-          @click="$emit('open-schedules')"
-        >
-          <span class="sidebar-nav-icon" aria-hidden="true">
-            <span class="icon" :style="iconSrcStyle('timer')"></span>
-          </span>
-          <span class="sidebar-nav-label">{{ $t('sidebar.schedules') }}</span>
-        </button>
-        <button v-if="!chatMode" type="button" class="sidebar-nav-row" @click="$emit('open-git')">
-          <span class="sidebar-nav-icon" aria-hidden="true">
-            <span class="icon git-brand-icon" :style="iconSrcStyle('git')"></span>
-          </span>
-          <span class="sidebar-nav-label">{{ $t('sidebar.git') }}</span>
-        </button>
+          <button
+            v-if="desktopRail || !chatMode"
+            type="button"
+            class="sidebar-nav-row schedules-entry-btn"
+            :title="$t('sidebar.schedules')"
+            @click="$emit('open-schedules')"
+          >
+            <span class="sidebar-nav-icon" aria-hidden="true">
+              <span class="icon" :style="iconSrcStyle('timer')"></span>
+            </span>
+            <span class="sidebar-nav-label">{{ $t('sidebar.schedules') }}</span>
+          </button>
+          <button
+            v-if="desktopRail || !chatMode"
+            type="button"
+            class="sidebar-nav-row"
+            :title="$t('sidebar.git')"
+            @click="$emit('open-git')"
+          >
+            <span class="sidebar-nav-icon" aria-hidden="true">
+              <span class="icon git-brand-icon" :style="iconSrcStyle('git')"></span>
+            </span>
+            <span class="sidebar-nav-label">{{ $t('sidebar.git') }}</span>
+          </button>
 
-        <button
-          v-if="browserAvailable"
-          type="button"
-          class="sidebar-nav-row"
-          :class="{ active: browserOpen }"
-          :aria-label="$t('browser.title')"
-          :aria-pressed="browserOpen"
-          :disabled="props.desktopBrowser?.enabled === false"
-          @click="toggleBrowser"
-        >
-          <span class="sidebar-nav-icon" aria-hidden="true">
-            <span class="icon" :style="iconSrcStyle('globe')"></span>
-          </span>
-          <span class="sidebar-nav-label">{{ $t('browser.title') }}</span>
-        </button>
+          <button
+            v-if="browserAvailable"
+            type="button"
+            class="sidebar-nav-row"
+            :class="{ active: browserOpen }"
+            :title="$t('browser.title')"
+            :aria-label="$t('browser.title')"
+            :aria-pressed="browserOpen"
+            :disabled="props.desktopBrowser?.enabled === false"
+            @click="toggleBrowser"
+          >
+            <span class="sidebar-nav-icon" aria-hidden="true">
+              <span class="icon" :style="iconSrcStyle('globe')"></span>
+            </span>
+            <span class="sidebar-nav-label">{{ $t('browser.title') }}</span>
+          </button>
+        </Teleport>
 
         <!-- 刷新页面：仅移动端 App 壳内由父级开启（浏览器有自带刷新，不显示） -->
         <button
@@ -115,6 +138,78 @@
           <span class="sidebar-nav-label">{{ $t('appCore.refreshPage') }}</span>
         </button>
       </div>
+
+      <div v-if="desktopRail || !chatMode" class="conversation-primary-actions">
+        <button
+          type="button"
+          class="sidebar-nav-row"
+          :class="{ active: astaActive }"
+          :aria-current="astaActive ? 'page' : undefined"
+          @click="$emit('open-asta')"
+        >
+          <span class="sidebar-nav-icon" aria-hidden="true">
+            <span class="icon" :style="iconSrcStyle('asta')"></span>
+          </span>
+          <span class="sidebar-nav-label">{{ $t('asta.title') }}</span>
+        </button>
+      </div>
+
+      <template v-if="pinnedRows.length">
+        <button
+          type="button"
+          class="conversation-pinned-toggle"
+          :aria-expanded="pinnedExpanded"
+          :aria-controls="pinnedListId"
+          :inert="collapsed"
+          @click="togglePinnedConversations"
+        >
+          {{ $t('sidebar.pinnedConversations') }}
+          <UiIcon name="chevron-down" class="conversation-pinned-chevron" />
+        </button>
+        <div
+          :id="pinnedListId"
+          class="conversation-pinned-section"
+          :class="{ 'is-collapsed': !pinnedExpanded }"
+          :inert="collapsed || !pinnedExpanded"
+        >
+          <div class="conversation-list conversation-pinned-list">
+            <div
+              v-for="pin in pinnedRows"
+              :key="pin.key"
+              class="conversation-item"
+              :class="{ active: pin.conversation_id === currentConversationId && pin.workspace_id === flatWorkspaceId }"
+              @click="handleWorkspaceConversationClick(pin.conversation_id, pin.workspace_id)"
+            >
+              <div
+                class="conversation-title"
+                role="button"
+                tabindex="0"
+                @keydown.enter.prevent="handleWorkspaceConversationClick(pin.conversation_id, pin.workspace_id)"
+                @keydown.space.prevent="handleWorkspaceConversationClick(pin.conversation_id, pin.workspace_id)"
+              >{{ pin.title }}</div>
+              <div class="conversation-action-wrap" @click.stop>
+                <button
+                  type="button"
+                  class="conversation-more-btn"
+                  :class="{ 'conversation-more-btn--running': isConversationActive(pin.conversation_id) }"
+                  :aria-label="$t('common.moreActions')"
+                  :aria-description="isConversationActive(pin.conversation_id) ? $t('common.running') : undefined"
+                  :aria-expanded="actionMenuPinnedRow && openActionMenuId === pin.conversation_id && actionMenuWorkspaceId === pin.workspace_id"
+                  :data-action-trigger="pin.conversation_id"
+                  @click="toggleActionMenu(pin.conversation_id, $event, pin.workspace_id)"
+                >
+                  <span
+                    v-if="isConversationActive(pin.conversation_id)"
+                    class="conversation-running-loader"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="conversation-more-icon" aria-hidden="true"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
 
       <div class="conversation-search">
         <label class="search-input-wrap">
@@ -177,7 +272,7 @@
                 :aria-label="$t('common.moreActions')"
                 :aria-description="$t('common.running')"
                 :aria-expanded="openActionMenuId === task.conversation_id"
-                @click="toggleActionMenu(task.conversation_id, $event)"
+                @click="toggleActionMenu(task.conversation_id, $event, String(task.workspace_id || ''))"
               >
                 <span class="conversation-running-loader" aria-hidden="true"></span>
                 <span class="conversation-more-icon" aria-hidden="true"></span>
@@ -251,7 +346,7 @@
                     >
                       <span
                         class="icon icon-sm"
-                        :style="iconStyle('pencil')"
+                        :style="iconSrcStyle('newConversation')"
                         aria-hidden="true"
                       ></span>
                     </button>
@@ -314,7 +409,8 @@
                   <div class="workspace-group-children-inner">
                     <div
                       v-if="
-                        !getWorkspaceGroup(String(ws.workspace_id || ''))?.conversations?.length
+                        !getWorkspaceVisibleAndBufferConversations(String(ws.workspace_id || '')).length &&
+                        !getWorkspaceHasMore(String(ws.workspace_id || ''))
                       "
                       class="workspace-no-conversations"
                     >
@@ -387,7 +483,7 @@
                                 "
                                 :data-action-trigger="conv.id"
                                 :aria-expanded="openActionMenuId === conv.id"
-                                @click="toggleActionMenu(conv.id, $event)"
+                                @click="toggleActionMenu(conv.id, $event, String(ws.workspace_id || ''))"
                               >
                                 <span
                                   v-if="isConversationActive(conv.id)"
@@ -402,6 +498,10 @@
                                     v-if="shouldShowActionMenu(conv.id)"
                                     class="conversation-actions-menu conversation-actions-menu--fixed"
                                   >
+                                    <button :disabled="!personalizationStore.loaded" type="button" @click="handlePinAction">
+                                      <span class="icon icon-sm" :style="iconSrcStyle('pin')" aria-hidden="true"></span>
+                                      <span>{{ pinActionLabel }}</span>
+                                    </button>
                                     <button
                                       type="button"
                                       @click="
@@ -566,7 +666,7 @@
                             "
                             :data-action-trigger="conv.id"
                             :aria-expanded="openActionMenuId === conv.id"
-                            @click="toggleActionMenu(conv.id, $event)"
+                            @click="toggleActionMenu(conv.id, $event, group.workspace_id)"
                           >
                             <span
                               v-if="isConversationActive(conv.id)"
@@ -581,6 +681,10 @@
                                 v-if="shouldShowActionMenu(conv.id)"
                                 class="conversation-actions-menu conversation-actions-menu--fixed"
                               >
+                                <button :disabled="!personalizationStore.loaded" type="button" @click="handlePinAction">
+                                  <span class="icon icon-sm" :style="iconSrcStyle('pin')" aria-hidden="true"></span>
+                                  <span>{{ pinActionLabel }}</span>
+                                </button>
                                 <button
                                   type="button"
                                   @click="
@@ -668,7 +772,7 @@
               {{ $t('sidebar.loading') }}
             </div>
             <div
-              v-else-if="!displayConversations.length && !loading && !isDeletingConversation"
+              v-else-if="!displayConversations.length && !loading && !isDeletingConversation && (searchActive || !pinnedRows.length)"
               class="no-conversations"
             >
               {{
@@ -741,6 +845,10 @@
                         v-if="shouldShowActionMenu(conv.id)"
                         class="conversation-actions-menu conversation-actions-menu--fixed"
                       >
+                        <button :disabled="!personalizationStore.loaded" type="button" @click="handlePinAction">
+                          <span class="icon icon-sm" :style="iconSrcStyle('pin')" aria-hidden="true"></span>
+                          <span>{{ pinActionLabel }}</span>
+                        </button>
                         <button
                           type="button"
                           @click="
@@ -896,135 +1004,137 @@
 
       <SoftwareUpdateDialog v-if="desktopUpdateStore.isDesktop" />
 
-      <div class="conversation-personal-entry" :class="{ active: personalMenuOpen }">
-        <button
-          ref="personalEntryBtn"
-          type="button"
-          class="sidebar-nav-row sidebar-footer-menu-btn"
-          :title="sessionUsername || $t('sidebar.footerMenu')"
-          :aria-expanded="personalMenuOpen"
-          @click.stop="togglePersonalMenu"
-        >
-          <span class="sidebar-nav-icon" aria-hidden="true">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-              <path
-                fill-rule="evenodd"
-                clip-rule="evenodd"
-                d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
-              ></path>
-            </svg>
-            <!-- 新版本红点：入口藏在菜单里，不展开菜单也要能感知 -->
-            <span v-if="desktopUpdateStore.updateAvailable" class="update-dot"></span>
-          </span>
-          <span class="sidebar-nav-label personal-label">{{
-            sessionUsername || $t('sidebar.footerMenu')
-          }}</span>
-          <span class="personal-menu-caret" aria-hidden="true">
-            <svg viewBox="0 0 16 16" fill="none" width="12" height="12">
-              <path
-                d="M4 10l4-4 4 4"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </span>
-        </button>
-        <!-- 底部菜单使用 fixed 定位。
-             Teleport 到 body + fixed 定位：侧边栏 collapsed 时自身 overflow: hidden
-             会把 absolute 菜单裁成窄条，与 conversation-actions-menu--fixed 同方案 -->
-        <Teleport to="body">
-          <!-- Transition 提供进入/离开动画（对齐 quickdock qd-menu 方案）：
-               菜单锚定在按钮上方，动画始终以按钮为起点——向上弹出、向下收回。
-               位置在 personalMenuPosition ref 中保留，离开动画期间不会跳变 -->
-          <Transition name="personal-menu">
-            <div
-              v-if="personalMenuOpen"
-              class="personal-menu"
-              role="menu"
-              :style="{
-                bottom: personalMenuPosition.bottom + 'px',
-                left: personalMenuPosition.left + 'px'
-              }"
-              @click.stop
-            >
-              <button
-                type="button"
-                class="personal-menu-item"
-                role="menuitem"
-                @click="openSettingsPage"
+      <Teleport to="#desktop-sidebar-personal" :disabled="!desktopRail" :defer="desktopRail">
+        <div class="conversation-personal-entry" :class="{ active: personalMenuOpen }">
+          <button
+            ref="personalEntryBtn"
+            type="button"
+            class="sidebar-nav-row sidebar-footer-menu-btn"
+            :title="sessionUsername || $t('sidebar.footerMenu')"
+            :aria-expanded="personalMenuOpen"
+            @click.stop="togglePersonalMenu"
+          >
+            <span class="sidebar-nav-icon" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  fill-rule="evenodd"
+                  clip-rule="evenodd"
+                  d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
+                ></path>
+              </svg>
+              <!-- 新版本红点：入口藏在菜单里，不展开菜单也要能感知 -->
+              <span v-if="desktopUpdateStore.updateAvailable" class="update-dot"></span>
+            </span>
+            <span class="sidebar-nav-label personal-label">{{
+              sessionUsername || $t('sidebar.footerMenu')
+            }}</span>
+            <span class="personal-menu-caret" aria-hidden="true">
+              <svg viewBox="0 0 16 16" fill="none" width="12" height="12">
+                <path
+                  d="M4 10l4-4 4 4"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+          </button>
+          <!-- 底部菜单使用 fixed 定位。
+               Teleport 到 body + fixed 定位：侧边栏 collapsed 时自身 overflow: hidden
+               会把 absolute 菜单裁成窄条，与 conversation-actions-menu--fixed 同方案 -->
+          <Teleport to="body">
+            <!-- Transition 提供进入/离开动画（对齐 quickdock qd-menu 方案）：
+                 菜单锚定在按钮上方，动画始终以按钮为起点——向上弹出、向下收回。
+                 位置在 personalMenuPosition ref 中保留，离开动画期间不会跳变 -->
+            <Transition name="personal-menu">
+              <div
+                v-if="personalMenuOpen"
+                class="personal-menu"
+                role="menu"
+                :style="{
+                  bottom: personalMenuPosition.bottom + 'px',
+                  left: personalMenuPosition.left + 'px'
+                }"
+                @click.stop
               >
-                <span
-                  class="icon personal-menu-icon"
-                  :style="iconSrcStyle('settings')"
-                  aria-hidden="true"
-                ></span>
-                <span class="personal-menu-label">{{ $t('common.settings') }}</span>
-              </button>
-              <button
-                type="button"
-                class="personal-menu-item"
-                role="menuitem"
-                @click="openHelpDocs"
-              >
-                <span
-                  class="icon personal-menu-icon"
-                  :style="iconSrcStyle('messageQuestion')"
-                  aria-hidden="true"
-                ></span>
-                <span class="personal-menu-label">{{ $t('sidebar.help') }}</span>
-              </button>
-              <!-- 软件更新：仅桌面壳渲染；菜单项红点与个人按钮红点同源 -->
-              <button
-                v-if="desktopUpdateStore.isDesktop"
-                type="button"
-                class="personal-menu-item"
-                role="menuitem"
-                @click="openSoftwareUpdate"
-              >
-                <span
-                  class="icon personal-menu-icon"
-                  :style="iconSrcStyle('refreshCw')"
-                  aria-hidden="true"
-                ></span>
-                <span class="personal-menu-label">{{ $t('update.entryTitle') }}</span>
-                <span
-                  v-if="desktopUpdateStore.updateAvailable"
-                  class="update-dot update-dot--inline"
-                  :title="$t('update.newVersionBadge')"
-                ></span>
-              </button>
-              <template v-if="!desktopShell">
-                <div class="personal-menu-divider" role="separator"></div>
                 <button
                   type="button"
-                  class="personal-menu-item danger"
+                  class="personal-menu-item"
                   role="menuitem"
-                  @click="handleLogout"
+                  @click="openSettingsPage"
                 >
                   <span
                     class="icon personal-menu-icon"
-                    :style="iconSrcStyle('logOut')"
+                    :style="iconSrcStyle('settings')"
                     aria-hidden="true"
                   ></span>
-                  <span class="personal-menu-label">{{ $t('personalization.logoutTitle') }}</span>
+                  <span class="personal-menu-label">{{ $t('common.settings') }}</span>
                 </button>
-              </template>
-            </div>
-          </Transition>
-        </Teleport>
-      </div>
+                <button
+                  type="button"
+                  class="personal-menu-item"
+                  role="menuitem"
+                  @click="openHelpDocs"
+                >
+                  <span
+                    class="icon personal-menu-icon"
+                    :style="iconSrcStyle('messageQuestion')"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="personal-menu-label">{{ $t('sidebar.help') }}</span>
+                </button>
+                <!-- 软件更新：仅桌面壳渲染；菜单项红点与个人按钮红点同源 -->
+                <button
+                  v-if="desktopUpdateStore.isDesktop"
+                  type="button"
+                  class="personal-menu-item"
+                  role="menuitem"
+                  @click="openSoftwareUpdate"
+                >
+                  <span
+                    class="icon personal-menu-icon"
+                    :style="iconSrcStyle('refreshCw')"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="personal-menu-label">{{ $t('update.entryTitle') }}</span>
+                  <span
+                    v-if="desktopUpdateStore.updateAvailable"
+                    class="update-dot update-dot--inline"
+                    :title="$t('update.newVersionBadge')"
+                  ></span>
+                </button>
+                <template v-if="!desktopShell">
+                  <div class="personal-menu-divider" role="separator"></div>
+                  <button
+                    type="button"
+                    class="personal-menu-item danger"
+                    role="menuitem"
+                    @click="handleLogout"
+                  >
+                    <span
+                      class="icon personal-menu-icon"
+                      :style="iconSrcStyle('logOut')"
+                      aria-hidden="true"
+                    ></span>
+                    <span class="personal-menu-label">{{ $t('personalization.logoutTitle') }}</span>
+                  </button>
+                </template>
+              </div>
+            </Transition>
+          </Teleport>
+        </div>
+      </Teleport>
     </div>
     <UiMenu
-      :open="runningActionMenuOpen"
+      :open="sharedActionMenuOpen"
       :anchor="actionMenuTrigger"
-      :items="[{ value: 'copy-id', label: $t('sidebar.copyId'), icon: 'hash' }]"
+      :items="sharedActionMenuItems"
       :label="$t('common.moreActions')"
       actions
       align-end
-      @select="copyConversationId(openActionMenuId)"
-      @close="closeRunningActionMenu"
+      @select="handleSharedAction"
+      @close="closeSharedActionMenu"
     />
     <ConversationTransferDialog
       ref="transferDialog"
@@ -1039,7 +1149,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'ConversationSidebar' });
 
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { browserLocation } from '@/utils/browserLocation';
 import { storeToRefs } from 'pinia';
 import { t } from '@/locales';
@@ -1054,7 +1164,9 @@ import { iconSrcStyle } from '@/utils/icons';
 import { openExternal } from '@/utils/openExternal';
 import { isDesktopShell } from '@/utils/desktopPlatform';
 import ModeSwitcher from '@/components/chat-mode/ModeSwitcher.vue';
-import UiMenu from '@/components/ui/UiMenu.vue';
+import UiIcon from '@/components/ui/UiIcon.vue';
+import UiMenu, { type UiMenuItem } from '@/components/ui/UiMenu.vue';
+import { usePinnedConversations, type PinnedConversation } from './pinnedConversation';
 import WorkspaceSwitcher from './WorkspaceSwitcher.vue';
 import SoftwareUpdateDialog from './SoftwareUpdateDialog.vue';
 import ConversationTransferDialog from './ConversationTransferDialog.vue';
@@ -1072,6 +1184,8 @@ const transferDialog = ref<InstanceType<typeof ConversationTransferDialog>>();
 const props = withDefaults(
   defineProps<{
     chatMode?: boolean;
+    desktopRail?: boolean;
+    astaActive?: boolean;
     desktopBrowser?: { enabled: boolean; open: boolean };
     /** 手机抽屉显式展开；桌面未传时沿用全局折叠状态。 */
     collapsed?: boolean;
@@ -1119,6 +1233,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (event: 'toggle'): void;
+  (event: 'toggle-pointer-enter', pointer: PointerEvent): void;
   (event: 'toggle-browser'): void;
   (event: 'create'): void;
   (event: 'refresh'): void;
@@ -1143,6 +1258,7 @@ const emit = defineEmits<{
   (event: 'pin-workspace', workspaceId: string): void;
   (event: 'open-workflows'): void;
   (event: 'open-schedules'): void;
+  (event: 'open-asta'): void;
   (event: 'open-git'): void;
 }>();
 
@@ -1290,6 +1406,7 @@ const toggleWorkspaceSwitcher = () => {
 };
 const openActionMenuId = ref<string | null>(null);
 const actionMenuTrigger = ref<HTMLElement | null>(null);
+const actionMenuWorkspaceId = ref('');
 /* 切换工作区重排期间为 true：禁用子对话 FLIP 位移与分组展开折叠过渡，
    使分组头与子对话全部瞬间移动（不影响新建/复制/删除动画） */
 const workspaceSwitchInstant = ref(false);
@@ -1307,12 +1424,15 @@ watch(renameWorkspaceId, async (id) => {
   }
 });
 
-const toggleActionMenu = (conversationId: string, event: MouseEvent) => {
-  actionMenuTrigger.value = event.currentTarget as HTMLElement;
-  openActionMenuId.value = openActionMenuId.value === conversationId ? null : conversationId;
+const toggleActionMenu = (conversationId: string, event: MouseEvent, workspaceId = flatWorkspaceId.value) => {
+  const trigger = event.currentTarget as HTMLElement;
+  const closing = openActionMenuId.value === conversationId && actionMenuTrigger.value === trigger;
+  actionMenuTrigger.value = trigger;
+  actionMenuWorkspaceId.value = workspaceId;
+  openActionMenuId.value = closing ? null : conversationId;
 };
 
-const closeRunningActionMenu = (restoreFocus: boolean) => {
+const closeSharedActionMenu = (restoreFocus: boolean) => {
   openActionMenuId.value = null;
   if (restoreFocus) actionMenuTrigger.value?.focus({ preventScroll: true });
 };
@@ -1332,7 +1452,7 @@ const positionActionMenu = (element: Element) => {
 const shouldShowActionMenu = (conversationId: string) => {
   return (
     openActionMenuId.value === conversationId &&
-    !isConversationActive(conversationId) &&
+    !sharedActionMenuOpen.value &&
     !isConversationCompleted(conversationId)
   );
 };
@@ -1347,7 +1467,7 @@ const lockLeaveItemPosition = (el: Element) => {
 };
 
 const closeActionMenuOutside = (event: MouseEvent) => {
-  if (!openActionMenuId.value || runningActionMenuOpen.value) return;
+  if (!openActionMenuId.value || sharedActionMenuOpen.value) return;
   const target = event.target;
   if (target instanceof Node && actionMenuTrigger.value?.contains(target)) return;
   if (target instanceof Element && target.closest('.conversation-actions-menu--fixed')) return;
@@ -1513,8 +1633,30 @@ const sortedWorkspaces = computed(() => {
   });
 });
 
+const sidebarTabs = useConversationTabsStore();
+const flatWorkspaceId = computed(() =>
+  props.chatMode ? '' : props.currentWorkspaceId || conversationStore.conversationCacheWorkspaceId || 'default'
+);
+const findPinnedTitle = ({ workspace_id, conversation_id }: PinnedConversation) => {
+  const matches = (item: { id: string }) => item.id === conversation_id;
+  const tab = sidebarTabs.tabs.find((item) =>
+    item.kind === 'conv' && item.workspaceId === workspace_id && item.conversationId === conversation_id
+  );
+  const group = conversationStore.workspaceGroups.find((item) => item.workspaceId === workspace_id);
+  const searchGroup = searchGroups.value.find((item) => item.workspace_id === workspace_id);
+  const local = workspace_id === flatWorkspaceId.value
+    ? conversations.value.find(matches)?.title || searchResults.value.find(matches)?.title
+    : undefined;
+  return tab?.title || local || group?.conversations.find(matches)?.title ||
+    searchGroup?.results.find(matches)?.title || props.runningTasks?.find((task) =>
+      String(task.workspace_id || '') === workspace_id && task.conversation_id === conversation_id
+    )?.conversation_title;
+};
+const { pinnedRows, isPinned, togglePin } = usePinnedConversations(() => !!props.chatMode, findPinnedTitle);
+const pinnedExpanded = ref(true);
+const pinnedListId = useId();
 const displayConversations = computed(() =>
-  searchActive.value ? searchResults.value : conversations.value
+  searchActive.value ? searchResults.value : conversations.value.filter((conv) => !isPinned(flatWorkspaceId.value, conv.id))
 );
 
 /* 跨工作区搜索结果：按与工作区分组列表一致的顺序排列（置顶 > 自定义顺序 > 名称） */
@@ -1546,6 +1688,7 @@ const runningTaskItems = computed(() =>
           task.task_id &&
           task.conversation_id &&
           task.conversation_id !== storeCurrentConversationId.value &&
+          !isPinned(String(task.workspace_id || ''), task.conversation_id) &&
           String(task.workspace_id || '') !== String(props.currentWorkspaceId || '')
       )
     : []
@@ -1588,13 +1731,73 @@ const isConversationActive = (conversationId: string) => {
 const runningActionMenuOpen = computed(
   () => openActionMenuId.value !== null && isConversationActive(openActionMenuId.value)
 );
+const actionMenuPinnedRow = computed(() => !!actionMenuTrigger.value?.closest('.conversation-pinned-list'));
+function togglePinnedConversations() {
+  if (pinnedExpanded.value && actionMenuPinnedRow.value) closeSharedActionMenu(false);
+  pinnedExpanded.value = !pinnedExpanded.value;
+}
+const sharedActionMenuOpen = computed(() =>
+  openActionMenuId.value !== null && (runningActionMenuOpen.value || actionMenuPinnedRow.value)
+);
+const pinActionLabel = computed(() => t(
+  openActionMenuId.value && isPinned(actionMenuWorkspaceId.value, openActionMenuId.value)
+    ? 'sidebar.unpinConversation'
+    : 'sidebar.pinConversation'
+));
+const sharedActionMenuItems = computed<UiMenuItem[]>(() => {
+  const pin = { value: 'pin', label: pinActionLabel.value, icon: 'pin', disabled: !personalizationStore.loaded };
+  const copyId = { value: 'copy-id', label: t('sidebar.copyId'), icon: 'hash' };
+  if (runningActionMenuOpen.value) return [pin, copyId];
+  return [
+    pin,
+    { value: 'duplicate', label: t('common.copy'), icon: 'copy' },
+    copyId,
+    { value: 'export', label: t('sidebar.exportConversation'), icon: 'save' },
+    ...(!props.chatMode ? [{
+      value: 'migrate',
+      label: t(props.workspaceKind === 'project' ? 'sidebar.migrateConversationProject' : 'sidebar.migrateConversation'),
+      icon: 'folder'
+    }] : []),
+    { value: 'delete', label: t('common.delete'), icon: 'trash', danger: true }
+  ];
+});
+
+async function handlePinAction() {
+  const conversationId = openActionMenuId.value;
+  if (!conversationId || !personalizationStore.loaded) return;
+  const workspaceId = actionMenuWorkspaceId.value;
+  closeSharedActionMenu(false);
+  const outcome = await togglePin(workspaceId, conversationId, findPinnedTitle({
+    workspace_id: workspaceId,
+    conversation_id: conversationId
+  }));
+  if (outcome && !outcome.ok) uiStore.pushToast({ type: 'error', message: outcome.error || t('stores.autoSaveFailed') });
+}
+
+function handleSharedAction(action: string) {
+  const id = openActionMenuId.value;
+  if (!id) return;
+  const workspaceId = actionMenuWorkspaceId.value;
+  if (action === 'pin') void handlePinAction();
+  if (action === 'copy-id') copyConversationId(id);
+  if (action === 'duplicate') emit('duplicate', id, workspaceId);
+  if (action === 'export') transferDialog.value?.startExport(id, workspaceId);
+  if (action === 'migrate') transferDialog.value?.openMigration(id, workspaceId);
+  if (action === 'delete') emit('delete', props.chatMode ? id : { id, workspaceId });
+}
 
 watch([openActionMenuId, runningActionMenuOpen], ([id, running], [previousId, wasRunning]) => {
-  if (id && id === previousId && running !== wasRunning) closeRunningActionMenu(false);
+  if (id && id === previousId && running !== wasRunning) closeSharedActionMenu(false);
+});
+
+watch(collapsed, (closed) => {
+  if (!props.desktopRail || !closed) return;
+  openActionMenuId.value = null;
+  openWorkspaceMenuId.value = null;
 });
 
 watch([collapsed, searchActive, isGroupByWorkspaceActive, () => props.currentWorkspaceId], () => {
-  if (runningActionMenuOpen.value) closeRunningActionMenu(false);
+  if (openActionMenuId.value) closeSharedActionMenu(false);
 });
 
 const isConversationCompleted = (conversationId: string) =>
@@ -1612,13 +1815,13 @@ const getWorkspaceVisibleAndBufferConversations = (workspaceId: string) => {
   const group = getWorkspaceGroup(workspaceId);
   if (!group) return [];
   const end = group.visibleLimit + group.bufferLimit;
-  return group.conversations.slice(0, end);
+  return group.conversations.filter((conv) => !isPinned(workspaceId, conv.id)).slice(0, end);
 };
 
 const getWorkspaceHasMore = (workspaceId: string) => {
   const group = getWorkspaceGroup(workspaceId);
   if (!group) return false;
-  return group.hasMore || group.conversations.length > group.visibleLimit;
+  return group.hasMore || group.conversations.filter((conv) => !isPinned(workspaceId, conv.id)).length > group.visibleLimit;
 };
 
 const isWorkspaceExpanded = (workspaceId: string) => {

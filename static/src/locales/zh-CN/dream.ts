@@ -1,0 +1,22 @@
+export default {
+  title: 'Dream',
+  enabled: '整理对话',
+  enabledDesc: '回顾有更新的工作区和 Chat 对话，把整理结果交给 Asta。',
+  progress: '已总结了 {days} 天',
+  running: '正在整理 {completed} / {total} 组',
+  pending: '{count} 批材料将在后续夜间补做',
+  nightlyTime: '夜间整理时间',
+  nightlyTimeDesc: '使用电脑本地时间，与 Asta 的夜间压缩共用。',
+  groupModel: '分组整理模型',
+  summaryModel: '最终汇总模型',
+  inheritLow: '继承低智能程度子模型',
+  inheritHigh: '继承高智能程度子模型',
+  sources: '整理来源',
+  firstTitle: '首次启用 Dream',
+  firstPrompt: '这是第一次启用 Dream，是否需要回忆之前的内容？这可能需要一定时间。',
+  lookback: '回顾最近天数',
+  skip: '跳过历史',
+  start: '开始回顾',
+  invalidDays: '请输入 1 到 36500 之间的天数。',
+  invalidTime: '请输入有效时间，例如 03:00。'
+} as const;
