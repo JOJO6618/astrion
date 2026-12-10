@@ -18,7 +18,7 @@ ASTRION_API_PORT=8092 npm --prefix desktop-electron run dev:quick
 
 如需选择特定运行数据根目录，同时设置 `ASTRION_DATA_ROOT`。显式配置优先于自动发现。
 
-端口和数据根均未指定时，优先探测桌面端发布的本机 Gateway 记录。没有可用记录时使用默认 8091 和 `~/.astrion/astrion`。已运行的兼容服务直接复用，空闲端口默认启动 Rust headless。源码调试需要已构建的 Rust 后端，也可用 `ASTRION_DESKTOP_BACKEND=python` 选 Python 对照入口。退出快捷客户端时，独立的共享 Gateway 继续运行。
+端口和数据根均未指定时，优先探测桌面端发布的本机 Gateway 记录。没有可用记录时使用默认 8091 和 `~/.astrion/astrion`。已运行的兼容服务直接复用，空闲端口默认启动 Rust headless。自行启动后端前先在仓库根目录执行 `cargo build --locked --release --manifest-path backend-rust/Cargo.toml`。退出快捷客户端时，独立的共享 Gateway 继续运行。
 
 ## 首次权限
 
@@ -60,12 +60,13 @@ ASTRION_API_PORT=8092 npm --prefix desktop-electron run dev:quick
 
 ## 验证
 
-离线测试（仓库根目录，本机有完整后端依赖的解释器为 Python 3.11）：
+在仓库根目录运行快捷入口和窗口布局的 Node 回归。
 
 ```bash
-ASTRION_IGNORE_DOTENV=1 ASTRION_DATA_ROOT="$PWD/cache/quick-entry-test-data" /opt/homebrew/bin/python3.11 -m unittest discover -s test/2026-10-04_快捷模式 -p 'test_*.py'
-node --test test/2026-10-04_快捷模式/*.test.mjs test/2026-10-04_快捷模式_02/*.test.mjs test/2026-10-04_快捷模式_03/*.test.mjs
+node --test test/2026-10-04_快捷模式_02/quick_input_regions.test.mjs test/2026-10-04_快捷模式_03/*.test.mjs
 ```
+
+Rust Gateway 的隔离验收见 [Rust 快捷对话](../test/2026-11-27_Rust快捷对话/README.md)。2026-10-04 的 `test_quick_runtime.py` 是旧 Flask 后端的历史用例，同批旧 `quick_layout.test.mjs` 的截图夹具需要更新后才能覆盖现行接口。
 
 前端检查使用根目录 `npm run build`。原生辅助程序可单独编译：
 

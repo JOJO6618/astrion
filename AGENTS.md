@@ -8,7 +8,7 @@
 > ② **> 50,000 字符必须拆**：整节下沉为 `docs/` 文档，正文只留「不变式 + 指针」，拆完再统计一次确认降下来了。
 > ③ **拆 ≠ 改表述**：把多条并成一句、删约束、合成超长段落，字符数没降都不算拆；**只认字符数，不看行数**。
 > 与代码冲突时一律以代码为准，并回来同步本文与对应细节文档。
-> **章节号边界**：主节号 §0–§28 与压缩前一一对应（项目记忆与既有文档按号引用），**不要重排、不要复用已废弃的号**；新机制顺延编号，子标题细节进细节文档。
+> **章节号边界**：当前主节号覆盖 §0–§31（项目记忆与既有文档按号引用），**不要重排、不要复用已废弃的号**；新机制顺延编号，子标题细节进细节文档。
 > `doc/` 不追踪；旧 `docs/`、`doc/` 已归档到未追踪的 `_experiments/docs_archive/`，历史引用保留原路径写法（实际文件加该前缀）。
 > 和用户交流默认使用中文。
 
@@ -20,7 +20,7 @@
 |------|------|
 | 项目结构、加改目录与模块 | `AD/project_structure.md` |
 | 运行态数据目录、路径变量、日志轮转 | `AD/runtime_data_paths.md` |
-| 启动 / 构建 / 打包、解释器探测 | `AD/commands.md` |
+| 启动 / 构建 / 打包 | `AD/commands.md` |
 | 测试写法与回归执行 | `AD/testing.md` |
 | 公共执行层（文件/进程/终端/远程边界） | `execution_contract.md` |
 | Astrion Remote 手机入口、Relay 部署与设备配对 | `astrion_remote.md` |
@@ -106,16 +106,16 @@
 2. Desktop 依赖安装需 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`；壳加载后端 serve 的 `static/dist`，**改前端必须先 `npm run build`**。
 3. Windows 必须在 Win 机构建，版本/说明在 `desktop-electron/windows-release.json`（macOS 用同目录 `package.json`/`DESKTOP_CHANGELOG.md`，独立维护）。**Windows Electron 0.10.0 已于 2026-11-14 正式发布**，迁移测试包 0.10.0–0.10.3 从未发布，**不能按测试包编号推断正式版**；跨壳更新仍须原 minisign 签名，NSIS 用 `latest.yml`，**未授权不得发布**。
 4. 构建/安装/lint 因沙箱权限失败按 §5「构建沙箱已知问题」处理，**禁止改构建配置绕过**。
-5. **前端产物带内容哈希**：`vite.config.ts` 输出 `assets/[name]-[hash:8].(js|css|ext)`，`static/*.html` 由 `server/entry_assets.py` 按 `static/dist/.vite/manifest.json` 注入。**新增 HTML 出口必须用 `serve_entry_html`**；HTML 响应一律 `no-store`；装配样式由 `scripts/generate_entry_styles.mjs` 生成；桌面壳 quick 窗口各自读同一 manifest，改哈希规则必须同步。部署见 `test/2026-10-15_前端产物hash化/README.md`。
+5. **前端产物带内容哈希**：`vite.config.ts` 输出 `assets/[name]-[hash:8].(js|css|ext)`，`static/*.html` 由 `backend-rust/src/web_assets.rs` 按 `static/dist/.vite/manifest.json` 装配。**新增 HTML 出口复用该模块的入口渲染与缓存规则**；HTML 响应一律 `no-store`；装配样式由 `scripts/generate_entry_styles.mjs` 生成；桌面壳 quick 窗口各自读同一 manifest，改哈希规则必须同步。部署见 `test/2026-10-15_前端产物hash化/README.md`。
 
-> 完整形态说明、headless 额外路由、解释器探测顺序、打包链路见 `AD/commands.md`。
+> 完整形态说明、headless 额外路由、Rust 二进制、打包链路见 `AD/commands.md`。
 
 ## 3) 测试现状（不要再写过时命令）
 
 - **目录规范（强制）**：新增测试一律在 `test/` 下新建 `YYYY-MM-DD_功能/`；**禁止**放 `test/` 根或项目根。同日同功能的独立批次用 `_02`/`_03`，不得覆盖已有目录；辅助文件放对应目录内。
 - 无法确认日期的存量测试在 `test/历史测试_日期不明/`，**不按 mtime 猜日期**；移动时修正相对路径、辅助引用与运行命令。
-- **执行方式**：pytest 可按分类目录收集；unittest **必须**用具体分类目录作 `discover` 起点，不能依赖 `discover('test')` 递归（目录不是包）。仓库没有 `pytest.ini`/`pyproject.toml`/`tox.ini`，pytest 只作便捷运行器；标准 Windows Python 上 `python -m unittest test.xxx` 会被 stdlib 的 `test` 包遮蔽，需用 `discover` 形式。
-- 改 `server/chat/`、`server/status/`、`server/tasks/` 等后端接口时，至少补 `python3 -m py_compile` 与相关回归目录。
+- **执行入口**：Rust 后端用 `cargo test --locked --manifest-path backend-rust/Cargo.toml --lib`，Node 用例用 `node --test <测试文件>`。仍在维护的 Python 测试按具体目录运行，unittest 使用分类目录作 `discover` 起点。
+- 改 Chat、状态或任务等 Rust 后端接口时，至少跑对应 Rust 库测试与相关 HTTP 回归。
 
 > 具体冒烟用例、CLI 最小验证见 `AD/testing.md`。
 
@@ -125,7 +125,7 @@
 - **Chat / Agent 尽可能共用代码（强制）**：禁止因模式不同维护两套通用实现；差异通过模式配置、能力边界与必要专属适配表达。共有 UI 用同一组件与样式，共有智能体／工具循环用同一套逻辑，**通用修复必须同时作用于两种模式**。边界见 `docs/chat_mode.md`。
 - **根治优先**：能根治的先告知方案与影响范围再执行；避免打补丁式临时修改。
 - **精确读取**：**禁止整文件通读**，先 grep／符号查找锁定行段再精确抽取。**编辑**优先 `write_file`/`edit_file`；原生工具不可用时才用脚本，并在结果中说明。
-- **改动优先级**：后端先进 `modules/`、`server/` 对应模块，最后动入口；前端按 `static/src` 分层（`app/`/`stores/`/`components/`/`composables/`）；CLI 按 `cli/src/` 分层（入口编排／主界面／Gateway／会话运行时／菜单状态机／渲染分发／通用件／数据层／i18n），新交互先定归属层。
+- **改动优先级**：后端先进 `backend-rust/src/` 对应模块，最后动入口；前端按 `static/src` 分层（`app/`/`stores/`/`components/`/`composables/`）；CLI 按 `cli/src/` 分层（入口编排／主界面／Gateway／会话运行时／菜单状态机／渲染分发／通用件／数据层／i18n），新交互先定归属层。
 - 涉及 monitor 动画／事件联动时，同步检查 `static/src/components/chat/monitor/MonitorDirector.ts` 与 `static/src/stores/monitor.ts`。
 - **命令工具契约**：`run_command` **不向模型暴露 `working_dir`**（前台／后台都不透传），命令默认在执行根（工作区根或当前工作树）运行，子智能体同步。内部接口（`execution_plane`／`terminal_ops`／`background_command_manager`）保留该参数仅供工作树、审核智能体内部调用，**不得加回模型可见参数**。提示词统一要求「不要写 `cd <绝对路径> &&` 前缀」。契约见 `docs/execution_contract.md`。
 
@@ -357,10 +357,10 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 **提供商体系**：
 
-1. **目录与存储**：`config/providers_catalog.json`（**一个 base_url 一条目**；编程订阅 badge=「编程订阅」，套餐 Key 与按量 Key 不通用；`static_models` 仅在 `/models` 失败时回退，**在线发现优先**）。凭证存 `<DATA_DIR>/providers.json`（0600 原子写，**不入 git**）。`modules/provider_manager.py` 是唯一权威。
+1. **目录与存储**：`config/providers_catalog.json`（**一个 base_url 一条目**；编程订阅 badge=「编程订阅」，套餐 Key 与按量 Key 不通用；`static_models` 仅在 `/models` 失败时回退，**在线发现优先**）。凭证存 `<DATA_DIR>/providers.json`（0600 原子写，**不入 git**）。逻辑见 `backend-rust/src/providers/`。
 2. **双协议**：Chat Completions + Responses；`/models` 不标注协议，裁决顺序 catalog `protocol_map` → models.dev `npm`（须有 `protocol_source` 门控）→ 默认 chat。**Anthropic Messages / Google 原生协议不做适配**（模型正常显示，`chat()` 报错 + tooltip）。`_fetch_models` 在 fetch 层剔非聊天模型，**解析层 `parse_models_payload` 保持纯净**。
 3. **注册表三路合并**：手写 custom + provider 同步 + Codex；key = `{provider_id}/{model_id}`（带 `api_protocol`）；`get_profiles()` 用 models.dev enrich 四字段。
-4. **权限=管理员级**：`server/providers.py` 全部端点 `@api_login_required + @admin_api_required`；用户级 key 是预留方向，**勿擅自做**。
+4. **权限=管理员级**：`backend-rust/src/providers.rs` 的路由使用 `require_admin_session`；用户级 key 是预留方向，**勿擅自做**。
 5. **推理强度绑思考能力**：`supports_reasoning_effort` 始终跟随 `supports_thinking`（三方一致）。**顶栏模型弹窗**：单列，列表下是推理滑块，最左「无」即原快速模式（`fast`），底部左「默认推理」（`null`）右「高速模式」；Agent／Chat／手机共用 `ModelEffortPanel.vue`，换算在 `utils/reasoningStops.ts`。**ChatGPT 高速模式独立**：只对 OAuth 模型显示，状态权威 `metadata.chatgpt_fast_mode`，仅目录支持 Fast 时发 `service_tier=priority`；不传给子智能体或辅助请求。
 6. **custom_models.json**：`/api/custom-models` CRUD 直读部署目录，`_sanitize_custom_model` 白名单校验，**写入始终落 `DEPLOY_CONFIG_DIR`**。**模型可见性 = 用户级**：`personalization.hidden_models` 后端只注册 + sanitize，**过滤在前端** `stores/model.ts`，与提供商管理是两条独立线。
 7. **Codex 即 openai-codex**：OpenAI 拆 `openai-api`（api key）与 `openai-codex`（订阅 OAuth）。**连接管理单一入口**：连接/断开/刷新只在「提供商」分区（`useCodexLogin.ts` + `CodexConnectDialog.vue`），**禁止**在 Codex 分区内联登录/断开/刷新。
@@ -450,7 +450,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **网页认证**：`backend-rust/src/web_auth/` 处理 `/host-login`，按 nonce 和 generation 校验会话。开启、重设、关闭均使旧会话失效。开启后拒绝普通账户登录和注册。网页设置只提供验证当前密码后关闭保护。
 - **桌面豁免**：壳注入的 `ASTRION_DESKTOP_VERSION` 仅给本机桌面登录豁免。经进程内适配器标记的配对网页读取 Host 实际密码配置。**不能相信网页 JS、HTTP 头或 query 标记**。`gateway_auth` 只注入请求内身份，不发行浏览器 nonce/Cookie，**无效 Bearer 不回退 Cookie**。
 - **会话时限**：本机桌面登录会话随进程存活，Cookie 无固定到期时间。普通 Host 网页和配对网页的会话与 Cookie 按 30 天空闲期限滑动续期；过期或退出不可复活，认证前挑战 15 分钟。Host 会话仍在内存中，重启后需重新登录。
-- **运行任务保持**：密码变更不走 logout、不清理终端/任务。回归 `test/2026-10-08_Host密码保护/run_regressions.py`（临时目录与合成凭证，禁读真实 `.env`）。
+- **运行任务保持**：密码变更不走 logout、不清理终端/任务。Rust 回归 `cargo test --locked --manifest-path backend-rust/Cargo.toml --lib web_auth::tests`。
 
 ## 22) 主／子智能体 API 花费
 
@@ -468,10 +468,10 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 - **入口与范围**：侧边栏「工作流」下的「项目 Git」→ `/git?workspace_id=<当前工作区>`，只扫描进入时已确认工作区内的 Git 工作树，跳过依赖/运行态目录、不跟随符号链接；图标用本地官方 Git SVG（17px）。
 - **布局**：无应用侧栏的独立全屏页；仓库下拉与提交选择面板互斥，文件导航默认展开，diff 占主要空间；提交说明保持单行，左侧无 hover 的符号打开完整 message 浮层；评审记录不带数字，通过浮层菜单选真实对话。
-- **查询唯一权威** `modules/project_git/`（Web 蓝图 `server/project_git.py`，任务启动 `server/project_git_review.py`）：历史 diff 来自固定 Git 对象，提交默认第一父版本，分支用 merge base，**不能用当前工作树代替目标版本**。
+- **查询唯一权威** `backend-rust/src/project_git/`（路由与任务启动见 `mod.rs`）：历史 diff 来自固定 Git 对象，提交默认第一父版本，分支用 merge base，**不能用当前工作树代替目标版本**。
 - **评审**：新建目标工作区的普通对话，初始 `execute + readonly + sandbox`，自动发送含固定目录与完整 SHA 的请求，沿用正常 RuntimeService/门闸/显示快照；点击时该工作区有活动主任务就提示忙，**不新建、不排队**。
 - **身份与数据**：查询不创建执行实例；评审会话独立创建、不切换现有 terminal；跳转携带显式 `workspace_id`，首次初始化验证后等待串行选择再加载；关联记录原子写入运行态 data，每仓库最近 200 条；未知任务状态不视为成功。
-- **边界**：只读本地 Git 浏览与评审，不含远端 fetch 与 PR 接入；视觉与真实模型执行由用户验收。契约 `docs/project_git.md`；回归 `test/2026-10-13_项目Git/`。
+- **边界**：只读本地 Git 浏览与评审，不含远端 fetch 与 PR 接入；视觉与真实模型执行由用户验收。契约 `docs/project_git.md`；Rust 回归 `test/2026-11-24_Rust后端/project_git_routes.rs`。
 
 ## 24) CrossPet 本机桌宠接入
 

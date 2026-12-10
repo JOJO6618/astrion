@@ -45,7 +45,7 @@ Rust Agent 与 Chat 共用 `runtime/thinking_auxiliary.rs` 的辅助摘要调度
 
 ## 显示与持久化
 
-`modules/thinking_summary/` 负责调度、请求与独立显示存储。以实际 ConversationManager 的对话目录为根，存储位置为：
+Rust 调度与模型请求见 `backend-rust/src/runtime/thinking_auxiliary.rs`，显示事件与独立摘要文件见 `backend-rust/src/runtime/thinking.rs`。文件相对于实际对话存储目录写入。
 
 `<实际对话目录>/thinking_summaries/<conversation_id>.json`
 

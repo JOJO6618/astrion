@@ -1,4 +1,4 @@
-Astrion {version} - Windows x64 Electron migration build
+Astrion {version} - Windows x64 Electron validation ZIP
 
 Start here:
   start-validation.cmd
@@ -12,17 +12,17 @@ To use existing conversations, providers and workspaces:
   This uses the existing desktop runtime data directory and its saved setting.
   Running two backends against the same runtime directory is unsupported.
 
-App/astrion-desktop.exe is the actual application with bundled Python.
+App/astrion-desktop.exe starts the application and its bundled Rust Host backend.
 Keep the entire App folder together. Do not move only the executable.
 
-This migration uses the same Electron shell as macOS. Windows keeps native
+The validation build uses the same Electron shell as macOS. Windows keeps native
 modifier double-click handling and WGC window/region capture.
 
 Old WebView2 and Chrome browser data is not migrated in this build.
 Old browser data remains untouched. Electron starts with new browser profiles.
 
-Quick Chat enabled: closing the main window leaves the tray running.
-Quick Chat disabled: closing the main window exits the app and its backend.
+Closing the main window keeps the tray and backend running with either Quick Chat setting.
+Choose Quit from the tray menu to exit the application.
 
 The separate NSIS installer is provided alongside this ZIP. It is intended
 for later installation after validation; it can select the existing install
