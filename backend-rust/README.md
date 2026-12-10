@@ -1,6 +1,6 @@
 # Astrion Rust 后端
 
-`astrion-headless` 为 CLI 提供 Gateway；加 `--web` 可启动 Host Web，也是 Electron 选择 Rust 时使用的入口。两个入口共用会话存储、模型目录和任务运行时。各入口已验收的功能、Python 数据对照和剩余缺口见 [迁移状态](MIGRATION_STATUS.md)。
+`astrion-headless` 为 CLI 提供 Gateway；加 `--web` 可启动 Host Web，也是 Electron 启动内嵌 Rust Host 时使用的入口。两个入口共用会话存储、模型目录和任务运行时。各入口已验收的功能、Python 数据对照和剩余缺口见 [迁移状态](MIGRATION_STATUS.md)。
 
 ## 从工作树根目录运行
 

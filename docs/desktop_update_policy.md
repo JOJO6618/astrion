@@ -1,14 +1,14 @@
 # 桌面更新策略契约
 
-本文约束 Windows / macOS Electron 的更新策略、启动门槛、构建身份和官网策略服务。修改相应机制前必读。2026-11-14 已完成源码接线与阅读校对；按用户要求未运行测试、构建、部署或发布，本文不代表实机验收通过。
+本文约束 Windows / macOS Electron 的更新策略、启动门槛、构建身份和官网策略服务。发布与实机验收以对应构建的记录为准。
 
 ## 共用实现与启动顺序
 
 两平台桌面壳均位于 `desktop-electron/`，版本和发布说明仍独立维护。策略客户端为 `src/update-policy.js`，启动门槛为 `src/update-policy-window.js`，启动编排为 `src/lifecycle.js`。`desktop/` 中保留的运行时准备、图标和 Windows 原生模块不因此删除。
 
-正式包启动顺序固定为：启动本机控制桥 → 请求并裁定更新策略 → 必要时只显示独立更新窗口 → 获准后处理数据迁移 → 启动 Python 后端 → 启动快捷对话和主窗口。命中强制规则时，主窗口、迁移、Python 后端和快捷对话都不能提前启动。应用激活和第二实例优先聚焦更新窗口，关闭窗口即退出；策略解除时保护关窗到正常建窗之间的过渡，避免最后一个窗口关闭事件提前退出应用。正式包不可通过 `--quick-debug` 绕过此门槛；未打包开发态不请求远端策略。
+正式包先显示启动窗口并尝试启动本机控制桥，再请求并裁定更新策略。命中强制更新时，由独立更新窗口处理。启动门槛放行后，按需迁移数据，启动 Rust Host，接着初始化快捷对话与通知并打开主窗口。强制更新期间，应用激活和第二实例优先聚焦更新窗口，关闭更新窗口即退出。策略解除到正常建窗之间保留退出保护。正式包不接受 `--quick-debug`，未打包开发态不请求远端策略。
 
-启动页为本机控制桥提供的独立 HTML/CSS/JS，不依赖 Python、Vue、Vite manifest 或主应用资源。采用系统语义色和系统语言（中文或英文）；文案复用 `static/src/locales/{zh-CN,en-US}/updatePolicy.json`，打包至 `update-policy-locales/`。窗口隔离上下文、禁用 Node，退出和官网下载操作校验本次窗口随机令牌。
+强制更新页由本机控制桥提供独立 HTML/CSS/JS，可在 Rust Host 启动前使用。它采用系统语义色与系统语言（中文或英文），文案来自 `static/src/locales/{zh-CN,en-US}/updatePolicy.json`，打包至 `update-policy-locales/`。窗口隔离上下文、禁用 Node，退出和官网下载操作校验本次窗口随机令牌。
 
 ## 请求和响应
 
@@ -64,7 +64,7 @@ GET https://astrion.cyjai.com/downloads/update-policy?current_version=0.10.0&bui
 
 `required + auto` 的目标必须高于客户端版本，并且不能高于官网已发布版本。`required + manual` 允许同版本重装，但目标也必须已经发布；同版本不同构建应使用 manual，electron-updater 不会仅凭构建编号自动安装同版本包。任何匹配条件都不会凭空提供某架构安装包，发布时必须确认清单及目标包实际可用。
 
-普通应用中的更新对话框复用 `server/status/desktop_update.py`、`stores/desktopUpdate.ts` 和 `SoftwareUpdateDialog.vue`。命中 required 时自动显示且不能“稍后”关闭。静态版本清单失败时，仍保留已取得的有效 required/manual 策略；显示版本优先用当次静态清单，清单失败才回退策略目标。清单请求也携带身份，electron-updater 请求附加 `X-Astrion-Version`、`X-Astrion-Build-Id`、`X-Astrion-Platform`、`X-Astrion-Arch` 请求头。
+普通应用中的更新对话框复用 `backend-rust/src/desktop_bridge/mod.rs` 注册的 `/api/desktop/update/*`、`stores/desktopUpdate.ts` 和 `SoftwareUpdateDialog.vue`。命中 required 时自动显示且不能“稍后”关闭。静态版本清单失败时，仍保留已取得的有效 required/manual 策略；显示版本优先用当次静态清单，清单失败才回退策略目标。清单请求也携带身份，electron-updater 请求附加 `X-Astrion-Version`、`X-Astrion-Build-Id`、`X-Astrion-Platform`、`X-Astrion-Arch` 请求头。
 
 ## 首次失败、缓存与有效期
 

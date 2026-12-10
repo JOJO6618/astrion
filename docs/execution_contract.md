@@ -1,8 +1,8 @@
 # 公共执行层契约
 
-2026-11-07。本契约描述当前代码中的执行边界；实验与命令见 `test/2026-11-07_公共执行层/README.md`，验收证据见该目录 `VALIDATION.md`。
+本文保留 2026-11-07 的 Python 公共执行层契约及后续 Rust 附件说明。旧 Python 路径可在 `fb0a27032` 查阅。当前本机执行参见 `backend-rust/src/{runtime,process_runtime,tools}/`，当前 Remote 实现见 [Astrion Remote](astrion_remote.md)。早期实验、命令及证据见 `test/2026-11-07_公共执行层/`。
 
-## 状态与产品方向
+## 早期执行层验证与设计
 
 本契约验证了共享执行资源、默认本地后端及独立进程驱动。Rust Host 的手机网页中转、Relay 部署与设备配对见 [Astrion Remote](astrion_remote.md)。电脑间的 RemoteExecutionBackend 和 Runner 执行通道仍待实现。
 
@@ -78,9 +78,9 @@ MCP 工具通过后端调用外置服务，沿用服务自己的 cwd、连接与
 
 本地脚本形式的自定义工具已下线。旧工具目录和已有对话中的工具调用与结果由各自的存储保留。
 
-## 正式 Remote 上线前的剩余边界
+## 早期 Remote 实验记录
 
-以下是审计确认的剩余工作，不是已经支持的能力。尚无生产远端后端，因此不得只注入一个远端对象就宣称完整工作区可用：
+以下是早期 Python 实验结束时记录的待办。当前交付范围与执行入口见 [Astrion Remote](astrion_remote.md)。
 
 - 电脑间执行通道的端到端认证与加密、重连、租约、幂等及失联取消。正式 RemoteExecutionBackend 与 Runner 安装和升级仍待实现。
 - 会话选择、执行绑定及断线处理。共享登记与目录查询已经接入 Rust Host。

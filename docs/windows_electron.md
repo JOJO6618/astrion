@@ -1,10 +1,10 @@
 # Windows Electron 桌面版
 
-Windows 与 macOS 共用 `desktop-electron/` 主进程、双视图窗口、浏览器控制器与快捷对话。迁移于 2026-11-14 以提交 `7cb8f769` 合入 `main`；**Windows Electron 0.10.0 已于 2026-11-14 正式发布上线**（安装包、`latest.yml`、`latest-windows-x86_64.json` 与下载页均指向 0.10.0）。旧 `desktop/` 保留作原生模块与运行时 staging 来源，不在本轮删除。
+Windows 与 macOS 共用 `desktop-electron/` 主进程、多视图窗口、内置浏览器和快捷对话，安装包内嵌 Rust Host。源码版本与更新说明维护在 `desktop-electron/windows-release.json`，线上版本以[官网下载页](https://astrion.cyjai.com/download.html)的安装清单为准。`desktop/` 保留 Rust 打包资源准备、图标和原生模块。
 
-## 正式版与测试包编号
+## Electron 迁移期的正式版与测试包
 
-Windows Electron 当前线上正式版为 **0.10.3**（2026-11-15 发布，安装包 246,741,069 字节，`latest.yml`、`latest-windows-x86_64.json` 与下载页均指向 0.10.3）；macOS 同期为独立的 0.10.4。源码版本与更新说明记录在 `desktop-electron/windows-release.json`；macOS 继续独立维护。迁移验证期使用的 `0.10.1`、`0.10.2`、`0.10.3` 曾作为未发布的测试包编号，正式版与本轮测试包同号属巧合，历史测试产物保留原编号不改写。
+Windows Electron 迁移于 2026-11-14 以 `7cb8f769` 合入 `main`，同日首次正式发布 0.10.0。2026-11-15 发布 0.10.3（安装包 246,741,069 字节），同期 macOS 为 0.10.4。迁移验证曾使用 0.10.1、0.10.2 和 0.10.3 作为测试包编号，历史产物沿用原编号。
 
 发布前的 Windows 正式版是 Tauri 壳 **0.9.3**（2026-11-11），因此已发布 0.10.0 的更新说明同时覆盖了 0.9.4 / 0.9.5 的共享层新增能力；0.10.1 的说明记录更新策略与安装窗口调整；0.10.3 的说明覆盖 0.10.2 新增能力（对话级 Git 工作树、默认工作区、浏览器跟随开关、目标模式单次完全访问）与 0.10.3 自身更新（标签拖出独立窗口、外部工作树、存储空间等），因 0.10.2 未单独发布。
 
@@ -52,7 +52,7 @@ Windows 普通用户可能无法解压 winCodeSign 归档中的 macOS 符号链�
 - `src/platform.js`：Windows 主窗口 frameless，复用已有 chrome 页面和三大键；独立浏览器窗口使用 Window Controls Overlay。macOS 保持原红绿灯。
 - Windows 0.10.2 的独立浏览器控制区使用前端 `--chrome-bar-bg`（theme/layout 的 `chromeColor`），不能使用内容区 `surfaceColor`；图标使用 `textColor`。创建时读取缓存，切换主题时更新全部存活独立窗口，标签栏色单独变化也必须上报。未收到主题时不写死颜色，macOS 不调用 `setTitleBarOverlay`。主题逻辑回归见 `test/2026-11-13_Windows浏览器标题栏配色/`；视觉交由用户确认。
 - `src/preload-chrome.cjs` 与主视图 preload 均须注入 `__ASTRION_PLATFORM__`。独立顶栏依赖此标记显示 Windows 设置和三大键；仅主视图注入会导致顶栏按钮缺失。Windows 0.10.1 已修正，并覆盖 win32/darwin 两项 preload 回归及真实包内按钮操作。
-- `src/windows/backend-guardian.py`：自带 Python 先加入 `KILL_ON_JOB_CLOSE` Job，再启动后端；Electron 退出时连同后代回收。外部 Python 必须读取 `app.asar.unpacked` 内脚本。
+- `desktop-electron/src/windows/rust-guardian.js` 通过包内 Windows native helper 的 Job guardian 启动 Rust 后端。Electron 退出后回收后端和其进程树。
 - `src/backend-transport.js`：Windows 一次性 stdin、macOS fd 3 传浏览器凭据；凭据不放环境变量和日志。
 - `native/windows-helper/`：通过 Rust `#[path]` 复用旧 `desktop/src-tauri/src/quick/` 的双击修饰键、WGC 与 PNG 裁剪；不依赖 Tauri/WebView2。监听器靠父 stdin EOF 回收。
 - `src/windows/capture.js`：Electron DIP 与原生物理像素转换。列表排除 shell 自己的窗口；测试窗口必须属于独立进程。测试夹具不能带 `windowsHide:true`，否则 Win32 枚举可能看不到它。
@@ -178,7 +178,7 @@ Windows 0.10.1 包内 smoke 共 17 项通过，包含独立顶栏设置/三大�
 
 此次按用户要求仅修改源码与文档，未运行测试、未重新构建、未再次发布。官网仍为上一节已发布的安装器；本节修正需要后续重新打包发布才会进入安装流程。
 
-## Windows / macOS 共用更新策略（2026-11-14，源码实现）
+## Windows / macOS 共用更新策略（2026-11-14 实施记录）
 
 两平台均使用 `desktop-electron/` 的策略客户端和启动门槛。客户端上报当前版本、独立构建编号、平台和架构，官网可按具体版本、版本范围或构建编号决定是否必须更新，以及是否只允许官网下载。强制策略的检查位于主窗口、数据迁移、Python 后端和快捷对话启动之前；原生安装入口另行拒绝 manual 策略，不能仅依赖界面隐藏按钮。
 

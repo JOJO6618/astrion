@@ -32,18 +32,17 @@
 
 ## 执行与协议边界
 
-- 组装和冻结：`core/main_terminal_parts/context/system_prompt.py`；历史消息仍由 `context/messages.py` 构造。
-- 元数据键、旧字段次序及压缩失效集合：`modules/system_prompt_snapshot.py`。
+- Rust 系统提示词装配、冻结、旧字段次序和压缩失效见 `backend-rust/src/runtime/system_prompt.rs`，各动态段落见 `runtime/system_prompt/sections.rs`。
 - 初始 system 消息带内部 `_frozen_system_prompt` 标记。Responses 不再为该消息重新追加提供商指令，并原样使用完整文本；Chat Completions 的字段清洗不会将内部标记发送给上游。
 - 工作流激活／推进／审核／分支／退出继续使用现有工具结果；删除原地刷新工作流 system 段的旁路，不改工具结果和运行期间通知。
 - 私有 MEMORY.md 的正文进入完整快照；路径、内容版本、后续写入版本仍独立保存，免预读和冲突检测识别完整快照。子智能体原有私有记忆快照机制不变。
 
 ## 验证
 
-隔离回归位于 `test/2026-11-12_系统提示词统一冻结/`：
+Rust 隔离回归位于 `test/2026-11-24_Rust后端/system_prompt_contract.rs`。2026-11-12 的回归目录记录旧 Python 实现的同类验证。
 
 ```bash
-/opt/homebrew/bin/python3.11 -B -m unittest discover -s test/2026-11-12_系统提示词统一冻结 -p 'test_*.py'
+cargo test --locked --manifest-path backend-rust/Cargo.toml --lib runtime::system_prompt::tests
 ```
 
 覆盖完整 system 单字段、静态前缀一致性、跨恢复复用、旧序迁移、压缩切新版、保存失败、并发初始化、视觉能力、协议指令不重复、运行通知及私有记忆识别。所有数据均为临时合成记录，不读取真实凭据、不调用真实模型。

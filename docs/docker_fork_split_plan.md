@@ -31,10 +31,12 @@
 
 ## 2. 拆分前耦合与主仓目标
 
+本节及后续阶段中的 `server/*.py` 路径指向开头所列的双模式历史基线。
+
 | 边界 | 双模式基线的依赖 | 拆分后的行为 |
 | --- | --- | --- |
-| 服务启动 | [`server/state.py`](../server/state.py) 导入时实例化 `UserContainerManager`。桌面启动 full app，headless 又从 [`server/app_legacy.py`](../server/app_legacy.py) 导入初始化和后台启动函数，连带加载完整蓝图。 | full 与 headless 直接复用 Host 初始化、应用所需的认证注册和后台服务。保留首次默认工作区、Host Token 初始化、对话运行时回收和定时任务启动。Docker 容器回收由 fork 管理。 |
-| 用户身份和工作区 | [`server/context/workspace.py`](../server/context/workspace.py) 解析 Host、普通用户和 API 用户三类作用域，随后由 [`server/context/resources.py`](../server/context/resources.py) 装配运行时。Host 登录和资源装配目前也经容器管理器领取 Host 句柄。 | 主仓通过已认证的 Host 身份和可信工作区目录解析资源，使用独立的 Host 资源生命周期。保留工作区和对话的实例键、装配锁、活动检查和清理。fork 分别验证普通和 API 用户的作用域。 |
+| 服务启动 | `server/state.py` 导入时实例化 `UserContainerManager`。桌面启动 full app，headless 又从 `server/app_legacy.py` 导入初始化和后台启动函数，连带加载完整蓝图。 | full 与 headless 直接复用 Host 初始化、应用所需的认证注册和后台服务。保留首次默认工作区、Host Token 初始化、对话运行时回收和定时任务启动。Docker 容器回收由 fork 管理。 |
+| 用户身份和工作区 | `server/context/workspace.py` 解析 Host、普通用户和 API 用户三类作用域，随后由 `server/context/resources.py` 装配运行时。Host 登录和资源装配目前也经容器管理器领取 Host 句柄。 | 主仓通过已认证的 Host 身份和可信工作区目录解析资源，使用独立的 Host 资源生命周期。保留工作区和对话的实例键、装配锁、活动检查和清理。fork 分别验证普通和 API 用户的作用域。 |
 | 执行与权限 | Host 和 Docker 共用 `LocalExecutionBackend`；文件、前后台命令和持久终端的上层模块有容器代理与只读 helper 的顶层导入。子智能体也从所属运行时装配资源。 | 共用执行契约继续作为 Host 工具入口。主仓各平台执行链直接绑定原生资源。Docker 的代理、只读、用户作用域和容器工具环境在 fork 守住原有隔离。 |
 | 工作区首屏 | `/api/status` 的 `container.mode`、`/api/workspace-view` 的 `host_mode`、设置的 session 状态和本地缓存共同参与 Host 判定。模式影响 `/api/host/workspaces*` 与 `/api/projects*` 的选择。 | 前端工作区导航按可信的 Host 工作区快照装配，并保留零工作区、深链接、草稿和请求归属。状态接口在消费者迁移期间兼容旧字段。桌面壳和浏览器能力仍分别从各自环境判断。 |
 | 模型与管理接口 | `/api/v1/models` 定义在 API 用户模块，桌面主界面和 Quick Chat 共用。`server/admin.py` 混有租户后台、Host 使用的策略、自定义工具、MCP 及重名文件路由。 | 抽出共用模型目录处理器，保留路径和响应字段。按实际调用保留 Host 所需权限与配置接口，租户管理交给 fork。附件路由各自保留一个明确的归属。 |
@@ -55,7 +57,7 @@
 ### 阶段 1 · 从基线建立可接管部署的 Docker fork
 
 - 从同一已验证基线建立独立仓库，在副本中启动现有 Docker 模式。先验证普通用户和 API 用户签入、旧项目和文件、旧定时任务、运行历史、容器镜像和挂载、Android 更新和下载。
-- 把普通用户和 API 用户身份隔离作为 fork 第一批验收项。当前 API Token 认证会写入浏览器 session 的部分字段，工作区解析又优先处理 Host 身份，源码能确认混合身份可能进入解析层。采用请求内、显式、互斥的 API 身份，在工作区解析、任务提交和文件访问处沿用认证所得的身份。验收检查 API 身份只得到其所属工作区。实际串用后果尚未实测。证据见 [`server/api_auth.py`](../server/api_auth.py)、[`server/context/workspace.py`](../server/context/workspace.py) 和 [`server/api_v1.py`](../server/api_v1.py)。
+- 把普通用户和 API 用户身份隔离作为 fork 第一批验收项。当前 API Token 认证会写入浏览器 session 的部分字段，工作区解析又优先处理 Host 身份，源码能确认混合身份可能进入解析层。采用请求内、显式、互斥的 API 身份，在工作区解析、任务提交和文件访问处沿用认证所得的身份。验收检查 API 身份只得到其所属工作区。实际串用后果尚未实测。证据见 `server/api_auth.py`、`server/context/workspace.py` 和 `server/api_v1.py`。
 - 给 fork 准备独立配置与发布入口。保留镜像依赖、项目根和记忆挂载语义、容器限额、只读及子权限行为。切换部署目录时，查明容器名和项目标签的归属，避免旧实例仍运行时由新实例接管同名容器。
 - 核对旧客户端使用的入口地址、证书、Cookie 配置和 API Token 验证所需的既有配置。凭证通过部署环境交接。明确既有 Web 会话是否允许重新登录，验证旧 API Token 按预期继续可用或已有明确的轮换安排。
 - 把工程内 `android-webview-app/`、原生桥接、APK 路由及辅助函数和发布说明归到 fork。核对已发布 Android 包的 `HOME_URL` 仍能访问服务，保持现有下载和认证契约。私有上传流程由实际部署方接管，版本元数据和 APK 从同一发布批次同步。见 [Android 发布联动](agents_details/android_release.md)。

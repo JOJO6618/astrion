@@ -11,10 +11,15 @@
 
 不放的东西：历史物料堆（结课论文、旧 prompt 备份、第三方 clone 等）。
 
+## 从哪里开始
+
+- 安装、桌面功能与日常操作见[官网用户指南](https://astrion.cyjai.com/docs.html)。
+- 本仓现行 Host、CLI 和桌面版共用 Rust 后端，入口见 [Rust 后端说明](../backend-rust/README.md)与 [Electron 开发说明](../desktop-electron/README.md)。早期 Python 后端和旧壳记录可通过迁移快照 `fb0a27032` 查阅，对应文档保留当时的验证条件与日期。
+
 ## 与 AGENTS.md 的关系
 
 - `AGENTS.md` 的「文档地图」表列出每个主题对应的细节文档与「改什么前必读」的触发条件。
-- **主节号（§0–§28）与 `AGENTS.md` 保持一致**（细节文档头部注明了来源小节）。项目记忆与既有文档按号引用 `AGENTS.md`，所以编号不要重排、不要复用已废弃的号。
+- **主节号（§0–§31）与 `AGENTS.md` 保持一致**（细节文档头部注明了来源小节）。项目记忆与既有文档按号引用 `AGENTS.md`，所以编号不要重排、不要复用已废弃的号。
 - 早期下沉的 17 个编号子标题只存在于细节文档（§1.5.1–1.5.5、§13.1–13.3、§14.1–14.3、§15.1–15.2、§17.1–17.4 等）；按 `§13.2` 这类子号查找时请到对应细节文档。
 - **体积硬约束（2026-11-19 起）**：`AGENTS.md` 每次修改后必须统计字符数，`> 50,000` 必须把整节下沉到本目录、正文只留「不变式 + 指针」。2026-11-19 第二次压缩：64,012 → 约 46.8k 字符（以文末命令输出为准），§28 存储空间下沉为 `agents_details/storage_stats.md`。
 
@@ -26,8 +31,8 @@
 |------|-------------------|------|
 | `project_structure.md` | §1 | 完整目录职责、监控动画核心文件 |
 | `runtime_data_paths.md` | §1.5 | 路径解析、Host 数据路径、日志轮转、数据迁移、个人指令拦截 |
-| `commands.md` | §2 | 各形态启动说明、headless 额外路由、Python 解释器探测、桌面壳打包链路 |
-| `testing.md` | §3 | 具体冒烟用例、CLI 最小验证、pytest/unittest 执行细节 |
+| `commands.md` | §2 | Host Web、headless、CLI 与桌面端的启动和打包 |
+| `testing.md` | §3 | Rust、Node、前端和 CLI 的验证入口及历史测试说明 |
 | `android_release.md` | —（Docker 版本） | Android 发布联动完整步骤；随 Docker fork 维护，主仓 §8 已改为 Host 范围 |
 | `permission_and_sandbox.md` | §10 / §10.7 / §10.8 | 权限模式四档、执行环境、路径授权语义、审核智能体配置、各平台沙箱实现细节与实测记录 |
 | `work_mode.md` | §10.6 | 运行模式三档语义与完整实现清单 |
@@ -43,6 +48,8 @@
 | `linux_host_sandbox.md` | §20 | Linux 沙箱助手、身份核验、文件根、网络回收与验证证据 |
 | `host_password.md` | §21 | Host 网页密码存储、认证、桌面豁免与回归 |
 | `api_costs.md` | §22 | 主/子费用账本、价格捕获、币种与等待态 |
+| [目标模式](agents_details/goal_mode.md) | §25 | 目标身份、编辑、暂停与续接 |
+| [MCP 运行态](agents_details/mcp_runtime_scope.md) | §15、文档地图 | 会话与子智能体的 MCP 可用范围 |
 | `usage_stats.md` | §26 | 用量统计页口径、派生缓存与来源归集 |
 | `storage_stats.md` | §28 | 存储空间统计范围、8 类归桶、缓存刷新与两类清理 |
 | `skills_search.md` | §29 | 技能只注入名称、search_skills 检索范围与评分、注册清单 |
@@ -60,6 +67,17 @@
 |------|------|---------|
 | `runtime_contract.md` | RuntimeContext 三层模型 + RuntimeService 契约 | `AGENTS.md` §1 |
 | `execution_contract.md` | 公共文件／进程／终端后端、所有权与 Remote 剩余边界 | `AGENTS.md` §1、文档地图 |
+| [Astrion Remote](astrion_remote.md) | Relay 部署、设备配对与远程访问 | 文档地图 |
+| [桌面导航](desktop_navigation.md) / [多视图](desktop_multi_view.md) | 标签命令、布局与窗口所有权 | 文档地图 |
+| [定时任务](scheduled_tasks.md) | 计划配置、触发、运行与恢复 | 文档地图 |
+| [桌面更新策略](desktop_update_policy.md) / [Windows Electron](windows_electron.md) | 启动门槛、打包与更新 | 文档地图、§2 |
+| [桌面内置浏览器](native_browser.md) | 浏览器作用域、资料与桌面桥 | 文档地图 |
+| [思考摘要](thinking_summaries.md) | 摘要生成、存储与显示契约 | 文档地图 |
+| [项目 Git](project_git.md) | 提交和 diff 查询、自动评审 | `AGENTS.md` §23 |
+| [Chat 模式](chat_mode.md) | Chat 会话与消息树 | 文档地图 |
+| [对话迁移](conversation_transfer.md) | 跨工作区迁移与离线导入导出 | 文档地图 |
+| [私有项目记忆](workspace_memory.md) | 快照、路径授权与项目记忆迁移 | `AGENTS.md` §1.5、文档地图 |
+| [系统提示词快照](system_prompt_snapshot.md) | 冻结、旧对话迁移与压缩失效 | `AGENTS.md` §4、文档地图 |
 | `git_worktree.md` | 对话工作树、执行根、主子同步、新对话预选及验证范围 | `AGENTS.md` §27、文档地图 |
 | `actor_versioning.md` | 主子版本点、执行根归属、回溯预检及 HTTP 契约 | `AGENTS.md` §31、文档地图 |
 | `providers_api.md` | 提供商后端 API 契约 | `AGENTS.md` §15 |

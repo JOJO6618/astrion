@@ -1,6 +1,6 @@
 # 设置页与提供商体系（完整）
 
-> 本文由 `AGENTS.md` §15 小节**原样下沉**而来（2026-10-08 压缩 AGENTS.md 时导出，内容未改写）。
+> 对应 `AGENTS.md` §15，初版从 2026-10-08 的规范拆出，后续随实现更新。
 > 用途：`AGENTS.md` 只保留硬约束与「改代码必须知道」，机制细节、历史沿革、逐条清单在此查阅。
 > 若与代码冲突，一律以代码为准，并回来同步本文与 `AGENTS.md`。
 
@@ -32,10 +32,10 @@
 
 **硬约束（改代码必须知道）**：
 
-1. **目录与存储**：`config/providers_catalog.json`（28 条静态目录：id/name/base_url/icon/auth/protocol_note/key_url + 2026-09-25 新增 modelsdev_key/protocol_map/protocol_source + 2026-09-26 新增 static_models；**双站拆分原则=一个 base_url 一条目**，如 minimax-cn/minimax-global、zhipu-cn/zhipu-global；**编程订阅套餐条目**（badge=「编程订阅」，如 kimi-code-cn、glm-coding-cn、bailian-coding、volcengine-coding）与按量条目并列，套餐 Key 与按量 Key 不通用；`static_models`=可选静态模型清单，仅当 GET /models 失败或为空时由 `provider_manager._static_models_fallback` 回退使用——部分套餐端点官方不提供模型列表，在线发现永远优先）；凭证存 `<DATA_DIR>/providers.json`（0600 原子写，**不纳入 git**）；`modules/provider_manager.py` 是唯一权威（catalog 合并连接状态 / connect / refresh / disconnect / parse_models_payload）。
-2. **协议支持 = Chat Completions + Responses 双协议（2026-09-25 泛化）**：`/models` 不标注协议，裁决走混合策略——catalog 静态 `protocol_map`（最高优先）→ models.dev `npm` 字段（`protocol_source="models.dev"` 门控，裁决唯一权威 `modules/modelsdev_registry.py::resolve_protocol`）→ 默认 chat；Responses 请求统一走通用层 `utils/api_client/responses/`（translate.py 纯协议转换 + mixin.py `chat_responses` 编排，bearer / codex_oauth 双 auth），按加密 reasoning 处理（无策略配置）。Anthropic Messages / Google 原生协议**不做适配**：模型正常注册显示，`chat()` 按 `api_protocol` 明确报错，配置页 tooltip 提示（catalog() 输出 `unsupported_protocol_count`）。`_fetch_models` 在 fetch 层剔除非聊天模型（embedding/tts 等），**解析层 `parse_models_payload` 保持纯净**（兼容 `{data:[]}` / 裸数组 / `{models:[]}` 三种形状）——过滤逻辑不要下沉到解析层。
+1. **目录与存储**：`config/providers_catalog.json`（28 条静态目录：id/name/base_url/icon/auth/protocol_note/key_url + 2026-09-25 新增 modelsdev_key/protocol_map/protocol_source + 2026-09-26 新增 static_models；**双站拆分原则=一个 base_url 一条目**，如 minimax-cn/minimax-global、zhipu-cn/zhipu-global；**编程订阅套餐条目**（badge=「编程订阅」，如 kimi-code-cn、glm-coding-cn、bailian-coding、volcengine-coding）与按量条目并列，套餐 Key 与按量 Key 不通用；`static_models`=可选静态模型清单，仅当 GET /models 失败或为空时由 `provider_manager._static_models_fallback` 回退使用——部分套餐端点官方不提供模型列表，在线发现永远优先）；凭证存 `<DATA_DIR>/providers.json`（0600 原子写，**不纳入 git**）；现行目录、模型发现与存储见 `backend-rust/src/providers/{catalog,discovery,store}.rs`。
+2. **协议支持 = Chat Completions + Responses 双协议（2026-09-25 泛化）**：`/models` 不标注协议，裁决走混合策略——catalog 静态 `protocol_map`（最高优先）→ models.dev `npm` 字段（`protocol_source="models.dev"` 门控，Rust 实现见 `backend-rust/src/providers/modelsdev.rs`）→ 默认 chat；Responses 请求统一走通用层 `utils/api_client/responses/`（translate.py 纯协议转换 + mixin.py `chat_responses` 编排，bearer / codex_oauth 双 auth），按加密 reasoning 处理（无策略配置）。Anthropic Messages / Google 原生协议**不做适配**：模型正常注册显示，`chat()` 按 `api_protocol` 明确报错，配置页 tooltip 提示（catalog() 输出 `unsupported_protocol_count`）。`_fetch_models` 在 fetch 层剔除非聊天模型（embedding/tts 等），**解析层 `parse_models_payload` 保持纯净**（兼容 `{data:[]}` / 裸数组 / `{models:[]}` 三种形状）——过滤逻辑不要下沉到解析层。
 3. **注册表三路合并**：`get_registered_model_profiles()` = 手写 custom + provider 同步 + Codex；provider 模型 key = `{provider_id}/{model_id}`（codex 为 `openai-codex/{slug}`）、`provider_type="provider"` + `api_protocol` 字段（chat_completions/responses/anthropic_messages/google），chat 链路复用 chat_completions + `profile["headers"]` 经 `extra_headers_resolver` 链式合并；get_profiles() 同时用 models.dev enrich 四字段（思考支持/图片视频多模态/上下文窗口/最大输出），查不到回退原默认。
-4. **权限=管理员级**：`server/providers.py` 全部端点 `@api_login_required + @admin_api_required`；前端 SETTINGS_ADMIN_SECTIONS 含 providers；用户级 key 是后续预留方向（注册表全局单例，改动深，勿擅自做）。
+4. **权限=管理员级**：`backend-rust/src/providers.rs` 使用 `require_admin_session` 校验路由；前端 SETTINGS_ADMIN_SECTIONS 含 providers；用户级 key 是后续预留方向（注册表全局单例，改动深，勿擅自做）。
 5. **推理强度滑块绑思考能力（2026-09-25 用户拍板）**：`supports_reasoning_effort` 在所有路径统一跟随 `supports_thinking`——provider 同步（provider_manager.get_profiles）、手写 custom（model_profiles.py）、codex（codex/models.py 硬编码 True）三方一致；Responses 链路 effort 透传，chat 链路随请求体发 `reasoning_effort`。
 6. **custom_models.json UI 化**：`/api/custom-models` CRUD 直接读写部署目录 custom_models.json（存量手写条目自动出现在 UI「自定义」分组，`${ENV_VAR}` 引用原文保留可编辑）；`_sanitize_custom_model` 白名单校验，写入始终落 `DEPLOY_CONFIG_DIR`。
 6. **模型可见性=用户级**：`personalization.hidden_models`（后端只注册字段 + sanitize，**过滤在前端** stores/model.ts 做，所有选择器消费同一过滤后数据源）；与提供商管理（管理员级）是两条独立权限线，不要混。
