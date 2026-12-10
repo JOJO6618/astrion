@@ -4,8 +4,10 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import time
 from urllib.parse import urlencode
 
 HERE = Path(__file__).resolve().parent
@@ -43,19 +45,37 @@ def seed(data, workspace, binding):
     return path
 
 
+def migrate_fixture(base, browser):
+    endpoint = '/api/conversation-storage/migration'
+    request(base, endpoint, method='POST', headers=browser)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        report, _ = request(base, endpoint, headers=browser)
+        if not report['running']:
+            assert report['migrated'] == 1 and report['failed'] == 0, report
+            return
+        time.sleep(0.05)
+    raise AssertionError('Fixture conversation migration did not finish')
+
+
 def run():
     with fixture() as (root, env, data, alpha, beta):
+        git_executable = shutil.which('git')
+        assert git_executable, 'Git is required for the workspace view test'
+        env['PATH'] = os.pathsep.join((str(Path(git_executable).parent), env['PATH']))
+        (Path(env['HOME']) / '.gitconfig').write_text('[core]\n\tautocrlf = true\n', encoding='utf-8')
         git(alpha, 'init', '-b', 'main')
         # A bare repository has no checkout and stops Git from finding the enclosing test checkout.
         git(beta, 'init', '--bare')
-        (alpha / 'first.txt').write_text(file_contents(), encoding='utf-8')
-        (alpha / 'other name.txt').write_text(file_contents(), encoding='utf-8')
+        for name in ('first.txt', 'other name.txt', 'line endings.txt'):
+            (alpha / name).write_text(file_contents(), encoding='utf-8', newline='\n')
         git(alpha, 'add', '-A')
         git(alpha, 'commit', '-m', 'Baseline')
-        (alpha / 'first.txt').write_text(file_contents((8, 'staged')), encoding='utf-8')
+        (alpha / 'line endings.txt').write_text(file_contents(), encoding='utf-8', newline='\r\n')
+        (alpha / 'first.txt').write_text(file_contents((8, 'staged')), encoding='utf-8', newline='\n')
         git(alpha, 'add', 'first.txt')
-        (alpha / 'first.txt').write_text(file_contents((8, 'staged'), (20, 'unstaged')), encoding='utf-8')
-        (alpha / 'other name.txt').write_text(file_contents((15, 'another file')), encoding='utf-8')
+        (alpha / 'first.txt').write_text(file_contents((8, 'staged'), (20, 'unstaged')), encoding='utf-8', newline='\r\n')
+        (alpha / 'other name.txt').write_text(file_contents((15, 'another file')), encoding='utf-8', newline='\n')
         (alpha / 'untracked.txt').write_text('leave untracked\n', encoding='utf-8')
         linked = root / 'linked'
         git(alpha, 'worktree', 'add', '--detach', str(linked), 'HEAD')
@@ -72,6 +92,7 @@ def run():
 
         with listener(root, env) as base:
             browser = login(base)
+            migrate_fixture(base, browser)
             bearer = {'Authorization': 'Bearer ' + (data / 'host_api_token').read_text().strip()}
             request(base, '/api/host/workspaces', headers=bearer)
             for path in (SUMMARY, DIFF):
@@ -97,6 +118,12 @@ def run():
             assert empty['data'] == {'has_git': False, 'files': []}, empty
             preferred, _ = request(base, SUMMARY + '?workspace_id=alpha', headers={**browser, 'X-Astrion-Workspace-Id': 'beta'}, payload={'workspace_id': 'absent'})
             assert preferred == summary, preferred
+
+            git(alpha, 'config', '--local', 'core.autocrlf', 'false')
+            raw_diff, _ = request(base, DIFF, headers=browser)
+            assert any(file['path'] == 'line endings.txt' for file in raw_diff['data']['files']), raw_diff
+            git(alpha, 'config', '--local', '--unset', 'core.autocrlf')
+
             request(base, SUMMARY + f'?workspace_id=beta&conversation_id={CID}', headers=browser, status=400)
             linked_summary, _ = request(base, SUMMARY + f'?conversation_id={CID}', headers=browser)
             assert linked_summary['data']['project_path'] == str(linked), linked_summary
