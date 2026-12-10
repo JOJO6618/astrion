@@ -41,7 +41,7 @@ async fn asta_reset_preserves_frozen_prompt_until_full_reset_and_reopens_with_we
     let adapter = RuntimeScheduleAdapter::new(runtime.clone(), WorkspaceOption { id: "default".into(), label: "Default".into() }, &fixture.project, fixture.catalog(), None).unwrap();
     let schedules = ScheduleService::open(&fixture.data, Arc::new(adapter)).unwrap();
     runtime.set_schedule_service(&schedules);
-    service.configure(&json!({"enabled":true,"model":"fixture","notifications":false,"name":"Independent Asta name","appearance":{"material":"clay"}})).unwrap();
+    service.configure(&json!({"enabled":true,"model":"fixture","sub_agent_model_low":"fixture","notifications":false,"name":"Independent Asta name","appearance":{"material":"clay"}})).unwrap();
     let original = service.state().unwrap().conversation_id.clone();
     service.flush().unwrap();
     wait_for(&service, &requests, 1, false).await;
