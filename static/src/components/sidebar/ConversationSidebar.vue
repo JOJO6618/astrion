@@ -154,42 +154,62 @@
         </button>
       </div>
 
-      <div v-if="pinnedRows.length" class="conversation-list conversation-pinned-list">
-        <div
-          v-for="pin in pinnedRows"
-          :key="pin.key"
-          class="conversation-item"
-          :class="{ active: pin.conversation_id === currentConversationId && pin.workspace_id === flatWorkspaceId }"
-          @click="handleWorkspaceConversationClick(pin.conversation_id, pin.workspace_id)"
+      <template v-if="pinnedRows.length">
+        <button
+          type="button"
+          class="conversation-pinned-toggle"
+          :aria-expanded="pinnedExpanded"
+          :aria-controls="pinnedListId"
+          :inert="collapsed"
+          @click="togglePinnedConversations"
         >
-          <div
-            class="conversation-title"
-            role="button"
-            tabindex="0"
-            @keydown.enter.prevent="handleWorkspaceConversationClick(pin.conversation_id, pin.workspace_id)"
-            @keydown.space.prevent="handleWorkspaceConversationClick(pin.conversation_id, pin.workspace_id)"
-          >{{ pin.title }}</div>
-          <div class="conversation-action-wrap" @click.stop>
-            <button
-              type="button"
-              class="conversation-more-btn"
-              :class="{ 'conversation-more-btn--running': isConversationActive(pin.conversation_id) }"
-              :aria-label="$t('common.moreActions')"
-              :aria-description="isConversationActive(pin.conversation_id) ? $t('common.running') : undefined"
-              :aria-expanded="actionMenuPinnedRow && openActionMenuId === pin.conversation_id && actionMenuWorkspaceId === pin.workspace_id"
-              :data-action-trigger="pin.conversation_id"
-              @click="toggleActionMenu(pin.conversation_id, $event, pin.workspace_id)"
+          {{ $t('sidebar.pinnedConversations') }}
+          <UiIcon name="chevron-down" class="conversation-pinned-chevron" />
+        </button>
+        <div
+          :id="pinnedListId"
+          class="conversation-pinned-section"
+          :class="{ 'is-collapsed': !pinnedExpanded }"
+          :inert="collapsed || !pinnedExpanded"
+        >
+          <div class="conversation-list conversation-pinned-list">
+            <div
+              v-for="pin in pinnedRows"
+              :key="pin.key"
+              class="conversation-item"
+              :class="{ active: pin.conversation_id === currentConversationId && pin.workspace_id === flatWorkspaceId }"
+              @click="handleWorkspaceConversationClick(pin.conversation_id, pin.workspace_id)"
             >
-              <span
-                v-if="isConversationActive(pin.conversation_id)"
-                class="conversation-running-loader"
-                aria-hidden="true"
-              ></span>
-              <span class="conversation-more-icon" aria-hidden="true"></span>
-            </button>
+              <div
+                class="conversation-title"
+                role="button"
+                tabindex="0"
+                @keydown.enter.prevent="handleWorkspaceConversationClick(pin.conversation_id, pin.workspace_id)"
+                @keydown.space.prevent="handleWorkspaceConversationClick(pin.conversation_id, pin.workspace_id)"
+              >{{ pin.title }}</div>
+              <div class="conversation-action-wrap" @click.stop>
+                <button
+                  type="button"
+                  class="conversation-more-btn"
+                  :class="{ 'conversation-more-btn--running': isConversationActive(pin.conversation_id) }"
+                  :aria-label="$t('common.moreActions')"
+                  :aria-description="isConversationActive(pin.conversation_id) ? $t('common.running') : undefined"
+                  :aria-expanded="actionMenuPinnedRow && openActionMenuId === pin.conversation_id && actionMenuWorkspaceId === pin.workspace_id"
+                  :data-action-trigger="pin.conversation_id"
+                  @click="toggleActionMenu(pin.conversation_id, $event, pin.workspace_id)"
+                >
+                  <span
+                    v-if="isConversationActive(pin.conversation_id)"
+                    class="conversation-running-loader"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="conversation-more-icon" aria-hidden="true"></span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
+      </template>
 
       <div class="conversation-search">
         <label class="search-input-wrap">
@@ -1129,7 +1149,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'ConversationSidebar' });
 
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { browserLocation } from '@/utils/browserLocation';
 import { storeToRefs } from 'pinia';
 import { t } from '@/locales';
@@ -1144,6 +1164,7 @@ import { iconSrcStyle } from '@/utils/icons';
 import { openExternal } from '@/utils/openExternal';
 import { isDesktopShell } from '@/utils/desktopPlatform';
 import ModeSwitcher from '@/components/chat-mode/ModeSwitcher.vue';
+import UiIcon from '@/components/ui/UiIcon.vue';
 import UiMenu, { type UiMenuItem } from '@/components/ui/UiMenu.vue';
 import { usePinnedConversations, type PinnedConversation } from './pinnedConversation';
 import WorkspaceSwitcher from './WorkspaceSwitcher.vue';
@@ -1632,6 +1653,8 @@ const findPinnedTitle = ({ workspace_id, conversation_id }: PinnedConversation) 
     )?.conversation_title;
 };
 const { pinnedRows, isPinned, togglePin } = usePinnedConversations(() => !!props.chatMode, findPinnedTitle);
+const pinnedExpanded = ref(true);
+const pinnedListId = useId();
 const displayConversations = computed(() =>
   searchActive.value ? searchResults.value : conversations.value.filter((conv) => !isPinned(flatWorkspaceId.value, conv.id))
 );
@@ -1709,6 +1732,10 @@ const runningActionMenuOpen = computed(
   () => openActionMenuId.value !== null && isConversationActive(openActionMenuId.value)
 );
 const actionMenuPinnedRow = computed(() => !!actionMenuTrigger.value?.closest('.conversation-pinned-list'));
+function togglePinnedConversations() {
+  if (pinnedExpanded.value && actionMenuPinnedRow.value) closeSharedActionMenu(false);
+  pinnedExpanded.value = !pinnedExpanded.value;
+}
 const sharedActionMenuOpen = computed(() =>
   openActionMenuId.value !== null && (runningActionMenuOpen.value || actionMenuPinnedRow.value)
 );
