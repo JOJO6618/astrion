@@ -31,6 +31,7 @@ const props = withDefaults(
     alignEnd?: boolean;
     /** 宽度下限；默认操作菜单 165、选项菜单 205，带次文字的选项菜单 280。 */
     minWidth?: number;
+    matchAnchorWidth?: boolean;
   }>(),
   { anchor: null, value: undefined, actions: false, label: '', alignEnd: false, minWidth: 0 }
 );
@@ -61,6 +62,7 @@ function choose(item: UiMenuItem) {
     :role="actions ? 'menu' : 'listbox'"
     :label="label"
     :min-width="width"
+    :match-anchor-width="matchAnchorWidth"
     :align-end="alignEnd"
     @close="emit('close', $event)"
   >

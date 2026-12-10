@@ -62,6 +62,7 @@ import {
   type TransferDestination,
   type TransferScope
 } from '@/utils/conversationTransfer';
+import { usePersonalizationStore } from '@/stores/personalization';
 
 const props = defineProps<{
   chatMode?: boolean;
@@ -195,6 +196,12 @@ async function submit() {
           body: JSON.stringify({ target_workspace_id: target.value, operation_id: operationId })
         }
       );
+      if (sourceScope.workspaceId && destination.workspace_id) {
+        usePersonalizationStore().replacePinnedConversation(sourceScope.workspaceId, conversationId, {
+          workspace_id: destination.workspace_id,
+          conversation_id: destination.conversation_id
+        });
+      }
     }
     if (!alive || generation !== requestGeneration) return;
     if (!props.chatMode) {

@@ -1,4 +1,5 @@
 .desktop-sidebar-rail {
+  --sidebar-control-padding: 6px;
   --sidebar-viewport: calc(100dvh - 46px);
   --sidebar-float-inset: 4px;
   align-self: flex-start;
@@ -17,7 +18,7 @@
 }
 
 .conversation-sidebar--desktop.collapsed,
-.desktop-sidebar-rail.is-narrow .conversation-sidebar--desktop {
+.desktop-sidebar-rail.is-floating-layout .conversation-sidebar--desktop {
   width: var(--conversation-collapsed-width);
 }
 
@@ -28,7 +29,7 @@
   flex-direction: column;
   width: var(--conversation-collapsed-width);
   height: 100%;
-  padding: var(--conversation-header-top-gap) 6px 10px;
+  padding: var(--conversation-header-top-gap) var(--sidebar-control-padding) 10px;
   background: inherit;
 }
 
@@ -37,6 +38,18 @@
   align-items: center;
   height: var(--conversation-header-height);
   margin-bottom: var(--conversation-header-bottom-gap);
+}
+
+.desktop-sidebar-rail.is-floating-open .conversation-sidebar-control-header {
+  position: relative;
+}
+
+.desktop-sidebar-rail.is-floating-open .conversation-sidebar-control-header::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 100%;
+  width: calc(var(--sidebar-control-padding) + var(--sidebar-float-inset));
 }
 
 .conversation-sidebar--desktop .conversation-sidebar-control-header .conversation-sidebar-toggle {
@@ -76,7 +89,7 @@
 
 // Keep the width reveal while showing the panel contents at full opacity on open.
 .conversation-sidebar--desktop:not(.collapsed) .conversation-sidebar-inner
-  :is(.conversation-sidebar-mode, .sidebar-nav-label, .conversation-search, .conversation-list, .conversation-type-switch) {
+  :is(.sidebar-nav-label, .conversation-search, .conversation-list, .conversation-type-switch) {
   transition: none;
 }
 
@@ -84,12 +97,12 @@
   pointer-events: none;
 }
 
-.desktop-sidebar-rail.is-narrow .conversation-sidebar--desktop {
+.desktop-sidebar-rail.is-floating-layout .conversation-sidebar--desktop {
   overflow: visible;
   transition: none;
 }
 
-.desktop-sidebar-rail.is-narrow .conversation-sidebar-inner {
+.desktop-sidebar-rail.is-floating-layout .conversation-sidebar-inner {
   inset: var(--sidebar-float-inset) auto var(--sidebar-float-inset)
     calc(var(--conversation-collapsed-width) + var(--sidebar-float-inset));
   max-width: calc(100vw - var(--conversation-collapsed-width) - 2 * var(--sidebar-float-inset));
@@ -97,15 +110,14 @@
   border-radius: calc(var(--desktop-content-radius) - var(--sidebar-float-inset));
   background: var(--popover-surface);
   box-shadow: var(--popover-shadow);
+  transition: opacity 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.desktop-sidebar-rail.is-narrow .collapsed .conversation-sidebar-inner {
+.desktop-sidebar-rail.is-floating-layout .collapsed .conversation-sidebar-inner {
   opacity: 0;
   visibility: hidden;
-  transform: translateX(-4px);
   transition:
     opacity 100ms ease,
-    transform 100ms ease,
     visibility 0s 100ms;
 }
 
@@ -116,7 +128,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .conversation-sidebar.conversation-sidebar--desktop,
-  .desktop-sidebar-rail.is-narrow .collapsed .conversation-sidebar-inner {
+  .desktop-sidebar-rail.is-floating-layout .conversation-sidebar-inner,
+  .desktop-sidebar-rail.is-floating-layout .collapsed .conversation-sidebar-inner {
     transition: none;
   }
 }

@@ -267,7 +267,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <main ref="shell" class="asta-shell" :class="{ 'is-welcoming': welcoming, 'is-welcome-ready': welcomeReady, 'is-welcome-hopping': welcomePhase === 'leaving' }" :data-follow-state="pinned ? 'locked' : 'escaped'" @dragover.prevent @drop.prevent.stop="dropped">
+  <main v-desktop-conversation-layout ref="shell" class="asta-shell" :class="{ 'is-welcoming': welcoming, 'is-welcome-ready': welcomeReady, 'is-welcome-hopping': welcomePhase === 'leaving' }" :data-follow-state="pinned ? 'locked' : 'escaped'" @dragover.prevent @drop.prevent.stop="dropped">
     <div ref="scroller" class="asta-scroll messages-area" :inert="welcoming" @scroll.passive="scroll" tabindex="0">
       <div ref="flow" class="asta-flow">
         <div ref="historyHead" class="asta-history-head"><button v-if="asta.more" type="button" :disabled="asta.loadingHistory" @click="older">{{ asta.loadingHistory ? $t('asta.loading') : $t('asta.older') }}</button></div>

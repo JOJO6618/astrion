@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { debugLog } from '../common';
 import { t } from '@/locales';
+import { usePersonalizationStore } from '@/stores/personalization';
 import './shared';
 import { currentConversationSession } from './session';
 import { useConversationTabsStore } from '../../../stores/conversationTabs';
@@ -50,6 +51,7 @@ export const actionMethods = {
     this.logMessageState('deleteConversation:start', { conversationId });
 
     try {
+      const pinnedWorkspaceId = workspaceId || this.currentHostWorkspaceId || 'default';
       const deleteUrl = workspaceId
         ? `/api/conversations/${conversationId}?workspace_id=${encodeURIComponent(workspaceId)}`
         : `/api/conversations/${conversationId}`;
@@ -60,6 +62,7 @@ export const actionMethods = {
       const result = await response.json();
 
       if (result.success) {
+        usePersonalizationStore().replacePinnedConversation(pinnedWorkspaceId, conversationId);
         debugLog('对话删除成功');
 
         const tabs = useConversationTabsStore();

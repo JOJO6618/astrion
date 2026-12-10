@@ -12,7 +12,7 @@
     >
       <div class="conversation-sidebar-header">
         <div class="conversation-sidebar-mode" :inert="collapsed" :aria-hidden="collapsed">
-          <ModeSwitcher v-if="!collapsed" :mode="chatMode ? 'chat' : 'agent'" />
+          <ModeSwitcher :collapsed="collapsed" :mode="chatMode ? 'chat' : 'agent'" />
         </div>
         <Teleport to="#desktop-sidebar-toggle" :disabled="!desktopRail" :defer="desktopRail">
           <button
@@ -25,6 +25,7 @@
             :aria-controls="desktopRail ? 'desktop-conversation-panel' : undefined"
             data-tutorial="conversation-menu"
             @click="$emit('toggle')"
+            @pointerenter="desktopRail && $emit('toggle-pointer-enter', $event)"
           >
             <span
               class="icon"
@@ -42,11 +43,10 @@
           @click="$emit('create')"
         >
           <span class="sidebar-nav-icon" data-tutorial="quick-new-conversation" aria-hidden="true">
-            <span class="icon" :style="iconSrcStyle('pencil')"></span>
+            <span class="icon" :style="iconSrcStyle('newConversation')"></span>
           </span>
           <span class="sidebar-nav-label">{{ $t('sidebar.newConversation') }}</span>
         </button>
-        <div v-if="desktopRail" id="desktop-sidebar-panel-actions" class="conversation-primary-actions"></div>
 
         <Teleport to="#desktop-sidebar-links" :disabled="!desktopRail" :defer="desktopRail">
           <button
@@ -80,22 +80,6 @@
             </span>
             <span class="sidebar-nav-label">{{ $t('sidebar.workflows') }}</span>
           </button>
-
-          <Teleport to="#desktop-sidebar-panel-actions" :disabled="!desktopRail" :defer="desktopRail">
-            <button
-              v-if="desktopRail || !chatMode"
-              type="button"
-              class="sidebar-nav-row"
-              :class="{ active: astaActive }"
-              :aria-current="astaActive ? 'page' : undefined"
-              @click="$emit('open-asta')"
-            >
-              <span class="sidebar-nav-icon" aria-hidden="true">
-                <span class="icon" :style="iconSrcStyle('asta')"></span>
-              </span>
-              <span class="sidebar-nav-label">{{ $t('asta.title') }}</span>
-            </button>
-          </Teleport>
 
           <button
             v-if="desktopRail || !chatMode"
@@ -153,6 +137,58 @@
           </span>
           <span class="sidebar-nav-label">{{ $t('appCore.refreshPage') }}</span>
         </button>
+      </div>
+
+      <div v-if="desktopRail || !chatMode" class="conversation-primary-actions">
+        <button
+          type="button"
+          class="sidebar-nav-row"
+          :class="{ active: astaActive }"
+          :aria-current="astaActive ? 'page' : undefined"
+          @click="$emit('open-asta')"
+        >
+          <span class="sidebar-nav-icon" aria-hidden="true">
+            <span class="icon" :style="iconSrcStyle('asta')"></span>
+          </span>
+          <span class="sidebar-nav-label">{{ $t('asta.title') }}</span>
+        </button>
+      </div>
+
+      <div v-if="pinnedRows.length" class="conversation-list conversation-pinned-list">
+        <div
+          v-for="pin in pinnedRows"
+          :key="pin.key"
+          class="conversation-item"
+          :class="{ active: pin.conversation_id === currentConversationId && pin.workspace_id === flatWorkspaceId }"
+          @click="handleWorkspaceConversationClick(pin.conversation_id, pin.workspace_id)"
+        >
+          <div
+            class="conversation-title"
+            role="button"
+            tabindex="0"
+            @keydown.enter.prevent="handleWorkspaceConversationClick(pin.conversation_id, pin.workspace_id)"
+            @keydown.space.prevent="handleWorkspaceConversationClick(pin.conversation_id, pin.workspace_id)"
+          >{{ pin.title }}</div>
+          <div class="conversation-action-wrap" @click.stop>
+            <button
+              type="button"
+              class="conversation-more-btn"
+              :class="{ 'conversation-more-btn--running': isConversationActive(pin.conversation_id) }"
+              :aria-label="$t('common.moreActions')"
+              :aria-description="isConversationActive(pin.conversation_id) ? $t('common.running') : undefined"
+              :aria-expanded="actionMenuPinnedRow && openActionMenuId === pin.conversation_id && actionMenuWorkspaceId === pin.workspace_id"
+              :data-action-trigger="pin.conversation_id"
+              @click="toggleActionMenu(pin.conversation_id, $event, pin.workspace_id)"
+            >
+              <span
+                v-if="isConversationActive(pin.conversation_id)"
+                class="conversation-running-loader"
+                aria-hidden="true"
+              ></span>
+              <span class="conversation-more-icon" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
       </div>
 
       <div class="conversation-search">
@@ -216,7 +252,7 @@
                 :aria-label="$t('common.moreActions')"
                 :aria-description="$t('common.running')"
                 :aria-expanded="openActionMenuId === task.conversation_id"
-                @click="toggleActionMenu(task.conversation_id, $event)"
+                @click="toggleActionMenu(task.conversation_id, $event, String(task.workspace_id || ''))"
               >
                 <span class="conversation-running-loader" aria-hidden="true"></span>
                 <span class="conversation-more-icon" aria-hidden="true"></span>
@@ -290,7 +326,7 @@
                     >
                       <span
                         class="icon icon-sm"
-                        :style="iconStyle('pencil')"
+                        :style="iconSrcStyle('newConversation')"
                         aria-hidden="true"
                       ></span>
                     </button>
@@ -353,7 +389,8 @@
                   <div class="workspace-group-children-inner">
                     <div
                       v-if="
-                        !getWorkspaceGroup(String(ws.workspace_id || ''))?.conversations?.length
+                        !getWorkspaceVisibleAndBufferConversations(String(ws.workspace_id || '')).length &&
+                        !getWorkspaceHasMore(String(ws.workspace_id || ''))
                       "
                       class="workspace-no-conversations"
                     >
@@ -426,7 +463,7 @@
                                 "
                                 :data-action-trigger="conv.id"
                                 :aria-expanded="openActionMenuId === conv.id"
-                                @click="toggleActionMenu(conv.id, $event)"
+                                @click="toggleActionMenu(conv.id, $event, String(ws.workspace_id || ''))"
                               >
                                 <span
                                   v-if="isConversationActive(conv.id)"
@@ -441,6 +478,10 @@
                                     v-if="shouldShowActionMenu(conv.id)"
                                     class="conversation-actions-menu conversation-actions-menu--fixed"
                                   >
+                                    <button :disabled="!personalizationStore.loaded" type="button" @click="handlePinAction">
+                                      <span class="icon icon-sm" :style="iconSrcStyle('pin')" aria-hidden="true"></span>
+                                      <span>{{ pinActionLabel }}</span>
+                                    </button>
                                     <button
                                       type="button"
                                       @click="
@@ -605,7 +646,7 @@
                             "
                             :data-action-trigger="conv.id"
                             :aria-expanded="openActionMenuId === conv.id"
-                            @click="toggleActionMenu(conv.id, $event)"
+                            @click="toggleActionMenu(conv.id, $event, group.workspace_id)"
                           >
                             <span
                               v-if="isConversationActive(conv.id)"
@@ -620,6 +661,10 @@
                                 v-if="shouldShowActionMenu(conv.id)"
                                 class="conversation-actions-menu conversation-actions-menu--fixed"
                               >
+                                <button :disabled="!personalizationStore.loaded" type="button" @click="handlePinAction">
+                                  <span class="icon icon-sm" :style="iconSrcStyle('pin')" aria-hidden="true"></span>
+                                  <span>{{ pinActionLabel }}</span>
+                                </button>
                                 <button
                                   type="button"
                                   @click="
@@ -707,7 +752,7 @@
               {{ $t('sidebar.loading') }}
             </div>
             <div
-              v-else-if="!displayConversations.length && !loading && !isDeletingConversation"
+              v-else-if="!displayConversations.length && !loading && !isDeletingConversation && (searchActive || !pinnedRows.length)"
               class="no-conversations"
             >
               {{
@@ -780,6 +825,10 @@
                         v-if="shouldShowActionMenu(conv.id)"
                         class="conversation-actions-menu conversation-actions-menu--fixed"
                       >
+                        <button :disabled="!personalizationStore.loaded" type="button" @click="handlePinAction">
+                          <span class="icon icon-sm" :style="iconSrcStyle('pin')" aria-hidden="true"></span>
+                          <span>{{ pinActionLabel }}</span>
+                        </button>
                         <button
                           type="button"
                           @click="
@@ -1058,14 +1107,14 @@
       </Teleport>
     </div>
     <UiMenu
-      :open="runningActionMenuOpen"
+      :open="sharedActionMenuOpen"
       :anchor="actionMenuTrigger"
-      :items="[{ value: 'copy-id', label: $t('sidebar.copyId'), icon: 'hash' }]"
+      :items="sharedActionMenuItems"
       :label="$t('common.moreActions')"
       actions
       align-end
-      @select="copyConversationId(openActionMenuId)"
-      @close="closeRunningActionMenu"
+      @select="handleSharedAction"
+      @close="closeSharedActionMenu"
     />
     <ConversationTransferDialog
       ref="transferDialog"
@@ -1095,7 +1144,8 @@ import { iconSrcStyle } from '@/utils/icons';
 import { openExternal } from '@/utils/openExternal';
 import { isDesktopShell } from '@/utils/desktopPlatform';
 import ModeSwitcher from '@/components/chat-mode/ModeSwitcher.vue';
-import UiMenu from '@/components/ui/UiMenu.vue';
+import UiMenu, { type UiMenuItem } from '@/components/ui/UiMenu.vue';
+import { usePinnedConversations, type PinnedConversation } from './pinnedConversation';
 import WorkspaceSwitcher from './WorkspaceSwitcher.vue';
 import SoftwareUpdateDialog from './SoftwareUpdateDialog.vue';
 import ConversationTransferDialog from './ConversationTransferDialog.vue';
@@ -1162,6 +1212,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (event: 'toggle'): void;
+  (event: 'toggle-pointer-enter', pointer: PointerEvent): void;
   (event: 'toggle-browser'): void;
   (event: 'create'): void;
   (event: 'refresh'): void;
@@ -1334,6 +1385,7 @@ const toggleWorkspaceSwitcher = () => {
 };
 const openActionMenuId = ref<string | null>(null);
 const actionMenuTrigger = ref<HTMLElement | null>(null);
+const actionMenuWorkspaceId = ref('');
 /* 切换工作区重排期间为 true：禁用子对话 FLIP 位移与分组展开折叠过渡，
    使分组头与子对话全部瞬间移动（不影响新建/复制/删除动画） */
 const workspaceSwitchInstant = ref(false);
@@ -1351,12 +1403,15 @@ watch(renameWorkspaceId, async (id) => {
   }
 });
 
-const toggleActionMenu = (conversationId: string, event: MouseEvent) => {
-  actionMenuTrigger.value = event.currentTarget as HTMLElement;
-  openActionMenuId.value = openActionMenuId.value === conversationId ? null : conversationId;
+const toggleActionMenu = (conversationId: string, event: MouseEvent, workspaceId = flatWorkspaceId.value) => {
+  const trigger = event.currentTarget as HTMLElement;
+  const closing = openActionMenuId.value === conversationId && actionMenuTrigger.value === trigger;
+  actionMenuTrigger.value = trigger;
+  actionMenuWorkspaceId.value = workspaceId;
+  openActionMenuId.value = closing ? null : conversationId;
 };
 
-const closeRunningActionMenu = (restoreFocus: boolean) => {
+const closeSharedActionMenu = (restoreFocus: boolean) => {
   openActionMenuId.value = null;
   if (restoreFocus) actionMenuTrigger.value?.focus({ preventScroll: true });
 };
@@ -1376,7 +1431,7 @@ const positionActionMenu = (element: Element) => {
 const shouldShowActionMenu = (conversationId: string) => {
   return (
     openActionMenuId.value === conversationId &&
-    !isConversationActive(conversationId) &&
+    !sharedActionMenuOpen.value &&
     !isConversationCompleted(conversationId)
   );
 };
@@ -1391,7 +1446,7 @@ const lockLeaveItemPosition = (el: Element) => {
 };
 
 const closeActionMenuOutside = (event: MouseEvent) => {
-  if (!openActionMenuId.value || runningActionMenuOpen.value) return;
+  if (!openActionMenuId.value || sharedActionMenuOpen.value) return;
   const target = event.target;
   if (target instanceof Node && actionMenuTrigger.value?.contains(target)) return;
   if (target instanceof Element && target.closest('.conversation-actions-menu--fixed')) return;
@@ -1557,8 +1612,28 @@ const sortedWorkspaces = computed(() => {
   });
 });
 
+const sidebarTabs = useConversationTabsStore();
+const flatWorkspaceId = computed(() =>
+  props.chatMode ? '' : props.currentWorkspaceId || conversationStore.conversationCacheWorkspaceId || 'default'
+);
+const findPinnedTitle = ({ workspace_id, conversation_id }: PinnedConversation) => {
+  const matches = (item: { id: string }) => item.id === conversation_id;
+  const tab = sidebarTabs.tabs.find((item) =>
+    item.kind === 'conv' && item.workspaceId === workspace_id && item.conversationId === conversation_id
+  );
+  const group = conversationStore.workspaceGroups.find((item) => item.workspaceId === workspace_id);
+  const searchGroup = searchGroups.value.find((item) => item.workspace_id === workspace_id);
+  const local = workspace_id === flatWorkspaceId.value
+    ? conversations.value.find(matches)?.title || searchResults.value.find(matches)?.title
+    : undefined;
+  return tab?.title || local || group?.conversations.find(matches)?.title ||
+    searchGroup?.results.find(matches)?.title || props.runningTasks?.find((task) =>
+      String(task.workspace_id || '') === workspace_id && task.conversation_id === conversation_id
+    )?.conversation_title;
+};
+const { pinnedRows, isPinned, togglePin } = usePinnedConversations(() => !!props.chatMode, findPinnedTitle);
 const displayConversations = computed(() =>
-  searchActive.value ? searchResults.value : conversations.value
+  searchActive.value ? searchResults.value : conversations.value.filter((conv) => !isPinned(flatWorkspaceId.value, conv.id))
 );
 
 /* 跨工作区搜索结果：按与工作区分组列表一致的顺序排列（置顶 > 自定义顺序 > 名称） */
@@ -1590,6 +1665,7 @@ const runningTaskItems = computed(() =>
           task.task_id &&
           task.conversation_id &&
           task.conversation_id !== storeCurrentConversationId.value &&
+          !isPinned(String(task.workspace_id || ''), task.conversation_id) &&
           String(task.workspace_id || '') !== String(props.currentWorkspaceId || '')
       )
     : []
@@ -1632,9 +1708,59 @@ const isConversationActive = (conversationId: string) => {
 const runningActionMenuOpen = computed(
   () => openActionMenuId.value !== null && isConversationActive(openActionMenuId.value)
 );
+const actionMenuPinnedRow = computed(() => !!actionMenuTrigger.value?.closest('.conversation-pinned-list'));
+const sharedActionMenuOpen = computed(() =>
+  openActionMenuId.value !== null && (runningActionMenuOpen.value || actionMenuPinnedRow.value)
+);
+const pinActionLabel = computed(() => t(
+  openActionMenuId.value && isPinned(actionMenuWorkspaceId.value, openActionMenuId.value)
+    ? 'sidebar.unpinConversation'
+    : 'sidebar.pinConversation'
+));
+const sharedActionMenuItems = computed<UiMenuItem[]>(() => {
+  const pin = { value: 'pin', label: pinActionLabel.value, icon: 'pin', disabled: !personalizationStore.loaded };
+  const copyId = { value: 'copy-id', label: t('sidebar.copyId'), icon: 'hash' };
+  if (runningActionMenuOpen.value) return [pin, copyId];
+  return [
+    pin,
+    { value: 'duplicate', label: t('common.copy'), icon: 'copy' },
+    copyId,
+    { value: 'export', label: t('sidebar.exportConversation'), icon: 'save' },
+    ...(!props.chatMode ? [{
+      value: 'migrate',
+      label: t(props.workspaceKind === 'project' ? 'sidebar.migrateConversationProject' : 'sidebar.migrateConversation'),
+      icon: 'folder'
+    }] : []),
+    { value: 'delete', label: t('common.delete'), icon: 'trash', danger: true }
+  ];
+});
+
+async function handlePinAction() {
+  const conversationId = openActionMenuId.value;
+  if (!conversationId || !personalizationStore.loaded) return;
+  const workspaceId = actionMenuWorkspaceId.value;
+  closeSharedActionMenu(false);
+  const outcome = await togglePin(workspaceId, conversationId, findPinnedTitle({
+    workspace_id: workspaceId,
+    conversation_id: conversationId
+  }));
+  if (outcome && !outcome.ok) uiStore.pushToast({ type: 'error', message: outcome.error || t('stores.autoSaveFailed') });
+}
+
+function handleSharedAction(action: string) {
+  const id = openActionMenuId.value;
+  if (!id) return;
+  const workspaceId = actionMenuWorkspaceId.value;
+  if (action === 'pin') void handlePinAction();
+  if (action === 'copy-id') copyConversationId(id);
+  if (action === 'duplicate') emit('duplicate', id, workspaceId);
+  if (action === 'export') transferDialog.value?.startExport(id, workspaceId);
+  if (action === 'migrate') transferDialog.value?.openMigration(id, workspaceId);
+  if (action === 'delete') emit('delete', props.chatMode ? id : { id, workspaceId });
+}
 
 watch([openActionMenuId, runningActionMenuOpen], ([id, running], [previousId, wasRunning]) => {
-  if (id && id === previousId && running !== wasRunning) closeRunningActionMenu(false);
+  if (id && id === previousId && running !== wasRunning) closeSharedActionMenu(false);
 });
 
 watch(collapsed, (closed) => {
@@ -1644,7 +1770,7 @@ watch(collapsed, (closed) => {
 });
 
 watch([collapsed, searchActive, isGroupByWorkspaceActive, () => props.currentWorkspaceId], () => {
-  if (runningActionMenuOpen.value) closeRunningActionMenu(false);
+  if (openActionMenuId.value) closeSharedActionMenu(false);
 });
 
 const isConversationCompleted = (conversationId: string) =>
@@ -1662,13 +1788,13 @@ const getWorkspaceVisibleAndBufferConversations = (workspaceId: string) => {
   const group = getWorkspaceGroup(workspaceId);
   if (!group) return [];
   const end = group.visibleLimit + group.bufferLimit;
-  return group.conversations.slice(0, end);
+  return group.conversations.filter((conv) => !isPinned(workspaceId, conv.id)).slice(0, end);
 };
 
 const getWorkspaceHasMore = (workspaceId: string) => {
   const group = getWorkspaceGroup(workspaceId);
   if (!group) return false;
-  return group.hasMore || group.conversations.length > group.visibleLimit;
+  return group.hasMore || group.conversations.filter((conv) => !isPinned(workspaceId, conv.id)).length > group.visibleLimit;
 };
 
 const isWorkspaceExpanded = (workspaceId: string) => {

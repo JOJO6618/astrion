@@ -93,6 +93,7 @@
     "modify_history_enabled": true,
     "group_sidebar_by_workspace": false,
     "sidebar_pinned_workspaces": [],
+    "sidebar_pinned_conversations": [],
     "sidebar_workspace_order": [],
     "theme": "classic",
     "ui_locale": "zh-CN",

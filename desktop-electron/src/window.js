@@ -198,6 +198,12 @@ ipcMain.on('shell:sidebar-width', (event, width) => {
   if (!fromChrome(event) || !Number.isFinite(width)) return;
   if (views.setSidebarWidth(Math.round(width * event.sender.getZoomFactor()))) nativeBrowser?.resize();
 });
+ipcMain.on('shell:conversation-layout-report', (event, layout) => {
+  if (fromContentView(event)) views.reportConversationLayout(event.sender, layout);
+});
+ipcMain.on('shell:sidebar-layout-ready', (event) => {
+  if (fromChrome(event)) views.sendConversationLayout();
+});
 ipcMain.on('shell:chrome-overlay', (event, raised) => {
   if (fromChrome(event) && typeof raised === 'boolean') views.setChromeOverlay(raised);
 });

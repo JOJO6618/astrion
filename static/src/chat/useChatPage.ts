@@ -296,6 +296,7 @@ export function useChatPage() {
     if (confirmed)
       await run(async () => {
         await command(`/conversations/${id}`, {}, 'DELETE');
+        personalization.replacePinnedConversation('', id);
         if (chat.cid === id) await navigate('');
         await chat.list(conversations.searchQuery);
       });

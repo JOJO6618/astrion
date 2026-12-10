@@ -32,6 +32,8 @@ const subscribe = (channel, callback) => {
 };
 contextBridge.exposeInMainWorld('astrionShell', {
   setSidebarWidth: width => ipcRenderer.send('shell:sidebar-width', width),
+  sidebarLayoutReady: () => ipcRenderer.send('shell:sidebar-layout-ready'),
+  onConversationLayout: callback => subscribe('shell:conversation-layout', callback),
   setChromeOverlay: raised => ipcRenderer.send('shell:chrome-overlay', raised),
   toggleBrowserPanel: key => ipcRenderer.send('shell:browser-panel-toggle', key),
   browserPanels: () => ipcRenderer.invoke('shell:browser-panel-states'),

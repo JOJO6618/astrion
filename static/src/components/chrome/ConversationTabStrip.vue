@@ -11,10 +11,10 @@
       :aria-label="t('appUi.tabStripSettingsHint')"
       @click="onOpenSettings"
     >
-      <span class="settings-icon" :style="settingsIconStyle" aria-hidden="true"></span>
+      <span class="chrome-button-icon" :style="settingsIconStyle" aria-hidden="true"></span>
     </button>
     <button class="chrome-icon new-tab-btn" :aria-label="newTabHint" @click="onNewTab">
-      <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" /></svg>
+      <span class="chrome-button-icon" :style="newConversationIconStyle" aria-hidden="true"></span>
     </button>
     <button
       v-if="tabsStore.commandError || tabsStore.syncError"
@@ -51,12 +51,11 @@
           @auxclick="onTabAuxClick(tab, $event)"
         >
           <span
-            v-if="tab.kind === 'page' && tab.pageType !== 'asta'"
+            v-if="tab.kind === 'page'"
             class="tab-icon"
             :style="pageIconStyle(tab)"
             aria-hidden="true"
           ></span>
-          <AstaActor v-if="tab.pageType === 'asta' && asta.snapshot" class="asta-tab-portrait" :appearance="asta.snapshot.settings.appearance" portrait />
           <span v-if="statusOf(tab)" class="tab-status" :class="statusOf(tab)"></span>
           <span class="tab-title">{{ titleOf(tab) }}</span>
           <button
@@ -110,7 +109,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useAstaStore } from '@/stores/asta';
-import AstaActor from '@/components/asta/AstaActor.vue';
 import { t } from '@/locales';
 import { iconSrcStyle, type IconKey } from '@/utils/icons';
 import { isWindowsDesktopShell } from '@/utils/desktopPlatform';
@@ -132,6 +130,7 @@ let astaTimer: ReturnType<typeof setInterval> | undefined;
 function loadAsta() { if (tabsStore.tabs.some(tab => tab.pageType === 'asta')) void asta.load(); }
 const { activeKey } = storeToRefs(tabsStore);
 const settingsIconStyle = iconSrcStyle('settings');
+const newConversationIconStyle = iconSrcStyle('newConversation');
 const PAGE_ICONS: Record<string, IconKey> = {
   asta: 'asta',
   settings: 'settings',
@@ -587,18 +586,3 @@ onBeforeUnmount(() => {
   endDrag();
 });
 </script>
-
-<style scoped>
-.tab .asta-tab-portrait {
-  width: 22px;
-  height: 22px;
-  flex: none;
-}
-
-.tab .asta-tab-portrait :deep(img) {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-}
-</style>

@@ -25,6 +25,7 @@
         @duplicate="duplicateConversation"
       />
       <main
+        v-desktop-conversation-layout
         class="chat-container"
         :class="{ 'chat-container--mobile': isMobile, 'has-title-ribbon': !isMobile }"
         :style="containerStyle"

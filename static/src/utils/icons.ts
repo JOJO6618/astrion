@@ -1,8 +1,8 @@
 /**
  * 通用图标注册表（唯一入口）。
  *
- * `static/icons/*.svg`（不含 providers/ 子目录）在构建期整体内嵌进 JS，模块加载时
- * 向 <head> 注入一份 `:root { --svg-<文件名>: url("data:…") }`，各处图标只引用
+ * `static/icons/*.svg`（不含 providers/ 子目录）与 Asta 共用的 Astrion 头像在构建期内嵌进 JS。
+ * 模块加载时向 <head> 注入一份 `:root { --svg-<图标名>: url("data:…") }`，各处图标只引用
  * 这些变量——图标随主脚本同时就绪，不再按需走网络请求，避免进入页面后晚出现。
  *
  * 渲染方式统一为 mask + `background: currentColor`（颜色随文字/主题）：
@@ -14,7 +14,7 @@
  * 新增图标：把 svg 放进 `static/icons/` 即可被内嵌；需要驼峰别名再补到 ICONS。
  * 禁止在代码里再写 `/static/icons/xxx.svg` 地址（提供商 logo 除外）。
  */
-const RAW_SVGS = import.meta.glob('../../icons/*.svg', {
+const RAW_SVGS = import.meta.glob(['../../icons/*.svg', '../../astrion-avatar.svg'], {
   query: '?raw',
   import: 'default',
   eager: true
@@ -23,7 +23,14 @@ const RAW_SVGS = import.meta.glob('../../icons/*.svg', {
 const SVG_DATA: Record<string, string> = {};
 for (const [path, svg] of Object.entries(RAW_SVGS)) {
   const stem = path.slice(path.lastIndexOf('/') + 1, -'.svg'.length);
-  SVG_DATA[stem] = `url("data:image/svg+xml,${encodeURIComponent(svg.trim())}")`;
+  const isAsta = stem === 'astrion-avatar';
+  const icon = isAsta
+    ? svg
+        .replace(/viewBox="[^"]+"/, 'viewBox="6 2 188 188"')
+        .replace('</svg>', '<style>.sa-frame{stroke-width:15.5}.sa-eye{stroke-width:14}</style></svg>')
+    : svg;
+  // Use the avatar paths, with a tighter crop and a 1.5px frame stroke at 18px.
+  SVG_DATA[isAsta ? 'asta' : stem] = `url("data:image/svg+xml,${encodeURIComponent(icon.trim())}")`;
 }
 
 const STYLE_ELEMENT_ID = 'astrion-icon-vars';
@@ -112,6 +119,8 @@ const ICON_FILES = Object.freeze({
   panelLeft: 'panel-left',
   panelRight: 'panel-right',
   pencil: 'pencil',
+  newConversation: 'square-pen',
+  pin: 'pin',
   play: 'play',
   popOut: 'square-arrow-out-up-right',
   plus: 'plus',

@@ -1,3 +1,9 @@
+@property --conversation-full-width {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* 聊天容器整体布局，保证聊天区可见并支持上下滚动 */
 .chat-container {
   --chat-surface-color: var(--surface-panel);
@@ -5,12 +11,19 @@
   --user-bubble-max-ratio: 60%;
   /* 流式宽度：两侧空白固定（消息侧 ≈49px / 输入栏侧 ≈53px），窗口变窄只压缩轨宽；
      57px 的取值与旧 94% 公式在轨宽 900px 临界点处连续，移动端仍覆盖为 100% */
-  --chat-rail-fluid: calc(100% - 57px);
+  --chat-rail-gutter: 57px;
+  --chat-content-padding: 24px;
+  --chat-rail-fluid: calc(100% - var(--chat-rail-gutter));
   --chat-scrollbar-width: 8px;
+  --chat-scrollbar-compensation: 0.94;
+  --conversation-full-width: calc(
+    var(--chat-rail-max) + 2 * var(--chat-content-padding) + var(--chat-rail-gutter) +
+      var(--chat-scrollbar-width) * (1 - var(--chat-scrollbar-compensation))
+  );
   --chat-rail-width: min(var(--chat-rail-max), var(--chat-rail-fluid));
   --chat-message-rail-width: min(
     var(--chat-rail-max),
-    calc(var(--chat-rail-fluid) + (var(--chat-scrollbar-width) * 0.94))
+    calc(var(--chat-rail-fluid) + var(--chat-scrollbar-width) * var(--chat-scrollbar-compensation))
   );
   --chat-content-x: 0px;
   --composer-base-height: calc(90px + var(--app-bottom-inset));
@@ -289,7 +302,7 @@
      消息轨居中轴不随内容长短漂移；JS 实测（--chat-scrollbar-width）
      因此恒等于槽位宽度，既有 left/宽度补偿在两态下自动一致 */
   scrollbar-gutter: stable;
-  padding: 24px;
+  padding: 24px var(--chat-content-padding, 24px);
   padding-top: 30px;
   padding-bottom: 20px;
   min-height: 0;

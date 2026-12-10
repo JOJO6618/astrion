@@ -80,6 +80,7 @@ contextBridge.exposeInMainWorld('astrionNotificationPermissions', {
   contextBridge.exposeInMainWorld('astrionShell', {
     persistentSidebar: true,
     initialContentReady: () => ipcRenderer.send('shell:initial-content-ready'),
+    reportConversationLayout: layout => ipcRenderer.send('shell:conversation-layout-report', layout),
     browserPanelReady: () => ipcRenderer.send('shell:browser-panel-ready'),
     reportBrowserPanel: open => ipcRenderer.send('shell:browser-panel-report', open),
     onBrowserPanelOpen: callback => subscribe('shell:browser-panel-open', callback),

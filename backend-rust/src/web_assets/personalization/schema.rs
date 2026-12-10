@@ -182,6 +182,7 @@ pub(super) fn normalize(
             "enabled_skills" | "skills_catalog_snapshot" => json!(strings(raw, usize::MAX)),
             "hidden_models" => json!(strings(raw, 500)),
             "sidebar_pinned_workspaces" => json!(strings(raw, 100)),
+            "sidebar_pinned_conversations" => json!(pinned_conversations(raw)),
             "sidebar_workspace_order" => json!(strings(raw, 200)),
             "tool_loading_deferred" => json!(deferred_tools(raw)),
             "goal_end_conditions" => json!(goal_end_conditions(raw)),
@@ -314,6 +315,28 @@ pub(super) fn strings(value: &Value, limit: usize) -> Vec<&str> {
         .map(str::trim)
         .filter(|name| !name.is_empty() && seen.insert(*name))
         .take(limit)
+        .collect()
+}
+
+fn pinned_conversations(value: &Value) -> Vec<Value> {
+    let mut seen = HashSet::new();
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|pin| {
+            let workspace_id = pin.get("workspace_id")?.as_str()?.trim();
+            let conversation_id = pin.get("conversation_id")?.as_str()?.trim();
+            if conversation_id.is_empty()
+                || conversation_id.len() > 512
+                || workspace_id.len() > 512
+                || !seen.insert((workspace_id, conversation_id))
+            {
+                return None;
+            }
+            Some(json!({"workspace_id": workspace_id, "conversation_id": conversation_id}))
+        })
+        .take(100)
         .collect()
 }
 

@@ -264,6 +264,12 @@
   -ms-overflow-style: none;
 }
 
+.conversation-sidebar .conversation-list.conversation-pinned-list {
+  flex: 0 1 auto;
+  max-height: min(30%, calc(5 * (var(--conversation-row-height) + 2px)));
+  padding-top: 0;
+}
+
 .conversation-sidebar .conversation-list::-webkit-scrollbar {
   width: 0 !important;
   height: 0 !important;
@@ -997,35 +1003,32 @@ body[data-theme='dark'] .workspace-group-header.search-result-group-header:hover
   display: flex;
   align-items: center;
   gap: 2px;
-  padding-right: 6px;
+  padding-inline-end: 1px;
   opacity: 0;
   transition: opacity 160ms ease;
 }
 
-.workspace-group-actions.visible {
+.workspace-group-actions.visible,
+.workspace-group-actions:focus-within {
   opacity: 1;
 }
 
 .workspace-new-btn,
 .workspace-more-btn {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
   color: var(--text-secondary);
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition:
-    background 140ms ease,
-    color 140ms ease;
+  transition: color 140ms ease;
 }
 
-.workspace-new-btn:hover,
-.workspace-more-btn:hover,
-.workspace-group-actions.visible .workspace-more-btn[aria-expanded='true'] {
-  background: var(--theme-surface-strong);
+.workspace-new-btn:is(:hover, :focus-visible),
+.workspace-more-btn:is(:hover, :focus-visible, [aria-expanded='true']) {
   color: var(--text-primary);
 }
 
