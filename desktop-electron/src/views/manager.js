@@ -120,6 +120,14 @@ export class ViewManager {
     }
   }
 
+  broadcastConversationFontSize(size, source) {
+    for (const { view } of this.entries.values()) {
+      const contents = view.webContents;
+      if (!contents || contents.isDestroyed() || contents === source) continue;
+      contents.send('shell:conversation-font-size-changed', size);
+    }
+  }
+
   // ---- 收敛 ----
   reconcile() {
     const raw = this.snapshot;

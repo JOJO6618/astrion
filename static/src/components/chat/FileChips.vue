@@ -334,7 +334,7 @@ body[data-theme='dark'] .file-chip.is-bubble.is-clickable:hover {
 }
 
 .file-chip-name {
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -343,7 +343,7 @@ body[data-theme='dark'] .file-chip.is-bubble.is-clickable:hover {
 }
 
 .file-chip-type {
-  font-size: 11px;
+  font-size: calc(11px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
 }
 

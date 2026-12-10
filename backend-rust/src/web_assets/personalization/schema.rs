@@ -134,6 +134,7 @@ pub(super) fn normalize(
             "webpage_direct_extract_domains" => json!(domains(raw)),
             "thinking_summary_interval_seconds" => bounded(raw, 1, 3600, default),
             "recent_conversations_prompt_limit" => bounded(raw, 1, 30, default),
+            "conversation_font_size" => bounded(raw, 13, 24, default),
             "goal_max_turns" => bounded(raw, 1, 100, default),
             "goal_max_tokens" => bounded(raw, 1_000, 100_000_000, default),
             "shallow_compress_trigger_tokens" | "deep_compress_trigger_tokens" => {

@@ -20,6 +20,10 @@ contextBridge.exposeInMainWorld('__ASTRION_DESKTOP__', true);
 contextBridge.exposeInMainWorld('astrionWindow', {
   surface: (color, backdrop) => ipcRenderer.send('window:surface', color, backdrop),
   theme: key => ipcRenderer.send('shell:theme', key),
+  conversationFontSize: size => ipcRenderer.send('shell:conversation-font-size', size),
+  onConversationFontSizeChange: callback => {
+    ipcRenderer.on('shell:conversation-font-size-changed', (_event, size) => callback(size));
+  },
   // 其他标签/窗口切换主题后由壳层广播；返回取消函数。
   onThemeChange: callback => {
     const listener = (_event, theme) => callback(theme);

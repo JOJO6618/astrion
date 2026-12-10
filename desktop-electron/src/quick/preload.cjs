@@ -9,6 +9,9 @@ contextBridge.exposeInMainWorld('astrionQuick', {
   info: () => ipcRenderer.invoke('quick:info'),
   configure: (patch) => ipcRenderer.invoke('quick:configure', patch),
   ready: () => ipcRenderer.send('quick:ready'),
+  onConversationFontSizeChange: (callback) => {
+    ipcRenderer.on('shell:conversation-font-size-changed', (_event, size) => callback(size));
+  },
   hide: () => ipcRenderer.send('quick:hide'),
   hidden: () => ipcRenderer.send('quick:hidden'),
   layout: (regions, presentation) => ipcRenderer.send('quick:layout', regions, presentation),
