@@ -265,7 +265,7 @@
 }
 
 .conversation-sidebar .conversation-list.conversation-pinned-list {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   max-height: min(30%, calc(5 * (var(--conversation-row-height) + 2px)));
   padding-top: 0;
 }
