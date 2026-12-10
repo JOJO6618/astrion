@@ -973,10 +973,10 @@ onBeforeUnmount(() => {
 
 .summary-content-wrapper {
   min-width: 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
   /* 摘要、打印和文字切换统一保持 26px，避免虚拟列表高度随动画变化。 */
-  line-height: 26px;
+  line-height: calc(26px * var(--conversation-font-scale, 1));
   padding: 0;
   position: relative;
   z-index: 0;
@@ -1114,7 +1114,7 @@ body[data-theme='light'] .summary-content-wrapper {
 }
 
 .step-header {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   font-weight: 600;
   color: var(--text-tertiary);
   text-transform: uppercase;
@@ -1123,7 +1123,7 @@ body[data-theme='light'] .summary-content-wrapper {
 }
 
 .step-body {
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
   line-height: 1.7;
 }
@@ -1131,7 +1131,7 @@ body[data-theme='light'] .summary-content-wrapper {
 /* 思考内容 */
 .thinking-content {
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   line-height: 1.7;
   white-space: normal;
   word-wrap: break-word;
@@ -1167,7 +1167,7 @@ body[data-theme='light'] .summary-content-wrapper {
 
 /* 工具内容 */
 .step-header {
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   font-weight: 600;
   color: var(--text-tertiary);
   text-transform: uppercase;
@@ -1180,7 +1180,7 @@ body[data-theme='light'] .summary-content-wrapper {
   font-weight: 500;
   color: var(--text-primary);
   margin-bottom: 12px;
-  font-size: 14px;
+  font-size: calc(14px * var(--conversation-font-scale, 1));
   line-height: 1.7;
   /* 让第一行文字紧贴顶部 */
   margin-top: calc((1.7em - 1em) / -2);
@@ -1191,7 +1191,7 @@ body[data-theme='light'] .summary-content-wrapper {
   border: 1px solid var(--border-default);
   border-radius: 8px;
   padding: 12px;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   max-height: 200px; /* 约为原来卡片的三分之一 */
   overflow-y: auto;
   /* 卡片是极简模式下唯一的滚动层：滚到底不带动外层步骤列表 */
@@ -1222,7 +1222,7 @@ body[data-theme='light'] .summary-content-wrapper {
   white-space: pre-wrap;
   word-wrap: break-word;
   font-family: 'SF Mono', 'Monaco', 'Consolas', monospace;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
 }
 
@@ -1248,7 +1248,7 @@ body[data-theme='light'] .summary-content-wrapper {
 }
 
 .text-content {
-  font-size: 15px;
+  font-size: calc(15px * var(--conversation-font-scale, 1));
   line-height: 1.7;
   color: var(--text-primary);
   word-wrap: break-word;

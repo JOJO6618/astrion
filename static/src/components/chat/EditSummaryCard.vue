@@ -407,7 +407,7 @@ function lineNumber(line: any): string {
 .edit-summary-card__title {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   font-weight: 500;
   color: var(--text-primary);
   white-space: nowrap;
@@ -420,7 +420,7 @@ function lineNumber(line: any): string {
   align-items: center;
   gap: 6px;
   flex: none;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   font-variant-numeric: tabular-nums;
 }
 
@@ -451,7 +451,7 @@ function lineNumber(line: any): string {
   height: 32px;
   padding: 0 12px;
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--conversation-font-scale, 1));
 }
 
 /* is-active 仅「点击钉住」时挂载，用于标识正在查看的文件；hover 预览不挂，
@@ -476,7 +476,7 @@ function lineNumber(line: any): string {
   align-items: center;
   gap: 6px;
   flex: none;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   font-variant-numeric: tabular-nums;
 }
 
@@ -530,7 +530,7 @@ function lineNumber(line: any): string {
 .es-modal__path {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
   font-weight: 500;
   color: var(--text-primary);
   white-space: nowrap;
@@ -543,7 +543,7 @@ function lineNumber(line: any): string {
   align-items: center;
   gap: 6px;
   flex: none;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   font-variant-numeric: tabular-nums;
 }
 
@@ -552,7 +552,7 @@ function lineNumber(line: any): string {
   min-height: 0;
   overflow: auto;
   padding: 8px 0;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--conversation-font-scale, 1));
   line-height: 1.6;
 }
 
@@ -621,7 +621,7 @@ function lineNumber(line: any): string {
 .es-diff-empty,
 .es-diff-note {
   padding: 12px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--conversation-font-scale, 1));
   color: var(--text-secondary);
 }
 
