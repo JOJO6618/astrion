@@ -104,7 +104,8 @@ impl Asta {
             // Versioning snapshots may contain the old model conversation.
             remove_directory(&self.0.catalog.host_data_dir().join("save").join(&reset.conversation))?;
             State { conversation_id: format!("conv_asta_{}", reset.id), created_at: reset.at,
-                last_activity: reset.at, full_reset_at: reset.at, default_root: saved.default_root, ..State::default() }
+                last_activity: reset.at, full_reset_at: reset.at, default_root: saved.default_root,
+                settings: super::Settings { name: saved.settings.name, ..super::Settings::default() }, ..State::default() }
         } else {
             self.interrupt_context_schedules(reset.at)?;
             self.0.timeline.mark_context_reset(&format!("context-reset-{}", reset.id), reset.at)?;

@@ -42,8 +42,7 @@ impl Asta {
     pub(super) fn claim_notifications(&self)->Result<Value,String>{
         let state=self.state()?;
         if !state.settings.enabled||!state.settings.notifications{self.0.timeline.clear_notifications()?;return Ok(json!({"success":true,"enabled":false,"data":[]}));}
-        let preferences=self.preferences();
-        self.0.timeline.claim_notifications(preferences["self_identify"].as_str().filter(|name|!name.trim().is_empty()).unwrap_or("Asta"))
+        self.0.timeline.claim_notifications(&state.settings.name)
     }
     pub(super) fn ack_notification(&self,id:&str,token:&str,error:Option<&str>)->Result<Value,String>{self.0.timeline.ack_notification(id,token,error)}
 }

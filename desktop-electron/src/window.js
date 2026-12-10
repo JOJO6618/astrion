@@ -19,7 +19,7 @@ import { app, BaseWindow, ipcMain, nativeTheme, screen, shell, WebContentsView }
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { broadcastQuickConversationFontSize, quickEnabled } from './quick/controller.js';
+import { broadcastQuickConversationFont, quickEnabled } from './quick/controller.js';
 import { isUpdaterInstalling } from './updater-state.js';
 import { NativeBrowser } from './browser/index.js';
 import { setBrowserSurfaceColor } from './browser/geometry.js';
@@ -146,8 +146,14 @@ registerNotificationSettingsIpc(fromSettingsView);
 
 ipcMain.on('shell:conversation-font-size', (event, size) => {
   if (!fromSettingsView(event) || !Number.isInteger(size) || size < 13 || size > 24) return;
-  views.broadcastConversationFontSize(size, event.sender);
-  broadcastQuickConversationFontSize(size);
+  views.broadcastConversationFont('size', size, event.sender);
+  broadcastQuickConversationFont('size', size);
+});
+
+ipcMain.on('shell:conversation-font-family', (event, family) => {
+  if (!fromSettingsView(event) || (family !== 'serif' && family !== 'sans-serif')) return;
+  views.broadcastConversationFont('family', family, event.sender);
+  broadcastQuickConversationFont('family', family);
 });
 
 // 只接受受管内容视图（应用自身页面）的上报；网页与 chrome 条都没有这个通道。

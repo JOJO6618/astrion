@@ -78,7 +78,7 @@ async fn asta_compression_keeps_unanswered_inputs_and_failed_archives(){
     use super::super::personalization::{BASELINE, FROZEN, is_notice, notice};
     use crate::runtime::system_prompt::AstaPersonalization;
     let old_prefs = json!({"enabled":true,"tone":"outdated tone"});
-    let old_snapshot = serde_json::to_value(AstaPersonalization::resolve(&old_prefs)).unwrap();
+    let old_snapshot = serde_json::to_value(AstaPersonalization::resolve(&old_prefs, "Asta")).unwrap();
     let old_notice = notice(&mut Value::Null, &old_snapshot).unwrap().unwrap();
     service.0.runtime.store().unwrap().append_messages("asta",&id,vec![old_notice,trailing.clone(),json!({"role":"user","message_id":"unanswered-guidance","content":"second exact message"})],super::super::super::now(),None,None).unwrap();
     let prepared=service.prepare_compression(&model,None).unwrap();

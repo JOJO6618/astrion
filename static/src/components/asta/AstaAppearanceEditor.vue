@@ -6,12 +6,10 @@ import UiSelect from '@/components/ui/UiSelect.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
 import AstaActor from './AstaActor.vue';
 import { useAstaStore, type AstaAppearance } from '@/stores/asta';
-import { usePersonalizationStore } from '@/stores/personalization';
 import { t } from '@/locales';
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 const asta = useAstaStore();
-const personal = usePersonalizationStore();
 const name = ref('');
 const appearance = ref<AstaAppearance>({ material: 'gloss', palette: 'apricot', blush: true, seams: true });
 const busy = ref(false); const ready = ref(false); const error = ref('');
@@ -41,13 +39,9 @@ async function save() {
   const savedAppearance = { ...appearance.value };
   busy.value = true; error.value = '';
   try {
-    if (!await asta.configure({ appearance: savedAppearance })) throw new Error(asta.error);
-    if (savedName !== asta.snapshot?.name) {
-      personal.updateField({ key: 'self_identify', value: savedName });
-      const result = await personal.flushAutoSave();
-      if (!result?.ok) throw new Error(result?.error || personal.error);
+    if (!await asta.configure({ appearance: savedAppearance, name: savedName })) {
+      throw new Error(asta.error || t('asta.loading'));
     }
-    if (!await asta.load()) throw new Error(asta.error || t('asta.loading'));
     if (owner === generation && props.open) emit('close');
   } catch (failure) { if (owner === generation) error.value = (failure as Error).message; }
   finally { if (owner === generation) busy.value = false; }
@@ -96,8 +90,15 @@ async function save() {
   height:auto;
   aspect-ratio:156 / 100.1;
 }
-.asta-editor-options { display:grid; gap:6px; }
-.asta-editor-row { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.asta-editor-options { min-width:0; display:grid; gap:6px; }
+.asta-editor-row {
+  display:grid;
+  grid-template-columns:max-content minmax(0, 120px);
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+}
+.asta-editor-row :deep(.ui-select-trigger) { min-width:0; }
 .asta-editor-switches { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px; }
 .asta-editor-switches .ui-dialog-switch-row { font-size:13px; gap:6px; cursor:default; }
 

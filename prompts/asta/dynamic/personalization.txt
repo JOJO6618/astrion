@@ -1,6 +1,5 @@
 ## 用户的个性化设置
 
-你介绍自己时使用的名字：{self_identify}
 你对用户的称呼：{user_name}
 用户的职业：{profession}
 用户希望你使用的语气：{tone}

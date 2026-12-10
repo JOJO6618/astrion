@@ -34,6 +34,13 @@ export default {
   blush: 'Blush', seams: 'Seams', customize: 'Customize', editAvatar: 'Edit my name and appearance',
   save: 'Save', cancel: 'Cancel', model: 'Main model', inherit: 'Use global default model',
   notifications: 'System notifications', notificationsDesc: 'Notify you when Asta needs to contact you.',
+  notificationPermission: 'System notification permission',
+  notificationPermissionStatus: {
+    loading: 'Checking', authorized: 'Allowed', denied: 'Blocked', notDetermined: 'Not yet authorized',
+    unknown: 'Could not read permission status', unsupported: 'Permission status is unavailable on this platform'
+  },
+  openNotificationSettings: 'Open system notification settings',
+  notificationSettingsOpenFailed: 'Could not open system notification settings.',
   idleLimit: 'Idle compression threshold', hardLimit: 'Hard compression limit', tokens: 'tokens',
   importModelsDesc: 'Copy the global low, medium, and high sub-agent models to Asta.',
   children: 'Sub-agent models', low: 'Low intelligence', medium: 'Medium intelligence', high: 'High intelligence', importModels: 'Import existing sub-agent models',

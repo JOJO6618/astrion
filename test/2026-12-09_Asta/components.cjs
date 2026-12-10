@@ -33,10 +33,8 @@ function component(file, props, imports, globals = {}) {
   return { bindings, events, timers, unmount: () => { retired.forEach(callback => callback()); scope.stop(); } };
 }
 function editor(store, props = vue.reactive({ open: true })) {
-  const personal = { updateField() {}, flushAutoSave: async () => ({ ok: true }) };
   return { ...component('AstaAppearanceEditor.vue', props, {
     '@/stores/asta': { useAstaStore: () => store },
-    '@/stores/personalization': { usePersonalizationStore: () => personal },
     '@/locales': { t: key => key }
   }), props };
 }
@@ -66,8 +64,9 @@ test('appearance save captures values and reopening resets busy after close', as
   const pending = deferred(); const patches = [];
   const store = { snapshot: snapshot(), configure: patch => { patches.push(patch); return pending.promise; }, load: async () => true };
   const { bindings: b, props, events, unmount } = editor(store);
-  b.appearance.value.palette = 'mint'; const save = b.save();
+  b.name.value = '  New Asta name  '; b.appearance.value.palette = 'mint'; const save = b.save();
   b.appearance.value.palette = 'sky'; pending.resolve(true); await save;
+  assert.equal(patches[0].name, 'New Asta name');
   assert.equal(patches[0].appearance.palette, 'mint'); assert.equal(events[0][0], 'close');
   props.open = false; await vue.nextTick(); props.open = true; await vue.nextTick();
   assert.equal(b.busy.value, false); assert.equal(b.ready.value, true); unmount();

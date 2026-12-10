@@ -16,14 +16,14 @@ async fn asta_welcome_uses_machine_event_shared_name_and_only_explicit_send(){
     let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let base=format!("http://{}",listener.local_addr().unwrap());
     let server=tokio::spawn(async move{axum::serve(listener,app).await.unwrap();});
     state::save(&fixture.root.join("config/custom_models.json"),&json!({"models":[{"model_name":"fixture","model_id":"fixture","url":base,"apikey":"synthetic"}]})).unwrap();
-    state::save(&fixture.data.join("personalization.json"),&json!({"enabled":true,"self_identify":"Shared assistant","user_name":"Harry","reply_language":"en-US","default_model":"fixture"})).unwrap();
-    let runtime=Runtime::open(&fixture.data).unwrap();let service=fixture.service(runtime.clone());service.configure(&json!({"enabled":true,"model":"fixture"})).unwrap();
+    state::save(&fixture.data.join("personalization.json"),&json!({"enabled":true,"self_identify":"Regular agent","user_name":"Harry","reply_language":"en-US","default_model":"fixture"})).unwrap();
+    let runtime=Runtime::open(&fixture.data).unwrap();let service=fixture.service(runtime.clone());service.configure(&json!({"enabled":true,"model":"fixture","name":"Welcome assistant"})).unwrap();
     service.flush().unwrap();
     tokio::time::timeout(std::time::Duration::from_secs(10),async{loop{if calls.load(Ordering::SeqCst)>=2&&service.snapshot().unwrap()["running"]==false{break;}tokio::time::sleep(std::time::Duration::from_millis(10)).await;}}).await.unwrap();
     assert!(service.state().unwrap().welcomed);let visible=service.history(None,20).unwrap();
     assert_eq!(visible["messages"].as_array().unwrap().len(),1);assert_eq!(visible["messages"][0]["role"],"assistant");assert!(!visible.to_string().contains("INTERNAL"));
     let captured=requests.lock().unwrap().clone();let system=captured[0]["messages"][0]["content"].as_str().unwrap();
-    assert!(system.contains("Shared assistant"));assert!(system.contains("Harry"));assert!(system.contains("en-US"));
+    assert!(system.contains("Welcome assistant"));assert!(!system.contains("Regular agent"));assert!(system.contains("Harry"));assert!(system.contains("en-US"));
     assert!(system.starts_with(include_str!("../../prompts/asta/static.txt").trim()));
     let welcome = include_str!("../../prompts/asta/welcome.txt").trim();
     assert!(captured[0]["messages"].as_array().unwrap().iter().any(|row| {

@@ -1231,7 +1231,7 @@
     "type": "function",
     "function": {
       "name": "manage_personalization",
-      "description": "读取共享个人偏好，或更新一个现有工具允许修改的字段。",
+      "description": "读取个人偏好或更新一个允许修改的字段。self_identify 是 Asta 自己的名字，其余字段沿用共享设置。",
       "parameters": {
         "type": "object",
         "additionalProperties": false,
@@ -1261,7 +1261,7 @@
           },
           "value": {
             "type": "string",
-            "description": "更新后的值；取值规则沿用共享设置。"
+            "description": "更新后的值。Asta 名称最多 120 个字符，空值恢复为 Asta；其他字段沿用共享规则。"
           }
         },
         "required": [
@@ -1286,7 +1286,6 @@
                 "properties": {
                   "field": {
                     "enum": [
-                      "self_identify",
                       "user_name",
                       "profession",
                       "tone"

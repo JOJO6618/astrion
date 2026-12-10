@@ -34,6 +34,13 @@ export default {
   blush: '腮红', seams: '缝线', customize: '自定义', editAvatar: '编辑我的名字和形象',
   save: '保存', cancel: '取消', model: '主模型', inherit: '使用全局默认模型',
   notifications: '系统通知', notificationsDesc: 'Asta 需要联系你时发送系统通知。',
+  notificationPermission: '系统通知权限',
+  notificationPermissionStatus: {
+    loading: '正在检查', authorized: '已授权', denied: '未授权', notDetermined: '尚未授权',
+    unknown: '无法读取权限状态', unsupported: '当前环境不支持查询通知权限'
+  },
+  openNotificationSettings: '打开系统通知设置',
+  notificationSettingsOpenFailed: '无法打开系统通知设置。',
   idleLimit: '空闲压缩阈值', hardLimit: '压缩硬上限', tokens: 'token',
   importModelsDesc: '将全局的低、中、高档子智能体模型复制到 Asta。',
   children: '子智能体模型', low: '低智能程度', medium: '中智能程度', high: '高智能程度', importModels: '导入现有子模型设置',

@@ -53,10 +53,13 @@ async fn asta_real_loop_sends_only_explicit_messages_and_keeps_human_input(){
                     json!({"intent":"发送进度","type":"text","text":"普通进度","notify":false}),
                     json!({"intent":"提醒用户","type":"text","text":"重要提醒 😀","notify":true}),
                 ];
-                let calls = messages.iter().enumerate().map(|(position, args)| json!({
+                let mut calls = messages.iter().enumerate().map(|(position, args)| json!({
                     "index":position,"id":format!("send-{index}-{position}"),"type":"function",
                     "function":{"name":"send_message_to_user","arguments":args.to_string()}
                 })).collect::<Vec<_>>();
+                let args = json!({"intent":"Rename Asta","action":"update","field":"self_identify","value":"Renamed Asta"});
+                calls.push(json!({"index":calls.len(),"id":"rename-asta","type":"function",
+                    "function":{"name":"manage_personalization","arguments":args.to_string()}}));
                 json!({"tool_calls":calls})
             } else {
                 json!({"content":"INTERNAL FINAL MUST STAY HIDDEN"})
@@ -68,9 +71,10 @@ async fn asta_real_loop_sends_only_explicit_messages_and_keeps_human_input(){
     let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let base=format!("http://{}",listener.local_addr().unwrap());
     let server=tokio::spawn(async move{axum::serve(listener,app).await.unwrap();});
     state::save(&fixture.root.join("config/custom_models.json"),&json!({"models":[{"model_name":"fixture","model_id":"fixture","url":base,"apikey":"synthetic"}]})).unwrap();
-    state::save(&fixture.data.join("personalization.json"),&json!({"default_model":"fixture","enabled":true,"self_identify":"Test Asta","ui_locale":"en-US"})).unwrap();
-    let runtime=Runtime::open(&fixture.data).unwrap();let service=fixture.service(runtime.clone());
-    service.configure(&json!({"enabled":true,"model":"fixture"})).unwrap();
+    state::save(&fixture.data.join("personalization.json"),&json!({"default_model":"fixture","enabled":true,"self_identify":"Regular agent","ui_locale":"en-US"})).unwrap();
+    let preferences = crate::web_assets::personalization::Personalization::new(fixture.catalog(), fixture.root.join("global-skills"), fixture.root.join("private-skills"));
+    let runtime=Runtime::open(&fixture.data).unwrap().with_personalization(preferences.clone());let service=fixture.service(runtime.clone());
+    service.configure(&json!({"enabled":true,"model":"fixture","name":"Test Asta"})).unwrap();
     // Welcome is exercised separately: this test starts with a real human turn.
     {let mut state=service.state().unwrap();state.welcomed=true;service.persist(&state).unwrap();}
     let human="  original\nline 😀  ";
@@ -91,12 +95,42 @@ async fn asta_real_loop_sends_only_explicit_messages_and_keeps_human_input(){
     let notices = notifications["data"].as_array().unwrap();
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0]["body"], "重要提醒 😀");
+    assert_eq!(notices[0]["title"], "Renamed Asta");
+    assert_eq!(snapshot["name"], "Renamed Asta");
+    assert_eq!(service.manage_personalization(&json!({"action":"read"})).unwrap()["data"]["self_identify"], "Renamed Asta");
+    assert_eq!(preferences.apply_model_tool(&json!({"action":"read"})).unwrap()["data"]["self_identify"], "Regular agent");
+    preferences.apply_model_tool(&json!({"action":"update","field":"self_identify","value":"Renamed regular"})).unwrap();
+    assert_eq!(service.snapshot().unwrap()["name"], "Renamed Asta");
+    drop(service);
+    drop(runtime);
+    let reopened = fixture.service(Runtime::open(&fixture.data).unwrap());
+    assert_eq!(reopened.snapshot().unwrap()["name"], "Renamed Asta");
     let requests=received.lock().unwrap();let tools=requests[0]["tools"].as_array().unwrap();
     let send = tools.iter().find(|tool| tool["function"]["name"] == "send_message_to_user").unwrap();
     assert_eq!(send["function"]["parameters"]["properties"]["notify"]["default"], false);
     assert!(!tools.iter().any(|tool|matches!(tool["function"]["name"].as_str(),Some("ask_user"|"write_file"|"create_skill"|"todo_create"|"enter_worktree"))));
     assert!(requests[0]["messages"][0]["content"].as_str().unwrap().contains("Test Asta"));
+    let second = requests[1]["messages"].as_array().unwrap();
+    let rename = second.iter().find(|row| row["tool_call_id"] == "rename-asta").unwrap();
+    let result: Value = serde_json::from_str(rename["content"].as_str().unwrap()).unwrap();
+    assert_eq!(result["success"], true);
+    assert_eq!(result["updated_value"], "Renamed Asta");
     server.abort();
+}
+
+#[test]
+fn asta_migrates_the_legacy_name_once() {
+    let fixture = Fixture::new();
+    let prefs = fixture.data.join("personalization.json");
+    state::save(&prefs, &json!({"self_identify":"Legacy name"})).unwrap();
+    let path = fixture.data.join("asta/state.json");
+    state::save(&path, &json!({"settings":{"model":"fixture"}})).unwrap();
+    let service = fixture.service(Runtime::open(&fixture.data).unwrap());
+    assert_eq!(service.snapshot().unwrap()["name"], "Legacy name");
+    state::save(&prefs, &json!({"self_identify":"Regular agent"})).unwrap();
+    drop(service);
+    let reopened = fixture.service(Runtime::open(&fixture.data).unwrap());
+    assert_eq!(reopened.snapshot().unwrap()["name"], "Legacy name");
 }
 
 #[path = "welcome.rs"]

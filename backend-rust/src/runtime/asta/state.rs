@@ -4,10 +4,14 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+pub(in crate::runtime) const DEFAULT_NAME: &str = "Asta";
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Settings {
     pub enabled: bool,
+    #[serde(default)]
+    pub name: String,
     pub model: String,
     pub notifications: bool,
     pub idle_compression_tokens: u64,
@@ -20,7 +24,7 @@ pub(super) struct Settings {
     pub schema: u32,
 }
 impl Default for Settings {
-    fn default() -> Self { Self { enabled:false,model:String::new(),notifications:true,
+    fn default() -> Self { Self { enabled:false,name:DEFAULT_NAME.into(),model:String::new(),notifications:true,
         idle_compression_tokens:150_000,hard_compression_tokens:400_000,appearance:Appearance::default(),
         sub_agent_model_low:String::new(),sub_agent_model_medium:String::new(),sub_agent_model_high:String::new(),schema:1 } }
 }
@@ -38,6 +42,14 @@ impl Settings {
             if self.appearance.material == "plush" { self.appearance.material = "fabric".into(); }
             self.schema = 1;
         }
+    }
+    pub fn set_name(&mut self, name: &str) -> Result<(), String> {
+        let name = name.trim();
+        if name.chars().count() > 120 {
+            return Err("Asta name must be at most 120 characters".into());
+        }
+        self.name = if name.is_empty() { DEFAULT_NAME } else { name }.into();
+        Ok(())
     }
     pub fn validate(&self) -> Result<(),String> {
         if self.idle_compression_tokens == 0 || self.hard_compression_tokens < self.idle_compression_tokens {

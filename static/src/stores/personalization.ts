@@ -4,13 +4,20 @@ import { t, currentLocale, setLocale } from '@/locales';
 import { useModelStore } from './model';
 import { applyThemeKey } from '@/utils/theme';
 import {
+  confirmConversationFontFamilySaved,
   confirmConversationFontSizeSaved,
+  conversationFontFamily,
   conversationFontSize,
+  hasPendingConversationFontFamily,
   hasPendingConversationFontSize,
+  hydrateConversationFontFamily,
   hydrateConversationFontSize,
   normalizeConversationFontSize,
+  readConversationFontFamilyCache,
   readConversationFontSizeCache,
-  selectConversationFontSize
+  selectConversationFontFamily,
+  selectConversationFontSize,
+  type ConversationFontFamily
 } from '@/utils/conversationFontSize';
 import { createSaveQueue } from '@/utils/saveQueue';
 import type { SaveQueue, SaveRunContext } from '@/utils/saveQueue';
@@ -135,6 +142,7 @@ interface PersonalForm {
   compact_message_display: CompactMessageDisplay;
   block_display_mode: BlockDisplayMode;
   conversation_font_size: number;
+  conversation_font_family: ConversationFontFamily;
   show_status_avatar: boolean;
   show_git_status_bar: boolean;
   send_shortcut: SendShortcut;
@@ -374,6 +382,7 @@ const defaultForm = (): PersonalForm => ({
   compact_message_display: 'hide_all',
   block_display_mode: loadCachedBlockDisplayMode(),
   conversation_font_size: conversationFontSize.value,
+  conversation_font_family: conversationFontFamily.value,
   show_status_avatar: true,
   show_git_status_bar: true,
   send_shortcut: DEFAULT_SEND_SHORTCUT,
@@ -556,6 +565,7 @@ export const usePersonalizationStore = defineStore('personalization', {
   actions: {
     async fetchPersonalization() {
       const fontSizeCache = readConversationFontSizeCache();
+      const fontFamilyCache = readConversationFontFamilyCache();
       this.loading = true;
       this.error = '';
       try {
@@ -564,9 +574,10 @@ export const usePersonalizationStore = defineStore('personalization', {
         if (!resp.ok || !result.success) {
           throw new Error(result.error || t('common.loadFailed'));
         }
-        this.applyPersonalizationData(result.data || {}, fontSizeCache);
-        if (/^\/settings(?:\/|$)/.test(browserLocation.pathname) && hasPendingConversationFontSize()) {
-          this.scheduleAutoSave('conversation_font_size');
+        this.applyPersonalizationData(result.data || {}, fontSizeCache, fontFamilyCache);
+        if (/^\/settings(?:\/|$)/.test(browserLocation.pathname)) {
+          if (hasPendingConversationFontSize()) this.scheduleAutoSave('conversation_font_size');
+          if (hasPendingConversationFontFamily()) this.scheduleAutoSave('conversation_font_family');
         }
         this.applyPersonalizationMeta(result);
         this.loaded = true;
@@ -576,8 +587,9 @@ export const usePersonalizationStore = defineStore('personalization', {
         this.loading = false;
       }
     },
-    applyPersonalizationData(data: any, fontSizeCache = readConversationFontSizeCache()) {
+    applyPersonalizationData(data: any, fontSizeCache = readConversationFontSizeCache(), fontFamilyCache = readConversationFontFamilyCache()) {
       hydrateConversationFontSize(data.conversation_font_size, fontSizeCache);
+      hydrateConversationFontFamily(data.conversation_font_family, fontFamilyCache);
       // 若后端未返回默认模型（旧版本接口），保持当前已选模型而不是回退到内置模型
       const fallbackModel =
         this.form && typeof this.form.default_model === 'string' ? this.form.default_model : null;
@@ -670,6 +682,7 @@ export const usePersonalizationStore = defineStore('personalization', {
             ? data.block_display_mode
             : 'minimal',
         conversation_font_size: conversationFontSize.value,
+        conversation_font_family: conversationFontFamily.value,
         show_status_avatar: data.show_status_avatar !== false,
         show_git_status_bar: data.show_git_status_bar !== false,
         send_shortcut: normalizeSendShortcut(data.send_shortcut),
@@ -990,6 +1003,11 @@ export const usePersonalizationStore = defineStore('personalization', {
         this.toggleUpdating = false;
       }
     },
+    updateConversationFontFamily(value: string) {
+      if ((value !== 'serif' && value !== 'sans-serif') || value === conversationFontFamily.value) return;
+      selectConversationFontFamily(value);
+      this.updateField({ key: 'conversation_font_family', value });
+    },
     updateConversationFontSize(value: string) {
       const next = normalizeConversationFontSize(value);
       if (next === conversationFontSize.value) return;
@@ -1036,6 +1054,10 @@ export const usePersonalizationStore = defineStore('personalization', {
       if (typeof fontSize === 'number' && fontSize !== conversationFontSize.value) {
         patch.delete('conversation_font_size');
       }
+      const fontFamily = patch.get('conversation_font_family');
+      if (fontFamily !== undefined && fontFamily !== conversationFontFamily.value) {
+        patch.delete('conversation_font_family');
+      }
       if (!patch.size) return { ok: true, result: {} };
       this.saving = true;
       try {
@@ -1053,6 +1075,9 @@ export const usePersonalizationStore = defineStore('personalization', {
         }
         if (typeof fontSize === 'number' && patch.has('conversation_font_size')) {
           confirmConversationFontSizeSaved(fontSize);
+        }
+        if ((fontFamily === 'serif' || fontFamily === 'sans-serif') && patch.has('conversation_font_family')) {
+          confirmConversationFontFamilySaved(fontFamily);
         }
         this.error = typeof result.skill_sync_warning === 'string' ? result.skill_sync_warning : '';
         return { ok: true, result };

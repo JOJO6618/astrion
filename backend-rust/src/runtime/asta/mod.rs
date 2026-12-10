@@ -56,6 +56,11 @@ impl Asta {
         let path=root.join("state.json");
         let mut state=if path.is_file(){state::load(&path)?}else{State::default()};
         state.settings.migrate();
+        if state.settings.name.is_empty() {
+            // Existing installs displayed the shared name. Copy it once into Asta's own settings.
+            let legacy = personalization::read_config(catalog.host_data_dir()).map_err(|e| e.to_string())?;
+            state.settings.set_name(legacy["self_identify"].as_str().unwrap_or_default())?;
+        }
         state::save(&path,&state)?;
         let timeline=Timeline::open(&root)?;
         timeline.close_streams(None)?;
@@ -96,12 +101,11 @@ impl Asta {
             let active=store.tasks.values().find(|task|task.workspace_id==state.workspace_id && task.conversation_id==state.conversation_id && task.status==Status::Running);
             (active.map(|task|task.start.id.clone()),active.and_then(|task|task.asta_activity.as_ref()?.current().cloned()))
         };
-        let preferences=self.preferences();
         let file_workspace=(self.0.workspaces)()?.for_directory(&self.workspace()?.path).map(|workspace|workspace.id.clone());
         // The same measurement compression watches, plus the configured model ceiling.
         let context_tokens=self.context_tokens().unwrap_or_default();
         let context_limit=self.model_for(&state.settings).map(|model|model.context_limit()).unwrap_or_default();
-        Ok(json!({"success":true,"settings":state.settings,"name":preferences["self_identify"].as_str().filter(|s|!s.trim().is_empty()).unwrap_or("Asta"),
+        Ok(json!({"success":true,"settings":state.settings,"name":state.settings.name,
             "conversation_id":state.conversation_id,"workspace_id":state.workspace_id,"file_workspace_id":file_workspace,"welcomed":state.welcomed,
             "running":task_id.is_some(),"task_id":task_id,"error":state.error,
             "resetting":self.reset_pending(),"context_reset_at":state.context_reset_at,
@@ -121,21 +125,24 @@ impl Asta {
         Ok((initial, receiver))
     }
     pub fn close_activity_streams(&self) { self.0.activity_shutdown.cancel(); }
-    fn preferences(&self)->Value {
-        personalization::read_config(self.0.catalog.host_data_dir()).unwrap_or_default()
+    fn resolve_preferences(&self, prefs: &Value) -> Result<AstaPersonalization, String> {
+        Ok(AstaPersonalization::resolve(prefs, &self.state()?.settings.name))
     }
     pub fn configure(&self,patch:&Value)->Result<Value,String>{
         let _dispatch=self.0.dispatch.lock().map_err(|e|e.to_string())?;
         self.require_no_reset()?;
         let fields=patch.as_object().ok_or("Expected Asta settings")?;
-        let allowed=["enabled","model","notifications","idle_compression_tokens","hard_compression_tokens","appearance",
+        let allowed=["enabled","name","model","notifications","idle_compression_tokens","hard_compression_tokens","appearance",
             "sub_agent_model_low","sub_agent_model_medium","sub_agent_model_high"];
         if fields.keys().any(|key|!allowed.contains(&key.as_str())){return Err("Unknown Asta setting".into());}
         let disabled={
             let mut state=self.state()?;
             let mut raw=serde_json::to_value(&state.settings).map_err(|e|e.to_string())?;
             raw.as_object_mut().ok_or("Invalid settings")?.extend(fields.clone());
-            let settings:Settings=serde_json::from_value(raw).map_err(|e|e.to_string())?;
+            let mut settings:Settings=serde_json::from_value(raw).map_err(|e|e.to_string())?;
+            if let Some(name) = fields.get("name").and_then(Value::as_str) {
+                settings.set_name(name)?;
+            }
             settings.validate()?;
             if settings.enabled {self.model_for(&settings)?;}
             let disabled=state.settings.enabled && !settings.enabled;
@@ -178,7 +185,7 @@ impl Asta {
         } else {
             let prefs = personalization::read_config(self.0.catalog.host_data_dir()).map_err(|e| e.to_string())?;
             json!({"id":id,"source":null,"created_at":super::now(),"payload":payload,
-                (personalization::INPUT): AstaPersonalization::resolve(&prefs)})
+                (personalization::INPUT): self.resolve_preferences(&prefs)?})
         };
         self.queue(&item)?;
         let message=json!({"role":"user","type":"text","text":text,"images":payload["images"],"videos":payload["videos"],

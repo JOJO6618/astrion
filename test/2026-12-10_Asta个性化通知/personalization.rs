@@ -81,13 +81,13 @@ async fn asta_personalization_notices_follow_human_inputs_and_keep_frozen_system
     state::save(&fixture.root.join("config/custom_models.json"),
         &json!({"models":[{"model_name":"fixture","model_id":"fixture","url":url,"apikey":"synthetic"}]})).unwrap();
     let prefs_path = fixture.data.join("personalization.json");
-    let mut prefs = json!({"enabled":true,"self_identify":"Lumen","user_name":"Kai","tone":"简洁",
+    let mut prefs = json!({"enabled":true,"self_identify":"Regular agent","user_name":"Kai","tone":"简洁",
         "reply_language":"en-US","morality_level":"medium","adult_content_restriction":"medium"});
     state::save(&prefs_path, &prefs).unwrap();
     let runtime = Runtime::open(&fixture.data).unwrap();
     let service = fixture.service(runtime.clone());
     service
-        .configure(&json!({"enabled":true,"model":"fixture"}))
+        .configure(&json!({"enabled":true,"model":"fixture","name":"Lumen"}))
         .unwrap();
     service.state().unwrap().welcomed = true;
     let id = service.state().unwrap().conversation_id.clone();
@@ -121,7 +121,7 @@ async fn asta_personalization_notices_follow_human_inputs_and_keep_frozen_system
     prefs["adult_content_restriction"] = json!("high");
     prefs["reply_language"] = json!("zh-CN");
     state::save(&prefs_path, &prefs).unwrap();
-    let expected = AstaPersonalization::resolve(&prefs).active.unwrap();
+    let expected = AstaPersonalization::resolve(&prefs, "Lumen").active.unwrap();
     release.notify_one();
     wait_idle(&service).await;
 
@@ -157,7 +157,8 @@ async fn asta_personalization_notices_follow_human_inputs_and_keep_frozen_system
     tokio::time::timeout(Duration::from_secs(5), started.notified())
         .await
         .unwrap();
-    prefs["self_identify"] = json!("");
+    service.configure(&json!({"name":""})).unwrap();
+    prefs["self_identify"] = json!("New regular name");
     prefs["considerations"] = json!("Not used by Asta's system prompt");
     state::save(&prefs_path, &prefs).unwrap();
     submit("guidance-one", "first guidance");
@@ -168,7 +169,8 @@ async fn asta_personalization_notices_follow_human_inputs_and_keep_frozen_system
     let wire = latest();
     assert_eq!(wire[0], system);
     let text = notice_before(&wire, "first guidance");
-    assert!(text.contains("助手自称从「Lumen」改为「Asta（默认）」。"));
+    assert!(text.contains("助手自称从「Lumen」改为「Asta」。"));
+    assert!(!text.contains("New regular name"));
     assert!(!text.contains("偏好】"));
     assert!(!text.contains("Not used by Asta"));
     assert_eq!(notices(&wire).count(), 2);
@@ -227,6 +229,7 @@ async fn asta_personalization_notices_follow_human_inputs_and_keep_frozen_system
     let text = notice_before(&wire, "first after disabling personalization");
     assert!(text.contains("个性化已关闭"));
     assert!(text.contains("回复语言为自动检测"));
+    assert!(!text.contains("恢复默认自称"));
     assert!(!text.contains(&expected.morality));
     assert_eq!(wire[0], system);
     server.abort();

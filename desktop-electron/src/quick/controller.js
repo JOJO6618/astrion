@@ -23,13 +23,13 @@ let anchorDisplayId, inputRegions, visibility;
 let config = defaultQuickConfig();
 let gateway;
 let quickRendererReady;
-let conversationFontSize;
+const conversationFonts = new Map();
 const settingsPath = quickSettingsPath();
 
-export function broadcastQuickConversationFontSize(size) {
-  conversationFontSize = size;
+export function broadcastQuickConversationFont(kind, value) {
+  conversationFonts.set(kind, value);
   if (quickWindow && !quickWindow.isDestroyed()) {
-    quickWindow.webContents.send('shell:conversation-font-size-changed', size);
+    quickWindow.webContents.send(`shell:conversation-font-${kind}-changed`, value);
   }
 }
 
@@ -112,8 +112,8 @@ export async function startQuickEntry({ debug = false, port, dataRoot, dataDir, 
   });
   ipcMain.on('quick:ready', (event) => {
     if (!trusted(event) || event.sender !== quickWindow.webContents) return;
-    if (conversationFontSize !== undefined) {
-      broadcastQuickConversationFontSize(conversationFontSize);
+    for (const [kind, value] of conversationFonts) {
+      quickWindow.webContents.send(`shell:conversation-font-${kind}-changed`, value);
     }
     resolveRendererReady();
   });

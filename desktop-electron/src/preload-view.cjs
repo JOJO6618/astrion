@@ -21,8 +21,12 @@ contextBridge.exposeInMainWorld('astrionWindow', {
   surface: (color, backdrop) => ipcRenderer.send('window:surface', color, backdrop),
   theme: key => ipcRenderer.send('shell:theme', key),
   conversationFontSize: size => ipcRenderer.send('shell:conversation-font-size', size),
+  conversationFontFamily: family => ipcRenderer.send('shell:conversation-font-family', family),
   onConversationFontSizeChange: callback => {
     ipcRenderer.on('shell:conversation-font-size-changed', (_event, size) => callback(size));
+  },
+  onConversationFontFamilyChange: callback => {
+    ipcRenderer.on('shell:conversation-font-family-changed', (_event, family) => callback(family));
   },
   // 其他标签/窗口切换主题后由壳层广播；返回取消函数。
   onThemeChange: callback => {
@@ -41,6 +45,11 @@ if (['darwin', 'win32'].includes(process.platform)) {
     set: patch => ipcRenderer.invoke('notification-settings:set', patch)
   });
 }
+
+contextBridge.exposeInMainWorld('astrionNotificationPermissions', {
+  get: () => ipcRenderer.invoke('notification-settings:permission'),
+  openSettings: () => ipcRenderer.invoke('notification-settings:open-system')
+});
 
 // 首帧主题：后端端口可能变，新 origin 的 localStorage 是空的，
 // 从壳层记忆同步取一次，让页面内联脚本在样式生效前就能画对颜色。

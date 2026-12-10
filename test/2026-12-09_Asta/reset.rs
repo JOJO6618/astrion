@@ -34,14 +34,14 @@ async fn asta_reset_preserves_frozen_prompt_until_full_reset_and_reopens_with_we
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
     state::save(&fixture.root.join("config/custom_models.json"), &json!({"models":[{"model_name":"fixture","model_id":"fixture","url":url,"apikey":"synthetic"}]})).unwrap();
     let preferences_path = fixture.data.join("personalization.json");
-    let preferences = json!({"enabled":true,"self_identify":"Shared Asta name","user_name":"Test user","reply_language":"en-US","default_model":"fixture"});
+    let preferences = json!({"enabled":true,"self_identify":"Regular agent","user_name":"Test user","reply_language":"en-US","default_model":"fixture"});
     state::save(&preferences_path, &preferences).unwrap();
     let runtime = Runtime::open(&fixture.data).unwrap();
     let service = fixture.service(runtime.clone());
     let adapter = RuntimeScheduleAdapter::new(runtime.clone(), WorkspaceOption { id: "default".into(), label: "Default".into() }, &fixture.project, fixture.catalog(), None).unwrap();
     let schedules = ScheduleService::open(&fixture.data, Arc::new(adapter)).unwrap();
     runtime.set_schedule_service(&schedules);
-    service.configure(&json!({"enabled":true,"model":"fixture","notifications":false,"appearance":{"material":"clay"}})).unwrap();
+    service.configure(&json!({"enabled":true,"model":"fixture","notifications":false,"name":"Independent Asta name","appearance":{"material":"clay"}})).unwrap();
     let original = service.state().unwrap().conversation_id.clone();
     service.flush().unwrap();
     wait_for(&service, &requests, 1, false).await;
@@ -97,7 +97,7 @@ async fn asta_reset_preserves_frozen_prompt_until_full_reset_and_reopens_with_we
     assert_eq!(reset["welcomed"], false);
     assert_eq!(reset["settings"]["appearance"]["material"], "gloss");
     assert_eq!(reset["settings"]["notifications"], true);
-    assert_eq!(reset["name"], "Shared Asta name");
+    assert_eq!(reset["name"], "Independent Asta name");
     assert_eq!(state::load::<Value>(&preferences_path).unwrap(), preferences);
     assert!(runtime.session_history("asta", &original).is_err());
     assert!(!memory.exists());

@@ -120,11 +120,11 @@ export class ViewManager {
     }
   }
 
-  broadcastConversationFontSize(size, source) {
+  broadcastConversationFont(kind, value, source) {
     for (const { view } of this.entries.values()) {
       const contents = view.webContents;
       if (!contents || contents.isDestroyed() || contents === source) continue;
-      contents.send('shell:conversation-font-size-changed', size);
+      contents.send(`shell:conversation-font-${kind}-changed`, value);
     }
   }
 

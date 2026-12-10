@@ -12,6 +12,9 @@ contextBridge.exposeInMainWorld('astrionQuick', {
   onConversationFontSizeChange: (callback) => {
     ipcRenderer.on('shell:conversation-font-size-changed', (_event, size) => callback(size));
   },
+  onConversationFontFamilyChange: callback => {
+    ipcRenderer.on('shell:conversation-font-family-changed', (_event, family) => callback(family));
+  },
   hide: () => ipcRenderer.send('quick:hide'),
   hidden: () => ipcRenderer.send('quick:hidden'),
   layout: (regions, presentation) => ipcRenderer.send('quick:layout', regions, presentation),

@@ -4,7 +4,7 @@ use std::{fs, io, path::Path};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::super::{RuntimeError, system_prompt::AstaPersonalization};
+use super::{Asta, super::{RuntimeError, system_prompt::AstaPersonalization}};
 
 pub(in crate::runtime) const BASELINE: &str = "asta_personalization_baseline";
 pub(super) const FROZEN: &str = "asta_frozen_personalization";
@@ -57,14 +57,20 @@ fn describe_changes(
     current: &AstaPersonalization,
 ) -> String {
     let mut changes = Vec::new();
+    match previous {
+        Some(old) if old.name() != current.name() => changes.push(format!(
+            "助手自称从「{}」改为「{}」。", old.name(), current.name(),
+        )),
+        None if current.active.is_none() => changes.push(format!("你介绍自己时使用的名字：{}", current.name())),
+        _ => {}
+    }
     match (previous.and_then(|old| old.active.as_ref()), &current.active) {
         (None, Some(_)) => return format!("个性化已启用，以下是当前全部设置。\n\n{}", current.render()),
         (old, None) if old.is_some() || previous.is_none() => changes.push(
-            "个性化已关闭。恢复默认自称 Asta，清除此前的个性化称呼、职业、语气、道德与成人内容偏好。".into(),
+            "共享个性化已关闭。清除此前的用户称呼、职业、语气、道德与成人内容偏好。".into(),
         ),
         (Some(old), Some(new)) => {
             for (label, before, after, default) in [
-                ("助手自称", &old.self_identify, &new.self_identify, "Asta（默认）"),
                 ("用户称呼", &old.user_name, &new.user_name, "未设置"),
                 ("职业", &old.profession, &new.profession, "未设置"),
                 ("语气", &old.tone, &new.tone, "未设置"),
@@ -88,4 +94,26 @@ fn describe_changes(
         changes.push(current.reply_language.clone());
     }
     changes.join("\n\n")
+}
+
+impl Asta {
+    pub(super) fn manage_personalization(&self, args: &Value) -> Result<Value, String> {
+        if args["action"] == "update" && args["field"] == "self_identify" {
+            let name = args["value"].as_str().ok_or("个性化值必须是文本。")?;
+            let mut state = self.state()?;
+            let mut next = state.clone();
+            next.settings.set_name(name)?;
+            self.persist(&next)?;
+            let result = json!({"success":true,"message":"Asta 名称已更新。",
+                "updated_field":"self_identify","old_value":state.settings.name,"updated_value":next.settings.name});
+            *state = next;
+            return Ok(result);
+        }
+        let preferences = self.0.runtime.personalization.as_ref().ok_or("无法访问个人偏好。")?;
+        let mut result = preferences.apply_model_tool(args).map_err(|error| error.to_string())?;
+        if args["action"] == "read" && result["success"] == true {
+            result["data"]["self_identify"] = json!(self.state()?.settings.name);
+        }
+        Ok(result)
+    }
 }
