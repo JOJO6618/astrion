@@ -90,7 +90,7 @@
                 />
                 <span v-else class="ws-row-name">{{ item.label }}</span>
                 <span v-if="!isProject" class="ws-row-path">{{
-                  item.path || $t('sidebar.unconfiguredPath')
+                  displayWorkspacePath(item.path) || $t('sidebar.unconfiguredPath')
                 }}</span>
               </span>
               <span class="ws-row-meta">
@@ -286,6 +286,15 @@ const emit = defineEmits<{
 
 const isProject = computed(() => props.workspaceKind === 'project');
 const noun = computed(() => (isProject.value ? 'sidebar.project' : 'sidebar.workspace'));
+
+function displayWorkspacePath(path?: string | null): string {
+  const extendedPrefix = '\\\\?\\';
+  if (!path?.startsWith(extendedPrefix)) return path ?? '';
+  const suffix = path.slice(extendedPrefix.length);
+  if (/^[a-z]:\\/i.test(suffix)) return suffix;
+  if (/^UNC\\/i.test(suffix)) return '\\\\' + suffix.slice(4);
+  return path;
+}
 
 const popoverEl = ref<HTMLElement | null>(null);
 const listEl = ref<HTMLElement | null>(null);

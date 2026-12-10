@@ -34,7 +34,7 @@ pub(crate) struct Checkout {
 
 pub(super) struct Changes {
     pub(super) entries: Vec<Change>,
-    filters: Option<Vec<String>>,
+    diff_config: Option<Vec<String>>,
 }
 
 pub(super) struct Change {
@@ -110,14 +110,14 @@ impl Checkout {
     }
 
     pub(super) fn changes(&self) -> Changes {
-        let filters = self.filter_overrides().ok();
-        let output = filters.as_deref().and_then(|filters| {
+        let diff_config = self.diff_config().ok();
+        let output = diff_config.as_deref().and_then(|config| {
             self.read(
                 QUERY_TIMEOUT,
                 DIFF.iter()
                     .copied()
                     .chain(["--numstat", "-z", "HEAD", "--"]),
-                filters,
+                config,
             )
             .ok()
         });
@@ -125,7 +125,7 @@ impl Checkout {
             .as_deref()
             .and_then(parse_numstat)
             .unwrap_or_default();
-        Changes { entries, filters }
+        Changes { entries, diff_config }
     }
 
     pub(super) fn diff<'a>(
@@ -134,7 +134,7 @@ impl Checkout {
         context: usize,
         paths: impl IntoIterator<Item = &'a Path>,
     ) -> Vec<u8> {
-        let Some(filters) = &changes.filters else {
+        let Some(config) = &changes.diff_config else {
             return Vec::new();
         };
         let args = DIFF
@@ -148,7 +148,7 @@ impl Checkout {
                 "--".into(),
             ])
             .chain(paths.into_iter().map(|path| path.as_os_str().to_owned()));
-        self.read(PATCH_TIMEOUT, args, filters).unwrap_or_default()
+        self.read(PATCH_TIMEOUT, args, config).unwrap_or_default()
     }
 
     pub(super) fn head_bytes(&self, path: &Path) -> Option<Vec<u8>> {
@@ -227,6 +227,15 @@ impl Checkout {
                 self.root.as_os_str(),
             ]
         })
+    }
+
+    fn diff_config(&self) -> GitResult<Vec<String>> {
+        let mut config = self.filter_overrides()?;
+        let git = Git::new(&self.root).with_timeout(Duration::from_secs(QUERY_TIMEOUT));
+        if let Ok(Some(value)) = git.read_host_autocrlf(self.git_args()) {
+            config.push(format!("core.autocrlf={value}"));
+        }
+        Ok(config)
     }
 
     fn filter_overrides(&self) -> GitResult<Vec<String>> {

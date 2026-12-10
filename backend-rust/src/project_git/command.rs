@@ -88,6 +88,38 @@ impl Git {
         self
     }
 
+    pub(super) fn read_host_autocrlf(
+        mut self,
+        repository_args: impl Iterator<Item = impl AsRef<OsStr>>,
+    ) -> GitResult<Option<String>> {
+        // Consult the normal Git configuration only for this scalar lookup.
+        self.0
+            .env_remove("GIT_CONFIG_GLOBAL")
+            .env_remove("GIT_CONFIG_NOSYSTEM");
+        let query = [
+            "config",
+            "--includes",
+            "--null",
+            "--get-regexp",
+            r"^core\.autocrlf$",
+        ];
+        let args = repository_args
+            .map(|arg| arg.as_ref().to_owned())
+            .chain(query.map(OsString::from));
+        let Some(output) = self.read_optional(args)? else {
+            return Ok(None);
+        };
+        let config = std::str::from_utf8(&output)
+            .map_err(|_| "无效的 Git 换行符配置。")?;
+        Ok(config.split_terminator('\0').last().map(|entry| {
+            // A key with no value is true. An explicitly empty value is false.
+            entry
+                .split_once('\n')
+                .map_or("true", |(_, value)| value)
+                .to_owned()
+        }))
+    }
+
     pub(crate) fn with_config(
         mut self,
         config: impl IntoIterator<Item = impl AsRef<OsStr>>,
