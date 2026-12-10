@@ -59,12 +59,15 @@ button:focus-visible { outline: 2px solid var(--quick-entry-caret); outline-offs
 .run-scroll { height: 100%; overflow: hidden; }
 .run-scroll.has-scrollbar { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-default) transparent; }
 .primary-row { position: relative; min-height: 34px; }
-.tool-copy { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 12px; height: 34px; box-sizing: border-box; font-size: 13px; line-height: 1.3; }
+.quick-window :is(.reply-copy, .tool-copy) {
+  --conversation-font-scale: var(--conversation-font-preference, 1);
+}
+.tool-copy { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 12px; min-height: calc(34px * var(--conversation-font-scale, 1)); box-sizing: border-box; font-size: calc(13px * var(--conversation-font-scale, 1)); line-height: 1.3; }
 .tool-copy > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .parallel-rows .tool-copy { border-top: 1px solid var(--border-default); }
-.reply-copy { padding: 10px; line-height: 24px; overflow-wrap: anywhere; }
-.summary-copy { box-sizing: border-box; height: 34px; padding: 6px 10px; overflow: hidden; }
-.quick-window .reply-summary { display: block; width: 100%; height: 22px; line-height: 22px; text-align: left; padding: 0; border-radius: 0; overflow: hidden; text-overflow: ellipsis; }
+.reply-copy { padding: 10px; font-size: calc(13px * var(--conversation-font-scale, 1)); line-height: calc(24px * var(--conversation-font-scale, 1)); overflow-wrap: anywhere; }
+.summary-copy { box-sizing: border-box; height: calc(34px * var(--conversation-font-scale, 1)); padding: 6px 10px; overflow: hidden; }
+.quick-window .reply-summary { display: block; width: 100%; height: calc(22px * var(--conversation-font-scale, 1)); line-height: calc(22px * var(--conversation-font-scale, 1)); text-align: left; padding: 0; border-radius: 0; overflow: hidden; text-overflow: ellipsis; }
 .quick-window .reply-summary:hover { background: transparent; }
 .status-icon { width: 14px; height: 14px; flex: 0 0 14px; display: grid; place-items: center; }
 .status-icon .quick-icon { width: 14px; height: 14px; }

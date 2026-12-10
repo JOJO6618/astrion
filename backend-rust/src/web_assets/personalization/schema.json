@@ -68,6 +68,7 @@
     "enhanced_tool_display": true,
     "compact_message_display": "hide_all",
     "block_display_mode": "minimal",
+    "conversation_font_size": 15,
     "show_status_avatar": true,
     "stacked_hide_borders": false,
     "minimal_expand_height_limited": true,

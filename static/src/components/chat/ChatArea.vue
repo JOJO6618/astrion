@@ -907,6 +907,7 @@ import MarkdownRenderer from './MarkdownRenderer.vue';
 import MessageActions from './MessageActions.vue';
 import MessageActionButton from './MessageActionButton.vue';
 import { ICONS } from '@/utils/icons';
+import { conversationFontSize } from '@/utils/conversationFontSize';
 import { mergeAssistantDisplayRuns } from './assistantDisplayRuns';
 import { collectConversationCitations, type CitationAnnotation } from './citationChips';
 import EditSummaryCard from './EditSummaryCard.vue';
@@ -1146,6 +1147,8 @@ const measureUserBubbles = () => {
     measureUserBubble(el, key);
   });
 };
+
+watch(conversationFontSize, measureUserBubbles, { flush: 'post' });
 
 const isUserBubbleExpandable = (msg: any, index: number) => {
   const key = getUserBubbleKey(msg, index);

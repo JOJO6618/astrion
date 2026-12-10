@@ -187,6 +187,8 @@ export default {
   editSummaryLiveDesc: 'List edited files live while the agent works',
   filePreviewWrapTitle: 'Wrap file preview lines',
   filePreviewWrapDesc: 'Wrap long lines to the panel width in file previews',
+  conversationFontSizeTitle: 'Conversation font size',
+  conversationFontSizeDefault: '{size} px (default)',
   blockDisplayModeTitle: 'Block display mode',
   blockDisplayModeDesc: 'How thinking and tool calls appear in conversations',
   blockDisplayTraditional: 'Traditional list',

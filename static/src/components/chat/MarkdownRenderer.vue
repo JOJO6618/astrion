@@ -40,6 +40,7 @@ import {
   type MarkdownSegment
 } from '@/composables/useMarkdownRenderer';
 import { chunkRenderedHtml, type HtmlChunk } from '@/utils/htmlChunks';
+import { conversationFontSize } from '@/utils/conversationFontSize';
 import { createStreamReveal } from '@/utils/streamReveal';
 import { classifyMarkdownTables, observeMarkdownTables } from '@/utils/tableLayout';
 import { enhanceCitationChips, type CitationAnnotation } from './citationChips';
@@ -147,6 +148,13 @@ function classifyTables() {
 
 onMounted(classifyTables);
 onUpdated(classifyTables);
+watch(
+  conversationFontSize,
+  () => {
+    if (containerRef.value) classifyMarkdownTables(containerRef.value);
+  },
+  { flush: 'post' }
+);
 watch(() => props.content, classifyTables);
 onBeforeUnmount(() => {
   stopTableObserver?.();

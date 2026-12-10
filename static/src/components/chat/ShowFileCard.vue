@@ -413,7 +413,7 @@ onMounted(() => {
   background: var(--surface-base);
   overflow: hidden;
   margin: 8px 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--conversation-font-scale, 1));
 }
 
 .sfc-header {
@@ -462,7 +462,7 @@ onMounted(() => {
   border-radius: 6px;
   background: var(--surface-base);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   cursor: pointer;
   transition:
     background 0.15s,
@@ -526,7 +526,7 @@ onMounted(() => {
   padding: 20px;
   color: var(--text-tertiary);
   justify-content: center;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
 }
 
 .sfc-error {
@@ -552,7 +552,7 @@ onMounted(() => {
   margin: 0;
   padding: 12px;
   font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
@@ -575,7 +575,7 @@ onMounted(() => {
   min-width: 100%;
   border-collapse: collapse;
   border-spacing: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--conversation-font-scale, 1));
   margin: 0;
   padding: 0;
   background: var(--surface-soft);
@@ -600,7 +600,7 @@ onMounted(() => {
 
 .sfc-csv-meta {
   padding: 6px 12px;
-  font-size: 11px;
+  font-size: calc(11px * var(--conversation-font-scale, 1));
   color: var(--text-tertiary);
   text-align: center;
   border-top: 1px solid var(--border-soft);

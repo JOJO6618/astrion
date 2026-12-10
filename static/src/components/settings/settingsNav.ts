@@ -250,6 +250,7 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     [`${P}previewAutoOpenTitle`, `${P}previewAutoOpenDesc`],
     [`${P}editSummaryLiveTitle`, `${P}editSummaryLiveDesc`],
     [`${P}filePreviewWrapTitle`, `${P}filePreviewWrapDesc`],
+    `${P}conversationFontSizeTitle`,
     `${P}blockDisplayModeTitle`,
     `${P}hideBlockBordersTitle`,
     `${P}minimalExpandHeightTitle`,
