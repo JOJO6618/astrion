@@ -51,6 +51,18 @@ impl Settings {
         self.name = if name.is_empty() { DEFAULT_NAME } else { name }.into();
         Ok(())
     }
+    pub(super) fn child_model_key(&self, level: &str) -> Result<&str, String> {
+        let (key, label) = match level {
+            "low" => (&self.sub_agent_model_low, "低"),
+            "medium" => (&self.sub_agent_model_medium, "中"),
+            "high" => (&self.sub_agent_model_high, "高"),
+            _ => return Err("intelligence 必须选择 same、high、medium 或 low。".into()),
+        };
+        if key.trim().is_empty() {
+            return Err(format!("Asta 的{label}档子智能体模型未配置，请在 Asta 设置中选择模型。"));
+        }
+        Ok(key)
+    }
     pub fn validate(&self) -> Result<(),String> {
         if self.idle_compression_tokens == 0 || self.hard_compression_tokens < self.idle_compression_tokens {
             return Err("Compression limits must be positive and hard limit must be at least the idle limit".into());

@@ -1,6 +1,9 @@
 use super::*;
 use crate::runtime::asta::{state,tests::Fixture};
 
+#[path = "../2026-12-10_Asta子智能体模型/model_configuration.rs"]
+mod model_configuration;
+
 fn request()->ScheduleInvocation {ScheduleInvocation{run_id:"plan-occurrence-one".into(),schedule_id:"personal-one".into(),scheduled_for:"2026-12-09T00:00:00Z".into(),occurrence_key:"once".into(),principal:json!({}),definition:json!({"executor":"asta","revision":1,"name":"Personal task","message":"Inspect the task and report only changes"})}}
 fn setup(fixture:&Fixture)->Asta {
     state::save(&fixture.root.join("config/custom_models.json"),&json!({"models":[{"model_name":"fixture","model_id":"fixture","url":"http://127.0.0.1:1","apikey":"synthetic"}]})).unwrap();

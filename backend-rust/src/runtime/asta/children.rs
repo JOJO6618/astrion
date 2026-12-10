@@ -22,6 +22,10 @@ impl Asta {
                 let target=self.target_workspace(args["workspace_id"].as_str().ok_or("workspace_id is required")?)?;
                 let target=Parent{workspace_id:target.id,root:target.path,conversation_id:parent.conversation_id};
                 let settings=self.state()?.settings.clone();
+                let level = protocol::text(args, "intelligence")?;
+                if level != "same" {
+                    settings.child_model_key(level)?;
+                }
                 let metadata=json!({"asta":true,"git_worktree_enabled":false,
                     "sub_agent_model_low":settings.sub_agent_model_low,"sub_agent_model_medium":settings.sub_agent_model_medium,"sub_agent_model_high":settings.sub_agent_model_high});
                 children.create(&target,Create{model,access:ParentAccess{limited:false,direct:false,unrestricted:true},

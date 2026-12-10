@@ -55,14 +55,17 @@ impl Asta {
         }
         super::state::save(&path,&receipt)
     }
-    fn validate_plan(&self,definition:&Value)->Result<(),String>{
+    fn validate_plan(&self, definition: &Value, require_child_model: bool) -> Result<(), String> {
         match definition["executor"].as_str(){
             Some("asta")=>{self.model_for(&self.state()?.settings)?;}
             Some("sub_agent")=>{
                 let child=&definition["sub_agent"];
                 self.target_workspace(child["workspace_id"].as_str().ok_or("Missing child workspace")?)?;
                 if !matches!(child["access_level"].as_str(),Some("workspace_readonly"|"workspace_write"))||!child["browser_enabled"].is_boolean(){return Err("Invalid schedule child scope".into());}
-                crate::dream::worker::select_model(&self.0.catalog,&self.state()?.settings.sub_agent_model_low,"low")?;
+                if require_child_model {
+                    let key = self.state()?.settings.child_model_key("low")?.to_owned();
+                    crate::dream::worker::select_model(&self.0.catalog, &key, "low")?;
+                }
             }
             _=>return Err("Unknown personal schedule executor".into()),
         }
@@ -72,7 +75,7 @@ impl Asta {
         let _dispatch=self.0.dispatch.lock().map_err(|e|e.to_string())?;
         self.require_no_reset()?;
         if !self.state()?.settings.enabled{return Err("Asta is disabled; schedule occurrence remains pending".into());}
-        self.validate_plan(&request.definition)?;
+        self.validate_plan(&request.definition, true)?;
         self.ensure_workspace()?;
         let path=self.plan_run_path(&request.run_id)?;
         let saved=self.state()?.clone();
@@ -101,7 +104,8 @@ impl Asta {
             if current["results"][0]["found"]==true{
                 children.send_schedule(&parent,&json!({"name":name,"message":request.definition["message"]}),&metadata["asta_schedule"])?;
             }else{
-                let model=crate::dream::worker::select_model(&self.0.catalog,&saved.settings.sub_agent_model_low,"low")?;
+                let key = saved.settings.child_model_key("low")?;
+                let model = crate::dream::worker::select_model(&self.0.catalog, key, "low")?;
                 children.create(&parent,Create{model:&model,access:ParentAccess{limited:false,direct:false,unrestricted:true},owner:"host",remote:None,execution_root:None,reasoning_effort:None,metadata:&metadata,
                     authorize_worktree:&|_,_|Err("Personal plan uses its selected workspace".into()),
                     args:&json!({"name":name,"summary":request.definition["name"],"task":request.definition["message"],"intelligence":"same","access_level":child["access_level"],"browser_enabled":child["browser_enabled"]})})?;
@@ -209,7 +213,13 @@ impl Asta {
 
 }
 impl Runtime {
-    pub(crate) fn validate_asta_schedule(&self,definition:&Value)->Result<(),String>{self.asta_service().ok_or("Asta service unavailable")?.validate_plan(definition)}
+    pub(crate) fn validate_asta_schedule(&self, definition: &Value) -> Result<(), String> {
+        self.asta_service().ok_or("Asta service unavailable")?
+            .validate_plan(definition, definition["enabled"] == true)
+    }
+    pub(crate) fn check_asta_schedule_dispatch(&self, definition: &Value) -> Result<(), String> {
+        self.asta_service().ok_or("Asta service unavailable")?.validate_plan(definition, true)
+    }
     pub(crate) fn start_asta_schedule(&self,request:&ScheduleInvocation)->Result<Admission,crate::schedules::StartError>{
         use crate::schedules::{StartError,ScheduleError};
         let service=self.asta_service().ok_or_else(||StartError::Deferred(ScheduleError::unavailable("Asta service unavailable")))?;

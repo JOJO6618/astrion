@@ -77,7 +77,7 @@ fn tool(name: &str, description: &str, specs: &[(&str, Spec, bool)]) -> Value {
     json!({"type":"function","function":{"name":name,"description":description,"parameters":{"type":"object","properties":properties,"required":required,"additionalProperties":false}}})
 }
 
-pub(super) fn text<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
+pub(crate) fn text<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
     args[key].as_str().map(str::trim).filter(|value| !value.is_empty())
         .ok_or_else(|| format!("{key}不能为空。"))
 }
