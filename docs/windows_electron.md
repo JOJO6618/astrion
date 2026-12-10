@@ -77,7 +77,7 @@ Windows 更新走 electron-updater 的 NSIS `quitAndInstall(true, true)`：静�
 
 旧 `tauri-plugin-updater 2.12.0` 的 Windows passive 更新传入 `/P /UPDATE /R /ARGS ...`，启动安装器后旧进程直接退出，Rust bridge 后续 `app.restart()` 不会执行。`/R` 与 electron-builder 的 `--force-run` 不兼容：安装宏只在同时收到 `/UPDATE`、`/R` 时记录重启要求，成功后通过 `StdUtils.ExecShellAsUser` 启动新 Electron。Electron 自身的 `--updated --force-run` 不进入此额外重启分支，避免双启动。
 
-NSIS 使用 `useZip:true` 与 `differentialPackage:false` 配对。electron-builder 25.1.8 在差分内包开启时仍生成 7z，而安装脚本按 `useZip` 选择 ZIP 解压，单设前者会生成无法解压的安装器。
+NSIS 使用 7z 内包（`useZip:false`，`differentialPackage:false`）。初次解包和缺文件重试都使用 `Nsis7z`，保留载荷中的 UTF-8 文件名。1.0.0 首发包使用的 ZIP 插件按 Windows 系统代码页解码，导致 Asta 中文模板名损坏并中断安装。
 
 更新卸载时，旧文件先逐项移到安装目录旁的同卷暂存目录；遇到占用文件则反向移回，返回非零并阻止继续安装。这样不依赖通常位于 C 盘的 `$PLUGINSDIR`，也可更新 E/D 盘安装。文件树枚举、目录检查、移动与删除使用 Windows `\\?\` 扩展路径；暂存路径先用 `GetFullPathName` 去掉 `..`，扩展路径本身不会解析相对段。真实完整目录曾在深层技能文档的移动处失败；278 字符合成文件的恢复与更新已纳入小包回归。
 
@@ -108,7 +108,7 @@ NSIS 使用 `useZip:true` 与 `differentialPackage:false` 配对。electron-buil
 
 加固（两层，均在 `desktop-electron/build/`）：
 
-1. `installer-windows.nsh` 的 `AstrionCheckRequired` + `customInstall` 校验主程序、Chromium 资源与 `resources\app.asar`。随包运行时存在时，同时校验 `resources\runtime\rust\astrion-headless.exe` 与 `resources\astrion-windows-helper.exe`。缺失时用同一份 `$PLUGINSDIR\app-$packageArch.zip` 原地重解压一次，仍缺失则写 `install-incomplete.log`、`SetErrorLevel 3`、非静默弹窗并 `Abort`。
+1. `installer-windows.nsh` 的 `AstrionCheckRequired` + `customInstall` 校验主程序、Chromium 资源与 `resources\app.asar`。随包运行时存在时，同时校验 `resources\runtime\rust\astrion-headless.exe` 与 `resources\astrion-windows-helper.exe`。缺失时用同一份 `$PLUGINSDIR\app-$packageArch.7z` 原地重解压一次，仍缺失则写 `install-incomplete.log`、`SetErrorLevel 3`、非静默弹窗并 `Abort`。
 2. `astrion-install-guard.ps1`（仅静默安装时由 `customInit` 启动）：独立进程，等安装器退出后复核同一组文件。最初发布包使用共享 TEMP 状态、缺失重跑一次并关闭阻塞对话框；后续源码已改为每次安装独立状态目录、保留错误对话框与日志、重试保留参数与目录，并接续独立进度窗口（见文末“安装进度窗口”）。独立进程自身也可能启动失败或被终止，不能保证必然恢复。
 
 此前隔离 appId 验证：`cache/nsis-diag-app` 三轮——正常安装无误报、人为删文件后自动重解压修复、归档不可用时 `exit 3` + 失败日志；`cache/crosscheck-app`（`--prepackaged` 真实 1.2GB 载荷、appId `com.astrion.crosscheck.20261114`、装到 E 盘隔离目录）——完整安装 15,476 文件，删掉 3 个关键文件后重跑恢复为同样的 15,476 文件。后续正式产品身份、真实界面验收见文末。

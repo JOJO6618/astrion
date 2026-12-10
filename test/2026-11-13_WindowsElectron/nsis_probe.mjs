@@ -7,6 +7,7 @@ import asar from '../../desktop-electron/node_modules/@electron/asar/lib/asar.js
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const output = path.join(root, 'output/windows-electron/nsis-probe');
 const installed = path.join(output, 'installed');
+const unicodeMarker = 'nested/deeper/03-决定与理由.md';
 const checks = [];
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const check = (name, ok, detail) => { checks.push({ name, ok: !!ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`, detail || ''); if (!ok) throw new Error(name); };
@@ -22,11 +23,15 @@ if (process.argv.includes('--prepare')) {
     fs.mkdirSync(path.join(payload, 'resources'), { recursive: true });
     fs.mkdirSync(app, { recursive: true });
     fs.copyFileSync(path.join(root, 'desktop-electron/.cache/astrion-windows-helper.exe'), path.join(payload, 'astrion-nsis-probe.exe'));
+    for (const name of ['resources.pak', 'snapshot_blob.bin', 'v8_context_snapshot.bin']) {
+      fs.writeFileSync(path.join(payload, name), 'Synthetic required file for the installation check.');
+    }
     fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'astrion-nsis-probe', version, main: 'index.js' }));
     fs.writeFileSync(path.join(app, 'index.js'), '// Probe binary is never executed.\n');
     await asar.createPackage(app, path.join(payload, 'resources/app.asar'));
     fs.mkdirSync(path.join(payload, 'nested/deeper'), { recursive: true });
     fs.writeFileSync(path.join(payload, 'nested/deeper/version.txt'), version);
+    fs.writeFileSync(path.join(payload, unicodeMarker), version);
   }
   console.log('Prepared isolated small payloads');
   process.exit(0);
@@ -69,6 +74,7 @@ try {
   fs.unlinkSync(marker); fs.unlinkSync(moved);
   result = run(path.join(output, '0.10.1/Astrion-NSIS-Probe-0.10.1.exe'), ['/S', `/D=${installed}`]);
   check('cross-volume temp update installs replacement', result.status === 0 && fs.readFileSync(path.join(installed, 'nested/deeper/version.txt'), 'utf8') === '0.10.1' && !fs.existsSync(longFile), result.status);
+  check('update preserves Unicode payload filenames and contents', fs.readFileSync(path.join(installed, unicodeMarker), 'utf8') === '0.10.1');
   fs.copyFileSync(path.join(installed, uninstaller), outside);
   result = run(outside, ['/S', `_?=${installed}`]);
   check('ordinary uninstall removes application', result.status === 0 && !fs.existsSync(path.join(installed, 'astrion-nsis-probe.exe')), result.status);
