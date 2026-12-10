@@ -27,7 +27,9 @@ export class BrowserStacking {
     }
     const target = pageVisible && !raised ? active.view : host.view;
     if (host.window.contentView.children.at(-1) !== target) host.window.contentView.addChildView(target);
-    const background = pageVisible ? '#00000000' : host.manager.surfaceColor;
+    // Managed content renders its own surface. Keep its native backing transparent for the rounded cutouts.
+    const transparentBacking = pageVisible || (host.manager.views && !host.popout);
+    const background = transparentBacking ? '#00000000' : host.manager.surfaceColor;
     if (background !== this.background) {
       host.view.setBackgroundColor(background);
       this.background = background;

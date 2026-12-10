@@ -9,6 +9,7 @@ import { installTheme } from './utils/theme';
 import { installI18n } from './locales';
 import { restoreRemoteConversation } from './utils/remoteBrowser';
 import { browserLocation } from './utils/browserLocation';
+import { hasDesktopSidebar } from './components/chrome/desktopSidebarBridge';
 
 // Select before importing/mounting Agent lifecycle or workspace resources.
 restoreRemoteConversation();
@@ -21,4 +22,5 @@ const pinia = createPinia();
 app.use(pinia);
 installI18n(app);
 installTheme();
+document.documentElement.classList.toggle('desktop-workspace', hasDesktopSidebar());
 app.mount('#app');

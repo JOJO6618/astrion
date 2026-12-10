@@ -53,7 +53,7 @@ CrossPet 聚焦：create/open/workspace/activate/page/focus/detach/dock/close �
 - **chrome 视图**：唯一轮询 `GET`（500ms）并转发每个更新快照；点击标签 `astrionShell.show(key)` 后发 `activate`；拖拽排序发 `reorder`；拖出对话标签或空白新对话标签在指针离开标签条 >40px 后发 `dragTab`（tear/move/drop），壳层建独立窗口并回调 `onRequestDetach`→`detach`；独立窗口关闭 `onRequestDock`→`dock`；窗口聚焦 `onWindowFocus`→`focus`；`onRequestPage`→`page`（快捷入口设置深链）。页面标签不可拖出，Esc 取消。
 - **内容视图**：`astrionShell.identity()` 取得固定 `key/placement/visible/state`，`attach {key, renderer_id}`，此后不再切换标签；不轮询标签快照，订阅 `onTabsState`；每个命令响应都 `forwardTabsState`。legacy 兜底页（key 为空）整体降级为网页行为。
 - **常驻侧栏**：`DesktopSidebar.vue` 挂在 chrome 视图，复用 `ConversationSidebar.vue`，独立加载工作区目录、搜索、分页和任务摘要。设置、工作流、定时任务、项目 Git 在同一右侧区域打开。侧栏读取当前标签快照，独立页面以 opener 推导列表模式，按实际活动标签显示高亮。内容视图的侧栏初载及轮询由外壳接管。
-- **原生布局与弹层**：外壳提供侧栏宽度，右侧内容视图从该宽度起排。侧栏浮层打开时，外壳临时抬到内容和原生网页层上方，关闭后恢复。浏览器按钮按当前标签转发，面板和 AI 操作沿用对话作用域。独立对话窗口使用本窗口的完整内容区域。
+- **原生布局与弹层**：外壳接收导航轨与停靠面板的占位宽度，右侧内容视图从该宽度起排。窄窗的对话面板只占浮层空间，外壳将它和其他侧栏弹层临时抬到内容和原生网页层上方，关闭后恢复。内容视图的左侧圆角透出与导航轨同色的窗口底层。浏览器按钮按当前标签转发，面板和 AI 操作沿用对话作用域。独立对话窗口使用本窗口的完整内容区域。
 - 前端实现见 `stores/conversationTabs.ts`、`app/methods/ui/desktopView.ts` 与 `components/chrome/`。
 
 **所有权与发送守卫**：`isDesktopNavigationReady` = 已 attach ∧ `renderers[key]` 是本文档 ∧ 标签仍在 ∧ 标签身份等于可见 session（new↔无对话，conv↔同对话＋工作区）；页面标签不可发送。首条消息用本视图 key `bind`。侧边栏点击本视图已显示的对话为空操作，其余发 `open`/`workspace`/`create`；`focus:"detached"` 时调用 `astrionShell.focusTab(key)`。加载失败只 `fail` 本标签，不另开标签。

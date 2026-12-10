@@ -11,7 +11,7 @@ const isThemeKey = (value: unknown): value is ThemeKey =>
   value === 'classic' || value === 'light' || value === 'dark';
 
 interface DesktopThemeBridge {
-  surface?: (color: string) => void;
+  surface?: (color: string, backdrop: string) => void;
   theme?: (theme: ThemeKey) => void;
   onThemeChange?: (callback: (theme: string) => void) => () => void;
 }
@@ -39,10 +39,10 @@ const syncDesktopTheme = (theme: ThemeKey) => {
   }
   // Stylesheets may still be loading on first paint; read after the next frame.
   requestAnimationFrame(() => {
-    const color = getComputedStyle(document.documentElement)
-      .getPropertyValue('--surface-base')
-      .trim();
-    if (/^#[a-f\d]{6}$/i.test(color)) bridge.surface?.(color);
+    const styles = getComputedStyle(document.documentElement);
+    const color = styles.getPropertyValue('--surface-base').trim();
+    const backdrop = styles.getPropertyValue('--chrome-bar-bg').trim();
+    if (/^#[a-f\d]{6}$/i.test(color)) bridge.surface?.(color, backdrop);
   });
 };
 

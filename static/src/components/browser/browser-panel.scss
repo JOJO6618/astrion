@@ -23,6 +23,11 @@
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
 }
+
+html.desktop-workspace:not(.desktop-detached) .native-browser-panel {
+  min-width: min(380px, calc(100vw - var(--desktop-content-radius)));
+}
+
 // macOS 对话浏览器独立窗口：面板铺满窗口，红绿灯悬浮在标签栏左侧，标签栏空白处拖动窗口。
 .native-browser-panel--window {
   left: 0;

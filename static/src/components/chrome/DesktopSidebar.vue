@@ -1,24 +1,32 @@
 <template>
-  <div ref="rail" class="desktop-sidebar-rail">
+  <div ref="rail" class="desktop-sidebar-rail" :class="{ 'is-narrow': isNarrow }">
+    <div
+      v-if="floating"
+      class="desktop-sidebar-dismiss-area"
+      aria-hidden="true"
+      @click="dismissFloatingPanel()"
+    ></div>
     <ConversationSidebar
-      :collapsed="sidebarCollapsed"
+      desktop-rail
+      :collapsed="ui.sidebarCollapsed"
       :chat-mode="chatMode"
+      :asta-active="astaActive"
       :icon-style="sidebarIcon"
       :format-time="formatTime"
       :running-tasks="runningTasks"
       :current-conversation-id="conversationId"
       :current-task-in-progress="tabs.activeTab?.running"
-      :current-workspace-id="chatMode ? '' : workspaceId"
+      :current-workspace-id="workspaceId"
       :default-workspace-id="defaultWorkspace"
       :workspaces="taskIndex.hostWorkspaces"
-      :host-workspace-enabled="!chatMode"
+      host-workspace-enabled
       :versioning-host-mode="!chatMode"
       :group-by-workspace="grouped"
       :workspace-busy="workspaceBusy"
       :workspace-create-submitting="creatingWorkspace"
       :workspace-error="workspaceError"
       :desktop-browser="browserAvailable ? browserState : undefined"
-      @toggle="toggleSidebar"
+      @toggle="ui.toggleSidebar()"
       @toggle-browser="toggleBrowser"
       @create="create()"
       @search="updateSearch"
@@ -37,7 +45,7 @@
       @rename-workspace="renameWorkspace"
       @open-workflows="openPage('/workflows')"
       @open-schedules="openPage('/schedules')"
-      @open-asta="openPage('/asta')"
+      @open-asta="openAsta"
       @open-git="openGit"
     />
   </div>
@@ -46,7 +54,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { resourceMethods } from '@/app/methods/resources';
 import ConversationSidebar from '@/components/sidebar/ConversationSidebar.vue';
 import ConfirmDialog from '@/components/shell/ConfirmDialog.vue';
@@ -67,8 +75,7 @@ try {
 }
 const narrowWindow = window.matchMedia('(max-width: 800px)');
 const isNarrow = ref(narrowWindow.matches);
-const expandedInNarrowWindow = ref(false);
-const sidebarCollapsed = computed(() => (isNarrow.value ? !expandedInNarrowWindow.value : ui.sidebarCollapsed));
+const floating = computed(() => isNarrow.value && !ui.sidebarCollapsed);
 const bridge = desktopSidebarBridge();
 const data = useDesktopSidebarData();
 const {
@@ -108,8 +115,9 @@ const runningTasks = computed(() =>
 );
 const browserAvailable = hasDesktopBrowserPanel();
 const browserPanels = ref<Record<string, boolean>>({});
+const astaActive = computed(() => tabs.activeTab?.pageType === 'asta');
 const browserState = computed(() => ({
-  enabled: tabs.activeTab?.kind === 'conv' || tabs.activeTab?.kind === 'new',
+  enabled: tabs.activeTab?.kind === 'conv' || tabs.activeTab?.kind === 'new' || astaActive.value,
   open: Boolean(browserPanels.value[tabs.activeKey])
 }));
 const sidebarIcon = (key: string) => iconSrcStyle(key as IconKey);
@@ -118,24 +126,44 @@ let resize: ResizeObserver | undefined;
 let mutations: MutationObserver | undefined;
 let frame = 0;
 let overlayRaised = false;
+let closingFloatingPanel = false;
 let stopBrowserState: (() => void) | undefined;
 
 function onWindowWidthChange(event: MediaQueryListEvent) {
   isNarrow.value = event.matches;
-  expandedInNarrowWindow.value = false;
 }
 
-function toggleSidebar() {
-  if (isNarrow.value) expandedInNarrowWindow.value = !expandedInNarrowWindow.value;
-  else ui.toggleSidebar();
+function dismissFloatingPanel(restoreFocus = true) {
+  if (!floating.value) return;
+  ui.setSidebarCollapsed(true);
+  if (restoreFocus) rail.value?.querySelector<HTMLElement>('.conversation-sidebar-toggle')?.focus();
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || event.defaultPrevented || !floating.value || hasSidebarPopup()) return;
+  event.preventDefault();
+  dismissFloatingPanel();
 }
 
 function toggleBrowser() {
-  if (browserState.value.enabled) bridge?.toggleBrowserPanel?.(tabs.activeKey);
+  if (!browserState.value.enabled) return;
+  dismissFloatingPanel(false);
+  bridge?.toggleBrowserPanel?.(tabs.activeKey);
 }
+
+function openAsta() {
+  dismissFloatingPanel(false);
+  void openPage('/asta');
+}
+
 function selectConversation(target: { conversationId: string; workspaceId: string }) {
+  dismissFloatingPanel(false);
   void openConversation(target);
 }
+
+watch(() => tabs.activeKey, (_, previousKey) => {
+  if (previousKey) dismissFloatingPanel(false);
+});
 
 // These elements are teleported out of the sidebar. Keep the native content and
 // browser underneath them until the closing animation removes the element.
@@ -145,16 +173,20 @@ const overlays = [
   '.mode-switcher__menu',
   '.workspace-actions-menu.open',
   '.conversation-actions-menu--fixed',
+  '.ui-popover',
   '.ui-dialog-scrim',
   '.update-dialog-overlay'
 ].join(', ');
+
+function hasSidebarPopup() {
+  return [...document.querySelectorAll(overlays)].some((element) => element.getClientRects().length > 0);
+}
+
 function syncOverlay() {
   if (frame) return;
   frame = requestAnimationFrame(() => {
     frame = 0;
-    const raised = Array.from(document.querySelectorAll<HTMLElement>(overlays)).some(
-      (element) => element.getClientRects().length > 0
-    );
+    const raised = floating.value || closingFloatingPanel || hasSidebarPopup();
     if (raised !== overlayRaised) {
       overlayRaised = raised;
       bridge?.setChromeOverlay?.(raised);
@@ -162,9 +194,23 @@ function syncOverlay() {
   });
 }
 
+watch([floating, isNarrow], async ([open, narrow], [wasOpen], onCleanup) => {
+  closingFloatingPanel = !open && narrow && wasOpen;
+  syncOverlay();
+  if (!closingFloatingPanel) return;
+  let cancelled = false;
+  onCleanup(() => { cancelled = true; });
+  const panel = rail.value?.querySelector('#desktop-conversation-panel');
+  await Promise.allSettled(panel?.getAnimations().map((animation) => animation.finished) ?? []);
+  if (cancelled) return;
+  closingFloatingPanel = false;
+  syncOverlay();
+}, { flush: 'post' });
+
 onMounted(() => {
   useDesktopUpdateStore().checkStartupUpdate();
   narrowWindow.addEventListener('change', onWindowWidthChange);
+  window.addEventListener('keydown', onKeydown);
   isNarrow.value = narrowWindow.matches;
   if (rail.value) {
     resize = new ResizeObserver(([entry]) => bridge?.setSidebarWidth?.(entry.contentRect.width));
@@ -190,6 +236,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   narrowWindow.removeEventListener('change', onWindowWidthChange);
+  window.removeEventListener('keydown', onKeydown);
   resize?.disconnect();
   mutations?.disconnect();
   cancelAnimationFrame(frame);

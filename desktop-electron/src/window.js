@@ -52,19 +52,22 @@ let startupView = null;
 let startupDeadline = null;
 const readyStartupContents = new WeakSet();
 
-// 窗口底色跟随前端主题（--surface-base），并记住上次的值：
-// 启动/拉伸窗口时页面还没画出来的区域显示主题底色，而不是透出系统默认色。
+// 内容和主窗口底层分别跟随 --surface-base / --chrome-bar-bg。
 const DEFAULT_SURFACE = '#faf9f5';
+const DEFAULT_BACKDROP = '#e8e0d2';
 const SURFACE_PATTERN = /^#[a-f\d]{6}$/i;
+const normalizeSurface = value => typeof value === 'string' && SURFACE_PATTERN.test(value) ? value.toLowerCase() : '';
 const surfaceFile = () => path.join(app.getPath('userData'), 'window-surface.json');
 const recencyFile = () => path.join(app.getPath('userData'), 'view-recency.json');
 let surfaceColor = DEFAULT_SURFACE;
-function loadSurfaceColor() {
+let backdropColor = DEFAULT_BACKDROP;
+function loadSurfaceColors() {
   try {
-    const saved = JSON.parse(fs.readFileSync(surfaceFile(), 'utf8')).color;
-    if (typeof saved === 'string' && SURFACE_PATTERN.test(saved)) return saved.toLowerCase();
-  } catch { /* First launch or unreadable file: use the classic theme color. */ }
-  return DEFAULT_SURFACE;
+    const saved = JSON.parse(fs.readFileSync(surfaceFile(), 'utf8'));
+    return { color: normalizeSurface(saved.color) || DEFAULT_SURFACE, backdrop: normalizeSurface(saved.backdrop) || DEFAULT_BACKDROP };
+  } catch {
+    return { color: DEFAULT_SURFACE, backdrop: DEFAULT_BACKDROP };
+  }
 }
 
 // 主题键的记忆：后端端口可能变，localStorage 按 origin（含端口）隔离，
@@ -100,21 +103,17 @@ function loadRecency() {
 function saveRecency(value) {
   fs.promises.writeFile(recencyFile(), JSON.stringify(value), { mode: 0o600 }).catch(() => {});
 }
-function applySurfaceColor(color) {
-  if (typeof color !== 'string' || !SURFACE_PATTERN.test(color)) return;
-  color = color.toLowerCase();
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.setBackgroundColor(color);
-  // 内置浏览器管理内容视图的透明叠层（网页显示时宿主视图必须透明），交给它统一设置。
-  // 先记录并落盘，再给各视图着色：视图异常不得让窗口底色缓存停在旧值。
-  if (color !== surfaceColor) {
+function applySurfaceColor(color, backdrop) {
+  color = normalizeSurface(color);
+  if (!color || !mainWindow || mainWindow.isDestroyed()) return;
+  backdrop = normalizeSurface(backdrop) || backdropColor;
+  if (color !== surfaceColor || backdrop !== backdropColor) {
     surfaceColor = color;
-    fs.promises.writeFile(surfaceFile(), JSON.stringify({ color }), { mode: 0o600 }).catch(() => {});
+    backdropColor = backdrop;
+    fs.promises.writeFile(surfaceFile(), JSON.stringify({ color, backdrop }), { mode: 0o600 }).catch(() => {});
   }
-  // 隐藏的内容视图不参与浏览器叠层（BrowserStacking 跳过），直接着色；没有浏览器时全部着色。
-  for (const entry of views?.entries.values() || []) {
-    if (!nativeBrowser || !entry.shown) entry.view.setBackgroundColor(color);
-  }
+  mainWindow.setBackgroundColor(backdrop);
+  mainWindow.contentView.setBackgroundColor(backdrop);
   // 独立对话窗口同步着色（Windows 原生三大键走标签栏/文字色）。
   for (const window of views?.detachedWindows.values() || []) {
     if (window.isDestroyed()) continue;
@@ -146,9 +145,9 @@ const fromSettingsView = (event) => {
 registerNotificationSettingsIpc(fromSettingsView);
 
 // 只接受受管内容视图（应用自身页面）的上报；网页与 chrome 条都没有这个通道。
-ipcMain.on('window:surface', (event, color) => {
+ipcMain.on('window:surface', (event, color, backdrop) => {
   if (!fromContentView(event)) return;
-  applySurfaceColor(color);
+  applySurfaceColor(color, backdrop);
 });
 // 当前主题键 → 壳层记忆（页面 applyTheme 时上报），供下次启动首帧使用；
 // 值真的变化时再广播给其余受管视图（标签条 + 内容视图），让挂在后台的视图跟着换色。
@@ -439,18 +438,20 @@ export function showStartupWindow(staticRoot) {
 
 function allocateMainWindow() {
   nativeTheme.themeSource = currentThemeKey() === 'dark' ? 'dark' : 'light';
-  surfaceColor = loadSurfaceColor();
+  const colors = loadSurfaceColors();
+  surfaceColor = colors.color;
+  backdropColor = colors.backdrop;
   const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   mainWindow = new BaseWindow({
     show: false,
     title: 'Astrion',
-    backgroundColor: surfaceColor,
+    backgroundColor: backdropColor,
     ...initialMainWindowBounds(workArea),
     // macOS：隐藏标题栏、红绿灯悬浮于 chrome 条上（替代 Tauri Overlay + objc2 手动定位）
     ...windowChromeOptions()
   });
-  // BaseWindow 的背景不等于其根 View 的背景；首帧和拉伸露出的底层也必须显式着色。
-  mainWindow.contentView.setBackgroundColor(surfaceColor);
+  // 主内容的左侧圆角露出窗口根 View，与常驻侧栏使用同一个主题色。
+  mainWindow.contentView.setBackgroundColor(backdropColor);
   bindMainWindowLifecycle();
   return mainWindow;
 }
@@ -487,7 +488,7 @@ export function createMainWindow(port, route = '/') {
         preload: path.join(__dirname, 'preload-view.cjs')
       }
     });
-    view.setBackgroundColor(surfaceColor);
+    view.setBackgroundColor('#00000000');
     installNavigationGuards(view);
     // 窗口标题 = 页面 document.title（独立对话窗口用）。
     const contents = view.webContents;

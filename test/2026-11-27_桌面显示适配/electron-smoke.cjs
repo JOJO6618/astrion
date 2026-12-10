@@ -16,6 +16,9 @@ const resultPath = path.join(cache, 'display-smoke-result.json');
 const dist = path.join(root, 'static', 'dist');
 const manifest = JSON.parse(fs.readFileSync(path.join(dist, '.vite', 'manifest.json'), 'utf8'));
 const chrome = manifest['static/src/chrome.ts'];
+const contentCss = manifest['static/src/main.ts'].css[0];
+const contentHtml = `<!doctype html><html class="desktop-workspace"><title>Probe content</title>
+<link rel="stylesheet" href="/static/dist/${contentCss}"><div id="app"></div></html>`;
 const storageSeed = '<script>localStorage.setItem("agents_sidebar_collapsed", "0");</script>';
 const chromeHtml = fs.readFileSync(path.join(root, 'static', 'chrome.html'), 'utf8')
   .replace('/static/dist/assets/chrome.css', `/static/dist/${chrome.css[0]}`)
@@ -38,7 +41,7 @@ const server = http.createServer((request, response) => {
   requestedPaths.add(pathname);
   if (pathname === '/chrome' || pathname === '/chat/new') {
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
-    return response.end(pathname === '/chrome' ? chromeHtml : '<!doctype html><title>Probe content</title>');
+    return response.end(pathname === '/chrome' ? chromeHtml : contentHtml);
   }
   if (pathname === '/static/security.js' || /^\/static\/dist\/assets\/[\w.-]+$/.test(pathname)) {
     const file = path.join(root, pathname);
@@ -107,26 +110,67 @@ app.whenReady().then(async () => {
       throw new Error(`${error.message}. Actual sidebar=${width}, content=${JSON.stringify(bounds)}, chrome=${renderer.getURL()}, state=${JSON.stringify(chromeState)}`);
     }
   };
-  const toggle = () => renderer.executeJavaScript('document.querySelector(".conversation-sidebar-toggle").click()');
+  const evaluate = (script) => renderer.executeJavaScript(script);
+  const toggle = () => evaluate('document.querySelector(".conversation-sidebar-toggle").click()');
+  const panel = () => evaluate(`(() => {
+    const element = document.querySelector('#desktop-conversation-panel');
+    const { x, y, width, bottom } = element.getBoundingClientRect();
+    return { x, y, width, bottom, viewportHeight: innerHeight, inert: element.inert,
+      radius: getComputedStyle(element).borderRadius };
+  })()`);
+  const waitForOverlay = (raised) => until(`chrome overlay raised=${raised}`, () =>
+    (window.contentView.children.at(-1) === chromeView) === raised);
+
   window.setBounds({ ...initial, x: workArea.x, width: 950 });
-  await sidebar(306);
+  const docked = await sidebar(320);
+  const dockedPanel = await panel();
+  assert.equal(dockedPanel.x, 44);
+  assert.equal(dockedPanel.y, 46);
+  assert.equal(dockedPanel.width, 276);
+  const toolbar = await evaluate(`Array.from(document.querySelectorAll('.conversation-sidebar-controls button'),
+    button => button.title || button.getAttribute('aria-label'))`);
+  assert.equal(toolbar.length, 7);
+  assert.ok(toolbar.every(Boolean));
+  assert.equal(await evaluate('document.querySelectorAll("#desktop-conversation-panel .sidebar-nav-row").length'), 2);
+  const content = window.contentView.children.find(view => view.webContents?.getURL().includes('/chat/new?'));
+  assert.equal(await content.webContents.executeJavaScript('getComputedStyle(document.body).clipPath'), 'inset(0px round 16px 0px 0px 16px)');
+
   window.setSize(800, initial.height);
   await sidebar(44);
+  await waitForOverlay(true);
   window.setSize(600, initial.height);
   const narrow = await sidebar(44);
+  const floating = await until('floating panel in position', async () => {
+    const bounds = await panel();
+    return bounds.x === 48 && bounds;
+  });
   assert.equal(narrow.width, window.getContentBounds().width - 44);
+  assert.equal(narrow.y, docked.y);
+  assert.equal(floating.y, narrow.y + 4);
+  assert.equal(floating.bottom, floating.viewportHeight - 4);
+  assert.equal(floating.radius, '12px');
+  assert.equal(floating.inert, false);
+
+  await evaluate('document.querySelector(".desktop-sidebar-dismiss-area").click()');
+  await waitForOverlay(false);
+  assert.equal((await panel()).inert, true);
+  assert.equal(await evaluate('document.activeElement.classList.contains("conversation-sidebar-toggle")'), true);
   await toggle();
-  await sidebar(306);
-  await toggle();
+  await waitForOverlay(true);
   await sidebar(44);
-  assert.equal(await renderer.executeJavaScript('localStorage.getItem("agents_sidebar_collapsed")'), '0');
   window.setSize(950, initial.height);
-  await sidebar(306);
+  await sidebar(320);
+  await waitForOverlay(false);
+  assert.equal((await panel()).inert, false);
   window.setSize(800, initial.height);
   await sidebar(44);
+  await waitForOverlay(true);
+  await evaluate('window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))');
+  await waitForOverlay(false);
+  assert.equal((await panel()).inert, true);
   const devicePixelRatio = await renderer.executeJavaScript('devicePixelRatio');
   const forcedScale = app.commandLine.getSwitchValue('force-device-scale-factor');
   if (forcedScale) assert.ok(Math.abs(devicePixelRatio - Number(forcedScale)) < 0.001);
   window.destroy();
-  finish({ ok: true, scaleFactor, devicePixelRatio, initial, workArea, narrow });
+  finish({ ok: true, scaleFactor, devicePixelRatio, initial, workArea, docked, narrow, floating });
 }).catch(error => finish({ ok: false, error: String(error.stack || error) }));

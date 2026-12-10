@@ -22,6 +22,7 @@ const conversation = (key, title) => ({
 const first = conversation('first', 'First conversation');
 const second = conversation('second', 'Second conversation');
 const settings = { kind: 'page', key: 'settings', route: '/settings', page_type: 'settings', opener_key: first.key, placement: 'main' };
+const asta = { kind: 'page', key: 'asta', route: '/asta', page_type: 'asta', opener_key: first.key, placement: 'main' };
 const state = { revision: 1, tabs: [first, settings, second], active_key: first.key, workspace_id: 'work', renderers: {} };
 const history = [first, second].map((tab) => ({ id: tab.conversation_id, title: tab.title, updated_at: '2026-11-21T00:00:00Z' }));
 const routes = new Map([
@@ -29,6 +30,7 @@ const routes = new Map([
   ['/api/tasks', []],
   ['/api/personalization', { group_sidebar_by_workspace: false }],
   ['/api/session-status', { session: { username: 'sidebar-test' } }],
+  ['/api/asta', { name: 'Asta', settings: { appearance: { material: 'fabric', palette: 'apricot', blush: true, seams: true } } }],
   ['/api/csrf-token', { token: 'sidebar-test' }]
 ]);
 const content = `<!doctype html><textarea aria-label="content input"></textarea><script>
@@ -63,6 +65,10 @@ const server = createServer(async (request, response) => {
     for await (const chunk of request) chunks.push(chunk);
     const { action, payload } = JSON.parse(Buffer.concat(chunks));
     if (action === 'activate') state.active_key = payload.key;
+    if (action === 'page' && payload.page === '/asta') {
+      if (!state.tabs.includes(asta)) state.tabs.push(asta);
+      state.active_key = asta.key;
+    }
     if (action === 'open') state.active_key = state.tabs.find((tab) => tab.conversation_id === payload.conversation_id).key;
     state.revision++;
     json(response, { success: true, state, result: { key: state.active_key } });
@@ -126,16 +132,21 @@ app.whenReady().then(async () => {
     await chrome.webContents.loadURL(`${origin}/chrome`);
     await until(() => manager.getActiveEntry()?.key === first.key && manager.sidebarWidth === 44, 'Initial conversation and collapsed sidebar');
     await click('.conversation-sidebar-toggle');
-    await until(() => manager.sidebarWidth === 306, 'Expanded sidebar bounds');
+    await until(() => manager.sidebarWidth === 320, 'Expanded sidebar bounds');
     await until(async () => (await sidebarText()).includes(first.title), 'Conversation list in chrome');
-    assert.equal(manager.getActiveView().getBounds().x, 306);
+    assert.equal(manager.getActiveView().getBounds().x, 320);
     await evaluate('document.querySelector(".conversation-sidebar").dataset.testIdentity = "persistent"');
     await click(browser);
     await until(() => manager.browserPanels.get(first.key), 'Browser open state on the first conversation');
 
+    await click('#desktop-sidebar-panel-actions button');
+    await until(() => manager.getActiveEntry()?.key === asta.key, 'Asta opens from the conversation panel');
+    await click(browser);
+    await until(() => manager.browserPanels.get(asta.key), 'Rail browser button controls Asta');
+
     await click(tab(settings.key));
     await until(() => manager.getActiveEntry()?.key === settings.key, 'Settings activation');
-    assert.equal(manager.getActiveView().getBounds().x, 306);
+    assert.equal(manager.getActiveView().getBounds().x, 320);
     await until(() => evaluate(`document.querySelector('${browser}').disabled`), 'Browser shortcut disables on settings');
     assert.equal(await evaluate('document.querySelector(".conversation-sidebar").dataset.testIdentity'), 'persistent');
 
@@ -190,7 +201,7 @@ app.whenReady().then(async () => {
     assert.equal(manager.browserPanels.size, 0);
     manager.waitingForLogin = false;
     assert.equal(manager.handleSnapshot({ ...state, revision: 1 }), true);
-    assert.equal(manager.getActiveView().getBounds().x, 306);
+    assert.equal(manager.getActiveView().getBounds().x, 320);
     console.log('PASS: persistent sidebar, live updates in settings, cold switch, native overlay ordering, browser state restoration, login view reset');
     app.exit(0);
   } finally {
