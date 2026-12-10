@@ -6,6 +6,7 @@ const drain = () => new Promise(resolve => setImmediate(resolve));
 
 function fixture({ focus = 'external', supported = true, claim } = {}) {
   const notices = [], posts = [], routes = [], timers = [], app = new EventEmitter();
+  const BaseWindow = { getFocusedWindow: () => focus === 'external' ? null : { kind: focus } };
   class Notification extends EventEmitter {
     static isSupported() { return supported; }
     constructor(options) { super(); this.options = options; notices.push(this); }
@@ -13,14 +14,14 @@ function fixture({ focus = 'external', supported = true, claim } = {}) {
     close() { this.closed = true; this.emit('close'); }
   }
   const { startAstaNotifications } = compile('desktop-electron/src/asta-notifications.js', {
-    electron: { app, Notification, session: { defaultSession: { fetch: async (url, options) => {
+    electron: { app, BaseWindow, Notification, session: { defaultSession: { fetch: async (url, options) => {
       if (url.endsWith('/api/csrf-token')) return { json: async () => ({ token: 'fixture-csrf' }) };
       posts.push({ url, body: JSON.parse(options.body), headers: options.headers });
       if (url.endsWith('/claim')) return { ok: true, json: async () => claim ? claim() : ({ success: true, enabled: true, data: [{ id: 'notice-one', token: 'lease', title: 'Asta', body: 'Delivered message' }] }) };
       return { ok: true, json: async () => ({ success: true }) };
     } } } }
   }, { setTimeout: fn => { timers.push(fn); return fn; }, clearTimeout: () => {} });
-  const stop = startAstaNotifications(8093, { focusedWindow: () => ({ kind: focus }), openMain: route => routes.push(route) });
+  const stop = startAstaNotifications(8093, route => routes.push(route));
   return { notices, posts, routes, timers, app, stop };
 }
 
@@ -34,15 +35,20 @@ test('desktop Asta notifications use leased ack and click opens the persistent a
   f.stop();
 });
 
-test('foreground suppresses native popup and unavailable native transport records its failure', async () => {
-  for (const options of [{ focus: 'astrion' }, { focus: 'detached' }, { supported: false }]) {
-    const f = fixture(options); await drain();
-    assert.equal(f.notices.length, 0);
-    const ack = f.posts.find(row => row.url.endsWith('/ack'));
-    assert.ok(ack);
-    assert.equal(!!ack.body.error, options.supported === false);
+test('foreground windows still get native notifications', async () => {
+  for (const focus of ['asta', 'astrion', 'detached']) {
+    const f = fixture({ focus }); await drain();
+    assert.equal(f.notices.length, 1);
+    assert.deepEqual(f.posts.find(row => row.url.endsWith('/ack')).body, { token: 'lease' });
     f.stop();
   }
+});
+
+test('unavailable native transport records its failure', async () => {
+  const f = fixture({ supported: false }); await drain();
+  assert.equal(f.notices.length, 0);
+  assert.equal(f.posts.find(row => row.url.endsWith('/ack')).body.error, 'Native notifications unavailable');
+  f.stop();
 });
 
 test('disable and quit close live native notices, and late claim after stop creates none', async () => {

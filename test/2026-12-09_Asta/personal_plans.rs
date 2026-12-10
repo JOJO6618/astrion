@@ -8,6 +8,7 @@ fn asta_personal_plan_defaults_roundtrip_and_explicit_enabled(){
     let (normalized,_)=normalize(&plan(),now,None).unwrap();
     assert_eq!(normalized["name"],"Inspect once");assert_eq!(normalized["enabled"],false);
     assert_eq!(normalized["target"]["workspace_id"],"asta");assert_eq!(normalized["notifications"]["enabled"],false);
+    assert_eq!(normalized["notify_on_completion"], false);
     let (again,_)=normalize(&normalized,now,Some(&normalized)).unwrap();assert_eq!(normalized,again);
     for enabled in [true,false] {let mut value=plan();value["enabled"]=json!(enabled);assert_eq!(normalize(&value,now,None).unwrap().0["enabled"],enabled);}
     let mut replacement=plan();replacement["message"]=json!("Changed instructions");
@@ -22,7 +23,18 @@ fn asta_personal_plan_rejects_conflicting_structure_and_requires_child_scope(){
     }
     let mut child=plan();child["executor"]=json!("sub_agent");assert!(normalize(&child,now,None).is_err());
     child["sub_agent"]=json!({"workspace_id":"default","access_level":"workspace_readonly","browser_enabled":true});
+    child["notify_on_completion"] = json!(true);
     let saved=normalize(&child,now,None).unwrap().0;assert_eq!(saved["sub_agent"],child["sub_agent"]);
+    assert_eq!(saved["notify_on_completion"], true);
+    assert_eq!(saved["notifications"]["enabled"], false);
+    let yaml = super::super::yaml::dump(&saved).unwrap();
+    let parsed = super::super::yaml::parse(&yaml).unwrap();
+    assert_eq!(normalize(&parsed, now, Some(&saved)).unwrap().0, saved);
+    for value in [json!("true"), Value::Null] {
+        let mut invalid = child.clone();
+        invalid["notify_on_completion"] = value;
+        assert!(normalize(&invalid, now, None).is_err());
+    }
     for key in ["workspace_id","access_level","browser_enabled"] {let mut input=child.clone();input["sub_agent"].as_object_mut().unwrap().remove(key);assert!(normalize(&input,now,None).is_err());}
 }
 

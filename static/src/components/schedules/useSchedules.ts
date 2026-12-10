@@ -11,6 +11,7 @@ export interface ScheduleDefinition {
   schema_version: number;
   executor?: 'asta' | 'sub_agent';
   sub_agent?: ScheduleSubAgent;
+  notify_on_completion?: boolean;
   id?: string;
   revision?: number;
   name: string;
@@ -140,7 +141,7 @@ export function newDefinition(
   const personal = kind === 'asta';
   return {
     schema_version: 1,
-    ...(personal ? { executor: 'asta' } : {}),
+    ...(personal ? { executor: 'asta', notify_on_completion: false } : {}),
     name,
     message: '',
     enabled: false,
@@ -187,6 +188,7 @@ export function scheduleInput(definition: ScheduleDefinition): Partial<ScheduleD
     schedule,
     executor,
     policies,
+    notify_on_completion: definition.notify_on_completion === true,
     ...(executor === 'sub_agent' ? { sub_agent: definition.sub_agent } : {})
   };
 }

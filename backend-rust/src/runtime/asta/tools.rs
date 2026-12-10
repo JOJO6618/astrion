@@ -37,8 +37,12 @@ impl AgentTools for Tools {
             if args[key].is_null(){return Err(format!("{key} is required"));}
         }
         if args.as_object().unwrap().keys().any(|key|parameters["properties"].get(key).is_none()){return Err("Unknown tool argument".into());}
-        if name == "send_message_to_user" && !args["end_turn"].is_null() && !args["end_turn"].is_boolean() {
-            return Err("end_turn must be a boolean".into());
+        if name == "send_message_to_user" {
+            for key in ["end_turn", "notify"] {
+                if !args[key].is_null() && !args[key].is_boolean() {
+                    return Err(format!("{key} must be a boolean"));
+                }
+            }
         }
         Ok(())
     }

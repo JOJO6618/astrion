@@ -700,7 +700,16 @@ impl SubAgents {
         if let Some(text) = content.as_deref() {
             record["final_result"] = json!(text);
             if notify && !text.trim().is_empty() {
-                let text=if record["asta_schedule"].is_object(){format!("<asta_schedule schedule_id=\"{}\" run_id=\"{}\">\n原始指令：\n{}\n\n执行报告：\n{}\n</asta_schedule>",record["asta_schedule"]["schedule_id"].as_str().unwrap_or_default(),record["asta_schedule"]["run_id"].as_str().unwrap_or_default(),record["asta_schedule"]["message"].as_str().unwrap_or_default(),text)}else{text.to_owned()};
+                let schedule = &record["asta_schedule"];
+                let text = if schedule.is_object() {
+                    let instruction = crate::schedules::asta_completion_notification_instruction(schedule);
+                    format!("<asta_schedule schedule_id=\"{}\" run_id=\"{}\">\n{instruction}原始指令：\n{}\n\n执行报告：\n{text}\n</asta_schedule>",
+                        schedule["schedule_id"].as_str().unwrap_or_default(),
+                        schedule["run_id"].as_str().unwrap_or_default(),
+                        schedule["message"].as_str().unwrap_or_default())
+                } else {
+                    text.to_owned()
+                };
                 let report = message_id("msg");
                 remember_report(record, context.work_anchor(), &report);
                 push_notice(&mut doc, parent, notice(NoticeType::Output, &name, None, &report, text.trim()))?;

@@ -5,6 +5,7 @@
       :key="file.path"
       class="file-chip"
       :class="{
+        [`is-${variant}`]: true,
         'is-clickable': canPreview(file),
         'is-previewing': canPreview(file) && quickDock.previewPath === file.path
       }"
@@ -15,19 +16,19 @@
       @keydown.enter.self.prevent="previewFile(file)"
       @keydown.space.self.prevent="previewFile(file)"
     >
-      <span class="file-chip-icon" :style="{ background: `var(--file-kind-${file.kind})` }">
+      <span class="file-chip-icon" :style="{ color: `var(--file-kind-${file.kind})` }">
         <svg
-          width="22"
-          height="22"
+          width="32"
+          height="32"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          stroke-width="2"
+          stroke-width="1.6"
           stroke-linecap="round"
           stroke-linejoin="round"
           aria-hidden="true"
         >
-          <path :d="FILE_BODY_PATH" />
+          <path class="file-chip-page" :d="FILE_BODY_PATH" />
           <path d="M14 2v5a1 1 0 0 0 1 1h5" />
           <template v-if="file.kind === 'word'">
             <path d="M9 13h6" />
@@ -174,8 +175,11 @@ const props = withDefaults(
     removable?: boolean;
     previewable?: boolean;
     openFile?: (path: string) => void;
+    // card：消息里的附件卡（细边框）；composer：输入栏内（无边框，底色比输入壳深一级）；
+    // bubble：与所在气泡同源（无边框、气泡圆角，底色取父级 --file-chip-bubble-bg）
+    variant?: 'card' | 'composer' | 'bubble';
   }>(),
-  { files: () => [], removable: false, previewable: true }
+  { files: () => [], removable: false, previewable: true, variant: 'card' }
 );
 
 defineEmits<{ (e: 'remove', path: string): void }>();
@@ -238,47 +242,87 @@ const previewFile = (file: FileChipEntry) => {
   position: relative;
   flex: none;
   box-sizing: border-box;
-  width: 196px;
+  width: 204px;
   height: 60px;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 12px 0 10px;
-  background: var(--surface-base);
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-}
-
-/* 深色：输入壳(.stadium-shell)背景为 --badge-bg(#2a2a2a)，
-   --surface-base(#1a1a1a) 比壳更暗会沉成一坨近黑，
-   这里以 --chip-bg 为基色提亮一级，并加强边框保证轮廓 */
-body[data-theme='dark'] .file-chip {
-  background: color-mix(in srgb, var(--chip-bg) 88%, white);
-  border-color: var(--border-strong);
+  padding: 0 14px 0 10px;
+  border-radius: 12px;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    filter 0.15s ease;
 }
 
 .file-chip.is-clickable {
   cursor: pointer;
 }
 
-.file-chip.is-clickable:hover,
-.file-chip.is-previewing {
+/* card：消息附件卡，保留细边框作轮廓 */
+.file-chip.is-card {
+  background: var(--surface-base);
+  border: 1px solid var(--border-default);
+}
+
+/* 深色：--surface-base(#1a1a1a) 比周围更暗会沉成一坨近黑，以 --chip-bg 为基色提亮一级 */
+body[data-theme='dark'] .file-chip.is-card {
+  background: color-mix(in srgb, var(--chip-bg) 88%, white);
   border-color: var(--border-strong);
 }
 
+.file-chip.is-card.is-clickable:hover,
+.file-chip.is-card.is-previewing {
+  border-color: var(--border-strong);
+}
+
+/* composer：输入壳内，无边框，靠底色与输入壳区分 */
+.file-chip.is-composer {
+  background: var(--chip-bg);
+}
+
+.file-chip.is-composer.is-clickable:hover,
+.file-chip.is-composer.is-previewing {
+  background: color-mix(in srgb, var(--chip-bg) 92%, black);
+}
+
+body[data-theme='dark'] .file-chip.is-composer {
+  background: color-mix(in srgb, var(--chip-bg) 88%, white);
+}
+
+body[data-theme='dark'] .file-chip.is-composer.is-clickable:hover,
+body[data-theme='dark'] .file-chip.is-composer.is-previewing {
+  background: color-mix(in srgb, var(--chip-bg) 82%, white);
+}
+
+/* bubble：与气泡同底色、无边框、同圆角；尾角由宿主按消息分组决定 */
+.file-chip.is-bubble {
+  height: 58px;
+  padding: 0 16px 0 12px;
+  border-radius: 17px;
+  background: var(--file-chip-bubble-bg);
+}
+
+.file-chip.is-bubble.is-clickable:hover {
+  filter: brightness(0.97);
+}
+
+body[data-theme='dark'] .file-chip.is-bubble.is-clickable:hover {
+  filter: brightness(1.15);
+}
+
+/* 图标不再套色块：svg 直接取文件类型色，页面淡色填充 */
 .file-chip-icon {
   flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 4px;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--on-accent);
 }
 
 .file-chip-icon svg {
   display: block;
+}
+
+.file-chip-page {
+  fill: color-mix(in srgb, currentColor 12%, transparent);
 }
 
 .file-chip-meta {

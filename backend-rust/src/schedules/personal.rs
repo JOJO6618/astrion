@@ -5,6 +5,9 @@ use super::{Result,ScheduleError,clock::Rule,schema};
 
 pub(super) fn normalize(value:&Value,now:Timestamp,previous:Option<&Value>)->Result<(Value,Rule)>{
     let executor=value["executor"].as_str().filter(|executor|matches!(*executor,"asta"|"sub_agent")).ok_or_else(||ScheduleError::invalid("executor must be asta or sub_agent"))?;
+    let notify_on_completion = value.get("notify_on_completion")
+        .map(|value| schema::boolean(value, "notify_on_completion"))
+        .transpose()?.unwrap_or(false);
     let child=if executor=="sub_agent"{
         schema::object(&value["sub_agent"],&["workspace_id","access_level","browser_enabled"],"sub_agent")?;
         let workspace=schema::identifier(&value["sub_agent"]["workspace_id"],"sub_agent.workspace_id")?;
@@ -14,6 +17,7 @@ pub(super) fn normalize(value:&Value,now:Timestamp,previous:Option<&Value>)->Res
     }else{if !value["sub_agent"].is_null(){return Err(ScheduleError::invalid("executor asta must omit sub_agent"));}None};
     let mut ordinary=value.clone();let fields=ordinary.as_object_mut().ok_or_else(||ScheduleError::invalid("Expected plan object"))?;
     fields.remove("executor");fields.remove("sub_agent");
+    fields.remove("notify_on_completion");
     for (key,expected) in [
         ("schema_version",json!(1)),("target",json!({"workspace_id":"asta","conversation":{"mode":"new"}})),
         ("configuration",json!({"mode":"inherit"})),("goal",json!({"mode":"off"})),("notifications",json!({"enabled":false})),
@@ -28,6 +32,7 @@ pub(super) fn normalize(value:&Value,now:Timestamp,previous:Option<&Value>)->Res
     if ordinary["policies"].is_null(){ordinary["policies"]=json!({"busy":"merge","missed":"latest"});}
     let(mut definition,rule)=schema::normalize(&ordinary,&json!("asta"),now,previous)?;
     definition["executor"]=json!(executor);if let Some(child)=child{definition["sub_agent"]=child;}
+    definition["notify_on_completion"] = json!(notify_on_completion);
     Ok((definition,rule))
 }
 

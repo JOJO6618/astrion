@@ -20,6 +20,14 @@ use std::fmt;
 
 pub type Result<T> = std::result::Result<T, ScheduleError>;
 
+pub(crate) fn asta_completion_notification_instruction(plan: &Value) -> &'static str {
+    if plan["notify_on_completion"] == true {
+        "本次定时任务已开启完成通知。任务开始时保持静默。执行结束后，使用 send_message_to_user 向用户汇报结果，并在这条消息中设置 notify: true。\n\n"
+    } else {
+        ""
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ScheduleError {
     pub status: u16,

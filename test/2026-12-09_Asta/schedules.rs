@@ -9,14 +9,19 @@ fn setup(fixture:&Fixture)->Asta {
 
 #[test]
 fn asta_plan_starting_receipt_resumes_once_and_waits_for_consumption(){
-    let fixture=Fixture::new();let service=setup(&fixture);let request=request();
+    let fixture=Fixture::new();let service=setup(&fixture);let mut request=request();
+    request.definition["notify_on_completion"] = json!(true);
     let path=service.plan_run_path(&request.run_id).unwrap();
     state::save(&path,&json!({"state":"starting","created_at":123.0,"run_id":request.run_id,"schedule_id":request.schedule_id,"definition":request.definition})).unwrap();
     service.start_plan(&request).unwrap();service.start_plan(&request).unwrap();
     assert_eq!(service.observe_plan(&request).unwrap().state,RunState::Waiting);
     let receipt:Value=state::load(&path).unwrap();assert_eq!(receipt["state"],"running");
     let message:Value=state::load(&service.0.root.join("inbox/schedule-plan-occurrence-one.json")).unwrap();assert_eq!(message["created_at"],123.0);
+    let content = message["content"].as_str().unwrap();
+    assert!(content.contains("任务开始时保持静默") && content.contains("notify: true"));
+    assert!(content.contains(request.definition["message"].as_str().unwrap()));
     assert_eq!(std::fs::read_dir(service.0.root.join("inbox")).unwrap().count(),1);
+    assert!(service.claim_notifications().unwrap()["data"].as_array().unwrap().is_empty());
     assert!(service.history(None,20).unwrap()["messages"].as_array().unwrap().is_empty(),"Machine plans never impersonate human input");
     service.cancel_plan(&request).unwrap();service.cancel_plan(&request).unwrap();
     let saved=service.state().unwrap();assert!(saved.canceled.contains("schedule-plan-occurrence-one"));assert!(!saved.consumed.contains("schedule-plan-occurrence-one"));drop(saved);

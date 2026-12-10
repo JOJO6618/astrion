@@ -161,6 +161,7 @@ export default {
   missed_latest: '恢复后补最近一次',
   notify: '运行完成或失败后通知我',
   notifyAria: '运行结果通知',
+  astaNotify: 'Asta 汇报结果时通知我',
 
   allSaved: '所有更改已保存',
   unsaved: '有未保存的更改',

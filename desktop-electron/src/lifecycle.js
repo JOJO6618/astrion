@@ -134,7 +134,7 @@ export async function startBackendAndCreateWindow(rust) {
   });
   setMainWindowBackend(port);
   startScheduleNotifications(port, route => focusMainWindow(route));
-  startAstaNotifications(port, { openMain: route => focusMainWindow(route), focusedWindow: conversationNotificationWindows.focusedWindow });
+  startAstaNotifications(port, route => focusMainWindow(route));
   // An explicit desktop launch always opens its main window, including when
   // Quick Chat is enabled. Closing it can still keep Quick Chat running.
   focusMainWindow();
