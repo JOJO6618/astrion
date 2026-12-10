@@ -712,7 +712,7 @@
               "medium",
               "low"
             ],
-            "description": "模型档位。"
+            "description": "same 使用本轮 Asta 的模型。high、medium、low 使用 Asta 设置中的对应档位，所选档位未配置时调用报错。"
           },
           "workspace_id": {
             "type": "string",
