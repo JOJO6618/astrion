@@ -27,7 +27,7 @@ impl AgentTools for Tools {
     fn writer(&self)->Option<Arc<WorkspaceFileWriter>>{self.base.writer()}
     fn allows_workflow(&self)->bool{true}
     fn is_asta(&self)->bool{true}
-    fn handles(&self,name:&str)->bool{BUILTINS.contains(&name)&&!matches!(name,"manage_personalization"|"web_search"|"extract_webpage")}
+    fn handles(&self,name:&str)->bool{BUILTINS.contains(&name)&&!matches!(name,"web_search"|"extract_webpage")}
     fn validate(&self,name:&str,args:&Value)->Result<(),String>{
         if !BUILTINS.contains(&name)||!args.is_object(){return Err("Unknown Asta tool or invalid arguments".into());}
         let schemas=definitions();
@@ -81,6 +81,8 @@ impl AgentTools for Tools {
                 "conversation_search"=>service.search_history(&args),
                 "conversation_review"=>service.review_history(&args),
                 "update_memory"=>service.update_memory(&args),
+                "manage_personalization" if service.0.runtime.can_edit_settings(&task).unwrap_or(false) => service.manage_personalization(&args),
+                "manage_personalization" => Err("当前对话没有个人偏好权限。".into()),
                 "manage_dream_settings"=>match args["action"].as_str(){Some("read")=>service.0.dream.snapshot(),Some("update")=>service.0.dream.configure(&args["changes"]),_=>Err("Invalid Dream action".into())},
                 "read_skill"|"search_project_memory"|"recall_project_memory"|"update_project_memory"=>service.knowledge(&task,&name,&args),
                 _=>Err("Unknown Asta tool".into()),

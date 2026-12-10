@@ -28,6 +28,8 @@ extraResources:
     to: quick-entry-listener
   - from: .cache/quick-entry-capture
     to: quick-entry-capture
+  - from: .cache/notification-permission.node
+    to: notification-permission.node
 
 mac:
   category: public.app-category.productivity

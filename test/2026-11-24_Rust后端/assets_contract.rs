@@ -692,6 +692,8 @@ async fn browser_auth_and_personalization_persist_language_and_split_settings() 
     assert_eq!(initial["data"]["ui_locale"], "zh-CN");
     assert_eq!(initial["data"]["theme"], "dark");
     assert_eq!(initial["data"]["reply_language"], "auto");
+    assert_eq!(initial["data"]["conversation_font_family"], "serif");
+    assert_eq!(initial["data"]["conversation_font_size"], 15);
     assert_eq!(initial["data"]["self_identify"], "Saved assistant");
     assert_eq!(initial["data"]["user_name"], "Saved user");
     assert_eq!(initial["data"]["profession"], "Saved role");
@@ -719,7 +721,8 @@ async fn browser_auth_and_personalization_persist_language_and_split_settings() 
     assert_eq!(csrf_denied.status(), StatusCode::FORBIDDEN);
     let updated = write(json!({"ui_locale":"en-US", "reply_language":"zh-hant", "enabled_skills":[], "search_provider":" EXA ",
         "exa_api_key":"synthetic-exa", "show_git_status_bar": false, "chat_default_thinking_mode": false,
-        "unknown_field":"ignore", "considerations":[" one ", "two"], "recent_conversations_prompt_limit": 100}))
+        "unknown_field":"ignore", "considerations":[" one ", "two"], "recent_conversations_prompt_limit": 100,
+        "conversation_font_family":"sans-serif", "conversation_font_size":19}))
         .send().await.unwrap();
     assert_eq!(updated.status(), StatusCode::OK);
     let updated: Value = updated.json().await.unwrap();
@@ -727,6 +730,8 @@ async fn browser_auth_and_personalization_persist_language_and_split_settings() 
     assert_eq!(write(json!({"reply_language":"invalid value"})).send().await.unwrap().status(), StatusCode::BAD_REQUEST);
     let reloaded: Value = read().send().await.unwrap().json().await.unwrap();
     assert_eq!(reloaded["data"]["reply_language"], "zh-Hant");
+    assert_eq!(reloaded["data"]["conversation_font_family"], "sans-serif");
+    assert_eq!(reloaded["data"]["conversation_font_size"], 19);
     assert_eq!(updated["data"]["considerations"], "one\ntwo");
     assert_eq!(updated["data"]["recent_conversations_prompt_limit"], 30);
     assert_eq!(updated["data"]["theme"], "dark");
@@ -752,6 +757,8 @@ async fn browser_auth_and_personalization_persist_language_and_split_settings() 
     };
     let personal = payload("personalization.json");
     assert_eq!(personal["ui_locale"], "en-US");
+    assert_eq!(personal["conversation_font_family"], "sans-serif");
+    assert_eq!(personal["conversation_font_size"], 19);
     for field in ["self_identify", "user_name", "profession", "tone"] {
         assert_eq!(personal[field], initial["data"][field]);
     }

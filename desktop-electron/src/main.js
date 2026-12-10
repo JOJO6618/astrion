@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { startBackendAndCreateWindow, shutdownBackend } from './lifecycle.js';
 import { installAppMenu } from './menu.js';
+import { setWindowsNotificationIdentity } from './notification-permissions.js';
 import { startQuickEntry, quickEnabled, showQuickEntry } from './quick/controller.js';
 import { focusMainWindow } from './window.js';
 import { isUpdaterInstalling } from './updater-state.js';
@@ -39,6 +40,7 @@ const rust = quickDebug ? null : resolveStartupBackend(
   reportStartupFailure,
 );
 app.setName(rust?.experimental ? 'Astrion Rust Experiment' : 'Astrion');
+setWindowsNotificationIdentity(rust?.experimental);
 const isolatedUserData = rust?.profile || process.env.ASTRION_ELECTRON_USER_DATA;
 if (isolatedUserData) {
   const directory = path.resolve(isolatedUserData);

@@ -8,6 +8,7 @@
 import { app, ipcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { notificationPermission, openSystemNotificationSettings } from './notification-permissions.js';
 
 const FILE_NAME = 'notification-settings.json';
 
@@ -107,5 +108,13 @@ export function registerNotificationSettingsIpc(isTrustedSender) {
   ipcMain.handle('notification-settings:set', (event, patch) => {
     if (!trusted(event)) throw new Error('notification settings: untrusted sender');
     return setNotificationSettings(patch);
+  });
+  ipcMain.handle('notification-settings:permission', (event) => {
+    if (!trusted(event)) throw new Error('notification settings: untrusted sender');
+    return notificationPermission();
+  });
+  ipcMain.handle('notification-settings:open-system', (event) => {
+    if (!trusted(event)) throw new Error('notification settings: untrusted sender');
+    return openSystemNotificationSettings();
   });
 }

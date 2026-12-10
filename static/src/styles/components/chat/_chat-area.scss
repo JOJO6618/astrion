@@ -102,6 +102,10 @@
   flex-direction: column;
 }
 
+.chat-area-shell :is(.message-text, .text-output .text-content) {
+  font-family: var(--conversation-font-family);
+}
+
 .chat-area-shell > .messages-area {
   flex: 1;
 }
@@ -663,15 +667,6 @@
   align-self: flex-start;
 }
 
-/* 首尾元素贴合气泡内边距，避免 XML 内容换行导致的空段落撑开间距 */
-.user-message.user-message--multi-agent .bubble-text .markdown-text-segment > *:first-child {
-  margin-top: 0;
-}
-
-.user-message.user-message--multi-agent .bubble-text .markdown-text-segment > *:last-child {
-  margin-bottom: 0;
-}
-
 .user-message.user-message--multi-agent .bubble-text p:empty {
   display: none;
 }
@@ -904,7 +899,6 @@
 
 .user-message .message-text,
 .assistant-message .message-text {
-  padding: 16px 20px;
   border-radius: 18px;
   font-size: calc(15px * var(--conversation-font-scale, 1));
   line-height: 1.6;
@@ -918,6 +912,7 @@
 .user-message .message-text {
   --user-bubble-bg: var(--chip-bg);
   background: var(--user-bubble-bg);
+  padding: 9px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -925,6 +920,10 @@
   max-width: min(100%, max(320px, var(--user-bubble-max-ratio)));
   width: fit-content; /* 根据内容自适应宽度 */
   align-self: flex-end; /* 确保靠右 */
+}
+
+.user-bubble-text:has(> .bubble-text[data-single-line]:only-child) {
+  border-radius: 999px;
 }
 
 .user-message.user-message--compact .message-text {
@@ -987,6 +986,21 @@
   white-space: normal;
   word-break: normal;
   overflow-wrap: anywhere;
+}
+
+/* Markdown 的顶层块在 .md-html-chunk 内，首尾留白由气泡的 padding 提供。 */
+.user-bubble-text .markdown-renderer > .markdown-text-segment:first-child > .md-html-chunk:first-child {
+  > :first-child,
+  > :is(blockquote, ul, ol):first-child > :first-child {
+    margin-block-start: 0;
+  }
+}
+
+.user-bubble-text .markdown-renderer > .markdown-text-segment:last-child > .md-html-chunk:last-child {
+  > :last-child,
+  > :is(blockquote, ul, ol):last-child > :last-child {
+    margin-block-end: 0;
+  }
 }
 
 .user-message .message-text.user-bubble-text.is-history-loading .bubble-text {
@@ -1276,6 +1290,7 @@
 }
 
 .assistant-message .message-text {
+  padding: 16px 20px;
   background: var(--highlight);
   border-left: 4px solid var(--accent);
 }

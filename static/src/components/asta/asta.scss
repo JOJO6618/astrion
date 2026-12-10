@@ -76,6 +76,7 @@
 .asta-stamp { width:100%; text-align:center; color:var(--text-muted); font-size:11px; line-height:20px; margin:20px 0 12px; }
 .asta-bubble { position:relative; max-width:86%; min-width:min(var(--asta-reply-min-width,0px),86%); padding:11px 15px; border-radius:17px; background:var(--asta-bubble-bg); color:var(--text-primary); font-size:14px; line-height:1.75; overflow-wrap:anywhere; }
 .asta-bubble-content {
+  font-family:var(--conversation-font-family);
   > :first-child { margin-top:0; } > :last-child { margin-bottom:0; }
   pre { overflow-x:auto; white-space:pre; max-width:100%; } p { margin:0 0 8px; } table { display:block; overflow:auto; } img { max-width:100%; }
 }

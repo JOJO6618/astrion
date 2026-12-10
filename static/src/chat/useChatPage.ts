@@ -1,4 +1,4 @@
-import { readConversationFontSizeCache } from '@/utils/conversationFontSize';
+import { readConversationFontFamilyCache, readConversationFontSizeCache } from '@/utils/conversationFontSize';
 import { browserLocation } from '@/utils/browserLocation';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { t } from '@/locales';
@@ -377,9 +377,10 @@ export function useChatPage() {
       });
     }
     const fontSizeCache = readConversationFontSizeCache();
+    const fontFamilyCache = readConversationFontFamilyCache();
     settingsReady = chat.initialize().then(() => {
       if (!alive) return;
-      personalization.applyPersonalizationData(chat.settings?.personalization || {}, fontSizeCache);
+      personalization.applyPersonalizationData(chat.settings?.personalization || {}, fontSizeCache, fontFamilyCache);
       personalization.loaded = true;
     });
     void models

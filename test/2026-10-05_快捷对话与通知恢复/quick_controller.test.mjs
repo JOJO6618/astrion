@@ -10,6 +10,7 @@ const frame = {};
 const mainContents = { mainFrame: frame, getURL: () => 'http://127.0.0.1:12345/settings/quick-chat' };
 const mainEvent = { sender: mainContents, senderFrame: frame };
 let quickWindow;
+const rendererEvents = [];
 let signalReady;
 let shown = 0, permissionChecks = 0, nativeStarts = 0;
 class Window extends EventEmitter {
@@ -18,7 +19,7 @@ class Window extends EventEmitter {
     this.webContents = new EventEmitter();
     this.webContents.mainFrame = {};
     this.webContents.setWindowOpenHandler = () => {};
-    this.webContents.send = () => {};
+    this.webContents.send = (...event) => rendererEvents.push(event);
   }
   setVisibleOnAllWorkspaces() {}
   setAlwaysOnTop() {}
@@ -49,7 +50,7 @@ globalThis.__controllerMocks = {
   shell: { openExternal: async () => {} },
   spawn() {
     nativeStarts++;
-    const child = new EventEmitter(); child.stdout = new EventEmitter(); child.kill = () => child.emit('exit');
+    const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.kill = () => child.emit('exit');
     return child;
   },
   fs: { readFile: async () => JSON.stringify({ enabled: true, modifier: 'option', workspace: 'desktop-workspace', model: 'desktop-model' }), mkdir: async () => {}, writeFile: async () => {}, rename: async () => {} },
@@ -61,7 +62,7 @@ const modules = {
   'node:fs/promises': 'export default globalThis.__controllerMocks.fs;',
   './gateway.js': 'export class QuickGateway { constructor({port, dataRoot}) { this.port = port; this.root = dataRoot; this.base = `http://127.0.0.1:${port}`; } }',
   './assets.js': 'export const startQuickAssets = async () => ({url: "astrion-quick://app/quick", close() {}});',
-  './capture.js': 'export class CaptureController { close() {} async prepare() {} updateExclusion() {} setPresentation() {} permission() { return globalThis.__controllerMocks.permissionCheck(); } }',
+  './capture.js': 'export class CaptureController { close() {} dismissOverlays() {} async prepare() {} updateExclusion() {} setPresentation() {} permission() { return globalThis.__controllerMocks.permissionCheck(); } }',
   './discovery.js': 'export const advertiseGateway = async () => {}; export const discoverGateway = async () => ({});',
   './input-regions.js': 'export class InputRegions { syncCursor() {} dispose() {} update() {return false;} }',
   './listener.js': 'export const inputPermission = async () => "granted"; export const resolveListenerBinary = () => "native-listener";'
@@ -74,7 +75,8 @@ const built = await build({ entryPoints: ['desktop-electron/src/quick/controller
   } }]
 });
 const controller = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
-await controller.startQuickEntry({ port: 12345, dataRoot: '/desktop-data', getMainView: () => ({webContents: mainContents}) });
+controller.broadcastQuickConversationFont('family', 'sans-serif');
+await controller.startQuickEntry({ port: 12345, dataRoot: '/desktop-data', isManagedView: contents => contents === mainContents });
 
 test('settings configuration does not wait for or infer screen permission', async () => {
   const result = await handlers.get('quick:info')(mainEvent);
@@ -92,6 +94,15 @@ test('the Open button waits for renderer readiness and then shows the current de
   await pending;
   assert.equal(shown, 1);
   assert.equal(quickWindow.options.webPreferences.backgroundThrottling, false);
+  assert.deepEqual(rendererEvents.filter(([channel]) => channel.startsWith('shell:conversation-font-')), [
+    ['shell:conversation-font-family-changed', 'sans-serif']
+  ]);
+  controller.broadcastQuickConversationFont('size', 19);
+  controller.broadcastQuickConversationFont('family', 'serif');
+  assert.deepEqual(rendererEvents.slice(-2), [
+    ['shell:conversation-font-size-changed', 19],
+    ['shell:conversation-font-family-changed', 'serif']
+  ]);
 });
 
 test('disabling and re-enabling preserves custom options and restarts the native listener', async () => {

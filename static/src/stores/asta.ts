@@ -4,7 +4,7 @@ import { t } from '@/locales';
 
 export interface AstaAppearance { material: string; palette: string; blush: boolean; seams: boolean }
 export interface AstaSettings {
-  enabled: boolean; model: string; notifications: boolean;
+  enabled: boolean; name: string; model: string; notifications: boolean;
   idle_compression_tokens: number; hard_compression_tokens: number;
   appearance: AstaAppearance; sub_agent_model_low: string; sub_agent_model_medium: string; sub_agent_model_high: string;
 }

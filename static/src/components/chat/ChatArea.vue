@@ -907,7 +907,7 @@ import MarkdownRenderer from './MarkdownRenderer.vue';
 import MessageActions from './MessageActions.vue';
 import MessageActionButton from './MessageActionButton.vue';
 import { ICONS } from '@/utils/icons';
-import { conversationFontSize } from '@/utils/conversationFontSize';
+import { conversationFontFamily, conversationFontSize } from '@/utils/conversationFontSize';
 import { mergeAssistantDisplayRuns } from './assistantDisplayRuns';
 import { collectConversationCitations, type CitationAnnotation } from './citationChips';
 import EditSummaryCard from './EditSummaryCard.vue';
@@ -1113,6 +1113,27 @@ const preMeasureUserBubbles = () => {
   });
 };
 
+const isSingleLineMarkdownBubble = (el: HTMLElement): boolean => {
+  const block = el.querySelector<HTMLElement>(
+    ':scope > .markdown-renderer > .markdown-text-segment:only-child > .md-html-chunk:only-child > :only-child'
+  );
+  if (!block) return false;
+
+  const textBlock = block.matches('p, h1, h2, h3, h4, h5, h6')
+    ? block
+    : block.querySelector<HTMLElement>(
+        ':scope:is(blockquote) > p:only-child, :scope:is(ul, ol) > li:only-child'
+      );
+  if (!textBlock || textBlock.querySelector('img, video, audio, show-file, .show-file-card-root')) {
+    return false;
+  }
+
+  // Measure the text itself so a heading's line height or a quote's padding does not skew the result.
+  const height = textBlock.scrollHeight;
+  const lineHeight = parseFloat(window.getComputedStyle(textBlock).lineHeight);
+  return height > 0 && height <= Math.ceil(lineHeight);
+};
+
 const measureUserBubble = (el: HTMLElement, key: string) => {
   if (!el.isConnected) return;
   const computed = window.getComputedStyle(el);
@@ -1121,6 +1142,10 @@ const measureUserBubble = (el: HTMLElement, key: string) => {
   const foldHeight = Math.round(lineHeight * USER_BUBBLE_FOLD_LINES);
   const fullHeight = Math.ceil(el.scrollHeight);
   const needsFold = fullHeight > foldHeight + 1;
+  const isSingleLine = el.classList.contains('bubble-text--markdown')
+    ? isSingleLineMarkdownBubble(el)
+    : fullHeight > 0 && fullHeight <= Math.ceil(lineHeight);
+  el.toggleAttribute('data-single-line', isSingleLine);
   const existing = userBubbleFoldStates.value[key];
   if (
     existing?.needsFold !== needsFold ||
@@ -1148,7 +1173,7 @@ const measureUserBubbles = () => {
   });
 };
 
-watch(conversationFontSize, measureUserBubbles, { flush: 'post' });
+watch([conversationFontSize, conversationFontFamily], measureUserBubbles, { flush: 'post' });
 
 const isUserBubbleExpandable = (msg: any, index: number) => {
   const key = getUserBubbleKey(msg, index);

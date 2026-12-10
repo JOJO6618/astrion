@@ -5,7 +5,7 @@ const { mkdtempSync, readFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { extname, join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
-const { app, ipcMain, webContents } = require('electron');
+const { app, ipcMain, Notification, shell, webContents } = require('electron');
 const { buildSync } = require('esbuild');
 const sass = require('sass');
 
@@ -22,11 +22,12 @@ const dist = process.env.ASTRION_TEST_DIST || 'static/dist';
 const manifest = JSON.parse(readFileSync(join(dist, '.vite/manifest.json'), 'utf8'));
 const entry = manifest['static/src/main.ts'];
 let savedSize = 15;
+let savedFamily = 'serif';
 const saves = [];
 
 const server = createServer(async (request, response) => {
   const pathname = new URL(request.url, 'http://localhost').pathname;
-  if (pathname === '/settings/appearance') {
+  if (pathname === '/settings/appearance' || pathname === '/settings/asta') {
     return response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html>
       ${entry.css.map((file) => `<link rel="stylesheet" href="/static/dist/${file}">`).join('')}
       <div id="app"></div><script type="module" src="/static/dist/${entry.file}"></script>`);
@@ -47,13 +48,22 @@ const server = createServer(async (request, response) => {
       for await (const chunk of request) body += chunk;
       const patch = JSON.parse(body);
       saves.push(patch);
-      savedSize = patch.conversation_font_size;
+      savedSize = patch.conversation_font_size ?? savedSize;
+      savedFamily = patch.conversation_font_family ?? savedFamily;
+    }
+    if (pathname === '/api/asta') {
+      return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+        success: true, name: 'Asta', conversation_id: 'conv_asta_fixture', settings: {
+          model: '', enabled: false, notifications: true, idle_compression_tokens: 150000,
+          hard_compression_tokens: 400000, appearance: { material: 'gloss', palette: 'apricot', blush: true, seams: true }
+        }
+      }));
     }
     return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       success: true,
       csrf_token: 'test-csrf-token',
       session: { role: 'admin' },
-      data: { conversation_font_size: savedSize, ui_locale: 'zh-CN' }
+      data: { conversation_font_size: savedSize, conversation_font_family: savedFamily, ui_locale: 'zh-CN' }
     }));
   }
   if (request.url === '/setting.js') return response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(script);
@@ -72,6 +82,8 @@ const server = createServer(async (request, response) => {
     <script>
       window.instance = Math.random();
       window.ipcSizes = [];
+      window.ipcFonts = [];
+      window.astrionWindow?.onConversationFontFamilyChange((font) => window.ipcFonts.push(font));
       window.astrionWindow?.onConversationFontSizeChange((size) => window.ipcSizes.push(size));
       if (window.astrionWindow) fontSize.installConversationFontSize();
     </script>`);
@@ -101,13 +113,12 @@ function sizes(contents) {
   )`);
 }
 
-async function selectSize(settings, size) {
-  const selector = 'button[aria-label="对话字号"]';
-  const trigger = JSON.stringify(selector);
+async function select(settings, label, prefix) {
+  const trigger = JSON.stringify(`button[aria-label="${label}"]`);
   await until(() => settings.executeJavaScript(`Boolean(document.querySelector(${trigger}))`), true);
   await settings.executeJavaScript(`document.querySelector(${trigger}).click()`);
   const choice = `[...document.querySelectorAll('[role="option"]')].find(
-    option => option.textContent.trim().startsWith('${size} px')
+    option => option.textContent.trim().startsWith(${JSON.stringify(prefix)})
   )`;
   await until(() => settings.executeJavaScript(`Boolean(${choice})`), true);
   await settings.executeJavaScript(`(${choice}).click()`);
@@ -138,7 +149,7 @@ async function run() {
   assert.deepEqual(baseline, ['16px', '15px', '15px', '22.5px', '13.5px', '14px', '15px']);
 
   const pendingLoad = await agent.executeJavaScript('fontSize.readConversationFontSizeCache()');
-  await selectSize(settings, 24);
+  await select(settings, '对话字号', '24 px');
   for (const contents of [agent, chat]) {
     await until(() => contents.executeJavaScript('window.ipcSizes.at(-1)'), 24);
     await until(() => contents.executeJavaScript('fontSize.conversationFontSize.value'), 24);
@@ -150,14 +161,64 @@ async function run() {
 
   await until(() => savedSize, 24);
   assert.deepEqual(saves.at(-1), { conversation_font_size: 24 });
-  await selectSize(settings, 13);
+  await select(settings, '对话字号', '13 px');
   await until(() => agent.executeJavaScript('fontSize.conversationFontSize.value'), 13);
   assert.equal((await sizes(agent))[2], '13px');
-  await selectSize(settings, 15);
+  await select(settings, '对话字号', '15 px');
   await until(() => chat.executeJavaScript('fontSize.conversationFontSize.value'), 15);
   assert.deepEqual(await sizes(chat), baseline);
   await until(() => savedSize, 15);
-  console.log('PASS: the real settings control saves and updates background and detached views without a reload.');
+  const families = contents => contents.executeJavaScript(`['#outside', '#user', '#reply', 'p code', 'pre'].map(
+    selector => getComputedStyle(document.querySelector(selector)).fontFamily
+  )`);
+  const defaultFamilies = await families(agent);
+  await select(settings, '对话字体', '无衬线');
+  for (const contents of [agent, chat]) {
+    await until(() => contents.executeJavaScript('window.ipcFonts.at(-1)'), 'sans-serif');
+    await until(() => contents.executeJavaScript('fontSize.conversationFontFamily.value'), 'sans-serif');
+    const [outside, user, reply, inline, pre] = await families(contents);
+    assert.match(user, /system-ui/);
+    assert.equal(reply, user);
+    assert.deepEqual([outside, inline, pre], [defaultFamilies[0], ...defaultFamilies.slice(3)]);
+    assert.deepEqual(await sizes(contents), baseline);
+  }
+  await until(() => savedFamily, 'sans-serif');
+  assert.deepEqual(saves.at(-1), { conversation_font_family: 'sans-serif' });
+  await settings.loadURL(settings.getURL());
+  await until(() => settings.executeJavaScript(`document.querySelector('button[aria-label="对话字体"]')?.textContent.trim()`), '无衬线');
+  await select(settings, '对话字体', '有衬线');
+  await until(() => savedFamily, 'serif');
+  assert.deepEqual(await families(agent), defaultFamilies);
+  console.log('PASS: font size and family save independently and update background and detached views.');
+
+  if (process.platform === 'darwin') {
+    const native = require('../../desktop-electron/.cache/notification-permission.node');
+    const actual = await native.getPermission();
+    assert.ok(['authorized', 'denied', 'notDetermined'].includes(actual), `macOS permission result: ${actual}`);
+    let simulated = 'denied';
+    native.getPermission = async () => simulated;
+    const opened = [];
+    shell.openExternal = async url => { opened.push(url); };
+    await settings.loadURL(`http://127.0.0.1:${server.address().port}/settings/asta?tab=settings`);
+    const button = `Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === '打开系统通知设置')`;
+    const hasButton = () => settings.executeJavaScript(`Boolean(${button})`);
+    const pageText = text => settings.executeJavaScript(`document.body.innerText.includes(${JSON.stringify(text)})`);
+    await until(() => pageText('未授权'), true);
+    await until(hasButton, true);
+    await settings.executeJavaScript(`(${button}).click()`);
+    await until(() => opened.length, 1);
+    assert.match(opened[0], /^x-apple\.systempreferences:.*[Nn]otifications/);
+    await assert.rejects(agent.executeJavaScript('window.astrionNotificationPermissions.openSettings()'), /untrusted sender/);
+    simulated = 'authorized';
+    await settings.executeJavaScript(`window.dispatchEvent(new Event('focus'))`);
+    await until(() => pageText('已授权'), true);
+    assert.equal(await hasButton(), false);
+    Notification.isSupported = () => false;
+    await settings.executeJavaScript(`window.dispatchEvent(new Event('focus'))`);
+    await until(() => pageText('当前环境不支持查询通知权限'), true);
+    assert.equal(await hasButton(), false);
+    console.log(`PASS: macOS native permission query returned ${actual}. Settings refresh and navigation passed with simulated states.`);
+  }
 }
 
 run().then(() => app.exit(0)).catch((error) => {

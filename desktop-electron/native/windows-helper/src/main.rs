@@ -33,6 +33,25 @@ fn emit_image(pixels: wgc::Pixels) -> Result<(), String> {
     std::io::stdout().write_all(&bytes).map_err(|e| e.to_string())
 }
 
+fn notification_permission(app_id: &str) -> Result<(), String> {
+    use windows::UI::Notifications::{NotificationSetting, ToastNotificationManager};
+    use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
+    use windows::core::HSTRING;
+
+    unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(|error| error.to_string())?;
+    let setting = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))
+        .and_then(|notifier| notifier.Setting());
+    unsafe { RoUninitialize() };
+    let status = match setting.map_err(|error| error.to_string())? {
+        NotificationSetting::Enabled => "authorized",
+        NotificationSetting::DisabledForApplication | NotificationSetting::DisabledForUser
+        | NotificationSetting::DisabledByGroupPolicy | NotificationSetting::DisabledByManifest => "denied",
+        _ => "unknown",
+    };
+    println!("{status}");
+    Ok(())
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     unsafe { let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); }
     match args.first().map(String::as_str) {
@@ -56,6 +75,7 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             Ok(())
         }
+        Some("notification-permission") => notification_permission(args.get(1).ok_or("Missing application ID")?),
         Some("permission") => {
             use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
             unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(|e| e.to_string())?;

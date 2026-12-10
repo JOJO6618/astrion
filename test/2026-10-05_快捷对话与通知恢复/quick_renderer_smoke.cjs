@@ -39,8 +39,10 @@ app.whenReady().then(async () => {
   // Verify the IPC show event changes the actual mounted renderer, without
   // opening a visible window, touching a real backend, or requesting TCC access.
   window.webContents.send('quick:show');
+  window.webContents.send('shell:conversation-font-family-changed', 'sans-serif');
   await new Promise(resolve => setTimeout(resolve, 400));
   const result = await window.webContents.executeJavaScript(`({
+    fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--conversation-font-family'),
     mounted: !!document.querySelector('.composer'),
     open: !!document.querySelector('.quick-window.is-open'),
     authorizationButton: [...document.querySelectorAll('button')].some(button => button.textContent.includes('开启截图权限'))
@@ -48,6 +50,7 @@ app.whenReady().then(async () => {
   assert.equal(result.mounted, true);
   assert.equal(result.open, true);
   assert.equal(result.authorizationButton, false);
+  assert.match(result.fontFamily, /system-ui/);
   assert.deepEqual(errors, []);
   console.log('Quick renderer smoke passed: production assets mount, ready handshake, show IPC, no authorization button');
   clearTimeout(timeout);

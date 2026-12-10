@@ -14,7 +14,7 @@ url = "2.5"
 base64 = "0.22"
 png = "0.17"
 windows = { version = "0.61.3", features = [
-  "Foundation", "Graphics_Capture", "Graphics_DirectX_Direct3D11",
+  "Foundation", "UI_Notifications", "Graphics_Capture", "Graphics_DirectX_Direct3D11",
   "Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11",
   "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm",
   "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture",

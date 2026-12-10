@@ -4,7 +4,8 @@ use serde_json::{Map,Value};
 use super::{Asta,ModelConfig,RuntimeError};
 
 pub(in crate::runtime) fn build(service:&Asta,metadata:&mut Map<String,Value>,model:&ModelConfig,created:&str)->Result<String,RuntimeError> {
-    let preferences=super::super::system_prompt::AstaPersonalization::resolve(&service.preferences());
+    let config = super::personalization::read_config(service.0.catalog.host_data_dir()).unwrap_or_default();
+    let preferences = service.resolve_preferences(&config).map_err(RuntimeError::storage)?;
     let root=service.workspace().map_err(RuntimeError::storage)?.path;
     let workspaces=(service.0.workspaces)().map_err(RuntimeError::storage)?;
     let registered=workspaces.workspaces.iter().map(|workspace|format!("- {} | {} | {}",workspace.id,workspace.label,workspace.path.display())).collect::<Vec<_>>().join("\n");
