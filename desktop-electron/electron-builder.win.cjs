@@ -23,8 +23,8 @@ module.exports = {
     artifactName: 'Astrion-${version}-windows-x64-setup.${ext}'
   },
   nsis: {
-    // Pair these options: builder otherwise generates 7z but selects ZIP extraction.
-    useZip: true,
+    // Nsis7z preserves names that the ZIP plug-in decodes using the Windows code page.
+    useZip: false,
     differentialPackage: false,
     oneClick: false,
     perMachine: false,

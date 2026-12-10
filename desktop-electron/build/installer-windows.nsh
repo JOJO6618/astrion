@@ -32,7 +32,6 @@
 !ifndef BUILD_UNINSTALLER
   ; Set by AstrionCheckRequired to the first payload file that did not land.
   Var AstrionMissing
-  Var AstrionUnzipResult
   Var AstrionProgressDirectory
   !if "${PRODUCT_NAME}" == "${ASTRION_LEGACY_PRODUCT}"
     Var AstrionLegacyDirectory
@@ -230,11 +229,8 @@ FunctionEnd
   RMDir /r "\\?\$INSTDIR"
 !macroend
 
-; The builder extracts the payload in a single nsisunz pass. If that pass is
-; cut short (security software, an external kill, a full disk) it can end
-; without an error while leaving the directory half-populated; the app then
-; dies at startup with "Error loading V8 startup snapshot file". Verify the
-; essential files and re-extract from the same in-place archive exactly once.
+; Extraction can leave the installation incomplete. Check essential files
+; before launching and retry from the embedded 7z archive once if needed.
 !macro AstrionCheckRequired
   StrCpy $AstrionMissing ""
   ${IfNot} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
@@ -277,8 +273,8 @@ FunctionEnd
   !insertmacro AstrionCheckRequired
   ${If} $AstrionMissing != ""
     DetailPrint "Astrion: payload check failed ($AstrionMissing); retrying extraction once."
-    nsisunz::Unzip "$PLUGINSDIR\app-$packageArch.zip" "$INSTDIR"
-    Pop $AstrionUnzipResult
+    SetOutPath "$INSTDIR"
+    Nsis7z::Extract "$PLUGINSDIR\app-$packageArch.7z"
     !insertmacro AstrionCheckRequired
     ${If} $AstrionMissing != ""
       ClearErrors
@@ -286,7 +282,6 @@ FunctionEnd
       IfErrors astrionIncompleteNoLog
       FileWrite $9 "status=incomplete$\r$\n"
       FileWrite $9 "missing=$AstrionMissing$\r$\n"
-      FileWrite $9 "unzip=$AstrionUnzipResult$\r$\n"
       FileClose $9
       astrionIncompleteNoLog:
       SetErrorLevel 3

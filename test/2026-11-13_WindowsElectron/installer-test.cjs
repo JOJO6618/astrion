@@ -17,6 +17,6 @@ module.exports = {
   extraMetadata: { name: 'astrion-electron-migration-test', version, main: '.cache/installer-bootstrap.mjs',
     astrionMigrationTestRoot: path.resolve(__dirname, '../../output/windows-electron/installer-test/run') },
   win: { ...base.win, executableName: 'astrion-electron-migration-test', artifactName: 'Astrion-Electron-Test-${version}.${ext}' },
-  nsis: { ...base.nsis, useZip: true, differentialPackage: false, shortcutName: 'Astrion Electron Migration Test', uninstallDisplayName: 'Astrion Electron Migration Test', runAfterFinish: true, createDesktopShortcut: false, createStartMenuShortcut: false },
+  nsis: { ...base.nsis, shortcutName: 'Astrion Electron Migration Test', uninstallDisplayName: 'Astrion Electron Migration Test', runAfterFinish: true, createDesktopShortcut: false, createStartMenuShortcut: false },
   publish: { provider: 'generic', url: 'http://127.0.0.1:19875/', channel: 'latest' }
 };
