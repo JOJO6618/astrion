@@ -17,8 +17,11 @@ async function main() {
     if (request.url === '/fixture') { response.writeHead(200, { 'content-type': 'text/html' }); response.end('<!doctype html><title>Isolated Asta browser</title><h1>Asta browser fixture</h1>'); return; }
     let text = ''; for await (const chunk of request) text += chunk;
     const body = JSON.parse(text); requests.push(body);
-    const tool = body.messages.at(-1).role !== 'tool';
-    const delta = tool ? { tool_calls: [{ index: 0, id: `desktop-send-${requests.length}`, type: 'function', function: { name: 'send_message_to_user', arguments: JSON.stringify({ intent: '回复用户', type: 'text', text: `Desktop fixture reply [local browser](${modelOrigin}/fixture)` }) } }] } : { content: 'INTERNAL DESKTOP FINAL' };
+    const latest = body.messages.at(-1);
+    const tool = latest.role !== 'tool';
+    const notify = latest.content === 'Foreground notification fixture';
+    const reply = notify ? 'Asta foreground notification fixture' : `Desktop fixture reply [local browser](${modelOrigin}/fixture)`;
+    const delta = tool ? { tool_calls: [{ index: 0, id: `desktop-send-${requests.length}`, type: 'function', function: { name: 'send_message_to_user', arguments: JSON.stringify({ intent: '回复用户', type: 'text', text: reply, ...(notify ? { notify: true } : {}) }) } }] } : { content: 'INTERNAL DESKTOP FINAL' };
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     if (tool) {
       const call = delta.tool_calls[0], raw = call.function.arguments;
@@ -99,17 +102,21 @@ async function main() {
         this.once('failed', (_, error) => { row.error = String(error); });
         return original.apply(this, args);
       };
-      for (const window of BaseWindow.getAllWindows()) window.hide();
+      const main = BaseWindow.getFocusedWindow() || BaseWindow.getAllWindows().find(window => window.isVisible());
+      main?.focus();
     });
     const sent = await app.evaluate(async ({ session }, origin) => {
       const token = (await (await session.defaultSession.fetch(`${origin}/api/csrf-token`)).json()).token;
-      const response = await session.defaultSession.fetch(`${origin}/api/asta/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token }, body: JSON.stringify({ message_id: 'desktop-background-probe', message: 'Background notification fixture' }) });
+      const response = await session.defaultSession.fetch(`${origin}/api/asta/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token }, body: JSON.stringify({ message_id: 'desktop-foreground-probe', message: 'Foreground notification fixture' }) });
       return { status: response.status, body: await response.json() };
     }, origin);
     assert.equal(sent.status, 200, JSON.stringify(sent));
     for (let i = 0; i < 100; i++) { if ((await app.evaluate(() => globalThis.__astaNativeNotices)).some(row => row.shown)) break; await delay(100); }
-    const notices = await app.evaluate(({ Notification }) => ({ supported: Notification.isSupported(), notices: globalThis.__astaNativeNotices }));
-    assert.ok(notices.notices.some(row => row.called), 'Background outbox must reach a real native Notification');
+    const notices = await app.evaluate(({ Notification, BaseWindow }) => ({ supported: Notification.isSupported(), focused: !!BaseWindow.getFocusedWindow(), notices: globalThis.__astaNativeNotices }));
+    assert.equal(notices.focused, true, 'Astrion must have a foreground window');
+    assert.equal(notices.notices.length, 1, 'Only the explicit notification should be delivered');
+    assert.equal(notices.notices[0].body, 'Asta foreground notification fixture');
+    assert.equal(notices.notices[0].shown, true, 'The foreground outbox must reach a real native notification');
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(root, 'result.json'), JSON.stringify({ passed: true, origin, browser: browserPage.url(), navigation, notices, errors, nativeShown: notices.notices.some(row => row.shown), identity: packagedApp ? 'Locally packaged Astrion with isolated data and Electron profile' : 'Electron development runtime; not the packaged Astrion notification identity', packagedApp: packagedApp || null }, null, 2));
     console.log(`Electron Asta navigation/browser passed; native show observed=${notices.notices.some(row => row.shown)}. Evidence: ${path.relative(repository, root)}`);

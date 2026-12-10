@@ -7,7 +7,9 @@ function fixture() {
   setActivePinia(createPinia());
   const calls = [];
   const storage = new Map();
-  const mod = compile('static/src/stores/asta.ts', { pinia: { defineStore } }, {
+  const mod = compile('static/src/stores/asta.ts', {
+    pinia: { defineStore }, '@/locales': { t: key => key }
+  }, {
     Headers, window: {}, crypto: require('node:crypto').webcrypto,
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
     fetch: (url, options) => { const pending = deferred(); calls.push({ url, options, ...pending }); return pending.promise; }

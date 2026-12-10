@@ -17,6 +17,11 @@
             "default": false,
             "description": "本轮工作已完成或可以交给用户时，在本批最后一次发送上设为 true，并尽量将该发送排在本批最后。还有卡片要发时，介绍文字省略此参数。若本轮以发卡收尾，在最后一张卡的调用上设为 true。整批工具均成功后直接结束本轮。进度消息或仍需根据工具结果继续工作时省略。"
           },
+          "notify": {
+            "type": "boolean",
+            "default": false,
+            "description": "为这条消息发送通知。仅在用户明确要求的提醒条件已满足、发现需要及时告知的重要问题或隐患，或按宿主指令汇报已开启完成通知的 Asta 定时任务时设为 true。定时任务开始时保持静默。普通回复和进度省略此参数。同一件事拆成多条时，只标记能独立读懂的消息。桌面端使用系统通知，受 Asta 通知总开关控制。"
+          },
           "type": {
             "type": "string",
             "enum": [
@@ -1132,7 +1137,7 @@
     "type": "function",
     "function": {
       "name": "submit_schedule",
-      "description": "读取 YAML 并校验保存计划。给 Asta 提交自用计划时传 for_asta=true；普通工作区计划在 YAML 中给 target.workspace_id。覆盖已有计划时 YAML 须带原 id 和最新 revision。",
+      "description": "读取 YAML 并校验保存计划。给 Asta 提交自用计划时传 for_asta=true。若每次运行结束都要通知，在自用计划 YAML 中设置 notify_on_completion: true。普通工作区计划在 YAML 中给 target.workspace_id。覆盖已有计划时 YAML 须带原 id 和最新 revision。",
       "parameters": {
         "type": "object",
         "additionalProperties": false,

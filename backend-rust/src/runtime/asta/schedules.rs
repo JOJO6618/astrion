@@ -85,8 +85,9 @@ impl Asta {
         super::state::save(&path,&receipt)?;
         if request.definition["executor"]=="asta"{
             let id=format!("schedule-{}",request.run_id);
+            let notification = crate::schedules::asta_completion_notification_instruction(&request.definition);
             self.queue(&json!({"id":id,"source":"schedule","run_id":request.run_id,"created_at":receipt["created_at"],
-                "content":format!("<astrion_event source=\"schedule\" schedule_id=\"{}\" run_id=\"{}\">\n{}\n</astrion_event>",request.schedule_id,request.run_id,request.definition["message"].as_str().unwrap_or_default())}))?;
+                "content":format!("<astrion_event source=\"schedule\" schedule_id=\"{}\" run_id=\"{}\">\n{notification}{}\n</astrion_event>",request.schedule_id,request.run_id,request.definition["message"].as_str().unwrap_or_default())}))?;
             receipt["message_id"]=json!(id);
         }else{
             let child=&request.definition["sub_agent"];
@@ -95,7 +96,7 @@ impl Asta {
             let children=self.0.runtime.sub_agents.as_ref().ok_or("Child runtime unavailable")?;
             let name=plan_child_name(request);
             let metadata=json!({"asta":true,"git_worktree_enabled":false,"sub_agent_model_low":saved.settings.sub_agent_model_low,
-                "asta_schedule":{"schedule_id":request.schedule_id,"run_id":request.run_id,"message":request.definition["message"]}});
+                "asta_schedule":{"schedule_id":request.schedule_id,"run_id":request.run_id,"message":request.definition["message"],"notify_on_completion":request.definition["notify_on_completion"]==true}});
             let current=children.status(&parent,&json!({"names":[name]}))?;
             if current["results"][0]["found"]==true{
                 children.send_schedule(&parent,&json!({"name":name,"message":request.definition["message"]}),&metadata["asta_schedule"])?;

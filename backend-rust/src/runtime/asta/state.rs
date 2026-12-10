@@ -113,6 +113,7 @@ impl Timeline {
         let mut connection=self.connect()?;
         let connection=connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(|e|e.to_string())?;
         body["id"]=json!(id);
+        if notify {body["notify"]=json!(true);}
         let now=super::super::now();
         let existing:Option<f64>=connection.query_row("SELECT created_at FROM messages WHERE id=?1",[id],|r|r.get(0)).optional().map_err(|e|e.to_string())?;
         body["created_at"]=json!(existing.unwrap_or_else(||body["created_at"].as_f64().unwrap_or(now)));

@@ -85,7 +85,7 @@ onBeforeUnmount(() => { disposed = true; observer?.disconnect(); });
           <video v-else :src="mediaUrl(media.media_id)" class="asta-thumbnail" preload="metadata" />
           <button type="button" class="asta-remove" :aria-label="$t('asta.remove')" @click="removeMedia(media.media_id)"><UiIcon name="x" /></button>
         </div>
-        <FileChips :files="asta.draft.files" removable :previewable="false" @remove="removeFile" />
+        <FileChips :files="asta.draft.files" removable variant="composer" :previewable="false" @remove="removeFile" />
       </div>
       <div class="asta-compose-input">
         <textarea ref="editor" v-model="asta.draft.text" class="stadium-input asta-compose-text" rows="1" :placeholder="$t('asta.placeholder')" :aria-label="$t('asta.placeholder')" :disabled="!asta.snapshot?.settings.enabled || asta.resetBusy" @input="edited" @keydown="onKey" @paste="pasted" />

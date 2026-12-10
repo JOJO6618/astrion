@@ -9,9 +9,9 @@ pub(super) fn message_id(task:&str,call:&str)->String {
 impl Asta {
     pub(in crate::runtime) fn close_streams(&self,task:&str)->Result<(),String>{self.0.timeline.close_streams(Some(task))}
 
-    fn publish(&self,task:&str,id:&str,body:Value)->Result<Value,String> {
+    fn publish(&self,task:&str,id:&str,body:Value,notify:bool)->Result<Value,String> {
         {let state=self.state()?;
-            let notify=state.settings.enabled&&state.settings.notifications&&body["status"]=="sent"&&(body["type"]!="card"||body["card"]["type"]=="ask_user");
+            let notify=notify&&state.settings.enabled&&state.settings.notifications;
             self.0.timeline.put_with_notification(id,body,notify)?;
         }
         let message=self.0.timeline.get(id)?.ok_or("Message was not persisted")?;
@@ -22,7 +22,7 @@ impl Asta {
         if text.is_empty(){return Ok(());}
         let id=message_id(task,call);
         if self.0.timeline.get(&id)?.is_some_and(|row|row["status"]=="sent"){return Ok(());}
-        self.publish(task,&id,json!({"role":"assistant","type":"text","text":text,"status":"streaming","task_id":task}))?;
+        self.publish(task,&id,json!({"role":"assistant","type":"text","text":text,"status":"streaming","task_id":task}),false)?;
         Ok(())
     }
     pub(super) fn interrupt_messages(&self,task:&str,calls:&BTreeSet<String>)->Result<(),String> {
@@ -104,7 +104,7 @@ impl Asta {
             }
             _=>return Err("Unsupported message type".into()),
         }
-        self.publish(task,&id,body)?;
+        self.publish(task,&id,body,args["notify"]==true)?;
         {let mut state=self.state()?;state.welcomed=true;state.last_activity=super::super::now();self.persist(&state)?;}
         Ok(json!({"success":true,"message_id":id}))
     }

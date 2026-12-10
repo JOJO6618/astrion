@@ -57,7 +57,13 @@
   .asta-person,.asta-dock-spacer,.asta-history-head { transition:none; }
 }
 .asta-shell .asta-name { border:0; padding:0 10px 3px; margin:0; color:var(--text-primary); background:none; font-size:15px; line-height:22px; }
-.asta-message-row { display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding:8px 0; min-width:0; &.is-user { align-items:flex-end; } }
+.asta-message-row {
+  // Bubbles and file chips in a row share one surface color.
+  --asta-bubble-bg:var(--highlight);
+  display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding:8px 0; min-width:0;
+  &.is-user { --asta-bubble-bg:var(--chip-bg); align-items:flex-end; }
+}
+[data-theme='dark'] .asta-message-row { --asta-bubble-bg:var(--badge-bg); }
 .asta-context-reset {
   display:flex;
   align-items:center;
@@ -68,10 +74,26 @@
   &::before, &::after { content:''; flex:1; border-top:1px solid var(--border-default); }
 }
 .asta-stamp { width:100%; text-align:center; color:var(--text-muted); font-size:11px; line-height:20px; margin:20px 0 12px; }
-.asta-bubble { position:relative; max-width:86%; min-width:min(var(--asta-reply-min-width,0px),86%); padding:11px 15px; border-radius:17px; background:var(--highlight); color:var(--text-primary); font-size:14px; line-height:1.75; overflow-wrap:anywhere; }
+.asta-bubble { position:relative; max-width:86%; min-width:min(var(--asta-reply-min-width,0px),86%); padding:11px 15px; border-radius:17px; background:var(--asta-bubble-bg); color:var(--text-primary); font-size:14px; line-height:1.75; overflow-wrap:anywhere; }
 .asta-bubble-content {
   > :first-child { margin-top:0; } > :last-child { margin-bottom:0; }
   pre { overflow-x:auto; white-space:pre; max-width:100%; } p { margin:0 0 8px; } table { display:block; overflow:auto; } img { max-width:100%; }
+}
+// Asta 直接用 renderMarkdownText，代码块不经过 .code-block-wrapper，必须自带样式：
+// 全局 prism.css 给 code[class*="language-"] 设了 color:black + text-shadow:0 1px white，
+// 深色气泡里黑字隐形、只剩白色阴影轮廓；无 class 时又落回 UA monospace（Courier）。
+.asta-bubble .asta-bubble-content {
+  code {
+    font-family:'JetBrains Mono','SF Mono','Fira Code','Consolas','Menlo','Monaco','Courier New',monospace;
+    font-size:0.9em;
+    color:inherit;
+    text-shadow:none;
+    padding:2px 5px;
+    border-radius:4px;
+    background:color-mix(in srgb, var(--text-primary) 8%, transparent);
+  }
+  pre { margin:8px 0; padding:10px 12px; border-radius:10px; background:color-mix(in srgb, var(--text-primary) 6%, transparent); line-height:1.55; }
+  pre code { padding:0; border-radius:0; background:transparent; font-size:13px; white-space:inherit; }
 }
 .asta-activity-text { color:var(--text-secondary); }
 @media (prefers-reduced-motion:no-preference) {
@@ -82,12 +104,13 @@
   from { opacity:.45; transform:scale(.96); }
   to { opacity:1; transform:scale(1); }
 }
-.is-user .asta-bubble { background:var(--chip-bg); border-bottom-right-radius:6px; }
-.asta-message-row:not(.is-user) .asta-bubble { border-bottom-left-radius:6px; }
-[data-theme='dark'] .asta-bubble { background:var(--badge-bg); }
+// The tail sits on the last bubble-like element: the bubble, or the last file chip after it.
+.is-user .asta-bubble:not(:has(~ .asta-file-row)),
+.is-user .asta-file-row .file-chip:last-child { border-bottom-right-radius:6px; }
+.asta-message-row:not(.is-user) .asta-bubble:not(:has(~ .asta-file-row)),
+.asta-message-row:not(.is-user) .asta-file-row .file-chip:last-child { border-bottom-left-radius:6px; }
 .asta-media-row { width:min(86%,440px); img,video { display:block; width:100%; height:auto; max-height:440px; object-fit:contain; border-radius:12px; } }
 .asta-message-image { border:0; background:none; padding:0; display:block; width:100%; }
-.asta-file-row button { padding:8px 12px; border:0; border-radius:8px; background:var(--chip-bg); color:var(--text-primary); text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; text-align:left; }
 .asta-message-status { font-size:12px; color:var(--text-secondary); }
 .asta-footer { position:absolute; inset:auto 0 0; padding:12px 24px var(--asta-bottom-inset); z-index:3; min-width:0; pointer-events:none; > * { pointer-events:auto; } }
 .asta-enable { display:flex; justify-content:center; padding:20px; }
@@ -116,12 +139,12 @@ body[data-theme='dark'] .asta-compose-shell.stadium-shell.is-multiline { border-
 .asta-context-mark { position:absolute; top:-2px; bottom:-2px; width:1px; background:var(--text-tertiary); box-shadow:0 0 0 1px var(--popover-surface); }
 .asta-context-line { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
 .asta-context-value { color:var(--text-secondary); font-variant-numeric:tabular-nums; white-space:nowrap; }
-.asta-file-row { display:flex; flex-wrap:wrap; gap:8px; max-width:86%; }
+.asta-file-row { --file-chip-bubble-bg:var(--asta-bubble-bg); display:flex; flex-direction:column; align-items:flex-start; gap:6px; max-width:86%; }
+.is-user .asta-file-row { align-items:flex-end; }
 .asta-compose-attachments { display:flex; gap:10px; flex-wrap:wrap; align-items:center; max-height:min(150px,22dvh); overflow-y:auto; overscroll-behavior:contain; padding:2px 8px 4px; margin:0 -2px; scrollbar-width:thin; }
 .asta-attachment { position:relative; flex:none; }
 .asta-thumbnail { width:60px; height:60px; padding:0; border:0; background:var(--chip-bg); border-radius:8px; object-fit:cover; overflow:hidden; img { display:block; width:100%; height:100%; object-fit:cover; } }
 .asta-remove { position:absolute; right:-5px; top:-5px; border:1px solid var(--border-default); background:var(--surface-panel); color:var(--text-primary); width:20px; height:20px; border-radius:50%; padding:2px; display:grid; place-items:center; .ui-icon { width:12px; height:12px; } }
-.asta-file-chip { display:flex; align-items:center; gap:8px; border:1px solid var(--border-default); background:var(--chip-bg); padding:8px; border-radius:8px; height:60px; box-sizing:border-box; max-width:220px; > span { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; } small { display:block; color:var(--text-muted); font-size:10px; margin-top:2px; } button { border:0; color:var(--text-muted); background:none; padding:2px; } }
 @media(max-width:600px) {
   .asta-shell { --asta-bottom-inset:max(16px,env(safe-area-inset-bottom)); --asta-top-width:127.4px; --asta-top-height:94.9px; --asta-top-space:123px; }
   .asta-scroll.messages-area { padding:0 14px; }

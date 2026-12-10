@@ -92,10 +92,15 @@ async fn asta_plan_cancellation_clears_idle_pending_and_next_run_reuses_instance
         assert_eq!(doc["tasks"][&id]["pending_work"],json!([]));assert_eq!(doc["tasks"][&id]["work_paused"],true);assert_eq!(doc["tasks"][&id]["status"],"idle");
         fixture.children.launch_locked(&mut live,&mut doc,&fixture.parent,&id).unwrap();assert!(!live.workers.contains_key(&id));}
     assert!(requests.lock().unwrap().is_empty());
-    fixture.children.send_schedule(&fixture.parent,&json!({"name":"child-0","message":"NEW occurrence only"}),&json!({"schedule_id":"plan","run_id":"next"})).unwrap();
+    fixture.children.send_schedule(&fixture.parent,&json!({"name":"child-0","message":"NEW occurrence only"}),&json!({"schedule_id":"plan","run_id":"next","notify_on_completion":true})).unwrap();
     tokio::time::timeout(Duration::from_secs(10),async{loop{if fixture.children.status(&fixture.parent,&json!({"names":["child-0"]})).unwrap()["results"][0]["end_reason"]=="completed"{break;}tokio::time::sleep(Duration::from_millis(10)).await;}}).await.unwrap();
     let requests=requests.lock().unwrap();assert_eq!(requests.len(),1);assert!(requests[0].to_string().contains("NEW occurrence only"));assert!(!requests[0].to_string().contains("任务：fixture\\n\\nread only"));
-    assert_eq!(fixture.children.registry.document().unwrap()["tasks"].as_object().unwrap().len(),1);server.abort();
+    assert!(!requests[0].to_string().contains("notify: true"));
+    let document = fixture.children.registry.document().unwrap();
+    assert_eq!(document["tasks"].as_object().unwrap().len(), 1);
+    let report = document["states"][&fixture.parent.conversation_id]["pending_master_messages"][0].as_str().unwrap();
+    assert!(report.contains("notify: true") && report.contains("run_id=\"next\""));
+    server.abort();
 }
 
 #[tokio::test]

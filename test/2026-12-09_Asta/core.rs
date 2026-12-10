@@ -47,7 +47,20 @@ async fn asta_real_loop_sends_only_explicit_messages_and_keeps_human_input(){
         received.lock().unwrap().push(body);
         let index=calls.fetch_add(1,Ordering::SeqCst);
         async move{
-            let delta=if index%2==0{json!({"tool_calls":[{"index":0,"id":format!("send-{index}"),"type":"function","function":{"name":"send_message_to_user","arguments":json!({"intent":"回复用户","type":"text","text":format!("Visible reply {index}\n😀")}).to_string()}}]})}else{json!({"content":"INTERNAL FINAL MUST STAY HIDDEN"})};
+            let delta = if index % 2 == 0 {
+                let messages = [
+                    json!({"intent":"回复用户","type":"text","text":"普通回复"}),
+                    json!({"intent":"发送进度","type":"text","text":"普通进度","notify":false}),
+                    json!({"intent":"提醒用户","type":"text","text":"重要提醒 😀","notify":true}),
+                ];
+                let calls = messages.iter().enumerate().map(|(position, args)| json!({
+                    "index":position,"id":format!("send-{index}-{position}"),"type":"function",
+                    "function":{"name":"send_message_to_user","arguments":args.to_string()}
+                })).collect::<Vec<_>>();
+                json!({"tool_calls":calls})
+            } else {
+                json!({"content":"INTERNAL FINAL MUST STAY HIDDEN"})
+            };
             let part=json!({"choices":[{"index":0,"delta":delta,"finish_reason":null}]});let end=json!({"choices":[{"index":0,"delta":{},"finish_reason":if index%2==0{"tool_calls"}else{"stop"}}],"usage":{"prompt_tokens":100,"completion_tokens":10,"total_tokens":110}});
             ([("content-type","text/event-stream")],format!("data: {part}\n\ndata: {end}\n\ndata: [DONE]\n\n"))
         }
@@ -70,10 +83,17 @@ async fn asta_real_loop_sends_only_explicit_messages_and_keeps_human_input(){
     let history=runtime.session_history("asta",conversation).unwrap();
     assert!(history["conversation"]["messages"].as_array().unwrap().iter().any(|row|row["message_id"]=="human-one"&&row["content"]==human));
     let visible=service.history(None,20).unwrap();let rows=visible["messages"].as_array().unwrap();
-    assert_eq!(rows.len(),2);assert_eq!(rows[0]["text"],human);assert_eq!(rows[1]["status"],"sent");
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[0]["text"], human);
+    assert!(rows[1..].iter().all(|row| row["status"] == "sent"));
     assert!(!visible.to_string().contains("INTERNAL FINAL"));
+    let notifications = service.claim_notifications().unwrap();
+    let notices = notifications["data"].as_array().unwrap();
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0]["body"], "重要提醒 😀");
     let requests=received.lock().unwrap();let tools=requests[0]["tools"].as_array().unwrap();
-    assert!(tools.iter().any(|tool|tool["function"]["name"]=="send_message_to_user"));
+    let send = tools.iter().find(|tool| tool["function"]["name"] == "send_message_to_user").unwrap();
+    assert_eq!(send["function"]["parameters"]["properties"]["notify"]["default"], false);
     assert!(!tools.iter().any(|tool|matches!(tool["function"]["name"].as_str(),Some("ask_user"|"write_file"|"create_skill"|"todo_create"|"enter_worktree"))));
     assert!(requests[0]["messages"][0]["content"].as_str().unwrap().contains("Test Asta"));
     server.abort();

@@ -13,7 +13,9 @@ description: 创建、查询和管理 Astrion 工作区定时任务，以及 Ast
 
 在提供 `for_asta` 参数的 Asta 对话中，用 `run_command` 把计划写成 YAML。两种执行者都需要 `schedule` 和 `message`。时间按下方「时间规则」填写，指令应写明检查范围、交付内容和提醒条件。再写 `description`，用 1–20 个字说明这项计划的用途，卡片正文显示这句话；不要在这里重复指令，也不要把指令抄进来。
 
-**交给子智能体的检查。** `executor` 默认取 `sub_agent`。本审阅稿建议在 `sub_agent` 下显式保存三个执行条件，省略 `executor` 时同样填写。`workspace_id` 取已登记工作区的实际 ID，`access_level` 取 `workspace_readonly` 或 `workspace_write`，`browser_enabled` 表示这次执行是否可用共享浏览器。权限仍以执行时该工作区的有效授权为限。子智能体把原始指令和检查结果按既有子智能体通知机制交回 Asta，由 Asta 按用户约定决定是否提醒。
+**完成后通知。** 每次运行结束都要提醒时，在 YAML 顶层写 `notify_on_completion: true`。省略时默认关闭。任务开始时保持静默。宿主在定时任务指令或子智能体的执行报告中提醒 Asta，汇报结果时在 `send_message_to_user` 中传 `notify: true`。桌面通知受 Asta 的「系统通知」总开关控制。如果用户只想在有变化或有异常时收到提醒，关闭这项配置并把条件写进 `message`，条件满足时才给结果消息加 `notify: true`。
+
+**交给子智能体的检查。** `executor` 默认取 `sub_agent`。在 `sub_agent` 下填写三个执行条件，省略 `executor` 时同样填写。`workspace_id` 取已登记工作区的实际 ID，`access_level` 取 `workspace_readonly` 或 `workspace_write`，`browser_enabled` 表示这次执行是否可用共享浏览器。权限仍以执行时该工作区的有效授权为限。子智能体将指令与结果交回 Asta，由 Asta 向用户汇报。
 
 例如，用户要求每个工作日检查官网工作区里新增的评审请求。将下面的占位值换成实际工作区 ID，再保存为 `plans/asta-review.yaml`。
 
@@ -31,10 +33,11 @@ sub_agent:
   workspace_id: '<官网工作区实际 ID>'
   access_level: workspace_readonly
   browser_enabled: false
+notify_on_completion: false
 enabled: true
 ```
 
-调用 `submit_schedule` 时使用以下参数。`for_asta` 放在工具调用里。保存后，用实际计划 ID 查询 `query_schedules`，核对指令、执行者、工作区与权限、启用状态和下次执行时间，再向用户确认。
+调用 `submit_schedule` 时使用以下参数。`for_asta` 放在工具调用里。保存后，用实际计划 ID 查询 `query_schedules`，核对指令、执行者、工作区与权限、完成通知、启用状态和下次执行时间，再向用户确认。
 
 ```json
 {"intent":"保存评审提醒","file_path":"plans/asta-review.yaml","for_asta":true}
@@ -52,6 +55,7 @@ name: 每周回顾
 description: 每周五整理还在等结果的事
 message: 回顾本周与用户的对话，列出你已答应跟进、目前仍在等结果的事项，并告诉用户最新进展。
 executor: asta
+notify_on_completion: true
 enabled: false
 ```
 
@@ -63,7 +67,7 @@ enabled: false
 
 宿主在卡上显示实际时间和当前状态，正文用计划里的 `description`。待启用时由用户点“开启”，保存成功后显示“已开启”和下次执行时间。已经启用的受托计划直接呈现当前状态。
 
-更新自用计划时，先查询已保存的配置，把 `id` 和最新 `revision` 写回 YAML，再以 `for_asta: true`、`overwrite: true` 提交。没有触发时间的长期约定写入 Asta 的记忆。
+更新自用计划时，先查询已保存的配置，把 `id`、最新 `revision` 和需要保留的 `notify_on_completion` 写回 YAML，再以 `for_asta: true`、`overwrite: true` 提交。没有触发时间的长期约定写入 Asta 的记忆。
 
 ## 工作区计划的流程
 

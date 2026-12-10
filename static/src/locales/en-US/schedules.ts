@@ -161,6 +161,7 @@ export default {
   missed_latest: 'Run the latest one on resume',
   notify: 'Notify me when a run finishes or fails',
   notifyAria: 'Run notifications',
+  astaNotify: 'Notify me when Asta reports the result',
 
   allSaved: 'All changes saved',
   unsaved: 'Unsaved changes',

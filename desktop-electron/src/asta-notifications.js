@@ -1,7 +1,7 @@
 // The main process consumes Asta's durable outbox even with no content view open.
 import { app, Notification, session } from 'electron';
 
-export function startAstaNotifications(port, { openMain, focusedWindow }) {
+export function startAstaNotifications(port, openMain) {
   const origin = `http://127.0.0.1:${port}`;
   let stopped = false, timer;
   const live = new Map();
@@ -15,8 +15,6 @@ export function startAstaNotifications(port, { openMain, focusedWindow }) {
   }
   async function deliver(row) {
     const ack = error => post(`/notifications/${encodeURIComponent(row.id)}/ack`, { token: row.token, ...(error ? { error } : {}) }).catch(error => console.warn('[astrion-asta] notification acknowledgment:', error.message));
-    // The application already presents the real message while it is foreground.
-    if (focusedWindow()?.kind !== 'external') { await ack(); return; }
     if (!Notification.isSupported()) { await ack('Native notifications unavailable'); return; }
     const notice = new Notification({ title: row.title, body: row.body, silent: false });
     live.set(row.id, notice);

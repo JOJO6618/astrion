@@ -761,8 +761,7 @@ function setGoalLimit(key: 'max_turns' | 'max_tokens', text: string) {
       :aria-expanded="advancedOpen"
       @click="emit('toggle-advanced')"
     >
-      <span>{{ t(personal ? 'schedules.policies' : 'schedules.advanced') }}</span
-      ><ScheduleIcon name="chevron-down" />
+      <span>{{ t('schedules.advanced') }}</span><ScheduleIcon name="chevron-down" />
     </button>
     <div v-if="advancedOpen" class="sch-advanced-fields">
       <div class="sch-field-grid">
@@ -787,7 +786,15 @@ function setGoalLimit(key: 'max_turns' | 'max_tokens', text: string) {
           />
         </div>
       </div>
-      <div v-if="!personal" class="sch-notification-row">
+      <div v-if="personal" class="sch-notification-row">
+        <span>{{ t('schedules.astaNotify') }}</span>
+        <UiSwitch
+          :checked="d.notify_on_completion === true"
+          :label="t('schedules.astaNotify')"
+          @toggle="edit((draft) => (draft.notify_on_completion = !draft.notify_on_completion))"
+        />
+      </div>
+      <div v-else class="sch-notification-row">
         <span>{{ t('schedules.notify') }}</span>
         <UiSwitch
           :checked="d.notifications.enabled"

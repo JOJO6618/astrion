@@ -12,7 +12,8 @@ impl Timeline {
         let transaction=connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(|e|e.to_string())?;
         let now=super::super::now();
         let rows={
-            let mut statement=transaction.prepare("SELECT n.message_id,m.body FROM notifications n JOIN messages m ON m.id=n.message_id WHERE n.delivered=0 AND n.lease_until<=?1 ORDER BY m.seq LIMIT 10").map_err(|e|e.to_string())?;
+            // Ignore automatic notifications left in the outbox by earlier versions.
+            let mut statement=transaction.prepare("SELECT n.message_id,m.body FROM notifications n JOIN messages m ON m.id=n.message_id WHERE n.delivered=0 AND n.lease_until<=?1 AND json_extract(m.body,'$.notify')=1 ORDER BY m.seq LIMIT 10").map_err(|e|e.to_string())?;
             statement.query_map([now],|row|Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?))).map_err(|e|e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())?
         };
         let mut notices=Vec::new();

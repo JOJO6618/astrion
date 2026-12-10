@@ -46,7 +46,7 @@ async function openFileLink(event: MouseEvent) {
       <button v-if="item.kind === 'image'" type="button" class="asta-message-image" @click="ui.openImagePreview({ url: url(item.media_id) })"><img :src="url(item.media_id)" alt="" loading="lazy" @load="emit('loaded')" /></button>
       <video v-else :src="url(item.media_id)" controls preload="metadata" @loadedmetadata="emit('loaded')" />
     </div>
-    <div v-if="files.length" class="asta-file-row"><FileChips :files="files" :open-file="path => open(files.findIndex(file => file.path === path))" /></div>
+    <div v-if="files.length" class="asta-file-row"><FileChips :files="files" variant="bubble" :open-file="path => open(files.findIndex(file => file.path === path))" /></div>
     <span v-if="message?.status === 'failed' || message?.status === 'interrupted'" class="asta-message-status">{{ message.status === 'failed' ? $t('asta.failed') : $t('asta.interrupted') }}</span>
   </div>
 </template>
