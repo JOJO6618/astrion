@@ -59,6 +59,11 @@
   flex: 0 0 auto;
 }
 
+.conversation-primary-actions + .conversation-primary-actions,
+.conversation-primary-actions + .conversation-pinned-toggle {
+  margin-block-start: var(--conversation-nav-gap);
+}
+
 .sidebar-nav-row,
 .search-input-wrap,
 .conversation-sidebar .conversation-item {
@@ -264,10 +269,83 @@
   -ms-overflow-style: none;
 }
 
-.conversation-sidebar .conversation-list.conversation-pinned-list {
+.conversation-pinned-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 var(--conversation-row-height);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.conversation-pinned-toggle,
+.workspace-group-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.conversation-sidebar.collapsed .conversation-pinned-toggle,
+.conversation-sidebar.collapsed .conversation-pinned-section {
+  visibility: hidden;
+}
+
+.conversation-pinned-toggle:hover {
+  background: var(--hover-bg);
+}
+
+.conversation-pinned-toggle:focus-visible {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: -2px;
+}
+
+.conversation-sidebar .conversation-pinned-toggle .conversation-pinned-chevron {
+  width: 14px;
+  height: 14px;
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.conversation-pinned-toggle[aria-expanded='false'] .conversation-pinned-chevron {
+  transform: rotate(-90deg);
+}
+
+.conversation-pinned-section {
+  display: grid;
   flex: 0 0 auto;
-  max-height: min(30%, calc(5 * (var(--conversation-row-height) + 2px)));
-  padding-top: 0;
+  grid-template-rows: minmax(0, 1fr);
+  max-height: min(30%, calc(5 * (var(--conversation-row-height) + var(--conversation-nav-gap))));
+  overflow: hidden;
+  opacity: 1;
+  transition:
+    grid-template-rows 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 160ms ease;
+}
+
+.conversation-pinned-section.is-collapsed {
+  grid-template-rows: minmax(0, 0fr);
+  opacity: 0;
+}
+
+.conversation-sidebar .conversation-list.conversation-pinned-list {
+  display: flex;
+  flex-direction: column;
+  row-gap: var(--conversation-nav-gap);
+  padding-top: var(--conversation-nav-gap);
+  transition: none;
+}
+
+.conversation-sidebar .conversation-pinned-list > .conversation-item {
+  margin-block: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-pinned-section,
+  .conversation-sidebar .conversation-pinned-toggle .conversation-pinned-chevron {
+    transition: none;
+  }
 }
 
 .conversation-sidebar .conversation-list::-webkit-scrollbar {
@@ -595,11 +673,12 @@ body[data-theme='dark'] .conversation-sidebar .conversation-item.active:focus-wi
   bottom: 1px;
 }
 
-.conversation-sidebar .conversation-more-icon {
+.conversation-sidebar .conversation-more-icon,
+.workspace-more-btn > span {
   position: relative;
   display: inline-block;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
 }
 
 .conversation-sidebar .conversation-more-btn--running:not(:hover, :focus-visible, [aria-expanded='true']) .conversation-more-icon,
@@ -607,18 +686,19 @@ body[data-theme='dark'] .conversation-sidebar .conversation-item.active:focus-wi
   display: none;
 }
 
-.conversation-sidebar .conversation-more-icon::before {
+.conversation-sidebar .conversation-more-icon::before,
+.workspace-more-btn > span::before {
   content: '';
   position: absolute;
-  left: 4px;
-  top: 10px;
-  width: 3.5px;
-  height: 3.5px;
+  left: 3px;
+  top: 8px;
+  width: 3px;
+  height: 3px;
   border-radius: 999px;
   background: currentColor;
   box-shadow:
-    5.5px 0 0 currentColor,
-    11px 0 0 currentColor;
+    4.5px 0 0 currentColor,
+    9px 0 0 currentColor;
 }
 
 /* 菜单通过 Teleport 挂载到 body（脱离移动端面板的 transform 包含块与 overflow 裁切），
@@ -630,7 +710,7 @@ body[data-theme='dark'] .conversation-sidebar .conversation-item.active:focus-wi
   padding: 6px;
   border: 1px solid var(--border-default);
   border-radius: 14px;
-  background: var(--theme-surface-strong);
+  background: var(--popover-surface);
   box-shadow: none;
 }
 
@@ -690,7 +770,7 @@ body[data-theme='dark'] .conversation-sidebar .conversation-item.active:focus-wi
 }
 
 .conversation-actions-menu button:hover {
-  background: var(--theme-tab-active);
+  background: var(--hover-bg);
 }
 
 .conversation-actions-menu button.danger {
@@ -973,8 +1053,6 @@ body[data-theme='dark'] .workspace-group-header.search-result-group-header:hover
 
 .workspace-group-label {
   min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
@@ -1032,27 +1110,6 @@ body[data-theme='dark'] .workspace-group-header.search-result-group-header:hover
   color: var(--text-primary);
 }
 
-.workspace-more-btn span {
-  position: relative;
-  display: inline-block;
-  width: 18px;
-  height: 18px;
-}
-
-.workspace-more-btn span::before {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 8px;
-  width: 3px;
-  height: 3px;
-  border-radius: 999px;
-  background: currentColor;
-  box-shadow:
-    4.5px 0 0 currentColor,
-    9px 0 0 currentColor;
-}
-
 .workspace-actions-menu {
   position: absolute;
   right: 6px;
@@ -1063,7 +1120,7 @@ body[data-theme='dark'] .workspace-group-header.search-result-group-header:hover
   padding: 6px;
   border: 1px solid var(--border-default);
   border-radius: 14px;
-  background: var(--theme-surface-strong);
+  background: var(--popover-surface);
   box-shadow: none;
   opacity: 0;
   transform: translateY(-4px) scale(0.98);
@@ -1097,7 +1154,7 @@ body[data-theme='dark'] .workspace-group-header.search-result-group-header:hover
 }
 
 .workspace-actions-menu button:hover {
-  background: var(--theme-tab-active);
+  background: var(--hover-bg);
 }
 
 /* 触摸设备（手机/平板）没有 hover：常显操作入口。

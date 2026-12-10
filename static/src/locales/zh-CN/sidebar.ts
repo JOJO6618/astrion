@@ -41,6 +41,7 @@ export default {
   currentProject: '当前项目',
   pinWorkspace: '置顶',
   unpinWorkspace: '取消置顶',
+  pinnedConversations: '置顶',
   pinConversation: '置顶',
   unpinConversation: '取消置顶',
   revealInFolder: '在文件夹中打开',
