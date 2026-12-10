@@ -561,7 +561,7 @@ onBeforeUnmount(() => {
         </template>
         <template v-if="menu === 'chat'">
           <button class="menu-item" role="menuitem" @click="chooseConversation()">
-            <QuickIcon name="plus" /><span class="menu-copy">{{ t('quickEntry.newChat') }}</span>
+            <QuickIcon name="newConversation" /><span class="menu-copy">{{ t('quickEntry.newChat') }}</span>
           </button>
           <div class="menu-separator" />
           <div class="conversation-list">

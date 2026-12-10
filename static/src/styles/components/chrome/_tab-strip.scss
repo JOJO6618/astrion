@@ -66,10 +66,10 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-// 设置齿轮（图标库 mask 图标，颜色随 currentColor）。
+// 标签栏按钮使用图标库 mask，颜色随 currentColor。
 // 注意：chrome 页只装配 reset+tokens+本文件（styles/chrome.scss），不加载
 // base/_global.scss 的 .icon 工具类——mask 样式必须此处自带，否则图标空白
-.chrome-tab-strip .chrome-icon .settings-icon {
+.chrome-tab-strip .chrome-icon .chrome-button-icon {
   width: 16px;
   height: 16px;
   display: inline-block;

@@ -37,6 +37,8 @@ export default {
   currentProject: 'Current project',
   pinWorkspace: 'Pin',
   unpinWorkspace: 'Unpin',
+  pinConversation: 'Pin',
+  unpinConversation: 'Unpin',
   revealInFolder: 'Reveal in folder',
   rename: 'Rename',
   copyId: 'Copy ID',

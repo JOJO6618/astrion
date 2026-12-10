@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { browserLocation } from '@/utils/browserLocation';
 import { t, currentLocale, setLocale } from '@/locales';
 import { useModelStore } from './model';
+import type { PinnedConversation } from '@/components/sidebar/pinnedConversation';
 import { applyThemeKey } from '@/utils/theme';
 import {
   confirmConversationFontFamilySaved,
@@ -194,6 +195,7 @@ interface PersonalForm {
   agents_skills_scan_enabled: boolean;
   group_sidebar_by_workspace: boolean;
   sidebar_pinned_workspaces: string[];
+  sidebar_pinned_conversations: PinnedConversation[];
   sidebar_workspace_order: string[];
   theme: 'classic' | 'light' | 'dark';
   ui_locale: 'zh-CN' | 'en-US';
@@ -433,6 +435,7 @@ const defaultForm = (): PersonalForm => ({
   agents_skills_scan_enabled: true,
   group_sidebar_by_workspace: false,
   sidebar_pinned_workspaces: [],
+  sidebar_pinned_conversations: [],
   sidebar_workspace_order: [],
   theme: loadCachedTheme(),
   ui_locale: 'zh-CN' as 'zh-CN' | 'en-US',
@@ -788,6 +791,9 @@ export const usePersonalizationStore = defineStore('personalization', {
         sidebar_pinned_workspaces: Array.isArray(data.sidebar_pinned_workspaces)
           ? data.sidebar_pinned_workspaces.filter((item: unknown) => typeof item === 'string')
           : [],
+        sidebar_pinned_conversations: Array.isArray(data.sidebar_pinned_conversations)
+          ? data.sidebar_pinned_conversations
+          : [],
         sidebar_workspace_order: Array.isArray(data.sidebar_workspace_order)
           ? data.sidebar_workspace_order.filter((item: unknown) => typeof item === 'string')
           : [],
@@ -1030,6 +1036,14 @@ export const usePersonalizationStore = defineStore('personalization', {
       }
       this.clearFeedback();
       this.scheduleAutoSave(payload.key);
+    },
+    replacePinnedConversation(workspaceId: string, id: string, destination?: PinnedConversation) {
+      const current = this.form.sidebar_pinned_conversations;
+      const index = current.findIndex((pin) => pin.workspace_id === workspaceId && pin.conversation_id === id);
+      if (index === -1) return;
+      const next = [...current];
+      next.splice(index, 1, ...(destination ? [destination] : []));
+      this.updateField({ key: 'sidebar_pinned_conversations', value: next });
     },
     /** 记一次修改，按「停手 1s / 连续修改最长 3s」合并保存（见 utils/saveQueue.ts） */
     scheduleAutoSave(key: keyof PersonalForm) {

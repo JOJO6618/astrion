@@ -24,6 +24,8 @@ const props = withDefaults(
     label?: string;
     /** 宽度下限：选项菜单 205，操作菜单 165；不足时取触发器宽度。 */
     minWidth?: number;
+    /** 与定位锚点同宽，优先于菜单宽度下限。 */
+    matchAnchorWidth?: boolean;
     /** 右缘对齐触发器（触发器靠右时使用）。 */
     alignEnd?: boolean;
     /** 面板内边距：菜单 4；带搜索框的模型选择 6 */
@@ -36,6 +38,7 @@ const props = withDefaults(
     role: 'menu',
     label: '',
     minWidth: 165,
+    matchAnchorWidth: false,
     alignEnd: false,
     padding: 4,
     maxHeight: 320
@@ -53,7 +56,8 @@ function place(element: HTMLElement) {
   const anchor = props.anchor;
   if (!anchor) return;
   const rect = anchor.getBoundingClientRect();
-  const width = Math.min(Math.max(rect.width, props.minWidth), window.innerWidth - 24);
+  const desiredWidth = props.matchAnchorWidth ? rect.width : Math.max(rect.width, props.minWidth);
+  const width = Math.min(desiredWidth, window.innerWidth - 24);
   element.style.width = `${width}px`;
   const desired = props.alignEnd ? rect.right - width : rect.left;
   const left = Math.min(Math.max(12, desired), window.innerWidth - width - 12);
