@@ -28,6 +28,32 @@ export async function sidebarRequest<T>(path: string, options?: RequestInit): Pr
   return payload as T;
 }
 
+interface ConversationActivity {
+  run_id: string;
+  run_status: string;
+  running: boolean;
+  workspace_id: string;
+  workspace_label: string;
+  conversation_id: string;
+  title: string;
+}
+
+// /api/tasks is scoped to one workspace. Activity also covers closed tabs and Chat.
+async function fetchSidebarActivity(signal: AbortSignal) {
+  const { data } = await sidebarRequest<{ data: ConversationActivity[] }>(
+    '/api/conversation-tabs/activity',
+    { signal }
+  );
+  return data.map((row) => ({
+    task_id: row.run_id,
+    status: row.running ? 'running' : row.run_status,
+    workspace_id: row.workspace_id,
+    workspace_label: row.workspace_label,
+    conversation_id: row.conversation_id,
+    conversation_title: row.title
+  }));
+}
+
 export function useDesktopSidebarData() {
   const tabs = useConversationTabsStore();
   const list = useConversationStore();
@@ -65,11 +91,15 @@ export function useDesktopSidebarData() {
 
   const taskIndex = reactive({
     ...workspaceTaskMethods,
+    fetchSidebarActivity,
     runningWorkspaceTasks: [] as any[],
     runningWorkspaceTasksRefreshTimer: null as number | null,
     workspaceTaskIndexRefreshedAt: 0,
     acknowledgedCompletedTaskIds: [] as string[],
     hostWorkspaces: [] as DesktopWorkspace[],
+    get currentHostWorkspaceId() {
+      return chatMode.value ? '' : workspaceId.value;
+    },
     get currentConversationId() {
       return conversationId.value;
     },
@@ -266,8 +296,9 @@ export function useDesktopSidebarData() {
       const cache = grouped.value ? group?.conversations : list.getWorkspaceCache(id).list;
       if (!cache) continue;
       const row = cache.find((entry) => entry.id === task.conversation_id);
-      const previouslyObserved = taskTitles.get(task.conversation_id);
-      taskTitles.set(task.conversation_id, task.conversation_title);
+      const key = JSON.stringify([id, task.conversation_id]);
+      const previouslyObserved = taskTitles.get(key);
+      taskTitles.set(key, task.conversation_title);
       if (
         previouslyObserved !== task.conversation_title &&
         (!row || row.title !== task.conversation_title)

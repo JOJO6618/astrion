@@ -191,15 +191,24 @@
                 <button
                   type="button"
                   class="conversation-more-btn"
-                  :class="{ 'conversation-more-btn--running': isConversationActive(pin.conversation_id) }"
+                  :class="{
+                    'conversation-more-btn--running': isConversationActive(
+                      pin.conversation_id,
+                      pin.workspace_id
+                    )
+                  }"
                   :aria-label="$t('common.moreActions')"
-                  :aria-description="isConversationActive(pin.conversation_id) ? $t('common.running') : undefined"
+                  :aria-description="
+                    isConversationActive(pin.conversation_id, pin.workspace_id)
+                      ? $t('common.running')
+                      : undefined
+                  "
                   :aria-expanded="actionMenuPinnedRow && openActionMenuId === pin.conversation_id && actionMenuWorkspaceId === pin.workspace_id"
                   :data-action-trigger="pin.conversation_id"
                   @click="toggleActionMenu(pin.conversation_id, $event, pin.workspace_id)"
                 >
                   <span
-                    v-if="isConversationActive(pin.conversation_id)"
+                    v-if="isConversationActive(pin.conversation_id, pin.workspace_id)"
                     class="conversation-running-loader"
                     aria-hidden="true"
                   ></span>
@@ -440,7 +449,8 @@
                             :class="{
                               active: conv.id === currentConversationId,
                               running:
-                                isConversationActive(conv.id) || isConversationCompleted(conv.id),
+                                isConversationActive(conv.id, ws.workspace_id) ||
+                                isConversationCompleted(conv.id, ws.workspace_id),
                               'insert-from-left':
                                 conversationInsertAnimations[conv.id] === 'create',
                               'insert-from-under':
@@ -464,7 +474,8 @@
                             <div class="conversation-action-wrap" @click.stop>
                               <span
                                 v-if="
-                                  !isConversationActive(conv.id) && isConversationCompleted(conv.id)
+                                  !isConversationActive(conv.id, ws.workspace_id) &&
+                                  isConversationCompleted(conv.id, ws.workspace_id)
                                 "
                                 class="conversation-complete-check"
                                 :aria-label="$t('sidebar.completed')"
@@ -475,18 +486,23 @@
                                 type="button"
                                 class="conversation-more-btn"
                                 :class="{
-                                  'conversation-more-btn--running': isConversationActive(conv.id)
+                                  'conversation-more-btn--running': isConversationActive(
+                                    conv.id,
+                                    ws.workspace_id
+                                  )
                                 }"
                                 :aria-label="$t('common.moreActions')"
                                 :aria-description="
-                                  isConversationActive(conv.id) ? $t('common.running') : undefined
+                                  isConversationActive(conv.id, ws.workspace_id)
+                                    ? $t('common.running')
+                                    : undefined
                                 "
                                 :data-action-trigger="conv.id"
                                 :aria-expanded="openActionMenuId === conv.id"
                                 @click="toggleActionMenu(conv.id, $event, String(ws.workspace_id || ''))"
                               >
                                 <span
-                                  v-if="isConversationActive(conv.id)"
+                                  v-if="isConversationActive(conv.id, ws.workspace_id)"
                                   class="conversation-running-loader"
                                   aria-hidden="true"
                                 ></span>
@@ -629,7 +645,9 @@
                         class="conversation-item workspace-conversation-item"
                         :class="{
                           active: conv.id === currentConversationId,
-                          running: isConversationActive(conv.id) || isConversationCompleted(conv.id)
+                          running:
+                            isConversationActive(conv.id, group.workspace_id) ||
+                            isConversationCompleted(conv.id, group.workspace_id)
                         }"
                         @click="
                           handleWorkspaceConversationClick(
@@ -647,7 +665,8 @@
                         <div class="conversation-action-wrap" @click.stop>
                           <span
                             v-if="
-                              !isConversationActive(conv.id) && isConversationCompleted(conv.id)
+                              !isConversationActive(conv.id, group.workspace_id) &&
+                              isConversationCompleted(conv.id, group.workspace_id)
                             "
                             class="conversation-complete-check"
                             :aria-label="$t('sidebar.completed')"
@@ -658,18 +677,23 @@
                             type="button"
                             class="conversation-more-btn"
                             :class="{
-                              'conversation-more-btn--running': isConversationActive(conv.id)
+                              'conversation-more-btn--running': isConversationActive(
+                                conv.id,
+                                group.workspace_id
+                              )
                             }"
                             :aria-label="$t('common.moreActions')"
                             :aria-description="
-                              isConversationActive(conv.id) ? $t('common.running') : undefined
+                              isConversationActive(conv.id, group.workspace_id)
+                                ? $t('common.running')
+                                : undefined
                             "
                             :data-action-trigger="conv.id"
                             :aria-expanded="openActionMenuId === conv.id"
                             @click="toggleActionMenu(conv.id, $event, group.workspace_id)"
                           >
                             <span
-                              v-if="isConversationActive(conv.id)"
+                              v-if="isConversationActive(conv.id, group.workspace_id)"
                               class="conversation-running-loader"
                               aria-hidden="true"
                             ></span>
@@ -1166,7 +1190,11 @@ import { isDesktopShell } from '@/utils/desktopPlatform';
 import ModeSwitcher from '@/components/chat-mode/ModeSwitcher.vue';
 import UiIcon from '@/components/ui/UiIcon.vue';
 import UiMenu, { type UiMenuItem } from '@/components/ui/UiMenu.vue';
-import { usePinnedConversations, type PinnedConversation } from './pinnedConversation';
+import {
+  pinnedConversationKey,
+  usePinnedConversations,
+  type PinnedConversation
+} from './pinnedConversation';
 import WorkspaceSwitcher from './WorkspaceSwitcher.vue';
 import SoftwareUpdateDialog from './SoftwareUpdateDialog.vue';
 import ConversationTransferDialog from './ConversationTransferDialog.vue';
@@ -1365,9 +1393,7 @@ const {
   pendingDeletingConversationIds,
   conversationsLoading,
   hasMoreConversations: hasMore,
-  loadingMoreConversations: loadingMore,
-  // 与同名 prop 区分：此处为 store 中的当前对话 id，模板中裸用 currentConversationId 指 prop
-  currentConversationId: storeCurrentConversationId
+  loadingMoreConversations: loadingMore
 } = storeToRefs(conversationStore);
 
 const iconStyle = (key: string) => (props.iconStyle ? props.iconStyle(key) : {});
@@ -1453,7 +1479,7 @@ const shouldShowActionMenu = (conversationId: string) => {
   return (
     openActionMenuId.value === conversationId &&
     !sharedActionMenuOpen.value &&
-    !isConversationCompleted(conversationId)
+    !isConversationCompleted(conversationId, actionMenuWorkspaceId.value)
   );
 };
 
@@ -1687,9 +1713,8 @@ const runningTaskItems = computed(() =>
           task &&
           task.task_id &&
           task.conversation_id &&
-          task.conversation_id !== storeCurrentConversationId.value &&
           !isPinned(String(task.workspace_id || ''), task.conversation_id) &&
-          String(task.workspace_id || '') !== String(props.currentWorkspaceId || '')
+          String(task.workspace_id || '') !== flatWorkspaceId.value
       )
     : []
 );
@@ -1697,39 +1722,45 @@ const activeStatuses = new Set(['pending', 'running', 'cancel_requested']);
 const terminalStatuses = new Set(['succeeded', 'failed', 'canceled', 'stopped']);
 const isTaskActive = (task: any) => activeStatuses.has(String(task?.status || ''));
 const isTaskCompleted = (task: any) => terminalStatuses.has(String(task?.status || ''));
-const activeConversationIds = computed(
-  () =>
-    new Set(
-      (Array.isArray(props.runningTasks) ? props.runningTasks : [])
-        .filter((task) => isTaskActive(task))
-        .map((task) => String(task?.conversation_id || ''))
-        .filter(Boolean)
-    )
-);
-const completedConversationIds = computed(
-  () =>
-    new Set(
-      (Array.isArray(props.runningTasks) ? props.runningTasks : [])
-        .filter((task) => isTaskCompleted(task))
-        .map((task) => String(task?.conversation_id || ''))
-        .filter(Boolean)
-    )
-);
-const isConversationActive = (conversationId: string) => {
-  if (activeConversationIds.value.has(String(conversationId || ''))) return true;
-  // 后端 runningTasks 库只跟踪跨工作的任务（当前会话排除了），
-  // 所以当前会话的运行态要单独用 currentTaskInProgress 标记。
-  if (
-    props.currentTaskInProgress &&
-    String(conversationId || '') === String(props.currentConversationId || '')
-  ) {
-    return true;
+// A tab snapshot arrives more frequently than the global activity index. Switching
+// focus must not discard a running tab while the next activity request is pending.
+const conversationStates = computed(() => {
+  const active = new Set<string>();
+  const completed = new Set<string>();
+  const workspaces = new Set<string>();
+  const markActive = (workspaceId: string, id: string) => {
+    active.add(pinnedConversationKey(workspaceId, id));
+    workspaces.add(workspaceId);
+  };
+  for (const task of props.runningTasks) {
+    if (!task?.conversation_id) continue;
+    const workspaceId = task.workspace_id || '';
+    if (isTaskActive(task)) markActive(workspaceId, task.conversation_id);
+    else if (isTaskCompleted(task))
+      completed.add(pinnedConversationKey(workspaceId, task.conversation_id));
   }
-  return false;
-};
+  if (props.desktopRail) {
+    for (const tab of sidebarTabs.tabs) {
+      if (tab.kind === 'conv' && tab.running && tab.conversationId) {
+        markActive(tab.workspaceId, tab.conversationId);
+      }
+    }
+  } else if (props.currentTaskInProgress && props.currentConversationId) {
+    markActive(flatWorkspaceId.value, props.currentConversationId);
+  }
+  return { active, completed, workspaces };
+});
+const isConversationActive = (id: string, workspaceId = flatWorkspaceId.value) =>
+  conversationStates.value.active.has(pinnedConversationKey(workspaceId, id));
+const isConversationCompleted = (id: string, workspaceId = flatWorkspaceId.value) =>
+  conversationStates.value.completed.has(pinnedConversationKey(workspaceId, id));
+const isWorkspaceRunning = (workspaceId: string) =>
+  conversationStates.value.workspaces.has(workspaceId);
 
 const runningActionMenuOpen = computed(
-  () => openActionMenuId.value !== null && isConversationActive(openActionMenuId.value)
+  () =>
+    openActionMenuId.value !== null &&
+    isConversationActive(openActionMenuId.value, actionMenuWorkspaceId.value)
 );
 const actionMenuPinnedRow = computed(() => !!actionMenuTrigger.value?.closest('.conversation-pinned-list'));
 function togglePinnedConversations() {
@@ -1799,13 +1830,6 @@ watch(collapsed, (closed) => {
 watch([collapsed, searchActive, isGroupByWorkspaceActive, () => props.currentWorkspaceId], () => {
   if (openActionMenuId.value) closeSharedActionMenu(false);
 });
-
-const isConversationCompleted = (conversationId: string) =>
-  completedConversationIds.value.has(String(conversationId || ''));
-const isWorkspaceRunning = (workspaceId: string) =>
-  (Array.isArray(props.runningTasks) ? props.runningTasks : []).some(
-    (task) => isTaskActive(task) && String(task?.workspace_id || '') === workspaceId
-  );
 
 const getWorkspaceGroup = (workspaceId: string) => {
   return conversationStore.workspaceGroups.find((g) => g.workspaceId === workspaceId);

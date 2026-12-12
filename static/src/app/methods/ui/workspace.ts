@@ -5,11 +5,21 @@ import { hasDesktopSidebar } from '@/components/chrome/desktopSidebarBridge';
 import { useConversationStore } from '../../../stores/conversation';
 import { workspaceScopedFetch as fetch } from '../workspaceRequestScope';
 
-// The task index covers every workspace; navigation does not retire its requests.
+// Navigation does not retire task index requests.
 const requests = new WeakMap<object, AbortController>();
 const retiredHosts = new WeakSet<object>();
 const activeStatuses = new Set(['pending', 'running', 'cancel_requested']);
 const terminalStatuses = new Set(['succeeded', 'failed', 'canceled', 'stopped']);
+
+async function fetchWorkspaceTasks(workspace: string, signal: AbortSignal) {
+  const url = workspace ? `/api/tasks?workspace_id=${encodeURIComponent(workspace)}` : '/api/tasks';
+  const resp = await fetch(url, { signal, cache: 'no-store' });
+  const payload = await resp.json();
+  if (!resp.ok || !payload?.success || !Array.isArray(payload.data)) {
+    throw new Error(payload?.error || t('appUi.fetchRunningTasksFailed'));
+  }
+  return payload.data;
+}
 
 export const workspaceMethods = {
   stopWorkspaceTasksRefresh() {
@@ -38,18 +48,14 @@ export const workspaceMethods = {
     let waitingForTitle = false;
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
-      // The composer still verifies its own workspace before sending.
-      const workspace = desktopContent ? this.currentHostWorkspaceId : '';
-      const url = workspace
-        ? `/api/tasks?workspace_id=${encodeURIComponent(workspace)}`
-        : '/api/tasks';
-      const resp = await fetch(url, { signal: controller.signal, cache: 'no-store' });
-      const payload = await resp.json();
+      // Only the persistent sidebar needs global activity. Keep composer checks workspace-scoped.
+      const tasks = this.fetchSidebarActivity
+        ? await this.fetchSidebarActivity(controller.signal)
+        : await fetchWorkspaceTasks(
+            desktopContent ? this.currentHostWorkspaceId : '',
+            controller.signal
+          );
       if (!owns()) return false;
-      if (!resp.ok || !payload?.success || !Array.isArray(payload.data)) {
-        throw new Error(payload?.error || t('appUi.fetchRunningTasksFailed'));
-      }
-      const tasks = payload.data;
       for (const task of tasks) {
         if (!task?.conversation_id || !task?.conversation_title) continue;
         this.applyConversationTitleUpdate?.(
@@ -91,7 +97,11 @@ export const workspaceMethods = {
           return true;
         }
         // Completion acknowledgments use the view at commit, not at request start.
-        if (terminalStatuses.has(status) && conversationId === this.currentConversationId) {
+        if (
+          terminalStatuses.has(status) &&
+          conversationId === this.currentConversationId &&
+          String(task.workspace_id || '') === String(this.currentHostWorkspaceId || '')
+        ) {
           if (!acknowledged.has(taskId)) {
             acknowledged.add(taskId);
             this.acknowledgedCompletedTaskIds = [...this.acknowledgedCompletedTaskIds, taskId];
