@@ -15,7 +15,6 @@
       :format-time="formatTime"
       :running-tasks="runningTasks"
       :current-conversation-id="conversationId"
-      :current-task-in-progress="tabs.activeTab?.running"
       :current-workspace-id="workspaceId"
       :default-workspace-id="defaultWorkspace"
       :workspaces="taskIndex.hostWorkspaces"
