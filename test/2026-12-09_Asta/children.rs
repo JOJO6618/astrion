@@ -116,3 +116,6 @@ async fn asta_schedule_cancel_does_not_revive_terminated_child() {
 
 #[path = "child_transport.rs"]
 mod child_transport;
+
+#[path = "../2026-12-13_Asta定时子智能体/slots.rs"]
+mod plan_slots;

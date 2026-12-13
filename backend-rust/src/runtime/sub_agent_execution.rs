@@ -104,18 +104,28 @@ impl Runtime {
         let mut store = self.store().map_err(|error| error.message)?;
         let task = writable_task(&mut store, task_id)?;
         let (workspace_id, conversation_id) = (task.workspace_id.clone(), task.conversation_id.clone());
+        let asta = task.asta;
         let root = store.workspaces.get(&workspace_id).cloned().ok_or("工作区不可用。")?;
         let parent = Parent { workspace_id, conversation_id, root };
         let queue = children.pending_notices(&parent)?;
         if queue.is_empty() { return Ok(Vec::new()); }
         let timestamp = now();
         let fresh = fresh_notices(&store, &parent, &queue, timestamp).map_err(|error| error.message)?;
+        let fresh = if asta {
+            let mut timed = Vec::with_capacity(fresh.len());
+            for message in fresh {
+                timed.extend(super::asta::time_notice::before(&message));
+                timed.push(message);
+            }
+            timed
+        } else { fresh };
         if !fresh.is_empty() {
             let durable = preceding.into_iter().chain(fresh.iter().cloned()).collect();
             store.append_messages(&parent.workspace_id, &parent.conversation_id, durable, timestamp, None, None)
                 .map_err(|error| error.message)?;
             let task = writable_task(&mut store, task_id)?;
             for message in &fresh {
+                if super::asta::time_notice::is_notice(message) { continue; }
                 emit_user_message(task, message["content"].as_str().unwrap_or_default(), message["metadata"].clone());
             }
             task.checkpoint_events();

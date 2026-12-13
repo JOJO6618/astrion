@@ -887,6 +887,12 @@ impl Runtime {
                 messages.push(json!({"role":"user","content":notice["content"]}));
                 durable.push(notice);
             }
+            if task.asta && matches!(origin, Origin::Automatic)
+                && let Some(time) = asta::time_notice::before(&durable_user)
+            {
+                messages.push(json!({"role":"user","content":time["content"]}));
+                durable.push(time);
+            }
             let (submitted, model_input) = if guidance::has_attachments(payload) {
                 guidance::initial_media(
                     payload, durable_user, &store.data_dir, workspace,

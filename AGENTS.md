@@ -265,6 +265,8 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 ## 11) 统一子智能体
 
+以下容量规则适用于普通 Agent。Asta 实例总数不限，普通直属子智能体并发上限为 50。定时子智能体及其后续追问免占名额，无独立并发上限，完成后保留。复用与时间通知见 `docs/scheduled_tasks.md`。
+
 所有主对话只用普通 ConversationManager；**禁止**在业务代码加入双目录回退或旧传统子任务恢复（旧数据仅离线迁移）。
 
 - **容量**：设置→子智能体「允许同时存在的子智能体数量」，用户级 `sub_agent_max_instances` 默认 20、仅正整数，唯一来源 `modules/sub_agent_settings.py`。按 `status != terminated` 计数（idle/running/failed 都占名额），**只有 terminate 释放**；不另限 running；已有实例续接不占新名额；创建检查与登记共用注册表锁。输入栏显示同口径「X 个子智能体」。

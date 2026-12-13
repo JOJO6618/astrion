@@ -24,12 +24,24 @@ fn asta_personal_plan_rejects_conflicting_structure_and_requires_child_scope(){
     let mut child=plan();child["executor"]=json!("sub_agent");assert!(normalize(&child,now,None).is_err());
     child["sub_agent"]=json!({"workspace_id":"default","access_level":"workspace_readonly","browser_enabled":true});
     child["notify_on_completion"] = json!(true);
-    let saved=normalize(&child,now,None).unwrap().0;assert_eq!(saved["sub_agent"],child["sub_agent"]);
+    let saved=normalize(&child,now,None).unwrap().0;
+    child["sub_agent"]["reuse_policy"] = json!("reuse");
+    assert_eq!(saved["sub_agent"],child["sub_agent"]);
     assert_eq!(saved["notify_on_completion"], true);
     assert_eq!(saved["notifications"]["enabled"], false);
     let yaml = super::super::yaml::dump(&saved).unwrap();
     let parsed = super::super::yaml::parse(&yaml).unwrap();
     assert_eq!(normalize(&parsed, now, Some(&saved)).unwrap().0, saved);
+    let mut variant = child.clone();
+    variant["sub_agent"]["reuse_policy"] = json!("new");
+    let fresh = normalize(&variant, now, None).unwrap().0;
+    let exported = super::super::yaml::dump(&fresh).unwrap();
+    let restored = super::super::yaml::parse(&exported).unwrap();
+    assert_eq!(restored["sub_agent"]["reuse_policy"], "new");
+    for invalid in [json!("always"), json!(true), Value::Null] {
+        variant["sub_agent"]["reuse_policy"] = invalid;
+        assert!(normalize(&variant, now, None).is_err());
+    }
     for value in [json!("true"), Value::Null] {
         let mut invalid = child.clone();
         invalid["notify_on_completion"] = value;

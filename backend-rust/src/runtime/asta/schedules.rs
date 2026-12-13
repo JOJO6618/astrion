@@ -4,7 +4,7 @@ use crate::{schedules::{Admission,Observation,RunState,ScheduleInvocation},sub_a
 use super::{Asta,Runtime,Status};
 
 fn plan_child_name(request:&ScheduleInvocation)->String {
-    format!("plan-{}",&crate::conversation_transfer::sha256(format!("{}/{}",request.schedule_id,request.definition["revision"]).as_bytes())[..24])
+    format!("plan-{}",&crate::conversation_transfer::sha256(format!("{}/{}",request.schedule_id,request.run_id).as_bytes())[..24])
 }
 
 impl Asta {
@@ -83,10 +83,9 @@ impl Asta {
         if existing.as_ref().is_some_and(|row|matches!(row["state"].as_str(),Some("running"|"stopped"|"interrupted"))){return Ok(Admission{task_id:request.run_id.clone(),conversation_id:existing.as_ref().and_then(|row|row["conversation_id"].as_str()).unwrap_or(&saved.conversation_id).into()});}
         let mut receipt=existing.unwrap_or_else(||json!({"run_id":request.run_id,"schedule_id":request.schedule_id,"definition":request.definition,"state":"starting","created_at":super::super::now()}));
         receipt["workspace_id"]=json!(saved.workspace_id);receipt["conversation_id"]=json!(saved.conversation_id);
-        if request.definition["executor"]=="asta" {receipt["message_id"]=json!(format!("schedule-{}",request.run_id));}
-        else {receipt["child_name"]=json!(plan_child_name(request));}
-        super::state::save(&path,&receipt)?;
         if request.definition["executor"]=="asta"{
+            receipt["message_id"]=json!(format!("schedule-{}",request.run_id));
+            super::state::save(&path,&receipt)?;
             let id=format!("schedule-{}",request.run_id);
             let notification = crate::schedules::asta_completion_notification_instruction(&request.definition);
             self.queue(&json!({"id":id,"source":"schedule","run_id":request.run_id,"created_at":receipt["created_at"],
@@ -97,11 +96,13 @@ impl Asta {
             let workspace=self.target_workspace(child["workspace_id"].as_str().ok_or("Missing schedule workspace")?)?;
             let parent=Parent{workspace_id:workspace.id,root:workspace.path,conversation_id:saved.conversation_id.clone()};
             let children=self.0.runtime.sub_agents.as_ref().ok_or("Child runtime unavailable")?;
-            let name=plan_child_name(request);
+            let existing = children.plan_child(&parent, &request.schedule_id, &request.run_id, child)?;
+            let name = existing.clone().unwrap_or_else(|| plan_child_name(request));
+            receipt["child_name"] = json!(name);
+            super::state::save(&path, &receipt)?;
             let metadata=json!({"asta":true,"git_worktree_enabled":false,"sub_agent_model_low":saved.settings.sub_agent_model_low,
                 "asta_schedule":{"schedule_id":request.schedule_id,"run_id":request.run_id,"message":request.definition["message"],"notify_on_completion":request.definition["notify_on_completion"]==true}});
-            let current=children.status(&parent,&json!({"names":[name]}))?;
-            if current["results"][0]["found"]==true{
+            if existing.is_some() {
                 children.send_schedule(&parent,&json!({"name":name,"message":request.definition["message"]}),&metadata["asta_schedule"])?;
             }else{
                 let key = saved.settings.child_model_key("low")?;
@@ -125,7 +126,7 @@ impl Asta {
         let mut summary=None;let mut reason=None;
         let state=if receipt["state"]=="interrupted"{reason=Some(receipt["reason"].as_str().unwrap_or("process_restarted").into());RunState::Interrupted}else if receipt["state"]=="stopped"{RunState::Stopped}else if let Some(name)=receipt["child_name"].as_str(){
             let children=self.0.runtime.sub_agents.as_ref().ok_or("Child runtime unavailable")?;
-            let current=children.status(&self.child_parent()?,&json!({"names":[name]}))?;let child=&current["results"][0];
+            let child = children.plan_status(&self.child_parent()?, name)?;
             if child["schedule_run_id"]!=request.run_id{RunState::Interrupted}else if child["status"]=="running"{RunState::Running}else if child["pending_work"]==true{RunState::Waiting}else{
                 match child["end_reason"].as_str(){
                     Some("completed")=>{summary=child["final_result"].as_str().map(str::to_owned);RunState::Success}
@@ -228,7 +229,10 @@ impl Runtime {
             let receipt=super::state::load::<Value>(&path).map_err(|e|StartError::Failed(ScheduleError::invalid(format!("Plan receipt unavailable: {e}"))))?;
             if !receipt.is_object(){return Err(StartError::Failed(ScheduleError::invalid("Invalid plan receipt")));}
         }
-        service.start_plan(request).map_err(|e|StartError::Deferred(ScheduleError::unavailable(e)))
+        service.start_plan(request).map_err(|e| match e.as_str() {
+            crate::sub_agents::PLAN_CHILD_BUSY => StartError::Busy(e),
+            _ => StartError::Deferred(ScheduleError::unavailable(e)),
+        })
     }
     pub(crate) fn observe_asta_schedule(&self,request:&ScheduleInvocation,_admission:&Admission)->Result<Observation,String>{self.asta_service().ok_or("Asta service unavailable")?.observe_plan(request)}
     pub(crate) fn cancel_asta_schedule(&self,request:&ScheduleInvocation,admission:&Admission)->Result<(),String>{self.asta_service().ok_or("Asta service unavailable")?.finish_plan(request,false,Some(&admission.conversation_id))}

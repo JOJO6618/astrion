@@ -16,6 +16,7 @@ mod children;
 mod child_paths;
 mod compression;
 mod schedules;
+pub(crate) mod time_notice;
 pub(in crate::runtime) mod tools;
 
 use std::{path::{Path,PathBuf},sync::{Arc,Mutex}};
