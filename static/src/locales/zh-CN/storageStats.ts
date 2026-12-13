@@ -20,6 +20,8 @@ export default {
   catMedia: '对话媒体',
   catSubAgents: '子智能体',
   catChat: 'Chat 对话',
+  catAsta: 'Asta',
+  catDream: 'Dream',
   catOther: '其他',
   // ── 清理 ──
   cleanupTitle: '清理',

@@ -17,6 +17,8 @@ export const CATEGORY_META: CategoryMeta[] = [
   { id: 'media', key: 'storageStats.catMedia', color: 'var(--storage-5)' },
   { id: 'sub_agents', key: 'storageStats.catSubAgents', color: 'var(--storage-6)' },
   { id: 'chat', key: 'storageStats.catChat', color: 'var(--storage-7)' },
+  { id: 'asta', key: 'storageStats.catAsta', color: 'var(--stats-asta)' },
+  { id: 'dream', key: 'storageStats.catDream', color: 'var(--stats-dream)' },
   { id: 'other', key: 'storageStats.catOther', color: 'var(--storage-8)' }
 ];
 

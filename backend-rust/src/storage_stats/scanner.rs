@@ -24,10 +24,12 @@ enum Category {
     Media,
     SubAgents,
     Chat,
+    Asta,
+    Dream,
     Other,
 }
 
-const CATEGORY_IDS: [&str; 8] = [
+const CATEGORY_IDS: [&str; 10] = [
     "backups",
     "logs",
     "mcp_profiles",
@@ -35,6 +37,8 @@ const CATEGORY_IDS: [&str; 8] = [
     "media",
     "sub_agents",
     "chat",
+    "asta",
+    "dream",
     "other",
 ];
 const MAX_BACKUP_ENTRIES: usize = 2000;
@@ -71,11 +75,25 @@ pub(super) struct Backup {
 }
 
 fn classify(dirs: &[OsString], filename: &OsStr) -> Category {
+    use crate::usage::AssistantLedger;
+
     let first = dirs.first().map_or(filename, OsString::as_os_str).to_str();
     let second = (!dirs.is_empty()).then(|| dirs.get(1).map_or(filename, OsString::as_os_str));
     match first {
         Some("save") => Category::Backups,
         Some("mcp_profiles") => Category::McpProfiles,
+        Some("asta") if !dirs.is_empty() => Category::Asta,
+        Some("dream") if !dirs.is_empty() => Category::Dream,
+        Some("api_costs") if dirs.len() == 1 => {
+            match filename.to_str().and_then(|name| name.strip_suffix(".json"))
+                .and_then(AssistantLedger::identify)
+            {
+                Some(AssistantLedger::Asta) => Category::Asta,
+                Some(AssistantLedger::Dream) => Category::Dream,
+                None => Category::Other,
+            }
+        }
+        Some("conversations") if dirs.get(1).is_some_and(|dir| dir == "asta") => Category::Asta,
         Some("conversations") if second == Some(OsStr::new("media_store")) => Category::Media,
         Some("conversations") => Category::AgentConversations,
         Some("sub_agent_tasks") => Category::SubAgents,

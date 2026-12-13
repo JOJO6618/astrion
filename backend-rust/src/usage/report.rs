@@ -345,6 +345,12 @@ pub(super) fn build(
                 };
                 let day = days.entry(date).or_default();
                 let tokens = bucket.tokens();
+                // Attribute the entire assistant ledger once, including its workers.
+                // Keep raw actor kinds in the cache for timing and pricing.
+                let kind = match source.id.as_str() {
+                    "asta" | "dream" => source.id.as_str(),
+                    _ => kind,
+                };
                 day.total.merge(bucket);
                 add_tokens(&mut day.models, model, tokens);
                 for (_, _, range) in ranges.iter_mut().filter(|(_, start, _)| date >= *start) {

@@ -73,7 +73,9 @@ export function formatMonth(date: Date): string {
 
 /** 周一起的星期短名（2024-01-01 为周一，用作基准日） */
 export function weekdayName(index: number): string {
-  return new Intl.DateTimeFormat(locale(), { weekday: 'short' }).format(new Date(2024, 0, 1 + index));
+  return new Intl.DateTimeFormat(locale(), { weekday: 'short' }).format(
+    new Date(2024, 0, 1 + index)
+  );
 }
 
 export function metricValue(day: UsageDay | undefined, metric: UsageMetric): number {
@@ -107,11 +109,15 @@ export function niceMax(value: number): number {
 /** model_key = "<provider>/<model>"；无前缀时 provider 为空 */
 export function splitModelKey(key: string): { model: string; provider: string } {
   const index = key.indexOf('/');
-  return index > 0 ? { provider: key.slice(0, index), model: key.slice(index + 1) } : { provider: '', model: key };
+  return index > 0
+    ? { provider: key.slice(0, index), model: key.slice(index + 1) }
+    : { provider: '', model: key };
 }
 
 export function sourceLabel(source: Pick<UsageSource, 'id' | 'label'>): string {
   if (source.id === 'chat') return t('usageStats.chatSource');
+  if (source.id === 'asta') return t('usageStats.asta');
+  if (source.id === 'dream') return t('usageStats.dream');
   if (source.id === 'ws:__unassigned__') return t('usageStats.unassignedSource');
   return source.label || source.id.replace(/^ws:/, '');
 }

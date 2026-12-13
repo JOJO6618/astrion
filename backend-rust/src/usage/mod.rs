@@ -20,7 +20,7 @@ pub(crate) use pricing::normalize_usage;
 pub use pricing::{CostEntry, PriceSnapshot, PricingSource, Rates, Status, Tokens, calculate_cost};
 pub use report::ReportQuery;
 pub use sources::{UsageConfig, WorkspaceRef};
-pub(crate) use sources::{quota_timestamp, weekly_gpt_values};
+pub(crate) use sources::{AssistantLedger, quota_timestamp, weekly_gpt_values};
 
 use std::{io, path::PathBuf, sync::Arc};
 
