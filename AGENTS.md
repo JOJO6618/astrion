@@ -500,9 +500,9 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 > 细则与回归见 `AD/usage_stats.md`、`test/2026-11-06_用量统计页/`。
 
-- **入口**：设置页「账户 → 用量统计」（`/settings/usage`，内容列 1040px）；前端 `settings/tabs/UsageStatsTab.vue` + `tabs/usage/`，文案 `usageStats`，图表色用 `--heat-*`／`--series-*`（三主题＋首屏回退已补齐）。
-- **唯一数据源 = 对话费用账本**（`<data_dir>/api_costs/`，只读）；`modules/usage_stats/` 维护可重建派生缓存 `usage_stats_rollup.json`（按账本 mtime/size 增量，UTC 小时 × 模型 × 执行者）。**禁止**另写用量计数或改写账本；未计价请求单列，不当免费。
-- **来源归集**：工作区与 Chat 目录经可信身份解析，查询**不创建执行实例、不选择工作区**；host 共享 `DATA_DIR/api_costs` 时按各工作区 `conv_*.json` 归属，归属不到进「其它对话」。
+- **入口**：设置页「账户 → 用量统计」（`/settings/usage`，内容列 1040px）；前端 `settings/tabs/UsageStatsTab.vue` + `tabs/usage/`，文案 `usageStats`，图表色用 `--heat-*`／`--series-*`／`--stats-asta`／`--stats-dream`（三主题＋首屏回退已补齐）。
+- **唯一数据源 = 对话费用账本**（`<data_dir>/api_costs/`，只读）；`backend-rust/src/usage/` 维护可重建派生缓存 `usage_stats_rollup.json`（按账本 mtime/size 增量，UTC 小时 × 模型 × 执行者）。**禁止**另写用量计数或改写账本；未计价请求单列，不当免费。
+- **来源归集**：查询不创建执行实例、不选择工作区。Host 共享账本中 Asta 和 Dream 独立统计，派工对话仍归目标工作区。普通对话按工作区数据库和旧 JSON 归属，未匹配的归「其它对话」。Chat 单独统计。
 - **接口** `GET /api/usage-stats`（source / model_group / tz / tz_offset）；`model_group=name`（默认）按模型名称合并、`provider` 保留提供商前缀（`report.py::group_model_key`，账本与缓存不拆分）。时区换算后端出报表时完成；粒度、指标、范围前端切换，统计范围与模型分组变化才重新请求。
 
 ## 27) 对话级 Git worktree
@@ -525,7 +525,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 > 细则见 `AD/storage_stats.md`（2026-11-19 从本节下沉）。
 
 - **仅 host 模式开放**：口径是整个数据根，多用户部署会读到他人数据、清理会删他人文件；非 host 返回 `available=false`。接口沿用 `@api_login_required`，前端 POST 依赖 `static/security.js` 的全局 CSRF 注入。
-- **范围 = 数据根内**：`modules/storage_stats/scanner.py` 一次遍历 `DATA_DIR` + `LOGS_DIR`，按 `catalog.py` 最长前缀归 8 桶，未命中归「其他」，**总和等于实际占用**；不遍历工作区 `.astrion/`；沙箱不计；符号链接跳过；字节数优先 `st_blocks`（与 du 同口径），Windows 回退 `st_size`。
+- **范围 = 数据根内**：`backend-rust/src/storage_stats/scanner.rs` 一次遍历 `DATA_DIR` + `LOGS_DIR`，按路径分为 10 类（含 Asta 与 Dream 专属数据），未命中归「其他」，**总和等于实际占用**；不遍历工作区 `.astrion/`；沙箱不计；符号链接跳过；字节数优先 `st_blocks`（与 du 同口径），Windows 回退 `st_size`。
 - **缓存 + 进入刷新**：`<DATA_DIR>/storage_stats.json`（version 守卫）；`GET` 只读缓存（无缓存触发后台扫描），`POST /api/storage-stats/refresh` 单飞后台扫描（进程内锁、不排队）；前端先渲染缓存再重扫，以 `scanned_at` 变化为轮询终点（30s 收口）。
 - **清理只覆盖两类**：`clean/logs`（活动 `*.log` **截断为 0 字节**——用截断而非 unlink，活动句柄会让空间无法及时释放；归档与非日志文件删除、递归子目录）与 `clean/backups`（`keep_days` 1–3650，按 `save/<conv_*>/meta.json.updated_at`，缺失回退目录 mtime，整份删除；只处理 `conv_*` 并复校验父目录身份，符号链接与非 `conv_` 跳过）。**其余类别只统计不清理。**
 - **前端**：清理前走 `uiStore.requestConfirm`（danger），显示份数与预计释放；成功后 `pushToast` 并强制重载（先收口旧轮询）；「保留最近」= 7/30/90/自定义（行内数字输入，Enter 严格校验、Esc/失焦静默退出），预计删除量由扫描缓存 `backups` 明细实时计算。

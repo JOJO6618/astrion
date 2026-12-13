@@ -36,7 +36,7 @@ export interface UsageModelRow {
 
 export interface UsageBreakdown {
   models: UsageModelRow[];
-  /** 执行者类型 → token：main / sub_agent / thinking_summary / review_agent … */
+  /** 执行者类型 → token：main / sub_agent / thinking_summary / review_agent / asta / dream */
   kinds: Record<string, number>;
   /** agent / chat → token */
   modes: Record<string, number>;
@@ -62,7 +62,7 @@ export interface UsageOverview {
 }
 
 export interface UsageSource {
-  /** ws:<workspace_id> / ws:__unassigned__ / chat */
+  /** ws:<workspace_id> / ws:__unassigned__ / chat / asta / dream */
   id: string;
   label: string;
   mode: 'agent' | 'chat';

@@ -6,7 +6,7 @@ export function createActor(glCanvas: HTMLCanvasElement) {
   'use strict';
 
   const { VS, FS } = ASTA_SHADERS;
-  const { I, PALETTES, STATES, STATE_FN, blendPose, clamp, easeInOut, hexToLin, pokeEyeFold, pokeOverlay } =
+  const { I, PALETTES, STATE_FN, blendPose, clamp, easeInOut, hexToLin, pokeEyeFold, pokeOverlay } =
     ASTA_POSES;
   const gl = glCanvas.getContext('webgl2', {
     alpha: true,

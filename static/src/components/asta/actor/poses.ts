@@ -28,38 +28,13 @@ function hexToLin(hex) {
 }
 
 const PALETTES = [
-  { name: '杏橘', body: '#F28C5E', eye: '#211B19', blush: '#E5484D', acc: '#FFC94F' },
-  { name: '奶油', body: '#F3ECE1', eye: '#221E1C', blush: '#F09A8A', acc: '#F28C5E' },
-  { name: '雾紫', body: '#B3B6F4', eye: '#1E1C2A', blush: '#F290B2', acc: '#FFC94F' },
-  { name: '薄荷', body: '#93D7B5', eye: '#1A2420', blush: '#F0937E', acc: '#FF8F6B' },
-  { name: '天蓝', body: '#6EA6F0', eye: '#131A25', blush: '#F79BB4', acc: '#FFD36E' },
-  { name: '墨', body: '#3A3A40', eye: '#F5F0E6', blush: '#C9707A', acc: '#F28C5E' },
+  { body: '#F28C5E', eye: '#211B19', blush: '#E5484D', acc: '#FFC94F' },
+  { body: '#F3ECE1', eye: '#221E1C', blush: '#F09A8A', acc: '#F28C5E' },
+  { body: '#B3B6F4', eye: '#1E1C2A', blush: '#F290B2', acc: '#FFC94F' },
+  { body: '#93D7B5', eye: '#1A2420', blush: '#F0937E', acc: '#FF8F6B' },
+  { body: '#6EA6F0', eye: '#131A25', blush: '#F79BB4', acc: '#FFD36E' },
+  { body: '#3A3A40', eye: '#F5F0E6', blush: '#C9707A', acc: '#F28C5E' },
 ];
-
-const STATES = [
-  { key: 'idle', name: '待机', tools: '跟随指针 · 点它', status: '待机 · 会看着你的指针，点它一下试试' },
-  { key: 'poke', name: '被戳', tools: '点击形象', status: '被戳了一下' },
-  { key: 'think', name: '思考', tools: 'thinking', status: '正在思考…' },
-  { key: 'wait', name: '等待响应', tools: 'api_request_start', status: '等待模型响应…' },
-  { key: 'reply', name: '回复中', tools: '流式输出正文', status: '正在回复…' },
-  { key: 'command', name: '执行命令', tools: 'run_command · terminal_*', status: '正在执行命令…' },
-  { key: 'read', name: '阅读', tools: 'read_file · read_skill', status: '正在阅读文件…' },
-  { key: 'write', name: '写入', tools: 'write_file · edit_file', status: '正在写入文件…' },
-  { key: 'search', name: '搜索', tools: 'web_search · search_*', status: '正在搜索…' },
-  { key: 'web', name: '提取网页', tools: 'extract_webpage', status: '正在提取网页正文…' },
-  { key: 'browser', name: '操作浏览器', tools: 'browser_*', status: '正在操作浏览器…' },
-  { key: 'vision', name: '看图', tools: 'view_image · ocr_image', status: '正在看图…' },
-  { key: 'memory', name: '记忆', tools: 'update_memory', status: '正在更新记忆…' },
-  { key: 'todo', name: '待办', tools: 'todo_update_task', status: '正在更新待办…' },
-  { key: 'conversations', name: '管理工作区对话', tools: '创建 · 续发 · 查状态 · 停止', status: '正在管理工作区对话…' },
-  { key: 'subagent', name: '子智能体', tools: '创建 · 派工 · 查询 · 停止', status: '正在管理子智能体…' },
-  { key: 'settings', name: '管理设置', tools: '个性化 · Dream', status: '正在管理个性化和 Dream 设置…' },
-  { key: 'schedule', name: '管理定时任务', tools: '查询 · 提交 · 管理', status: '正在管理定时任务…' },
-  { key: 'ask', name: '询问你', tools: 'ask_user', status: '等你回答…' },
-  { key: 'sleep', name: '休眠', tools: 'sleep', status: '休眠中…' },
-  { key: 'done', name: '完成', tools: '任务结束（新增）', status: '完成！' },
-];
-const STATE_MAP = Object.fromEntries(STATES.map((s) => [s.key, s]));
 
 const SCHEDULE_PERIOD = 4.55;
 const THINK_PERIOD = 2.8;
@@ -612,5 +587,5 @@ function blendPose(a, b, k) {
   return out;
 }
 
-return { I, PALETTES, STATES, STATE_MAP, SIM, STATE_FN, blendPose, clamp, easeInOut, hexToLin, pokeEyeFold, pokeOverlay };
+return { I, PALETTES, SIM, STATE_FN, blendPose, clamp, easeInOut, hexToLin, pokeEyeFold, pokeOverlay };
 })();

@@ -23,7 +23,11 @@ const STATS: &str = "/api/storage-stats";
 const REFRESH: &str = "/api/storage-stats/refresh";
 const LOGS: &str = "/api/storage-stats/clean/logs";
 const BACKUPS: &str = "/api/storage-stats/clean/backups";
-const BUCKETS: [&str; 8] = [
+
+#[path = "../2026-12-13_Asta_Dream统计/storage.rs"]
+mod assistant_stats;
+
+const BUCKETS: [&str; 10] = [
     "backups",
     "logs",
     "mcp_profiles",
@@ -31,6 +35,8 @@ const BUCKETS: [&str; 8] = [
     "media",
     "sub_agents",
     "chat",
+    "asta",
+    "dream",
     "other",
 ];
 
@@ -171,6 +177,8 @@ async fn first_get_populates_all_buckets_and_python_cache() {
         ),
         write(&fixture.data, "sub_agent_runtime.json", b"runtime"),
         write(&fixture.data, "chat/ws/chat.json", b"chat"),
+        write(&fixture.data, "asta/state.json", b"asta"),
+        write(&fixture.data, "dream/state.json", b"dream"),
         write(&fixture.data, "api_costs/file.json", b"costs"),
     ];
     let empty_backup = fixture.data.join("save/conv_empty");
@@ -210,7 +218,7 @@ async fn first_get_populates_all_buckets_and_python_cache() {
     let categories = data["categories"].as_array().unwrap();
     let sum: u64 = paths.iter().map(|path| bytes(path)).sum();
     assert_eq!(data["total_bytes"], sum);
-    assert_eq!(categories.len(), 8);
+    assert_eq!(categories.len(), BUCKETS.len());
     for ((category, expected), path) in categories.iter().zip(BUCKETS).zip(paths.iter()) {
         assert_eq!(
             *category,
@@ -224,7 +232,7 @@ async fn first_get_populates_all_buckets_and_python_cache() {
     let cache: Value =
         serde_json::from_slice(&fs::read(fixture.data.join("storage_stats.json")).unwrap())
             .unwrap();
-    assert_eq!(cache["version"], 1);
+    assert_eq!(cache["version"], 2);
     assert_eq!(cache["scanned_at"], data["scanned_at"]);
     assert_eq!(cache["data_root"], json!(fixture.data));
     assert!(cache.get("root").is_none());
@@ -234,7 +242,7 @@ async fn first_get_populates_all_buckets_and_python_cache() {
 #[tokio::test]
 async fn version_guard_and_legacy_snapshot() {
     let fixture = Fixture::new();
-    let cache = write(&fixture.data, "storage_stats.json", br#"{"version":1,"scanned_at":"2026-11-15T03:00:00+08:00","total_bytes":123,"categories":[]}"#);
+    let cache = write(&fixture.data, "storage_stats.json", br#"{"version":2,"scanned_at":"2026-11-15T03:00:00+08:00","total_bytes":123,"categories":[]}"#);
     let app = fixture.app();
     let legacy = get(&app).await;
     assert_eq!(legacy["scanning"], false);
@@ -245,6 +253,7 @@ async fn version_guard_and_legacy_snapshot() {
     assert_eq!(legacy["root"], Value::Null);
 
     for bad in [
+        br#"{"version":1,"scanned_at":"old","categories":[]}"#.as_slice(),
         br#"{"version":999,"scanned_at":"invalid"}"#.as_slice(),
         b"{",
     ] {
@@ -502,7 +511,7 @@ async fn overlapping_roots_count_logs_once_and_preserve_the_data_subtree() {
     assert_eq!(snapshot["total_bytes"], bytes(&nested) + bytes(&data_file));
     assert_eq!(snapshot["categories"][1]["files"], 1);
     assert_eq!(snapshot["categories"][6]["files"], 1);
-    assert_eq!(snapshot["categories"][7]["files"], 0);
+    assert_eq!(snapshot["categories"][9]["files"], 0);
 
     let unrelated = write(&fixture.root, "workspace/outside.log", b"workspace");
     let app = storage_stats::router(fixture.data.clone(), fixture.root.clone());
@@ -795,6 +804,10 @@ async fn matches_python_storage_blueprint_on_the_same_fixture() {
         "continued_log": fs::read_to_string(log).unwrap(),
     });
     for document in [&mut actual, &mut expected] {
+        // The legacy Python fixture predates the two empty assistant buckets.
+        document["stats"]["data"]["categories"].as_array_mut().unwrap().retain(|row| {
+            !(matches!(row["id"].as_str(), Some("asta" | "dream")) && row["files"] == 0 && row["bytes"] == 0)
+        });
         for key in ["first", "stats"] {
             let data = document[key]["data"].as_object_mut().unwrap();
             for field in ["root", "logs_root", "scanned_at", "duration_ms"] {

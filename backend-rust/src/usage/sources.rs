@@ -20,6 +20,25 @@ const CHAT: &str = "chat";
 const UNASSIGNED: &str = "ws:__unassigned__";
 const CACHE_FILE: &str = "usage_stats_rollup.json";
 
+#[derive(Clone, Copy)]
+pub(crate) enum AssistantLedger {
+    Asta,
+    Dream,
+}
+
+impl AssistantLedger {
+    pub(crate) fn identify(id: &str) -> Option<Self> {
+        if id == "asta_dream" {
+            return Some(Self::Dream);
+        }
+        // Both initial and reset sessions use simple UUIDs. Dispatched Agent
+        // conversations (conv_asta_dispatch_...) belong to their workspaces.
+        let suffix = id.strip_prefix("conv_asta_")?;
+        (suffix.len() == 32 && suffix.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .then_some(Self::Asta)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct WorkspaceRef {
     pub workspace_id: String,
@@ -250,6 +269,8 @@ fn gather(config: &UsageConfig) -> Vec<Source> {
     }
     let chat_dir = config.chat_root.as_deref().map(ledger_dir);
     let mut unassigned = Source::new(UNASSIGNED.into(), String::new(), "agent");
+    let mut asta = Source::new("asta".into(), "Asta".into(), "agent");
+    let mut dream = Source::new("dream".into(), "Dream".into(), "agent");
     let source_for =
         |index: usize| source_indexes[&format!("ws:{}", config.workspaces[index].workspace_id)];
     for group in &groups {
@@ -301,9 +322,18 @@ fn gather(config: &UsageConfig) -> Vec<Source> {
             }
         }
         for (conversation_id, buckets) in conversations {
-            let target = match owners.get(&conversation_id) {
-                Some(&owner) => &mut result[owner],
-                None => &mut unassigned,
+            let assistant = if shared.as_ref() == Some(&group.directory) {
+                AssistantLedger::identify(&conversation_id)
+            } else {
+                None
+            };
+            let target = match assistant {
+                Some(AssistantLedger::Asta) => &mut asta,
+                Some(AssistantLedger::Dream) => &mut dream,
+                None => match owners.get(&conversation_id) {
+                    Some(&owner) => &mut result[owner],
+                    None => &mut unassigned,
+                },
             };
             target.conversations.push(buckets);
         }
@@ -318,6 +348,9 @@ fn gather(config: &UsageConfig) -> Vec<Source> {
         chat.conversations.extend(collect(&directory).into_values());
     }
     result.push(chat);
+    if shared.is_some() {
+        result.extend([asta, dream]);
+    }
     result
 }
 
