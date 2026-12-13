@@ -30,6 +30,9 @@ pub(super) fn read(tx: &Transaction<'_>, id: &str) -> io::Result<Option<Value>> 
         return Ok(None);
     };
     let mut doc: Value = serde_json::from_str(&header)?;
+    if !doc.is_object() {
+        return Err(ErrorKind::InvalidData.into());
+    }
     if let Some(count) = count {
         let mut messages = Vec::new();
         let mut statement = tx

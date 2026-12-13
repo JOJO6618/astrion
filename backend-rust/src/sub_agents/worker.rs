@@ -35,12 +35,15 @@ impl Context {
     pub(super) fn load(registry: &Registry, id: &str) -> Result<Self, String> {
         let document = registry.context(id).map_err(|error| error.to_string())?
             .ok_or("原子智能体上下文不存在。")?;
-        let valid = document["messages"].as_array().is_some_and(|messages| {
-            !messages.is_empty() && messages.iter().all(Value::is_object) && messages[0]["role"] == "system"
-        });
-        if !valid { return Err("原子智能体上下文无效。".into()); }
+        if !Self::valid(&document) { return Err("原子智能体上下文无效。".into()); }
         Ok(Self { persisted_messages: document["messages"].as_array().unwrap().len(), rewrite_history:false,
             threshold:250_000, pending_answer_question: None, document })
+    }
+
+    pub(super) fn valid(document: &Value) -> bool {
+        document["messages"].as_array().is_some_and(|messages| {
+            !messages.is_empty() && messages.iter().all(Value::is_object) && messages[0]["role"] == "system"
+        })
     }
 
     pub(super) fn messages(&self) -> &[Value] { self.document["messages"].as_array().expect("validated child context") }
@@ -84,6 +87,9 @@ impl Context {
         }
         if let (Some(id), Some(generation)) = (question["id"].as_str(), question["generation"].as_str()) {
             self.pending_answer_question = Some((id.into(), generation.into()));
+        }
+        if work["asta_plan_input"] == true {
+            self.append(crate::runtime::asta::time_notice::model_message());
         }
         self.append(json!({"role":"user","content":message}));
         Ok(checkpoint)
@@ -168,7 +174,7 @@ pub(super) async fn supervise(app: SubAgents, parent: Parent, id: String, mut st
     let mut permit=None;
     let mut deadline=timeout;
     let mut admission_error=None;
-    if context.document["asta_owner"]==true {
+    if context.document["asta_owner"]==true && context.document["asta_plan_child"]!=true {
         match app.assistant_slots(&parent.conversation_id) {
             Ok(slots)=>{
                 let acquired=tokio::select!{biased; _=stop.changed()=>None, result=slots.acquire_owned()=>result.ok()};

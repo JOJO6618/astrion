@@ -56,7 +56,12 @@ impl Dream {
                     if let Some(worker) = active { let _ = worker.await; }
                     return;
                 },
-                _ = ticks.tick(), if active.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) => {
+                _ = ticks.tick() => {
+                    // A select! guard is evaluated only once per wait. Keep the timer
+                    // armed and skip just this tick while the previous worker runs.
+                    if active.as_ref().is_some_and(|worker| !worker.is_finished()) {
+                        continue;
+                    }
                     let dream = self.clone();
                     active = Some(tokio::spawn(async move {
                         match dream.0.runtime.assistant_before_dream().await {

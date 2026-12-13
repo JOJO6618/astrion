@@ -17,6 +17,8 @@ description: 创建、查询和管理 Astrion 工作区定时任务，以及 Ast
 
 **交给子智能体的检查。** `executor` 默认取 `sub_agent`。在 `sub_agent` 下填写三个执行条件，省略 `executor` 时同样填写。`workspace_id` 取已登记工作区的实际 ID，`access_level` 取 `workspace_readonly` 或 `workspace_write`，`browser_enabled` 表示这次执行是否可用共享浏览器。权限仍以执行时该工作区的有效授权为限。子智能体将指令与结果交回 Asta，由 Asta 向用户汇报。
 
+**子智能体策略。** 需要跟踪历次变化时使用 `sub_agent.reuse_policy: reuse`（默认）。需要每次独立检查时用 `new`。复用按计划 ID 识别，修改时间、指令或暂停后启用会保留上下文。原实例不可恢复、工作区或权限变化时新建。两种策略都保留完成的实例供追问。宿主会在每次定时指令前附上本地时间，无须把今天的日期固定写进循环任务。
+
 例如，用户要求每个工作日检查官网工作区里新增的评审请求。将下面的占位值换成实际工作区 ID，再保存为 `plans/asta-review.yaml`。
 
 ```yaml
@@ -33,6 +35,7 @@ sub_agent:
   workspace_id: '<官网工作区实际 ID>'
   access_level: workspace_readonly
   browser_enabled: false
+  reuse_policy: reuse
 notify_on_completion: false
 enabled: true
 ```
