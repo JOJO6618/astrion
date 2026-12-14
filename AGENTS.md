@@ -376,7 +376,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 > 智能体创建的 HTML、启动的 dev server、输出的 localhost 链接自动进右侧 dock「预览」窗口。代理架构与隔离细节见 `AD/preview_panel.md`。
 
-- **检测唯一权威** `modules/preview_targets.py`，两类捕获源：① `write_file`/`edit_file` 的 `.html`/`.htm`；② 流式输出的 localhost 链接（120 字符滚动缓冲，防 URL 跨 chunk 断裂）。**run_command/terminal 输出检测已删除**（脏数据主来源）。URL 路径限 ASCII 白名单；裸主机与 favicon 不记录；尾部 `/` 归一后按**完整 URL** 去重（同 origin 不同 path 保留多条，刻意设计）；`0.0.0.0` 映射 `127.0.0.1`。存储 `metadata.preview_targets`，同 URL 重复命中不写不广播。
+- **预览目标检测** `backend-rust/src/runtime/preview_tracking.rs`，两类捕获源：① `write_file`/`edit_file` 的 `.html`/`.htm`；② 流式输出的 localhost 链接（120 字符滚动缓冲，防 URL 跨 chunk 断裂）。**run_command/terminal 输出检测已删除**（脏数据主来源）。URL 路径限 ASCII 白名单；裸主机与 favicon 不记录；尾部 `/` 归一后按**完整 URL** 去重（同 origin 不同 path 保留多条，刻意设计）；`0.0.0.0` 映射 `127.0.0.1`。存储 `metadata.preview_targets`，同 URL 重复命中不写不广播。
 - **安全模型 = 换源隔离**（同源端点 + `sandbox` 等于无沙箱）。localhost 走**独立预览服务器**（`server/preview_server.py`）：只绑 127.0.0.1 随机高位端口；路径带每对话 token（优先 `metadata.preview_token`，被整文件回写冲掉时用 `_derived_preview_token()`）；两道关卡 = Host 头白名单（防 DNS rebinding）+ token 注册表反查。`build_preview_runtime()` 在 targets/bootstrap/messages 三处带 `preview_base` + `preview_token`。
 - **预览服务器解析工作区必须传显式身份（硬约束）**：独立 Flask app 无主应用 session，`_resolve_context()` 必须传 `identity=RuntimeIdentity(host_mode=True, host_workspace_id=<注册工作区>, role=<注册角色>)`；否则造出假工作区 `users/<u>/projects/<ws>/project`，并用同一缓存键把错误 project_path 的 terminal 写进全局终端池（此后文件预览必报「文件不可用」，直到进程重启）。
 - **Host 预览统一启用**（唯一判定 `is_preview_enabled()` = `IS_HOST_MODE`，记录／端点／序列化／prompt 四处门控一致）。**远端域名**（Host 经反代）时前端回退旧同源端点 `/api/preview/file|proxy`。**SSRF 防护：只代理当前对话已登记的端口。** MVP 限制：不转发 WebSocket（HMR 失效）、动态 import/fetch 绝对路径不重写、代理每请求一次 HTTP 拉取。
@@ -513,7 +513,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **工具**：`enter_worktree`（创建/进入；创建必传 `start_ref` 与 `include_uncommitted`，携带未提交修改用复制并保留原修改）与 `exit_worktree`（返回主目录、保留成果）；**不提供合并工具、不自动清理**。
 - **切换时机**：用户只在主智能体空闲时切换。初始环境进 system，后续变更由工具结果／user 通知传达，**冻结 system 不改**。跟随父树的子智能体在完整工具批次边界或下一次工作前同步。独立工作的子智能体保持自己的绑定。
 - **子工作树**：主智能体可在 `create_sub_agent.worktree` 指定跟随或独立绑定。子 `exit_worktree` 回到跟随父树。独立绑定跨子轮次保留，退出或终结时释放，具体准入和占用规则见工作树契约。
-- **执行根跟随**：前台/后台命令与新终端按当前执行根解析，既有进程保留原 cwd；技能与项目记忆归属原工作区；编辑记录/预览用 workspace-relative 路径，根偏移时模型工具结果用绝对路径，**不得把 bootstrap 的文件资源改成执行根后重复拼接**；失效绑定保留恢复入口，**执行失败不得回退主目录**；非 Local 后端明确拒绝。
+- **执行根跟随**：前台/后台命令与新终端按当前执行根解析，既有进程保留原 cwd；技能与项目记忆归属原工作区；文件记录、正文块和预览绑定产生时的工作树，外部工作树读取须复核当前授权（详见 `docs/git_worktree.md`），**不得把 bootstrap 的文件资源改成执行根后重复拼接**；失效绑定保留恢复入口，**执行失败不得回退主目录**；非 Local 后端明确拒绝。
 - **外部/非托管工作树**：`enter` 可按 `branch_name` 或 `directory` 进入已有工作树。两个都提供时，目录当前检出的分支必须与 `branch_name` 一致。create 只落 `.astrion/worktrees/`，不接受路径、不产生授权。工作区外需：模型侧在「路径授权」可读写集合内或 `execution_mode=direct`；用户手动切换须是本仓库已注册工作树（拒绝主工作树、符号链接、非工作树目录）。绑定外部根时写 `git_worktree.grant={path, added}`，运行期只由 `modules/git_worktree/grants.py` 的 ContextVar 经 `get_macos_writable_paths`／`get_macos_readable_paths` 单点并入沙箱边界（文件工具、前后台命令、`terminal_manager` cwd 守门同源），**禁止写用户级策略文件**；`threading.Thread` 不继承 ContextVar，后台命令必须显式快照并重绑。该根下有运行中子智能体/后台命令/终端时拒绝退出；退出即清除绑定与临时放行。
 - **绑定点必须覆盖主任务全流程**：除工具分发外，`server/chat_flow.py::process_message_task` 线程入口、`service.enter`（branch_name 分支）与 `service.change`（exit 前残留检查）也必须包 `bind_extra_roots`；只绑工具层会漏掉建对话与系统提示词的 git 状态校验，表现为「发送失败：工作目录必须在项目文件夹内」。
 - **前端与草稿**：`/api/git-worktree/inspect` 的预检结果就是状态栏分支权威值（`/tmp` 与 `/private/tmp` 不能靠字符串比对）；`/new` 草稿目标不得被 `hydrate()` 无条件清空（仅 `cid !== null` 时清）；`refresh`/`select` 以输入栏弹窗的对话身份为准；**i18n 文案禁止裸 `@`**（vue-i18n 会按 linked message 解析并抛 `INVALID_LINKED_FORMAT`，整个下拉渲染中断）。

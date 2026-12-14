@@ -25,6 +25,9 @@ pub(super) fn apply(blocks: &mut Vec<Value>, kind: &str, data: &Value, index: u6
             "generation":data["thinking_generation"],"response_message_id":data["response_message_id"],
             "start_idx":index,"timestamp":timestamp,"content":"","streaming":data["streaming"] != false,
         }));
+        if let Some(origin) = data["file_origin"].as_str() {
+            blocks.last_mut().expect("just inserted")["file_origin"] = json!(origin);
+        }
         blocks.sort_by_key(|block| {
             block["block_order"]
                 .as_u64()
@@ -93,7 +96,7 @@ pub(super) fn partial(blocks: &[Value], model: &Value, status: &str) -> Option<V
     Some(json!({
         "message_id":response,"role":"assistant","content":content("text"),"reasoning_content":content("thinking"),
         "display_blocks":blocks.iter().map(|block| json!({"id":block["block_id"],"type":block["type"],
-            "content":block["content"],"order":block["block_order"]})).collect::<Vec<_>>(),
+            "content":block["content"],"order":block["block_order"],"file_origin":block["file_origin"]})).collect::<Vec<_>>(),
         "metadata":{"interrupted":true,"stopped":status == "stopped","model_key":model},
     }))
 }
