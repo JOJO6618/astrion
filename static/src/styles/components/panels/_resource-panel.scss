@@ -405,9 +405,11 @@ body[data-theme='dark'] {
 
 .app-toast-body {
     flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 4px;
+    overflow-wrap: anywhere;
 }
 
 .app-toast-title {
