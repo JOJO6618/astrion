@@ -135,7 +135,8 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     `${P}codexModelsRowTitle`,
     `${P}codexUsageTitle`,
     `${P}codexResetsTitle`,
-    [`${P}codexProxyRowTitle`, `${P}codexProxyDesc`]
+    [`${P}codexProxyEnabled`, `${P}codexProxyDesc`],
+    [`${P}codexProxyRowTitle`, `${P}codexProxyAddressDesc`]
   ]),
   ...entries('personalization', [
     [`${P}preferencesTitle`, `${P}preferencesDesc`],
