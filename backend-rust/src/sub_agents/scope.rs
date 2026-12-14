@@ -313,6 +313,15 @@ impl ChildScope {
             && let Err(error) = pending.finish() {
             result["versioning_error"] = json!(format!("无法结算子智能体文件撤回记录：{error}"));
         }
+        if result["success"] == true && !self.assistant
+            && let Some(path) = portable_path(absolute.strip_prefix(&self.execution)
+                .or_else(|_| absolute.strip_prefix(&self.workspace)).unwrap_or(&absolute)) {
+            let base = if absolute.starts_with(&self.execution) { &self.execution } else { &self.workspace };
+            if let Err(error) = runtime.record_child_file(task.principal().workspace_id(), task.conversation_id(),
+                base, &path, if name == "edit_file" { "edit" } else { "write" }) {
+                result["file_record_error"] = json!(error.message);
+            }
+        }
         if let Some((anchor, path)) = tracked
             && let Some(receipt) = receipt
             && let Err(error) = super::modify_history::record(&self.workspace, task.conversation_id(),

@@ -116,6 +116,7 @@ const FAILED: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 fn file_error(error: FileError, missing: StatusCode) -> Failure {
     match error {
         FileError::Invalid => Failure::new(BAD, "文件路径无效", "Invalid file path"),
+        FileError::Origin => Failure::new(BAD, "原工作树不可用或已无访问权限", "Original worktree unavailable or access revoked"),
         FileError::Missing => Failure::new(missing, "文件不存在", "File not found"),
     }
 }

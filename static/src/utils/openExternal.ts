@@ -41,8 +41,11 @@ export function isAbsoluteHostFilePath(path: string): boolean {
  * 传入的是工作区相对路径，后端校验后自行拼真实路径。
  * 失败返回 false，由调用方决定是否退回代理地址。
  */
-export async function openWorkspaceFile(path: string): Promise<boolean> {
-  return (await openWorkspaceFileResult(path)).ok;
+export async function openWorkspaceFile(
+  path: string,
+  conversationId?: string | null
+): Promise<boolean> {
+  return (await openWorkspaceFileResult(path, conversationId)).ok;
 }
 
 /** 同 openWorkspaceFile，但带出后端错误文案（host 文件链接点击需要提示失败原因）。 */

@@ -7,6 +7,7 @@
  * chip 内容并接管交互（悬停延迟开 / 移出延迟关 / 点击固定 / 滚动收起）。
  */
 import { reactive } from 'vue';
+import { nodeFileReference } from '@/utils/fileOrigin';
 import { faviconFallbackHtml, upgradeCitationFavicons } from './citationFavicon';
 
 export interface CitationAnnotation {
@@ -153,9 +154,12 @@ function attachChipTriggers(chip: ChipWithAnnotations) {
 
 /** 从文件引用 token（如 docs/x.md#L1-10）直接解析出临时 annotation：
  *  marker 自带路径与定位，chip 在输出瞬间即可渲染，无需等后端富化。 */
-export function fileAnnotationFromToken(token: string): CitationAnnotation | null {
+export function fileAnnotationFromToken(
+  token: string,
+  explicitFile = false
+): CitationAnnotation | null {
   const raw = (token || '').trim();
-  if (!raw || /^src_/i.test(raw)) return null;
+  if (!raw || (!explicitFile && /^src_/i.test(raw))) return null;
   // 兼容 #L1-10 与 GitHub 风格 #L1-L10 / #p7
   const m = raw.match(/^(.*?)#(?:L(\d+)(?:-L?(\d+))?|p(\d+))$/i);
   let path = (m ? m[1] : raw).trim();
@@ -236,33 +240,40 @@ export function enhanceCitationChips(
   const map = new Map((citations || []).map((c) => [c.id, c]));
 
   chips.forEach((chip) => {
+    const scoped = (ann: CitationAnnotation): CitationAnnotation => {
+      if (!ann.file_path) return ann;
+      const path = nodeFileReference(chip, ann.file_path);
+      return path === ann.file_path ? ann : { ...ann, file_path: path, id: `${path}#${ann.id}` };
+    };
     const ids = (chip.dataset.citationIds || '')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
 
-    // 已渲染的 chip：final 到达时换权威富化数据（供 popover 读取），DOM 不动
-    if (chip.dataset.citeEnhanced === '1' && chip.dataset.citeLoaded === '1') {
-      if (final) {
-        const enriched = ids.map((id) => map.get(id)).filter((a): a is CitationAnnotation => !!a);
-        if (enriched.length) chip._citationAnnotations = enriched;
-      }
+    // File markers carry their own path and line range. The web citation
+    // registry is shared by all responses in a message and cannot own a file.
+    const file = chip.dataset.citationKind === 'file';
+    const annotations = ids
+      .map((id) => {
+        if (file) return fileAnnotationFromToken(id, true);
+        return (
+          map.get(id) || (!final && !chip.dataset.citationKind ? fileAnnotationFromToken(id) : null)
+        );
+      })
+      .filter((a): a is CitationAnnotation => !!a)
+      .map(scoped);
+    if (
+      chip.dataset.citeEnhanced === '1' &&
+      chip.dataset.citeLoaded === '1' &&
+      annotations.length
+    ) {
+      chip._citationAnnotations = annotations;
       return;
-    }
-
-    let annotations = ids.map((id) => map.get(id)).filter((a): a is CitationAnnotation => !!a);
-
-    // 非 final：file token 自解析作为临时数据（查表未命中时），让 chip 即时渲染
-    if (!annotations.length && !final) {
-      const derived = ids
-        .map((token) => fileAnnotationFromToken(token))
-        .filter((a): a is CitationAnnotation => !!a);
-      if (derived.length) annotations = derived;
     }
 
     if (!annotations.length) {
       if (final) {
-        // 权威裁决：后端已剥离该 marker（幻觉 id / 文件不存在），移除 chip
+        // 网页来源未通过后端校验，移除占位。
         chip.remove();
         return;
       }

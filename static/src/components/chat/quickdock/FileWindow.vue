@@ -20,7 +20,7 @@
         class="qd-file-item"
         :class="{ 'is-active': previewPath === row.path, 'qd-row-enter': row.entering }"
         :style="row.pendingEnter ? { opacity: '0' } : undefined"
-        :title="row.path"
+        :title="displayFilePath(row.path)"
         @click="openRow(row)"
       >
         <button
@@ -34,7 +34,7 @@
             <circle cx="12.5" cy="8" r="1.3" fill="currentColor" />
           </svg>
         </button>
-        <span class="qd-file-name">{{ basename(row.path) }}</span>
+        <span class="qd-file-name">{{ fileLabel(row.path) }}</span>
       </li>
     </ul>
   </section>
@@ -43,11 +43,12 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
+import { displayFilePath, fileLabel } from '@/utils/fileOrigin';
 import { useQuickDockStore } from '@/stores/quickDock';
 
 /**
  * 文件记录窗口
- * 本次对话中编辑/创建过且仍存在的文件；同一 path 只出现一次。
+ * 按来源目录和相对路径区分文件。
  * 行结构：[⋯] 文件名；点击行 → 右侧预览侧边栏；⋯ → 菜单（下载/打开/复制路径）
  */
 
@@ -64,10 +65,6 @@ const rows = ref<Row[]>([]);
 const windowEntering = ref(false);
 const listRef = ref<HTMLElement | null>(null);
 let windowEnterShown = false;
-
-function basename(p: string): string {
-  return p.split('/').pop() || p;
-}
 
 function openRow(row: Row) {
   quickDock.closeMenu();
