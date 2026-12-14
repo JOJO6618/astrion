@@ -428,24 +428,26 @@ async fn weekly_tracker_rolls_periods_and_preserves_snapshot_after_error() {
     let fixture = Fixture::new().await;
     let path = "/api/codex/weekly-value";
     let now = Timestamp::now();
-    let cost = |model, cost| {
+    let cost = |provider: &str, cost| {
         json!({
             "recorded_at": now.checked_sub(Duration::from_secs(60)).unwrap().to_string(),
-            "price": {"model_key": model}, "cost_usd": cost,
+            "price": {"model_key": format!("{provider}/GPT-6"), "provider_id": provider}, "cost_usd": cost,
         })
     };
     store(
         &fixture.data.join("api_costs/agent.json"),
         &json!({"requests": {
-            "shared": cost("codex/GPT-6", "0.5000005"),
-            "unrelated": cost("qwen", "2"),
+            "shared": cost("openai-codex", "0.5000005"),
+            "other-account": cost("openai-codex-12345678", "2"),
+            "api": cost("openai-api", "10"),
+            "gateway": cost("third-party", "100"),
         }}),
     );
     store(
         &fixture.data.join("chat/api_costs/chat.json"),
         &json!({"requests": {
-            "shared": cost("codex/GPT-6", "0.5000005"),
-            "unique": cost("gpt-fixture", "1.0000000"),
+            "shared": cost("openai-codex", "0.5000005"),
+            "unique": cost("openai-codex", "1.0000000"),
         }}),
     );
     store(
@@ -453,10 +455,10 @@ async fn weekly_tracker_rolls_periods_and_preserves_snapshot_after_error() {
             .data
             .join("legacy-user/api_costs/old-conversation.json"),
         &json!({"requests": {
-            "archived-user": cost("gpt-fixture", "0.2000000"),
+            "archived-user": cost("openai-codex", "0.2000000"),
             "out-of-window": {
                 "recorded_at": "2024-01-01T01:00:00+00:00",
-                "price": {"model_key": "gpt-fixture"}, "cost_usd": "50.0"
+                "price": {"provider_id": "openai-codex", "model_key": "openai-codex/gpt-fixture"}, "cost_usd": "50.0"
             },
         }}),
     );
