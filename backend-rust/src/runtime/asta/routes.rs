@@ -67,7 +67,7 @@ struct AvatarPoke {
     conversation_id: String,
     context_reset_at: f64,
     streak_id: uuid::Uuid,
-    count: u8,
+    count: u64,
 }
 async fn avatar_poke(State(asta): State<Asta>, Json(poke): Json<AvatarPoke>) -> Reply {
     blocking(move || asta.accept_avatar_poke(&poke.conversation_id, poke.context_reset_at, poke.streak_id, poke.count)).await

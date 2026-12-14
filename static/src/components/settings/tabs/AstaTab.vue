@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { astaResetKey, useAstaStore, type AstaSettings } from '@/stores/asta';
+import { astaPokeSettingsKey, astaResetKey, useAstaStore, type AstaSettings } from '@/stores/asta';
 import { usePersonalizationStore } from '@/stores/personalization';
 import UiModelSelect from '@/components/ui/UiModelSelect.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
@@ -42,8 +42,14 @@ async function openPermissionSettings() {
   catch { permissionError.value = t('asta.notificationSettingsOpenFailed'); }
   finally { openingPermissionSettings.value = false; }
 }
+async function toggleFreePokes() {
+  if (settings.value && (await asta.configure({ free_pokes: !settings.value.free_pokes }))) {
+    // Wake hidden Asta tabs without waiting for their next snapshot poll.
+    localStorage.setItem(astaPokeSettingsKey, crypto.randomUUID());
+  }
+}
 function refreshAfterReset(event: StorageEvent) {
-  if (event.key === astaResetKey) void asta.load();
+  if (event.key === astaResetKey || event.key === astaPokeSettingsKey) void asta.load();
 }
 onBeforeUnmount(() => {
   disposed = true;
@@ -136,6 +142,18 @@ onMounted(async () => {
           <button type="button" class="stg-secondary-button" @click="editing = true">
             {{ $t('asta.customize') }}
           </button>
+        </div>
+        <div class="stg-toggle-row">
+          <span class="stg-row-copy">
+            <span class="stg-row-title">{{ $t('asta.freePokes') }}</span>
+            <span class="stg-row-desc">{{ $t('asta.freePokesDesc') }}</span>
+          </span>
+          <UiSwitch
+            :checked="settings.free_pokes"
+            :disabled="asta.saving || asta.resetBusy"
+            :label="$t('asta.freePokes')"
+            @toggle="toggleFreePokes"
+          />
         </div>
       </div>
       <div class="stg-card">

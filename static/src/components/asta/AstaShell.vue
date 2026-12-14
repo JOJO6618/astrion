@@ -11,7 +11,7 @@ import AstaResetDialog from './AstaResetDialog.vue';
 import UiDialogButton from '@/components/ui/UiDialogButton.vue';
 import UiIconButton from '@/components/ui/UiIconButton.vue';
 import UiMenu from '@/components/ui/UiMenu.vue';
-import { useAstaStore, astaApi } from '@/stores/asta';
+import { useAstaStore, astaApi, astaPokeSettingsKey } from '@/stores/asta';
 import { useConversationTabsStore } from '@/stores/conversationTabs';
 import { usePersonalizationStore } from '@/stores/personalization';
 import { nativeBrowserAvailable, useNativeBrowserStore } from '@/stores/nativeBrowser';
@@ -86,13 +86,30 @@ const { animation: actorState, timelineActivity } = useAstaActivity(
 );
 const actorView = ref<InstanceType<typeof AstaActor>>();
 const actorReady = ref(false);
-const recordAvatarPoke = createAvatarPokes(poke => astaApi('/avatar-poke', {
-  method: 'POST', body: JSON.stringify(poke), signal: AbortSignal.timeout(5_000)
-}));
+const avatarPokes = createAvatarPokes((poke) =>
+  astaApi('/avatar-poke', {
+    method: 'POST',
+    body: JSON.stringify(poke),
+    signal: AbortSignal.timeout(5_000)
+  })
+);
+const canNotifyPokes = computed(
+  () => !!asta.snapshot?.settings.enabled && !asta.snapshot.settings.free_pokes && !asta.resetBusy
+);
+watch(
+  [canNotifyPokes, () => asta.snapshot?.conversation_id, () => asta.snapshot?.context_reset_at],
+  avatarPokes.reset,
+  { flush: 'sync' }
+);
+function refreshPokeSettings(event: StorageEvent) {
+  if (event.key !== astaPokeSettingsKey) return;
+  avatarPokes.reset();
+  void asta.load();
+}
 function pokeAvatar() {
   const snapshot = asta.snapshot;
-  if (snapshot?.settings.enabled && !asta.resetBusy && !asta.saving) {
-    void recordAvatarPoke(snapshot.conversation_id, snapshot.context_reset_at);
+  if (snapshot && canNotifyPokes.value && !asta.saving) {
+    void avatarPokes.record(snapshot.conversation_id, snapshot.context_reset_at);
   }
 }
 const deckReady = ref(false);
@@ -216,6 +233,7 @@ async function navigate(target: { route?: string; workspaceId?: string; conversa
   } else emit('navigate', target);
 }
 onMounted(async () => {
+  window.addEventListener('storage', refreshPokeSettings);
   if (shell.value && person.value) dock = createActorDock({ shell: shell.value, person: person.value, browserOpen: () => browserOpen.value });
   const personal = usePersonalizationStore(); if (!personal.loaded) void personal.fetchPersonalization();
   try { await asta.load(); if (!disposed && !asta.historyReady) await asta.history(); } catch (error) { if (!disposed) asta.error = (error as Error).message; }
@@ -260,6 +278,8 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => {
   disposed = true;
+  window.removeEventListener('storage', refreshPokeSettings);
+  avatarPokes.reset();
   clearTimeout(spinTimer);
   finishSpin?.();
   hop?.cancel();

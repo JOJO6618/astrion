@@ -133,7 +133,7 @@ impl Asta {
         let _dispatch=self.0.dispatch.lock().map_err(|e|e.to_string())?;
         self.require_no_reset()?;
         let fields=patch.as_object().ok_or("Expected Asta settings")?;
-        let allowed=["enabled","name","model","notifications","idle_compression_tokens","hard_compression_tokens","appearance",
+        let allowed=["enabled","name","model","notifications","free_pokes","idle_compression_tokens","hard_compression_tokens","appearance",
             "sub_agent_model_low","sub_agent_model_medium","sub_agent_model_high"];
         if fields.keys().any(|key|!allowed.contains(&key.as_str())){return Err("Unknown Asta setting".into());}
         let disabled={
@@ -197,10 +197,10 @@ impl Asta {
         Ok(json!({"success":true,"message":self.0.timeline.get(id)?}))
     }
     fn accept_avatar_poke(
-        &self, conversation: &str, context_reset_at: f64, streak: uuid::Uuid, count: u8,
+        &self, conversation: &str, context_reset_at: f64, streak: uuid::Uuid, count: u64,
     ) -> Result<Value, String> {
-        if count != 5 && !((10..=100).contains(&count) && count % 10 == 0) {
-            return Err("Invalid Asta avatar poke milestone".into());
+        if count < 10 {
+            return Err("Invalid Asta avatar poke count".into());
         }
         let _inbound = self.0.inbound.lock().map_err(|e| e.to_string())?;
         self.require_no_reset()?;
@@ -210,10 +210,19 @@ impl Asta {
             if saved.conversation_id != conversation || saved.context_reset_at != context_reset_at {
                 return Err("Asta conversation has changed".into());
             }
+            if saved.settings.free_pokes {
+                return Ok(json!({"success":true,"ignored":true}));
+            }
         }
+        // A streak has a single start and a single final total, even on retries.
+        let (phase, description) = if count == 10 {
+            ("start", "用户正在连续戳你的形象，已经戳了 10 次。".to_owned())
+        } else {
+            ("final", format!("用户已经停止戳你的形象。本轮累计戳了 {count} 次，包含前 10 次。"))
+        };
         self.queue(&json!({
-            "id": format!("avatar-poke-{streak}-{count}"), "source": "avatar_poke", "created_at": super::now(),
-            "content": format!("<astrion_event source=\"avatar_poke\">\n用户在界面上连续戳了你的形象 {count} 次。你可以根据当前情境自然回应，也可以继续手头的事。\n</astrion_event>"),
+            "id": format!("avatar-poke-{streak}-{phase}"), "source": "avatar_poke", "created_at": super::now(),
+            "content": format!("<astrion_event source=\"avatar_poke\">\n{description}你可以根据当前情境自然回应，也可以继续手头的事。\n</astrion_event>"),
         }))?;
         Ok(json!({"success":true}))
     }

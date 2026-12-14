@@ -4,7 +4,11 @@ import { t } from '@/locales';
 
 export interface AstaAppearance { material: string; palette: string; blush: boolean; seams: boolean }
 export interface AstaSettings {
-  enabled: boolean; name: string; model: string; notifications: boolean;
+  enabled: boolean;
+  name: string;
+  model: string;
+  notifications: boolean;
+  free_pokes: boolean;
   idle_compression_tokens: number; hard_compression_tokens: number;
   appearance: AstaAppearance; sub_agent_model_low: string; sub_agent_model_medium: string; sub_agent_model_high: string;
 }
@@ -63,6 +67,7 @@ const isAstaMediaFile = (file: File) => /^(image|video)\//.test(file.type) && !/
 export const ASTA_FILE_LIMIT = 9;
 const astaDraftKey = 'astrion:asta:composer';
 export const astaResetKey = 'astrion:asta:reset';
+export const astaPokeSettingsKey = 'astrion:asta:poke-settings';
 const loads = new WeakMap<object, Promise<boolean>>();
 const configurations = new WeakMap<object, Promise<boolean>>();
 function emptyDraft(owner = '') {
