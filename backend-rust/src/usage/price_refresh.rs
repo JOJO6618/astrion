@@ -13,12 +13,11 @@ use tokio::sync::Mutex;
 use super::{
     PriceSnapshot, PricingSource,
     ledger::{atomic_json, exclusive_lock},
-    pricing::{MODELS_DEV, rates},
+    pricing::{MODELS_DEV, MODELSDEV_CACHE_VERSION as CACHE_VERSION, slim_cost},
     refresh::ReferenceSource,
     token_count,
 };
 
-const CACHE_VERSION: u64 = 3;
 const CACHE_TTL: jiff::SignedDuration = jiff::SignedDuration::from_hours(6);
 const FAILURE_BACKOFF: Duration = Duration::from_secs(60);
 
@@ -239,7 +238,7 @@ fn slim_model(model: &Value) -> Value {
         }
     }
     if model["cost"].is_object() {
-        entry.insert("cost".into(), json!(rates(&model["cost"])));
+        entry.insert("cost".into(), slim_cost(&model["cost"]));
     }
     Value::Object(entry)
 }
@@ -247,3 +246,7 @@ fn slim_model(model: &Value) -> Value {
 #[cfg(test)]
 #[path = "../../../test/2026-11-24_Rust后端/usage_price_refresh.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-14_上下文定价与订阅隔离/context_prices.rs"]
+mod context_prices;

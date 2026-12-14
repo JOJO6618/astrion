@@ -89,7 +89,7 @@ async fn catalog_model_settles_success_and_retry_without_charging_a_failed_attem
     put(
         &data.join("modelsdev_cache.json"),
         json!({
-            "version":3,"source":"synthetic registry","fetched_at":Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            "version":4,"source":"synthetic registry","fetched_at":Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string(),
             "providers":{"fixture-md":{"models":{"model":{"cost":{"input":2.5,"cache_read":0.1,"output":5}}}},
                          "different-md":{"models":{"model":{"cost":{"input":99}}}}}
         }),
