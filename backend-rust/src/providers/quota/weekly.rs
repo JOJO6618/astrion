@@ -20,9 +20,10 @@ use super::{
 };
 use crate::{
     providers::{codex, codex_oauth, object_body},
-    usage::{quota_timestamp, weekly_gpt_values},
+    usage::{CodexCharges, codex_charges, quota_timestamp},
 };
 
+const STATE_VERSION: u64 = 2;
 const FILENAME: &str = "weekly_quota.json";
 const WEEK_SECONDS: f64 = 604_800.0;
 const WINDOW_TOLERANCE: f64 = 0.15;
@@ -95,12 +96,57 @@ fn snapshot(data: &Path, account_id: &str) -> Value {
 }
 
 fn read_state(data: &Path) -> Value {
-    let current = codex_oauth::read_object(&data.join(FILENAME));
-    if current["accounts"].is_object() {
-        current
-    } else {
-        json!({"version": 1, "accounts": {}, "last_attempt_at": null, "last_error": ""})
+    let mut state = codex_oauth::read_object(&data.join(FILENAME));
+    let legacy = state["version"].as_u64().unwrap_or(1) < STATE_VERSION;
+    let Some(accounts) = state["accounts"].as_object_mut() else {
+        return json!({"version": STATE_VERSION, "accounts": {}, "last_attempt_at": null, "last_error": ""});
+    };
+    // v1 mixed providers. Project corrected samples even on the first GET.
+    // Only the usual background writer persists this derived state.
+    if legacy {
+        for (id, account) in accounts {
+            if !account.is_object() {
+                continue;
+            }
+            let charges = codex_charges(data, id);
+            rescope(&mut account["current"], &charges);
+            if let Some(history) = account["history"].as_array_mut() {
+                for entry in history {
+                    rescope(entry, &charges);
+                }
+            }
+        }
+        state["version"] = json!(STATE_VERSION);
     }
+    state
+}
+
+fn rescope(entry: &mut Value, charges: &CodexCharges) {
+    if !entry.is_object() {
+        return;
+    }
+    entry["api_value_usd"] = Value::Null;
+    entry["max_value_usd"] = Value::Null;
+    let Some(start) = entry["period_start"].as_i64() else {
+        return;
+    };
+    let Some(reset) = entry["period_end"]
+        .as_i64()
+        .and_then(|s| Timestamp::new(s, 0).ok())
+    else {
+        return;
+    };
+    let Some(sampled) = entry["sampled_at"].as_str().and_then(quota_timestamp) else {
+        return;
+    };
+    let end = reset.min(sampled);
+    if start >= end.as_second() {
+        return;
+    }
+    let percent = entry["used_percent"].as_f64().unwrap_or_default();
+    let (value, max) = charges.values(start, end, percent);
+    entry["api_value_usd"] = json!(value);
+    entry["max_value_usd"] = json!(max);
 }
 
 async fn sample(state: &QuotaState) {
@@ -201,10 +247,12 @@ async fn sample_account(state: &QuotaState, account: &str) -> Result<Value, Stri
     let now = Timestamp::now();
     let end = now.min(Timestamp::new(window.reset, 0).map_err(|error| error.to_string())?);
     let data: PathBuf = state.config.data_dir.clone();
-    let (value, max) =
-        tokio::task::spawn_blocking(move || weekly_gpt_values(&data, start, end, window.used))
-            .await
-            .map_err(|error| error.to_string())?;
+    let account = account.to_owned();
+    let (value, max) = tokio::task::spawn_blocking(move || {
+        codex_charges(&data, &account).values(start, end, window.used)
+    })
+    .await
+    .map_err(|error| error.to_string())?;
     Ok(
         json!({"period_start": start, "period_end": window.reset, "resets_at": window.reset,
         "window_seconds": window.seconds, "used_percent": (window.used * 100.0).round_ties_even() / 100.0,
@@ -240,3 +288,7 @@ fn now_iso() -> String {
         .unwrap_or_default()
         .replace('Z', "+00:00")
 }
+
+#[cfg(test)]
+#[path = "../../../../test/2026-12-14_上下文定价与订阅隔离/weekly.rs"]
+mod tests;

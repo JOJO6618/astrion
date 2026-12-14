@@ -459,7 +459,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 > 契约 `docs/conversation_api_costs.md`；细则 `AD/api_costs.md`。
 
 - **范围**：总花费 = 主 + 每个子智能体 + 思考摘要 + 三个审核智能体请求（审核自 2026-11-06 计入）；按非缓存输入、缓存命中输入、输出三项计价，不单列缓存写入，**冷启动豁免不减免费用**。token 五项与 tokens/s 保持主智能体口径，目标模式 Token 上限保持主／子口径；明细按执行者独立显示（审核 `actor_id=review_agent:<key>`）。
-- **价格与账本**：`modules/api_pricing.py` 捕获请求当时精确价格；`modelsdev_registry.py` 版本 2 缓存保留 `cost.*` 及来源时间，**不借其它提供商价格**；`modules/conversation_costs.py` 写 `<工作区 data_dir>/api_costs/<conversation_id>.json`（原子、UUID 防重、Decimal 累加）。**缺单价或缺 usage 标记为未计价，禁止当免费。**
+- **价格与账本**见 `backend-rust/src/usage/`。v4 价格缓存保留 `cost.tiers`，单次输入（含缓存命中）严格超过阈值时整笔按最高适用档计价。只匹配本提供商与精确模型，缺单价或 usage 标记未计价。`ledger.rs` 按请求 UUID 防重并原子保存美元金额。Codex 周报按订阅连接 ID 精确归属，禁止按模型名称猜账号。
 - **子恢复**：`modules/sub_agent/usage.py` 统一归一化、保存 `token_usage.cached_input`、继承累计统计；压缩只清上下文、**不清历史累计**。
 - **币种**：`display_currency` = USD/CNY（默认 USD），**人民币只转换显示、不改账本**；`modules/exchange_rates.py` 每 UTC 日后台更新汇率，失败保留缓存，**无首次缓存不虚构汇率**。
 - **等待态**：头像 `api_request_start` 优先于上次工具意图与残留流式状态；响应开始或任务终结清除，停止后不重显。

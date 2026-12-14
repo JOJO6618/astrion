@@ -1195,7 +1195,7 @@ fn read_modelsdev_cache(fixture: &Fixture) -> Value {
 }
 
 #[tokio::test]
-async fn connect_refreshes_modelsdev_cache_with_python_v3_slim_contract() {
+async fn connect_refreshes_modelsdev_cache_with_context_prices() {
     let fixture = Fixture::new();
     let upstream = upstream(vec![(StatusCode::OK, discovery_body())]).await;
     let modelsdev = modelsdev_upstream(vec![(
@@ -1209,7 +1209,8 @@ async fn connect_refreshes_modelsdev_cache_with_python_v3_slim_contract() {
                         "reasoning": false,
                         "modalities": {"input": ["text", "image"]},
                         "limit": {"context": "200000", "input": 150000.0, "output": -1},
-                        "cost": {"input": 1, "cache_read": 0.5, "output": 2, "cache_write": 9, "bad": "x"}
+                        "cost": {"input": 1, "cache_read": 0.5, "output": 2, "cache_write": 9, "bad": "x",
+                            "tiers": [{"tier":{"type":"context","size":128000},"input":2,"output":3,"cache_write":9}]}
                     },
                     "m2": {"limit": {"context": true, "output": 32000}, "cost": {}},
                     "m3": {"reasoning": true, "modalities": {"input": []}}
@@ -1241,7 +1242,7 @@ async fn connect_refreshes_modelsdev_cache_with_python_v3_slim_contract() {
     assert_eq!(modelsdev.hits(), 1, "connect refreshes a missing cache");
 
     let cache = read_modelsdev_cache(&fixture);
-    assert_eq!(cache["version"], json!(3));
+    assert_eq!(cache["version"], json!(4));
     assert_eq!(cache["source"], json!("https://models.dev/api.json"));
     let fetched_at = cache["fetched_at"].as_str().unwrap();
     assert_eq!(fetched_at.len(), 20);
@@ -1265,7 +1266,8 @@ async fn connect_refreshes_modelsdev_cache_with_python_v3_slim_contract() {
     assert!(models["m1"].get("max_output").is_none());
     assert_eq!(
         models["m1"]["cost"],
-        json!({"input": 1.0, "cache_read": 0.5, "output": 2.0})
+        json!({"input": 1, "cache_read": 0.5, "output": 2,
+            "tiers": [{"tier":{"type":"context","size":128000},"input":2,"output":3}]})
     );
     assert!(
         models["m2"].get("context").is_none(),
@@ -1372,15 +1374,15 @@ async fn modelsdev_refresh_keeps_the_old_cache_on_fetch_or_payload_failure() {
         cache["providers"]["fixture-gateway"]["models"]["m"]["context"],
         json!(123)
     );
-    assert_eq!(cache["version"], json!(3));
+    assert_eq!(cache["version"], json!(4));
 }
 
 #[tokio::test]
-async fn modelsdev_refresh_skips_a_fresh_v3_cache_without_rewriting_it() {
+async fn modelsdev_refresh_skips_a_fresh_v4_cache_without_rewriting_it() {
     let fixture = Fixture::new();
     let upstream = upstream(vec![(StatusCode::OK, json!({"data":[{"id":"one"}]}))]).await;
     let fresh = json!({
-        "version": 3,
+        "version": 4,
         "source": "https://models.dev/api.json",
         "fetched_at": modelsdev_stamp(60),
         "providers": {"sentinel": {"npm": "@ai-sdk/openai", "models": {}}}

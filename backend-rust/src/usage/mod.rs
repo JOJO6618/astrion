@@ -16,11 +16,11 @@ mod sources;
 pub use exchange_rates::ExchangeRateRefresh;
 pub use ledger::{Actor, Ledger, RequestTiming, SpeedSample, SubAgent};
 pub use price_refresh::{PriceIdentity, PriceRefresh};
-pub(crate) use pricing::normalize_usage;
 pub use pricing::{CostEntry, PriceSnapshot, PricingSource, Rates, Status, Tokens, calculate_cost};
+pub(crate) use pricing::{MODELSDEV_CACHE_VERSION, normalize_usage, slim_cost};
 pub use report::ReportQuery;
+pub(crate) use sources::{AssistantLedger, CodexCharges, codex_charges, quota_timestamp};
 pub use sources::{UsageConfig, WorkspaceRef};
-pub(crate) use sources::{AssistantLedger, quota_timestamp, weekly_gpt_values};
 
 use std::{io, path::PathBuf, sync::Arc};
 
