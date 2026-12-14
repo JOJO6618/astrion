@@ -1,4 +1,4 @@
-type WorkspaceHost = { currentHostWorkspaceId?: string };
+type WorkspaceHost = { currentHostWorkspaceId?: string; currentConversationId?: string | null };
 let host: WorkspaceHost | undefined;
 let applicationFetch: typeof fetch | undefined;
 
@@ -48,4 +48,19 @@ export function withWorkspaceScope(url: string): string {
   if (!workspace) return url;
   const sep = url.includes('?') ? '&' : '?';
   return `${url}${sep}workspace_id=${encodeURIComponent(workspace)}`;
+}
+
+/** The conversation is needed to recheck a live external grant, never to
+ * infer a relative path's original checkout. */
+export function fileConversation(path: string): string | undefined {
+  return path.startsWith('@worktree/x') || /^(?:\/|[a-z]:[\\/])/i.test(path)
+    ? host?.currentConversationId || undefined
+    : undefined;
+}
+
+export function fileRequestUrl(endpoint: string, path: string): string {
+  const conversation = fileConversation(path);
+  const query = new URLSearchParams({ path });
+  if (conversation) query.set('conversation_id', conversation);
+  return withWorkspaceScope(`${endpoint}?${query}`);
 }

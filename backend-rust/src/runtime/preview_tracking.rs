@@ -100,18 +100,28 @@ impl Runtime {
     pub(super) fn record_preview_targets(
         &self,
         task_id: &str,
-        proposed: Vec<Value>,
+        mut proposed: Vec<Value>,
     ) -> Result<(), String> {
         if proposed.is_empty() {
             return Ok(());
         }
         let mut store = self.store().map_err(|error| error.message)?;
         let task = writable_task(&mut store, task_id)?;
+        let execution = task.execution_root.clone();
         let workspace = task.workspace_id.clone();
         let conversation = task.conversation_id.clone();
         let (header, _) = store
             .header(&workspace, &conversation)
             .map_err(|error| error.message)?;
+        if header["metadata"]["git_worktree_enabled"] == true || execution.is_some() {
+            let base = store.workspaces.get(&workspace).ok_or("Workspace not bound")?;
+            let origin = crate::worktree::file_origin::origin(base, execution.as_deref().unwrap_or(base));
+            for target in &mut proposed {
+                if target["type"] == "file" && let Some(path) = target["path"].as_str() {
+                    target["path"] = json!(format!("{origin}/{path}"));
+                }
+            }
+        }
         let known = project_preview_targets(&header["metadata"]["preview_targets"], &|_| true);
         let original_count = known.len();
         let mut combined = known;

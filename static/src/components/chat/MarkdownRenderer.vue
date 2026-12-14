@@ -1,5 +1,10 @@
 <template>
-  <div ref="containerRef" class="markdown-renderer" :class="{ 'thinking-markdown': thinking }">
+  <div
+    ref="containerRef"
+    class="markdown-renderer"
+    :data-file-origin="fileOrigin"
+    :class="{ 'thinking-markdown': thinking }"
+  >
     <template v-for="segment in segments" :key="segment.key">
       <!-- 文本段按顶层块分片渲染：流式期间只有末尾块字符串变化，
            已完成的前缀块 v-html 字符串不变、DOM 不被重设，
@@ -47,16 +52,20 @@ import { enhanceCitationChips, type CitationAnnotation } from './citationChips';
 
 defineOptions({ name: 'MarkdownRenderer' });
 
-const props = withDefaults(defineProps<{
-  content: string;
-  isStreaming?: boolean;
-  thinking?: boolean;
-  citations?: CitationAnnotation[];
-  /** citations 是否为后端裁决后的权威版本（message.metadata.citations 已到达） */
-  citationsFinal?: boolean;
-  enableCitations?: boolean;
-  enableUi?: boolean;
-}>(), { enableUi: true });
+const props = withDefaults(
+  defineProps<{
+    content: string;
+    fileOrigin?: string;
+    isStreaming?: boolean;
+    thinking?: boolean;
+    citations?: CitationAnnotation[];
+    /** citations 是否为后端裁决后的权威版本（message.metadata.citations 已到达） */
+    citationsFinal?: boolean;
+    enableCitations?: boolean;
+    enableUi?: boolean;
+  }>(),
+  { enableUi: true }
+);
 
 const containerRef = ref<HTMLElement | null>(null);
 const onMathRendered = inject<() => void>('mathRenderedCallback', () => {});

@@ -202,10 +202,12 @@ impl Database {
     }
     /// Keep the work bubble and Quick Window's file list in the same SQLite transaction.
     pub(crate) fn record_edit_summary(
-        &mut self, id: &str, message_id: &str, summary: &Value, path: &str, op: &str, timestamp: &str,
+        &mut self, id: &str, summary: Option<(&str, &Value)>, path: &str, op: &str, timestamp: &str,
     ) -> Result<Value, String> {
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(error)?;
-        write_edit_summary(&tx, id, message_id, summary).map_err(error)?;
+        if let Some((message_id, summary)) = summary {
+            write_edit_summary(&tx, id, message_id, summary).map_err(error)?;
+        }
 
         let mut edited = tx.query_row(
             "SELECT value FROM fields WHERE conversation=? AND scope='metadata' AND key='edited_files'",

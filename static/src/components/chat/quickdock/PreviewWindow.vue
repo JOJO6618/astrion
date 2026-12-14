@@ -19,7 +19,7 @@
         :key="keyOf(row)"
         class="qd-file-item"
         :class="{ 'is-active': activeKey === keyOf(row) }"
-        :title="row.type === 'server' ? row.url : row.path"
+        :title="row.type === 'server' ? row.url : displayFilePath(row.path || '')"
         @click="openRow(row)"
       >
         <button
@@ -58,7 +58,9 @@
             stroke-linejoin="round"
           />
         </svg>
-        <span class="qd-file-name">{{ row.label }}</span>
+        <span class="qd-file-name">{{
+          row.type === 'file' && row.path ? fileLabel(row.path) : row.label
+        }}</span>
       </li>
     </ul>
   </section>
@@ -66,6 +68,7 @@
 
 <script setup lang="ts">
 import { storeToRefs } from 'pinia';
+import { displayFilePath, fileLabel } from '@/utils/fileOrigin';
 import { usePreviewStore, previewTargetKey, type PreviewTarget } from '@/stores/preview';
 
 /**

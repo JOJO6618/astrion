@@ -334,7 +334,7 @@ function transformCitationMarkers(raw: string, isStreaming: boolean): string {
     return `${INLINE_CODE_PLACEHOLDER}${inlineCodes.length - 1}__`;
   });
 
-  text = text.replace(/【(?:cite|file):([^】]+)】/g, (_m, ids: string) => {
+  text = text.replace(/【(cite|file):([^】]+)】/g, (_m, kind: string, ids: string) => {
     const clean = ids
       .split(/[,，]/)
       .map((s) => s.trim())
@@ -344,7 +344,7 @@ function transformCitationMarkers(raw: string, isStreaming: boolean): string {
       )
       .join(',');
     if (!clean) return '';
-    return `<span class="md-citation-chip" data-citation-ids="${clean}"></span>`;
+    return `<span class="md-citation-chip" data-citation-ids="${clean}" data-citation-kind="${kind}"></span>`;
   });
 
   if (isStreaming) {
@@ -592,7 +592,9 @@ const sanitizedSchema: Record<string, any> = {
       'data-display',
       'data-math-rendered',
       'data-citation-ids',
-      'dataCitationIds'
+      'dataCitationIds',
+      'data-citation-kind',
+      'dataCitationKind'
     ],
     a: [
       'ariaDescribedBy',

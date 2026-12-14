@@ -1,10 +1,4 @@
 <script lang="ts">
-// 文件摘要懒加载缓存：模块级，卡片实例之间共享（重新打开同一引用不再请求）
-import { ref as moduleRef } from 'vue';
-
-const snippetCache = moduleRef<Record<string, string>>({});
-const pendingSnippets = new Set<string>();
-
 const IMAGE_EXTS = new Set([
   '.png',
   '.jpg',
@@ -43,8 +37,9 @@ const PAGE_MOTION = '120ms cubic-bezier(0.2, 0.8, 0.2, 1)';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { t } from '@/locales';
 import { useQuickDockStore } from '@/stores/quickDock';
+import { displayFilePath } from '@/utils/fileOrigin';
 import { useUiStore } from '@/stores/ui';
-import { withWorkspaceScope } from '@/app/methods/workspaceRequestScope';
+import { fileRequestUrl } from '@/app/methods/workspaceRequestScope';
 import {
   keepCitationPopover,
   leaveCitationPopover,
@@ -58,6 +53,9 @@ defineOptions({ name: 'CitationCard' });
 
 const props = defineProps<{ card: CitationCardState }>();
 
+// A fresh popover rechecks file content and access, including revoked external roots.
+const snippetCache = ref<Record<string, string>>({});
+const pendingSnippets = new Set<string>();
 const quickDock = useQuickDockStore();
 const uiStore = useUiStore();
 
@@ -100,7 +98,7 @@ function isImageFile(ann: CitationAnnotation): boolean {
 
 /** /api/file/content 的 inline 白名单含 image/，可直接作为 <img> 源 */
 function fileContentUrl(ann: CitationAnnotation): string {
-  return withWorkspaceScope(`/api/file/content?path=${encodeURIComponent(ann.file_path || '')}`);
+  return fileRequestUrl('/api/file/content', ann.file_path || '');
 }
 
 function iconHtml(ann: CitationAnnotation): string {
@@ -110,7 +108,7 @@ function iconHtml(ann: CitationAnnotation): string {
 
 function sourceText(ann: CitationAnnotation): string {
   return isFile(ann)
-    ? ann.file_path || ann.file_name || ''
+    ? displayFilePath(ann.file_path || ann.file_name || '')
     : (ann.domain || '').replace(/^www\./, '');
 }
 

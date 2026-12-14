@@ -25,8 +25,8 @@
               stroke-linejoin="round"
             />
           </svg>
-          <span class="qd-preview__name" :title="previewPath">{{ fileName }}</span>
-          <span class="qd-preview__path" :title="previewPath">{{ dirName }}</span>
+          <span class="qd-preview__name" :title="displayFilePath(previewPath)">{{ fileName }}</span>
+          <span class="qd-preview__path" :title="displayFilePath(previewPath)">{{ dirName }}</span>
           <CloseButton :label="$t('common.close')" :title="$t('common.close')" @click="close" />
         </header>
         <div class="qd-preview__body">
@@ -65,6 +65,9 @@ import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import CloseButton from '@/components/common/CloseButton.vue';
 import { t } from '@/locales';
+import { displayFilePath } from '@/utils/fileOrigin';
+import { fileRequestUrl } from '@/app/methods/workspaceRequestScope';
+import { useGitWorktreeStore } from '@/stores/gitWorktree';
 import { useQuickDockStore } from '@/stores/quickDock';
 import { useUiStore } from '@/stores/ui';
 import { usePersonalizationStore } from '@/stores/personalization';
@@ -221,7 +224,7 @@ const fileName = computed(() => {
 });
 
 const dirName = computed(() => {
-  const p = previewPath.value || '';
+  const p = displayFilePath(previewPath.value || '');
   const parts = p.split('/');
   return parts.length > 1 ? `${parts.slice(0, -1).join('/')}/` : '';
 });
@@ -232,11 +235,12 @@ function extOf(path: string): string {
   return idx >= 0 ? name.slice(idx).toLowerCase() : '';
 }
 
+const worktree = useGitWorktreeStore();
 let loadSeq = 0;
 
 watch(
-  previewPath,
-  async (path) => {
+  [previewPath, () => worktree.directory],
+  async ([path]) => {
     const mySeq = ++loadSeq;
     rawText.value = '';
     error.value = '';
@@ -250,7 +254,7 @@ watch(
     }
     loading.value = true;
     try {
-      const resp = await fetch(`/api/file/content?path=${encodeURIComponent(path)}`);
+      const resp = await fetch(fileRequestUrl('/api/file/content', path));
       if (!resp.ok) {
         const payload = await resp.json().catch(() => ({}));
         throw new Error(payload?.error || t('quickdock.loadFailedHttp', { status: resp.status }));

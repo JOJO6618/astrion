@@ -6,6 +6,7 @@ use crate::{project_git::runner::Git, runtime::{Runtime, RuntimeError}, workspac
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum FileError {
     Invalid,
+    Origin,
     Missing,
 }
 
@@ -49,6 +50,9 @@ impl Scope {
     }
 
     pub(super) fn git_file(&self, path: &str) -> Result<PathBuf, FileError> {
+        if crate::worktree::file_origin::pinned(path) {
+            return self.workspace_file(path, false);
+        }
         let raw = Path::new(path);
         validate_raw(path)?;
         if !raw.is_absolute() && !is_relative(raw) {
@@ -59,6 +63,11 @@ impl Scope {
 
     pub(super) fn workspace_file(&self, path: &str, restore_root: bool) -> Result<PathBuf, FileError> {
         validate_raw(path)?;
+        if crate::worktree::file_origin::pinned(path) {
+            let target = crate::worktree::file_origin::resolve(&self.workspace, self.execution.as_deref().ok(), path)
+                .ok_or(FileError::Origin)?;
+            return locate_file(&target.file, &[&target.root]);
+        }
         let execution = self.execution.as_ref().map_err(|error| *error)?;
         let allowed = [self.workspace.as_path(), execution.as_path()];
         if path == "/workspace" {
