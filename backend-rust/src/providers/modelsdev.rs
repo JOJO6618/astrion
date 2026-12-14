@@ -3,10 +3,10 @@
 //! The providers API only needs protocol resolution here (to report
 //! `unsupported_protocol_count`). Capability enrichment still belongs to the
 //! model catalog, but the cache file itself is shared with that catalog, so the
-//! refresh keeps Python's v3 slim schema, 6-hour TTL, and field filtering.
+//! refresh shares pricing fields and schema version with usage::price_refresh.
 //!
-//! Refresh semantics (`modules/modelsdev_registry.py::refresh_cache`):
-//! - a cached `version=3` document younger than 6 hours is reused as-is;
+//! Refresh semantics:
+//! - a current-schema document younger than 6 hours is reused as-is;
 //! - otherwise fetch the full `api.json`, keep only the catalog's
 //!   `modelsdev_key` providers and the protocol/enrichment fields, then
 //!   atomically replace `<DATA_DIR>/modelsdev_cache.json` (0600);
@@ -25,10 +25,10 @@ use serde_json::{Map, Value, json};
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time};
 
 use super::store::replace_file;
+use crate::usage::{MODELSDEV_CACHE_VERSION as CACHE_VERSION, slim_cost};
 
 pub(super) const API_URL: &str = "https://models.dev/api.json";
 const CACHE_FILE: &str = "modelsdev_cache.json";
-const CACHE_VERSION: i64 = 3;
 const CACHE_TTL_SECONDS: i64 = 6 * 60 * 60;
 const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
 const SUPPORTED: [&str; 2] = ["chat_completions", "responses"];
@@ -133,9 +133,8 @@ pub(super) async fn refresh_if_stale(
     Ok(true)
 }
 
-/// Python only skips when `version == 3` and the strict
-/// `%Y-%m-%dT%H:%M:%SZ` timestamp is younger than six hours (a future
-/// timestamp also counts as fresh).
+/// Require the current schema and a strict `%Y-%m-%dT%H:%M:%SZ` timestamp
+/// younger than six hours (a future timestamp also counts as fresh).
 fn cache_is_fresh(path: &Path) -> bool {
     let Ok(bytes) = fs::read(path) else {
         return false;
@@ -143,7 +142,7 @@ fn cache_is_fresh(path: &Path) -> bool {
     let Ok(cached) = serde_json::from_slice::<Value>(&bytes) else {
         return false;
     };
-    if cached["version"].as_i64() != Some(CACHE_VERSION) {
+    if cached["version"].as_u64() != Some(CACHE_VERSION) {
         return false;
     }
     let Some(fetched_at) = cached["fetched_at"].as_str().and_then(parse_fetched_at) else {
@@ -192,7 +191,7 @@ fn now_stamp() -> String {
     )
 }
 
-/// Full `api.json` → Python's slim v3 shape. Provider keys are sorted; model
+/// Full `api.json` → shared slim cache. Provider keys are sorted; model
 /// and field order follow the upstream document (`serde_json` preserve_order).
 fn slim_payload(full: &Value, keys: &BTreeSet<String>) -> Value {
     let mut providers = Map::new();
@@ -257,8 +256,8 @@ fn slim_model(model: &Map<String, Value>) -> Value {
             }
         }
     }
-    if let Some(cost) = model.get("cost").and_then(Value::as_object) {
-        entry.insert("cost".into(), clean_rates(cost));
+    if let Some(cost) = model.get("cost").filter(|cost| cost.is_object()) {
+        entry.insert("cost".into(), slim_cost(cost));
     }
     Value::Object(entry)
 }
@@ -284,20 +283,6 @@ fn positive_token_limit(value: &Value) -> Option<i64> {
         Value::String(text) => text.trim().parse::<i64>().ok().filter(|tokens| *tokens > 0),
         _ => None,
     }
-}
-
-/// Python `modules.api_pricing.clean_rates`: finite non-negative numbers only.
-fn clean_rates(cost: &Map<String, Value>) -> Value {
-    let mut rates = Map::new();
-    for key in ["input", "cache_read", "output"] {
-        if let Some(number) = cost.get(key).and_then(Value::as_f64)
-            && number.is_finite()
-            && number >= 0.0
-        {
-            rates.insert(key.into(), json!(number));
-        }
-    }
-    Value::Object(rates)
 }
 
 fn write_cache(path: &Path, value: &Value) -> io::Result<()> {
