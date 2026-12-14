@@ -239,7 +239,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 ### 10.5 审核智能体
 
-- 设置页「审核智能体」→ `personalization.json` 的 `review_agents`；三个：`auto_approval`／`goal_review`／`workflow_review`，字段只有 `model`（留空=自动规则）与 `max_rounds`（默认 10）。**思考固定开启、推理强度走默认、无设置项**；**无产品层超时**（流式 300s 无块即断流重试）；**取证命令超时固定 60s**。模型请求复用 `backend-rust/src/model/retry.rs`（首次加最多 9 次重试，按供应商的 `Retry-After` 等待，缺省为 10 秒），用量记入账本（§22）。旧的独立 json 与 `sub_agent_models.json` **已废除，无兼容**。
+- 设置页「审核智能体」→ `personalization.json` 的 `review_agents`；三个：`auto_approval`／`goal_review`／`workflow_review`，字段只有 `model`（留空=自动规则）与 `max_rounds`（默认 10）。**思考固定开启、推理强度走默认、无设置项**；**无产品层超时**（流式 300s 无块即断流重试）；**取证命令超时固定 60s**。模型请求复用 `backend-rust/src/model/retry.rs`（首次加最多 9 次重试，优先按供应商的 `Retry-After` 等待，Codex 建连失败按 0.5、1、2、4、8、10 秒退避，其余缺省为 10 秒），用量记入账本（§22）。旧的独立 json 与 `sub_agent_models.json` **已废除，无兼容**。
 - **送审上下文**：user 为紧凑纯文本；直接输入/运行引导/ask 问答合计最近 5 条、普通调用＋结果最近 5 个，固定附已批准计划/当前目标并去重；工具须按结果配对（不能用执行前的 `_recent_tool_actions`）；历史补查用本次冻结快照。审核失败独立 error、不执行且不转人工；新引导/条件变化使旧审核失效。契约 `docs/auto_approval_review.md`。
 
 ### 10.6) 运行模式（work_mode）系统
@@ -370,7 +370,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 9. **模型切换与重连**：Chat Completions 与 Responses 可互切；只向同一 Responses 连接回放加密推理。OAuth 重连验证账号身份并保留连接 ID，刷新目录后报告完成。目录暂缺时对话与设置保留原模型 key，无法使用的对话模型显示「未选择模型」。细则见 `AD/settings_and_providers.md`。
 10. **模型目录自动刷新**：`POST /api/providers/refresh-all` 刷全部已连接 + Codex，前端进入应用与每小时各调一次（挂在 `app/lifecycle.ts` 的 settingsRoute 分支之前），进程内每小时最多真跑一次、重复调用返回 `skipped`。**不要在 `start_background_jobs` 加后端定时器**（会变成应用关着也刷）。
 11. **Responses 请求形状（绕开 OpenAI 6.2 缓存回归）**：gpt-6.2 系**不缓存 `instructions`**（缓存缺口≈system 大小），`input` 前缀照常缓存；工具 schema 编译更严（`propertyNames` 直接 `invalid_json_schema`）。`translate.py` 两条硬约定：① OpenAI 系端点把 system 作为 `input` 首条 `role:"developer"` 发送且**完全不写 `instructions`**（第三方网关上的非 OpenAI 模型保持原形状）；② `flatten_tools()` 前必须过 `sanitize_json_schema()`（剥 `propertyNames`／`patternProperties`／`if-then-else`，参数名不动）。只做减法；`prompt_cache_key` 只对 codex_oauth／openai-api／第一方端点下发。**改前先确认 OpenAI 是否已修复**；回归 `test/2026-11-19_*`。
-12. **出站代理统一走 `net` 模块**（`backend-rust/src/net.rs`）：优先级 环境变量 → 显式配置（`codex_models.json` 的 `proxy`）→ 操作系统系统代理（macOS `SCDynamicStoreCopyProxies`，回退 CFNetwork；Windows 注册表 `Internet Settings` 的 `ProxyEnable/ProxyServer/ProxyOverride`）；`localhost/127.0.0.1/::1` 强制直连。所有对外客户端（模型请求 `chat.rs`、模型发现、Codex OAuth、额度、网页工具、参考数据）必须 `net::apply` + `net::resolve`，**不要再自建裸 `Client::builder()`**；本机通信（MCP transport、preview、native_browser、desktop_bridge）保持直连。绕过列表里**单独一项 `*`** 才是「全部直连」，`*.local` 这类通配不能判成全局绕过（否则代理被整个丢弃）。
+12. **出站代理统一走 `net` 模块**（`backend-rust/src/net.rs`）：Codex 单独读取 `codex_models.json` 的 `proxy_enabled`，新用户关闭，升级首次有代理才开启，关闭用 `.no_proxy()`，开启按手填 → 环境变量 → 系统代理。其余请求沿用环境变量 → 显式配置 → 系统代理（macOS `SCDynamicStoreCopyProxies`，回退 CFNetwork；Windows 注册表 `Internet Settings` 的 `ProxyEnable/ProxyServer/ProxyOverride`）；`localhost/127.0.0.1/::1` 强制直连。所有对外客户端（模型请求 `chat.rs`、模型发现、Codex OAuth、额度、网页工具、参考数据）必须经 `net::apply`，自动检测走 `net::resolve`，Codex 手填走 `net::manual_proxy`，**不要再自建裸 `Client::builder()`**；本机通信（MCP transport、preview、native_browser、desktop_bridge）保持直连。绕过列表里**单独一项 `*`** 才是「全部直连」，`*.local` 这类通配不能判成全局绕过（否则代理被整个丢弃）。
 
 ## 16) 预览面板（Preview Panel）
 

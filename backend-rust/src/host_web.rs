@@ -1,4 +1,4 @@
-mod client_debug;
+pub(crate) mod client_debug;
 
 use crate::{gateway::Gateway, host_paths::HostPaths};
 use astrion_headless::workspace_catalog::{RegisteredWorkspace, default_workspace_path};
