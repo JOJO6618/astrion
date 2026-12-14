@@ -40,7 +40,8 @@ mod modelsdev;
 mod store;
 
 pub(crate) use codex::load_index as discover_codex_accounts;
-pub use codex_oauth::{CodexResponsesAuthorization, CodexTransport};
+pub(crate) use codex_oauth::Trace as CodexNetworkTrace;
+pub use codex_oauth::{CodexResponsesAuthorization, CodexTransport, initialize_codex_network, set_codex_network_log};
 pub use crosspet::CrosspetIdentity;
 
 #[cfg(test)]
@@ -111,7 +112,7 @@ impl ProviderConfig {
     }
 
     /// Inject a transport for isolation tests or for reusing a preconfigured
-    /// client. Production must leave this unset so environment proxies apply.
+    /// client. Production leaves this unset to honor the current proxy policy.
     pub fn with_client(mut self, client: reqwest::Client) -> Self {
         self.client = Some(client.clone());
         self.codex = self.codex.with_client(client);
