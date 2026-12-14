@@ -15,6 +15,11 @@ html.desktop-workspace:not(.desktop-detached) body {
   color: var(--text-primary);
 }
 
+// 面板收起前或强制展开时，不能让溢出的终端内容进入原生网页的透明区域。
+.native-browser-visible > .main-container {
+  overflow-x: clip;
+}
+
 // Keep the panel components mounted and let the loaded layout take over in the same render.
 .main-container--opening > :is(.quick-dock, .qd-toggle-anchor, .qd-preview, .resize-handle--right-panels, .right-panels) {
   display: none;
