@@ -58,6 +58,18 @@ async fn serve() -> io::Result<()> {
     let desktop_browser = if config.web { DesktopBrowser::from_parent()? } else { None };
     let paths = host_paths::HostPaths::resolve(&config.data, config.static_root.as_deref())?;
     let _writer = InstanceLock::acquire(&config.data)?;
+    let logs = paths.logs.clone();
+    let log_lock = std::sync::Mutex::new(());
+    astrion_headless::providers::set_codex_network_log(move |event| {
+        if let Ok(_guard) = log_lock.lock() {
+            let _ = host_web::client_debug::append(&logs, "codex_network.log", event);
+        }
+    });
+    // A damaged Codex cache should not prevent unrelated providers from starting.
+    if astrion_headless::providers::initialize_codex_network(&config.data).is_err() {
+        let _ = host_web::client_debug::append(&paths.logs, "codex_network.log",
+            serde_json::json!({"phase":"migration", "failure":"settings_io"}));
+    }
     let listener = TcpListener::bind(config.address()).await?;
     let registry = astrion_headless::workspace_catalog::manage::WorkspaceRegistry::new(
         paths.workspace_config.clone(), paths.resources.clone(),

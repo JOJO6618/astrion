@@ -182,7 +182,7 @@ ChatGPT 订阅连接行额外带 `account_hash`，`auth="codex_oauth"`。
 - `POST /api/codex/logout`（body/query `account_id`）→ 删除该账号凭证+索引条目，并清理该账号模型缓存（主账号只清模型段，保留全局 proxy/client_version）；返回新的 `primary_account_id` 与 `models_cache_cleared`。凭证删除失败（权限/占用）返回 500 `{success:false,error:"logout_failed",account_id,detail}`，登记与凭证保持原样；只有显式 logout 才删除登记，不做删除墓碑。
 - `POST /api/codex/models/refresh?account_id=` → 刷新该账号模型缓存
 - `GET /api/codex/usage?account_id=` / `GET /api/codex/reset-credits?account_id=` / `POST /api/codex/reset-credits/consume`（body 必带 `account_id` + `credit_id`）→ 均绑定所选账号；未知账号 404 `account_not_found`，绝不静默回落到其它账号
-- `GET/POST /api/codex/settings` → 全局 proxy / client_version（**不随账号变化**）
+- `GET/POST /api/codex/settings` 由管理员管理所有 Codex 账号共用的配置。POST 按字段更新 `proxy_enabled`（严格布尔值）、`proxy`（手动 HTTP(S) 地址，空字符串或 null 恢复自动发现）、`client_version`。非法开关或地址返回 HTTP 400 且不写入。GET 与 POST 成功响应包含这些字段、`success`、`proxy_source`（`configured`、`env`、`system`、`none` 或 `invalid`）和 `effective_proxy`（无凭据的代理源地址或 null）。关闭保留手动值，读取时不把系统代理写入 `proxy`。详见 [Codex 网络](agents_details/settings_and_providers.md)。
 
 ## 自定义模型（custom_models.json 的 UI 化）
 

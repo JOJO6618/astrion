@@ -95,14 +95,11 @@ Routes:
 
 ## Behavior gaps (not migrated yet)
 
-1. **Codex login/logout and account lifecycle are not migrated.** `catalog`
-   projects `codex_auth.json`, `codex_accounts.json`, `codex_accounts/*.json`
-   and the per-account model cache; model refresh (including token rotation) is
-   implemented here. Login start/poll/cancel, logout and usage/reset-credits
-   remain in the Python Codex API. The settings endpoint and OAuth client use Python's environment-first proxy precedence. Saving settings updates the legacy model cache under the same lock as its refresh. Account
-   index migration/discovery is recomputed per request and not persisted by
-   Rust. The legacy `~/.codex/models_cache.json` fallback used by Python model
-   refresh is not read (no CLI cache dependency in this module).
+1. **Codex network preferences.** Login, logout and usage run in Rust.
+   The Host initializes `proxy_enabled` once before starting workers. The switch
+   gates all Codex backend requests. A manual HTTP(S) endpoint takes precedence
+   over environment and system discovery. Saving shares the legacy cache lock.
+   See [Codex settings](../../../docs/agents_details/settings_and_providers.md).
 2. **Error detail text differs.** Error codes and prefixes match
    (`connect_error:`, `timeout`, `request_error:`, `auth_failed (http_401)`,
    `http_500`, `empty_models`, `bad_payload`), but the exception text comes from

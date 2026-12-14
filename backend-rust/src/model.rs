@@ -114,6 +114,8 @@ async fn collect_responses(
     connection: String,
     mut on_delta: impl FnMut(StreamDelta<'_>),
 ) -> Result<Completion, String> {
+    let trace = response.extensions().get::<crate::providers::CodexNetworkTrace>().copied();
+    let started = std::time::Instant::now();
     let mut stream = response.bytes_stream();
     let mut decoder = Decoder::default();
     let mut parser = ResponsesSseParser::new(tool_required_map(tools));
@@ -152,9 +154,26 @@ async fn collect_responses(
             decoder.finish(&mut on_event)?;
             break;
         };
-        let chunk = chunk
-            .map_err(|error| format!("Responses stream read failed: {}", error.without_url()))?;
+        let chunk = chunk.map_err(|error| {
+            if let Some(trace) = trace {
+                trace.record("stream", started.elapsed(), None, Some(&crate::net::transport_error(&error)));
+            }
+            format!("Responses stream read failed: {}", error.without_url())
+        })?;
         if decoder.push(&chunk, &mut on_event)? {
+            // A terminal SSE event can arrive before HTTP's final chunk. Drain a bounded
+            // tail without delaying completion or delivering any further events.
+            if trace.is_some() {
+                tokio::spawn(async move {
+                    let _ = tokio::time::timeout(std::time::Duration::from_millis(500), async {
+                        let mut bytes = 0;
+                        while let Some(Ok(chunk)) = stream.next().await {
+                            bytes += chunk.len();
+                            if bytes > 16 * 1024 { break; }
+                        }
+                    }).await;
+                });
+            }
             break;
         }
     }
