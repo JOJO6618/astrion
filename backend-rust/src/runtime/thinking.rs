@@ -28,6 +28,7 @@ pub(crate) struct ThinkingStream<'a> {
     runtime: &'a Runtime,
     task: &'a str,
     response: &'a str,
+    file_origin: Option<String>,
     blocks: Vec<Block>,
     selected: Value,
     latest_order: Option<u64>,
@@ -47,6 +48,12 @@ impl<'a> ThinkingStream<'a> {
             runtime,
             task,
             response,
+            file_origin: runtime.store().ok().and_then(|store| {
+                let task = store.tasks.get(task)?;
+                let root = task.execution_root.as_deref()?;
+                let workspace = store.workspaces.get(&task.workspace_id)?;
+                Some(crate::worktree::file_origin::origin(workspace, root))
+            }),
             blocks: Vec::new(),
             selected: Value::Null,
             latest_order: None,
@@ -118,6 +125,9 @@ impl<'a> ThinkingStream<'a> {
             "response_message_id":self.response,"block_id":block.id,"block_order":order,
             "thinking_generation":block.id,"streaming":!late,
         });
+        if let Some(origin) = &self.file_origin {
+            event["file_origin"] = json!(origin);
+        }
         if native_summary {
             event["native_summary"] = Value::Bool(true);
         }
@@ -242,9 +252,11 @@ impl<'a> ThinkingStream<'a> {
         json!(
             blocks
                 .into_iter()
-                .map(|block| json!({
-                    "id":block.id,"type":block.kind,"content":block.text,"order":block.order,
-                }))
+                .map(|block| {
+                    let mut item = json!({"id":block.id,"type":block.kind,"content":block.text,"order":block.order});
+                    if let Some(origin) = &self.file_origin { item["file_origin"] = json!(origin); }
+                    item
+                })
                 .collect::<Vec<_>>()
         )
     }
@@ -493,6 +505,7 @@ pub(crate) fn display_actions(activity: &Value) -> Vec<Value> {
         let mut action = json!({"id":id,"blockId":id,"type":kind,"content":streamed["content"],"start_idx":start,
             "contentBlockId":streamed["block_id"],"blockOrder":streamed["block_order"],
             "timestamp":streamed["timestamp"],"responseMessageId":streamed["response_message_id"],"streaming":streamed["streaming"]});
+        if let Some(origin) = streamed["file_origin"].as_str() { action["fileOrigin"] = json!(origin); }
         if kind == "thinking" {
             action["thinkingGeneration"] = streamed["generation"].as_str().map(Value::from).unwrap_or_else(|| streamed["response_message_id"].clone());
             if let Some(summary) = streamed["summary"].as_object() {

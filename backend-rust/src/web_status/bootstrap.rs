@@ -61,6 +61,7 @@ pub(super) fn build(
         Some(_) if metadata["compress_limit_source"] == "custom" => "custom",
         Some(_) => "snapshot",
     };
+    let workspace = app.project_path.canonicalize().ok();
     let root = file_base(&app.project_path, &metadata);
 
     json!({
@@ -87,7 +88,7 @@ pub(super) fn build(
         "compress_limit_tokens": limit, "compress_limit_source": limit_source,
         "runtime_queue": queue_snapshot(&metadata["runtime_message_queue"], !running),
         "compression": compression,
-        "edited_files": edited_files(&metadata["edited_files"], root.as_deref()),
+        "edited_files": edited_files(&metadata["edited_files"], workspace.as_deref()),
         "preview_targets": project_preview_targets(&metadata["preview_targets"], &|path| existing_file(root.as_deref(), path)),
         "preview_base": null, "preview_token": null,
     })
@@ -172,6 +173,9 @@ fn file_base(project_path: &Path, metadata: &Value) -> Option<PathBuf> {
 }
 
 fn existing_file(root: Option<&Path>, path: &str) -> bool {
+    // Keep pinned records visible even after deletion or revocation. The read
+    // endpoint checks access and reports the precise error on demand.
+    if crate::worktree::file_origin::pinned(path) { return true; }
     let Some(root) = root else { return false };
     let path = Path::new(path);
     if path.is_absolute()

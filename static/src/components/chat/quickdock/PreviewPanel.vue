@@ -56,6 +56,7 @@
 import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import CloseButton from '@/components/common/CloseButton.vue';
+import { displayFilePath } from '@/utils/fileOrigin';
 import { usePreviewStore } from '@/stores/preview';
 import { useUiStore } from '@/stores/ui';
 import { useConversationStore } from '@/stores/conversation';
@@ -177,7 +178,7 @@ watch(
 const addressText = computed(() => {
   const target = activeTarget.value;
   if (!target) return '';
-  return target.type === 'server' ? target.url || '' : target.path || '';
+  return target.type === 'server' ? target.url || '' : displayFilePath(target.path || '');
 });
 
 function refresh() {
@@ -191,7 +192,7 @@ function openExternal() {
     // 文件目标：打开的是真实文件本身（后端用系统默认程序打开，file:// 真身），
     // 而不是预览服务器的代理地址（随机端口 + 对话 token，复制出去无意义）。
     // 宿主通道不可用（非 host 模式等）时才退回代理地址。
-    void openWorkspaceFile(target.path || '').then((opened) => {
+    void openWorkspaceFile(target.path || '', currentConversationId.value).then((opened) => {
       if (!opened && iframeSrc.value) void openExternalUrl(iframeSrc.value);
     });
     return;

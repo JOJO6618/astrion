@@ -19,6 +19,7 @@
         style="max-height: 240px; overflow-y: auto"
       >
         <MarkdownRenderer
+          :file-origin="action.fileOrigin"
           :content="action.content || ''"
           :is-streaming="action.streaming"
           thinking

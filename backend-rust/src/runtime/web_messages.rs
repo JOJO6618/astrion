@@ -107,10 +107,12 @@ fn read(
             .is_some_and(|root| existing_file(&workspace.path, root, path))
     };
     let edited = &metadata["edited_files"];
-    let edited_files = project_edited_files(edited, &exists);
+    let edited_files = project_edited_files(edited, &|path| {
+        crate::worktree::file_origin::pinned(path) || existing_file(&workspace.path, &workspace.path, path)
+    });
     let preview_targets = project_preview_targets(&metadata["preview_targets"], &|path| {
         // The legacy endpoint only has a file validator when edited_files is a list.
-        edited.is_array() && exists(path)
+        crate::worktree::file_origin::pinned(path) || (edited.is_array() && exists(path))
     });
 
     // Reuse the stored display history and its media references and message IDs.

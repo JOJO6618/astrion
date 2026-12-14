@@ -58,12 +58,14 @@ pub(super) fn record(
     if write.path.components().any(|c| c.as_os_str().eq_ignore_ascii_case(".astrion")) {
         return Ok(());
     }
+    let base = store.workspaces.get(&workspace).ok_or_else(|| RuntimeError::storage("Workspace not bound"))?;
+    let reference = crate::worktree::file_origin::reference(base, root, &path);
     task.edit_history.add(root, &path, write);
     let timestamp = work_time(super::now());
     let summary = task.edit_history.summary(&timestamp, true);
     let edited = Database::open(db.parent().expect("conversation path has parent"))
         .map_err(error)?
-        .record_edit_summary(&conversation, &message_id, &summary, &path, tool, &timestamp)
+        .record_edit_summary(&conversation, Some((&message_id, &summary)), &reference, tool, &timestamp)
         .map_err(error)?;
     task.emit("edit_summary_updated", json!({"conversation_id":conversation,"message_id":message_id,"edit_summary":summary}));
     task.emit("edited_files_updated", json!({"conversation_id":conversation,"edited_files":edited}));
@@ -71,6 +73,25 @@ pub(super) fn record(
         write_archives(task, None).map_err(RuntimeError::storage)?;
     }
     Ok(())
+}
+
+impl super::Runtime {
+    /// A child owns its own edit summary. Only the file list is shared with its parent.
+    pub(crate) fn record_child_file(&self, workspace: &str, conversation: &str, root: &Path,
+        path: &str, op: &str) -> Result<(), RuntimeError> {
+        let mut store = self.store()?;
+        let base = store.workspaces.get(workspace).ok_or_else(|| RuntimeError::storage("Workspace not bound"))?;
+        let reference = crate::worktree::file_origin::reference(base, root, path);
+        let db = store.conversation_path(workspace, conversation)?;
+        let edited = Database::open(db.parent().expect("conversation path has parent"))
+            .and_then(|mut db| db.record_edit_summary(conversation, None, &reference, op, &work_time(super::now())))
+            .map_err(RuntimeError::storage)?;
+        if let Some(task) = store.tasks.values_mut().find(|task| task.workspace_id == workspace
+            && task.conversation_id == conversation && task.status == super::store::Status::Running) {
+            task.emit("edited_files_updated", json!({"conversation_id":conversation,"edited_files":edited}));
+        }
+        Ok(())
+    }
 }
 
 pub(super) fn record_remote(
@@ -276,3 +297,7 @@ fn work_time(timestamp: f64) -> String {
 #[cfg(test)]
 #[path = "../../../test/2026-11-27_Rust修改留痕/modify_history_contract.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-14_文件工作树归属/file_routes.rs"]
+mod file_origin_routes;
