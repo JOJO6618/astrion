@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { useQuickDockStore } from '../../../stores/quickDock';
 import { usePreviewStore } from '../../../stores/preview';
+import { useNativeBrowserStore } from '../../../stores/nativeBrowser';
 import {
   decideNarrowCollapse,
   getRightPanelsFootprint,
@@ -78,7 +79,7 @@ export const narrowLayoutMethods = {
   runNarrowLayoutCheck() {
     // 移动端快捷窗口是整层悬浮，不占对话宽度；设置页没有对话区
     if (this.isMobileViewport || this.settingsRoute) return;
-    if (settleTimer || isDragging()) return;
+    if (settleTimer || isDragging() || useNativeBrowserStore().resizing) return;
 
     const quickDock = useQuickDockStore();
     const preview = usePreviewStore();
@@ -88,6 +89,12 @@ export const narrowLayoutMethods = {
     // 整组关闭后，强制保留标记失效（"直到被关闭"）
     if (!quickGroupOpen && quickDock.quickGroupForced) quickDock.quickGroupForced = false;
     if (!rightPanelsOpen && this.rightPanelsForced) this.rightPanelsForced = false;
+
+    // 手动关闭后 Vue 会保留退场中的终端列，等它释放宽度再决定是否收快捷组。
+    if (!rightPanelsOpen && document.querySelector('.right-panels-slide-leave-active')) {
+      this.scheduleNarrowLayoutCheck();
+      return;
+    }
 
     const target = decideNarrowCollapse({
       chatWidth: measureChatWidth(),

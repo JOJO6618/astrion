@@ -40,7 +40,7 @@ test('强制保留的组被跳过，轮到下一组', () => {
 
 test('没有展开的面板、或宽度未测得时不动作', () => {
   assert.equal(decideNarrowCollapse(base), null);
-  assert.equal(decideNarrowCollapse({ ...base, chatWidth: 0, quickGroupOpen: true }), null);
+  assert.equal(decideNarrowCollapse({ ...base, chatWidth: null, quickGroupOpen: true }), null);
   assert.equal(decideNarrowCollapse({ ...base, chatWidth: NaN, quickGroupOpen: true }), null);
 });
 
