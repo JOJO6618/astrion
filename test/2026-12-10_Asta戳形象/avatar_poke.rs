@@ -3,10 +3,8 @@ use axum::{Json, routing::post};
 use std::time::Duration;
 use tokio::sync::Notify;
 
-const MILESTONES: [u8; 11] = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
-
 #[tokio::test]
-async fn asta_avatar_poke_milestones_reach_the_model_once_without_user_bubbles() {
+async fn asta_avatar_poke_start_and_total_reach_the_model_once_without_user_bubbles() {
     let fixture = Fixture::new();
     let runtime = Runtime::open(&fixture.data).unwrap();
     let service = fixture.service(runtime.clone());
@@ -58,12 +56,12 @@ async fn asta_avatar_poke_milestones_reach_the_model_once_without_user_bubbles()
     })).send()
     };
 
-    for count in [0, 4, 6, 15, 101, 110] {
+    for count in [0, 4, 5, 9] {
         assert_eq!(submit(count, 0.0).await.unwrap().status().as_u16(), 400);
     }
-    assert_eq!(submit(5, 123.0).await.unwrap().status().as_u16(), 400);
+    assert_eq!(submit(10, 123.0).await.unwrap().status().as_u16(), 400);
     for _ in 0..2 {
-        assert!(submit(5, 0.0).await.unwrap().status().is_success());
+        assert!(submit(10, 0.0).await.unwrap().status().is_success());
     }
     service.flush().unwrap();
     tokio::time::timeout(Duration::from_secs(5), started.notified())
@@ -79,19 +77,20 @@ async fn asta_avatar_poke_milestones_reach_the_model_once_without_user_bubbles()
         initial_wire.last().unwrap()["content"]
             .as_str()
             .unwrap()
-            .contains("形象 5 次")
+            .contains("已经戳了 10 次")
     );
 
-    // Submit the rest while the task is busy, including more than fit in one guidance batch.
-    for count in &MILESTONES[1..] {
-        assert!(submit(*count, 0.0).await.unwrap().status().is_success());
+    // A final total can exceed u8 and arrive while the first task is still running.
+    for _ in 0..2 {
+        assert!(submit(666, 0.0).await.unwrap().status().is_success());
     }
+    assert_eq!(submit(667, 0.0).await.unwrap().status().as_u16(), 400);
     service.flush().unwrap();
     assert_eq!(service.snapshot().unwrap()["task_id"], initial_task);
     release.notify_one();
-    let expected: Vec<_> = MILESTONES
+    let expected: Vec<_> = ["start", "final"]
         .iter()
-        .map(|count| format!("avatar-poke-{streak}-{count}"))
+        .map(|phase| format!("avatar-poke-{streak}-{phase}"))
         .collect();
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
@@ -134,7 +133,7 @@ async fn asta_avatar_poke_milestones_reach_the_model_once_without_user_bubbles()
             .iter()
             .any(|row| row["content"]
                 .as_str()
-                .is_some_and(|text| text.contains("形象 10 次")))
+                .is_some_and(|text| text.contains("累计戳了 666 次，包含前 10 次")))
     );
     let visible = service.history(None, 50).unwrap();
     assert!(
