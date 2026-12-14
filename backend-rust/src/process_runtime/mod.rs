@@ -383,10 +383,11 @@ impl ProcessResources {
             })
     }
 
+    // Persistent terminals stay attached across restores, including interrupted restores.
     pub(crate) fn versioning_processes_running(&self, workspace: &str, conversation: &str) -> bool {
         self.conversations.iter().any(|(owner, resources)| {
             owner.workspace_id == workspace && owner.conversation == conversation
-                && resources.processes().any(|process| process.state().status == Status::Running)
+                && resources.command_processes().any(|process| process.state().status == Status::Running)
         })
     }
 
@@ -565,9 +566,13 @@ impl Resources {
         self.background.iter().find(|row| row.id == id).ok_or_else(background_missing)
     }
 
-    fn processes(&self) -> impl Iterator<Item = &Process> {
+    fn command_processes(&self) -> impl Iterator<Item = &Process> {
         self.foreground.iter().map(Arc::as_ref)
             .chain(self.background.iter().map(|row| row.process.as_ref()))
+    }
+
+    fn processes(&self) -> impl Iterator<Item = &Process> {
+        self.command_processes()
             .chain(self.terminals.values().map(|terminal| terminal.process.as_ref()))
     }
 

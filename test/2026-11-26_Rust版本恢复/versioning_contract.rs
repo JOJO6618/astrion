@@ -1446,3 +1446,7 @@ async fn shallow_rejects_escaped_destinations_and_corrupt_blobs_before_changes()
         b"created later"
     );
 }
+
+#[cfg(unix)]
+#[path = "../2026-12-14_持久终端回溯/terminal_restore.rs"]
+mod terminal_restore;
