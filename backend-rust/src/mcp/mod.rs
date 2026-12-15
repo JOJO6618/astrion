@@ -1,6 +1,7 @@
 //! Host MCP settings and conversation-owned external connections.
 
 mod access;
+pub(crate) mod images;
 mod registry;
 mod routes;
 mod runtime;

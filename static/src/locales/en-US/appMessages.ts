@@ -124,6 +124,8 @@ export default {
 
   // ── Conversation: load (conversation/load.ts) ──
   loadConversationFailedTitle: 'Failed to load conversation',
+  invalidResponse: 'The server returned invalid JSON (HTTP {status}).',
+  invalidRemotePart: 'The remote response was incomplete. Reload the conversation.',
   loadConversationErrorTitle: 'Error loading conversation',
 
   // ── Versioning (versioning.ts) ──

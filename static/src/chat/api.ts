@@ -1,3 +1,4 @@
+import { responseJson } from '@/utils/remoteResponse';
 import type { ChatView, MediaRef } from './types';
 
 export class ChatApiError extends Error {
@@ -19,7 +20,7 @@ export async function chatApi<T = any>(path: string, options: RequestInit = {}):
     headers,
     credentials: 'same-origin'
   });
-  const value = await response.json();
+  const value = await responseJson(response);
   if (!response.ok || value.success === false)
     throw new ChatApiError(value.error || response.statusText, response.status, value.code);
   return value.data as T;

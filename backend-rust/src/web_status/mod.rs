@@ -75,6 +75,7 @@ fn routes(config: WebStatusConfig, scoped: bool) -> Router {
         .route("/api/download/file", get(downloads::attachment))
         .route("/api/file/content", get(downloads::inline))
         .route("/api/conversations/media/{*id}", get(downloads::media))
+        .route("/api/conversations/{id}/mcp-images/{seq}/{index}", get(downloads::mcp_image))
         .route("/api/workspace-view", get(workspace_view))
         .route(
             "/api/new-conversation/settings",

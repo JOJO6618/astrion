@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { responseJson } from '@/utils/remoteResponse';
 import { debugLog } from '../common';
 import { parseSystemNoticeLabel } from '../ui/shared';
 import { displayMessageTime } from './display';
@@ -82,7 +83,7 @@ export const bootstrapMethods = {
         credentials: 'same-origin',
         body: JSON.stringify({ conversation_id: conversationId })
       });
-      const value = await response.json();
+      const value = await responseJson(response);
       if (value?.success && value.data && this.currentConversationId === conversationId) {
         resource.setCompressLimit(
           value.data.compress_limit_tokens,
@@ -123,7 +124,7 @@ export const bootstrapMethods = {
         }),
         options.navigationReady || Promise.resolve([])
       ]);
-      const result = await response.json();
+      const result = await responseJson(response);
       if (!owns()) return { success: false, superseded: true };
       const migration = useConversationStorageMigrationStore();
       if (requiresConversationMigration(response.status, result.code)) {
@@ -392,7 +393,7 @@ export const bootstrapMethods = {
           signal: session.controller.signal
         }
       );
-      const data = await response.json();
+      const data = await responseJson(response);
       if (response.ok && ownsConversationSession(this, session)) {
         useWorkflowStore().setWorkflow(data?.snapshot, false);
       }

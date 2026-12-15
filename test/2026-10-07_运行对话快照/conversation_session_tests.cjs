@@ -23,6 +23,9 @@ function compile(file, globals, imports = {}) {
     setTimeout, clearTimeout, Date, console: { log: noop, warn: noop, error: noop },
     require: (key) => {
       if (Object.hasOwn(imports, key)) return imports[key];
+      if (key === '@/utils/responseBlocks' || key === '@/utils/remoteResponse') return require('./ts_fixture.cjs').compile(`static/src/utils/${key.split('/').pop()}.ts`);
+      if (key === '@/composables/useConversationTitle') return require('./ts_fixture.cjs').compile('static/src/composables/useConversationTitle.ts', { vue: require('vue') });
+      if (key.endsWith('/stores/conversationStorageMigration')) return { useConversationStorageMigrationStore: () => ({}), requiresConversationMigration: () => false };
       if (key === '@/utils/generatingLabel') return require('./ts_fixture.cjs').compile(
         'static/src/utils/generatingLabel.ts', { '@/locales': { t: key => key } });
       if (key.endsWith('/workspaceRequestScope')) return {
@@ -54,7 +57,7 @@ function fixture() {
     './display': display, '../common': { debugLog: noop }, '../ui/shared': { parseSystemNoticeLabel: (value) => value }, './session': session,
     '../auxiliaryOwnership': { bindAuxiliaryConversationHost: noop },
     '../../../stores/task': { useTaskStore: () => task },
-    '../../../stores/quickDock': { useQuickDockStore: () => ({ setEditedFiles: noop }) },
+    '../../../stores/quickDock': { useQuickDockStore: () => ({ setEditedFiles: noop, settleInitialContent: noop }) },
     '../../../stores/preview': { usePreviewStore: () => ({ setRuntime: noop, setTargets: noop }) },
     '../../../stores/conversation': { useConversationStore: () => ({ $patch: noop, setCurrentConversationId: noop }) },
     '../../../stores/file': { useFileStore: () => ({ setTodoList: noop }) },

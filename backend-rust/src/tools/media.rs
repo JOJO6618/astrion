@@ -90,8 +90,14 @@ fn execute_with_store(
 pub(crate) fn annotate(message: &mut Value, result: &Value) {
     if result["media_ref"].is_object() {
         message["media_refs"] = json!([result["media_ref"]]);
-        message["metadata"]["media_refs"] = message["media_refs"].clone();
+    } else if result["tool_alias"].as_str().is_some_and(|name| name.starts_with("mcp__"))
+        && result["media_refs"].is_array()
+    {
+        message["media_refs"] = result["media_refs"].clone();
+    } else {
+        return;
     }
+    message["metadata"]["media_refs"] = message["media_refs"].clone();
 }
 
 pub(crate) fn model_messages<'a>(
@@ -108,14 +114,13 @@ pub(crate) fn model_messages<'a>(
         .filter(|row| row["role"] == "assistant")
         .flat_map(|row| row["tool_calls"].as_array().into_iter().flatten())
         .filter(|call| {
-            matches!(
-                crate::runtime::tool_loading::target_name(call).as_deref(),
-                Some(IMAGE | VIDEO | READ | "browser_take_screenshot")
-            )
+            crate::runtime::tool_loading::target_name(call).as_deref().is_some_and(|name| {
+                matches!(name, IMAGE | VIDEO | READ | "browser_take_screenshot") || name.starts_with("mcp__")
+            })
         })
         .filter_map(|call| call["id"].as_str())
         .collect();
-    if calls.is_empty() {
+    if calls.is_empty() || !messages.iter().any(|row| row["role"] == "tool" && row["media_refs"].is_array()) {
         return Cow::Borrowed(messages);
     }
     let Some(store) = BlobStore::open(data) else {
@@ -129,19 +134,18 @@ pub(crate) fn model_messages<'a>(
         } else if message["tool_call_id"]
             .as_str()
             .is_some_and(|id| calls.contains(id))
-            && let Some(reference) = message["media_refs"]
-                .as_array()
-                .and_then(|refs| refs.first())
-            && let Some(mime) = reference["mime_type"].as_str()
-            && let Some(kind) = reference["kind"].as_str().filter(|kind| match *kind {
-                "image" => images && mime.starts_with("image/"),
-                "video" => videos && mime.starts_with("video/"),
-                _ => false,
-            })
-            && let Some(bytes) = store.read(reference)
         {
-            let key = format!("{kind}_url");
-            pending.push(json!({"type":key, (key.clone()):{"url":format!("data:{mime};base64,{}", STANDARD.encode(bytes))}}));
+            for reference in message["media_refs"].as_array().into_iter().flatten() {
+                let Some(mime) = reference["mime_type"].as_str() else { continue; };
+                let key = match reference["kind"].as_str() {
+                    Some("image") if images && mime.starts_with("image/") => "image_url",
+                    Some("video") if videos && mime.starts_with("video/") => "video_url",
+                    _ => continue,
+                };
+                if let Some(bytes) = store.read(reference) {
+                    pending.push(json!({"type":key, (key):{"url":format!("data:{mime};base64,{}", STANDARD.encode(bytes))}}));
+                }
+            }
         }
         projected.push(message.clone());
     }

@@ -233,6 +233,37 @@ fn preview_mime(name: &str, guessed: Option<&'static str>) -> &'static str {
     }
 }
 
+#[derive(Deserialize)]
+pub(super) struct McpImage {
+    #[serde(flatten)]
+    scope: Scope,
+    call: String,
+}
+
+/// Resolve a single inline image from an older conversation, without materializing
+/// the other messages or accepting an arbitrary media ID/path from the plugin.
+pub(super) async fn mcp_image(
+    Extension(app): Extension<App>,
+    RoutePath((id, seq, index)): RoutePath<(String, usize, usize)>,
+    Query(query): Query<McpImage>,
+    headers: HeaderMap,
+) -> Result<Response> {
+    app.check_workspace(&headers, &query.scope, &Value::Null)?;
+    let id = conversation_id(&id)?;
+    let representation = tokio::task::spawn_blocking(move || -> Result<_> {
+        let missing = || WebError(StatusCode::NOT_FOUND, "工具图片不存在");
+        let message = app.runtime.web_tool_at(&app.workspace_id, &id, seq)?.ok_or_else(missing)?;
+        let (bytes, mime) = crate::mcp::images::inline_image(&message, &query.call, index)
+            .ok_or_else(missing)?;
+        Ok(Representation {
+            size: bytes.len() as u64, payload: Payload::Bytes(bytes.into()),
+            name: format!("image-{}-{}.{}", seq, index, &mime[6..]), mime: mime.into(),
+            attachment: false, modified: None, tag: None,
+        })
+    }).await.map_err(|_| WebError::invalid("媒体服务不可用"))??;
+    representation.respond(&headers).await
+}
+
 pub(super) async fn media(
     Extension(app): Extension<App>,
     RoutePath(id): RoutePath<String>,

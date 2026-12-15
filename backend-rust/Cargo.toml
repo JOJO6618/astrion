@@ -18,8 +18,10 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 base64 = "0.22"
 cap-fs-ext = "4"
 cap-std = "4"
+flate2 = "1"
 fs2 = "0.4"
 futures-util = "0.3"
+http-body-util = "0.1"
 httpdate = "1"
 icu_locale_core = { version = "2", features = ["alloc"] }
 html5ever = "0.38"

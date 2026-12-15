@@ -371,6 +371,7 @@ impl Runtime {
         if result.is_err() {
             entries.remove(&binding.server.id);
         }
+        drop(entries);
         let mut value = json!({"server_id": binding.server.id, "server_name": binding.server.name,
             "tool_alias": name, "tool_name": binding.tool, "transport": binding.server.transport});
         match result {
@@ -378,17 +379,35 @@ impl Runtime {
                 value["success"] = json!(false);
                 value["error"] = json!(message);
             }
-            Ok(result) => {
+            Ok(mut result) => {
                 let is_error = result["isError"].as_bool().unwrap_or(false);
-                let content = result["content"].as_array().cloned().unwrap_or_default();
+                let content = result.get_mut("content").and_then(Value::as_array_mut)
+                    .map(std::mem::take).unwrap_or_default();
                 value["success"] = json!(!is_error);
                 value["is_error"] = json!(is_error);
                 value["elapsed_ms"] = json!(started.elapsed().as_millis() as u64);
                 value["message"] = json!(call_message(&content, &result["structuredContent"]));
                 value["preview"] = json!(content_preview(&content));
-                value["content"] = json!(content);
+                let has_images = content.iter().any(|item| item["type"] == "image");
+                value["content"] = Value::Array(content);
                 value["structured_content"] = result["structuredContent"].clone();
+                if let Some(items) = result.get_mut("content").filter(|items| items.is_array()) {
+                    *items = value["content"].clone();
+                    discard_image_bytes(items);
+                }
                 value["raw_result"] = result;
+                if has_images && let Some(scope) = &self.scope {
+                    let data = scope.data.clone();
+                    value = match tokio::task::spawn_blocking(move || {
+                        if let Err(reason) = super::images::store(&data, &mut value) {
+                            value["media_storage_error"] = json!(reason);
+                        }
+                        value
+                    }).await {
+                        Ok(value) => value,
+                        Err(_) => return error("MCP image storage interrupted"),
+                    };
+                }
             }
         }
         value
@@ -581,7 +600,7 @@ pub fn model_content(result: &Value, images: bool) -> Value {
 /// images in a user content message immediately after the complete tool batch.
 pub(crate) fn model_messages(messages: &[Value], images: bool) -> Cow<'_, [Value]> {
     let is_image_result = |message: &Value| {
-        message["role"] == "tool" && message["content"].as_str().is_some_and(|content| {
+        message["role"] == "tool" && !message["media_refs"].as_array().is_some_and(|refs| !refs.is_empty()) && message["content"].as_str().is_some_and(|content| {
             content.contains("\"tool_alias\"") && content.contains("\"image\"")
         })
     };
@@ -613,7 +632,7 @@ pub(crate) fn model_messages(messages: &[Value], images: bool) -> Cow<'_, [Value
     Cow::Owned(projected)
 }
 
-fn discard_image_bytes(content: &mut Value) {
+pub(super) fn discard_image_bytes(content: &mut Value) {
     for item in content.as_array_mut().into_iter().flatten() {
         if item["type"] == "image" && let Some(fields) = item.as_object_mut() {
             fields.shift_remove("data");

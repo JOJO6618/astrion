@@ -261,7 +261,12 @@ impl LegacyDocument {
             .as_array()
             .expect("validated messages array")
             .iter()
-            .map(public_message)
+            .enumerate()
+            .map(|(seq, message)| {
+                let mut projected = public_message(message);
+                crate::mcp::images::project(&mut projected, self.source_id(), seq);
+                projected
+            })
             .collect()
     }
 
