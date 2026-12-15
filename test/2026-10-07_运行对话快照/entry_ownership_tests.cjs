@@ -12,6 +12,9 @@ function fixture() {
   const fetch = (url) => { const req = deferred(); requests.push({ url, ...req }); return req.promise; };
   const tabs = { enabled: false };
   const imports = { '@/locales': locale, '../auxiliaryOwnership': owner,
+    '@/utils/browserLocation': { browserLocation: window.location },
+    '@/components/chrome/desktopSidebarBridge': { hasDesktopSidebar: () => false },
+    '@/utils/discardResponseBody': compile('static/src/utils/discardResponseBody.ts'),
     '../conversation/session': session, '../../../stores/conversation': { useConversationStore: () => conversation },
     '../../../stores/conversationTabs': { useConversationTabsStore: () => tabs },
     '../common': { debugLog: noop }, '../../state': { persistWorkspaceMode: noop },

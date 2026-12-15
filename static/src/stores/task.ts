@@ -2,6 +2,7 @@
 import { isViewVisible, HIDDEN_POLL_MS } from '../app/methods/ui/viewVisibility';
 import { defineStore } from 'pinia';
 import { t } from '@/locales';
+import { discardResponseBody } from '@/utils/discardResponseBody';
 import { debugLog, goalModeDebugLog } from '../app/methods/common';
 import {
   snapshotTaskState,
@@ -102,6 +103,7 @@ export const useTaskStore = defineStore('task', {
           headers: { 'X-Task-Poll': requestId }
         });
         if (!ownsRequest()) {
+          void discardResponseBody(response);
           taskPollDiag('task-poll-stale-response-ignored', {
             requestId,
             responseTaskId: taskId,
@@ -111,8 +113,11 @@ export const useTaskStore = defineStore('task', {
           });
           return;
         }
-        if (timedOut) throw controller.signal.reason;
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (timedOut || !response.ok) {
+          void discardResponseBody(response);
+          if (timedOut) throw controller.signal.reason;
+          throw new Error(`HTTP ${response.status}`);
+        }
         const result = await response.json();
         if (!ownsRequest()) {
           taskPollDiag('task-poll-stale-response-ignored', {
@@ -376,7 +381,10 @@ export const useTaskStore = defineStore('task', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' }
         });
-        if (!response.ok) throw new Error(t('stores.cancelTaskFailed'));
+        if (!response.ok) {
+          void discardResponseBody(response);
+          throw new Error(t('stores.cancelTaskFailed'));
+        }
         const result = await response.json();
         if (!result.success) throw new Error(result.error || t('stores.cancelTaskFailed'));
         debugLog('[Task] 已发送取消请求，等待后端停止确认');

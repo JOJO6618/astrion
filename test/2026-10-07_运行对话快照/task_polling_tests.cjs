@@ -16,15 +16,11 @@ const response = (data) => ({ ok: true, json: async () => ({ success: true, data
 const task = (id, fields = {}) => ({ task_id: id, status: 'running', created_at: 100, updated_at: 200, ...fields });
 const batch = (id, fields = {}) => ({ ...task(id), window_start: 0, next_offset: 0, events: [], ...fields });
 
-function loadPureProtocol() {
-  const source = fs.readFileSync(path.join(root, 'static/src/stores/taskPolling.ts'), 'utf8');
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
-  }).outputText;
-  const exports = {};
-  vm.runInNewContext(compiled, { exports, module: { exports } }, { filename: 'taskPolling.ts' });
-  return exports;
-}
+const { compile } = require('./ts_fixture.cjs');
+const protocol = compile('static/src/stores/taskPolling.ts', {
+  '@/utils/hostFileAttachments': compile('static/src/utils/hostFileAttachments.ts')
+});
+const responseBody = compile('static/src/utils/discardResponseBody.ts');
 
 function fixture(useRealPinia = false) {
   const requests = [], intervals = new Map(), timeouts = new Map(), toasts = [];
@@ -67,7 +63,9 @@ function fixture(useRealPinia = false) {
       } };
       if (name === '@/locales') return { t: (key) => key };
       if (name === '../app/methods/common') return { debugLog: noop, goalModeDebugLog: noop };
-      if (name === './taskPolling') return loadPureProtocol();
+      if (name === '../app/methods/ui/viewVisibility') return { isViewVisible: () => true };
+      if (name === '@/utils/discardResponseBody') return responseBody;
+      if (name === './taskPolling') return protocol;
       throw new Error(`Unmocked import: ${name}`);
     }
   };
