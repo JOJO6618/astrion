@@ -20,7 +20,7 @@ fn stored_user(text: &str) -> Value {
 }
 
 fn switch(result: Option<Value>) -> Value {
-    result.expect("expected an Ultra switch notice")
+    result.expect("expected a Swarm switch notice")
 }
 
 fn texts(document: &Value) -> Vec<String> {
@@ -49,7 +49,8 @@ fn apply_emits_one_hidden_user_message_per_switch() {
     assert_eq!(enabled["metadata"]["message_source"], "ultra_mode");
     assert_eq!(enabled["metadata"]["visibility"], "hidden");
     assert_eq!(enabled["metadata"]["starts_work"], false);
-    assert!(!ENABLED.trim().is_empty());
+    assert!(ENABLED.starts_with("当前已启用 Swarm 协作模式。"));
+    assert!(EXIT.starts_with("Swarm 模式已退出。"));
 
     let exit = switch(apply(&mut effective, false));
     assert!(!effective);
@@ -149,13 +150,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "astrion-ultra-mode-{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("system clock")
-                .as_nanos()
-        ));
+        let root = std::env::temp_dir().join(format!("astrion-swarm-mode-{}", uuid::Uuid::new_v4()));
         let project = root.join("project");
         fs::create_dir_all(&project).expect("project dir");
         let runtime = Runtime::open(root.join("data")).expect("runtime");
@@ -505,7 +500,7 @@ async fn stopped_task_recovers_the_queue_without_applying_ultra() {
     assert_eq!(
         texts(&document),
         vec!["first turn"],
-        "stopped task must not inject Ultra"
+        "stopped task must not inject Swarm"
     );
     assert_eq!(document["metadata"]["ultra_effective"], false);
     let queue = &document["metadata"]["runtime_message_queue"];

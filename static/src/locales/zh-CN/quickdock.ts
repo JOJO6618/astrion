@@ -84,10 +84,11 @@ export default {
   workflowEndRow: '结束',
 
   // —— 推理强度滑块（EffortSlider） ——
-  ultraPullEnter: '向下拖动进入 Ultra',
-  ultraReleaseEnter: '松手进入 Ultra',
-  ultraPullExit: '向下拖动退出 Ultra',
-  ultraReleaseExit: '松手退出 Ultra',
+  swarm: 'Swarm',
+  ultraPullEnter: '下拉进入 Swarm',
+  ultraReleaseEnter: '松手进入 Swarm',
+  ultraPullExit: '下拉退出 Swarm',
+  ultraReleaseExit: '松手退出 Swarm',
   effortTitle: '推理强度',
   effortDefault: '默认',
   effortNone: '无',
