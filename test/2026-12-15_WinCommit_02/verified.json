@@ -1,0 +1,95 @@
+{
+  "electron": "35.7.5",
+  "after": {
+    "requests": 73,
+    "start": 0,
+    "burst": 0,
+    "afterGC": 0,
+    "visibility": "hidden",
+    "states": [
+      [
+        200,
+        true
+      ],
+      [
+        200,
+        true
+      ],
+      [
+        200,
+        true
+      ],
+      [
+        503,
+        true
+      ],
+      [
+        503,
+        true
+      ],
+      [
+        503,
+        false
+      ],
+      [
+        503,
+        false
+      ],
+      [
+        200,
+        true
+      ],
+      [
+        200,
+        true
+      ]
+    ],
+    "final": 0
+  },
+  "before": {
+    "requests": 73,
+    "start": 0,
+    "burst": 64,
+    "afterGC": 64,
+    "visibility": "hidden",
+    "states": [
+      [
+        200,
+        true
+      ],
+      [
+        200,
+        true
+      ],
+      [
+        200,
+        true
+      ],
+      [
+        503,
+        true
+      ],
+      [
+        503,
+        true
+      ],
+      [
+        503,
+        false
+      ],
+      [
+        503,
+        false
+      ],
+      [
+        200,
+        true
+      ],
+      [
+        200,
+        true
+      ]
+    ],
+    "final": 73
+  }
+}

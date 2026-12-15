@@ -9,6 +9,7 @@ import { useModelStore } from '../../../stores/model';
 import { usePersonalizationStore } from '../../../stores/personalization';
 import { isConnectionDiagEnabled, connectionDiag } from './shared';
 import { conversationViewEpoch, currentConversationSession } from '../conversation/session';
+import { discardResponseBody } from '@/utils/discardResponseBody';
 
 export const socketMethods = {
   async initSocket() {
@@ -23,7 +24,10 @@ export const socketMethods = {
     const owns = beginAuxiliaryRequest(this, 'status');
     try {
       const res = await fetch('/api/status', { cache: 'no-store' });
-      if (!res.ok) return;
+      if (!res.ok) {
+        void discardResponseBody(res);
+        return;
+      }
       const status = await res.json();
       if (!owns()) return;
       // 无工作区空态（200 + code）：不是故障，不应用快照、静默跳过
@@ -121,6 +125,8 @@ export const socketMethods = {
         signal: controller?.signal
       });
       responseStatus = response.status;
+      // 心跳只看状态码，成功和失败都立即取消正文，不等待流关闭。
+      void discardResponseBody(response);
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
