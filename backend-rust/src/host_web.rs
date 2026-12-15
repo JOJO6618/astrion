@@ -38,9 +38,17 @@ fn status_config(gateway: &Gateway, data: &Path) -> WebStatusConfig {
     }
 }
 
+fn native_actions(gateway: &Gateway, data: &Path) -> astrion_headless::native_actions::NativeActions {
+    let paths = gateway.paths.clone();
+    let logs = paths.logs.clone();
+    astrion_headless::native_actions::NativeActions::new(
+        gateway.runtime.clone(), data.to_owned(), move || paths.catalog(),
+        move |event| { let _ = client_debug::append(&logs, "native_actions.log", event); },
+    )
+}
+
 pub(crate) fn headless_workspace_routes(gateway: &Arc<Gateway>, data: &Path) -> Router {
-    let native_paths = gateway.paths.clone();
-    let native = astrion_headless::native_actions::NativeActions::new(gateway.runtime.clone(), data.to_owned(), move || native_paths.catalog());
+    let native = native_actions(gateway, data);
     let scoped = web_status::headless_router(status_config(gateway, data))
         .merge(native.workspace_router())
         .merge(astrion_headless::project_git::workspace_router(gateway.runtime.clone()))
@@ -92,8 +100,7 @@ pub fn routes(
     let preview = astrion_headless::preview::Preview::new(runtime.clone(), move |id| {
         Ok(preview_paths.catalog()?.by_id(id).cloned())
     })?;
-    let native_paths = paths.clone();
-    let native = astrion_headless::native_actions::NativeActions::new(runtime.clone(), data.to_owned(), move || native_paths.catalog());
+    let native = native_actions(gateway, data);
     let scoped = ProjectGit::router_with_scope()
         .route_layer(middleware::from_fn_with_state(git, git_scope))
         .merge(preview.router())
