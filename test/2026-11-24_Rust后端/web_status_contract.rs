@@ -563,3 +563,6 @@ async fn very_long_active_stream_has_full_projection_and_exact_next_cursor() {
     assert_eq!(data["display"]["messages"], json!([]));
     upstream.abort();
 }
+
+#[path = "../2026-12-16_RemotePayload/images.rs"]
+mod remote_payload;

@@ -618,7 +618,8 @@ async fn run_inner(
             if tools.is_asta() {
                 runtime.record_asta_activity(task_id, "asta_tool_end", &json!({"id":call.id}))?;
             }
-            let media_reference = result["media_ref"].as_object().map(|_| result.clone());
+            let media_reference = (result["media_ref"].is_object() || result["media_refs"].is_array())
+                .then(|| result.clone());
             let content = match result {
                 Value::String(text) => text,
                 other => other.to_string(),

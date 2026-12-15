@@ -1,6 +1,8 @@
 //! Browser requests from this Host's explicitly enrolled Relay. The Relay gets
 //! the HTTP response, while the Host's own session cookie stays in this process.
+mod parts;
 use super::{WEB_SESSION_LIFETIME, WebAuth};
+
 use astrion_remote_device::browser::{
     BrowserReply, BrowserRequest, MAX_BODY, request_header, response_header, valid_path,
 };
@@ -22,6 +24,15 @@ use std::{
 use tokio::sync::Mutex as AsyncMutex;
 use tower::ServiceExt;
 
+pub(crate) fn failed_reply(id: String) -> BrowserReply {
+    parts::error(
+        id,
+        502,
+        "remote_host_error",
+        "目标机无法处理此次网页请求，请重试。",
+    )
+}
+
 /// Only an in-process request from the paired browser adapter carries this marker.
 #[derive(Clone, Copy)]
 pub(super) struct PairedBrowser;
@@ -33,12 +44,14 @@ pub(crate) struct RemoteBrowsers {
     jars: Arc<Mutex<HashMap<String, (Instant, CookieJar)>>>,
     auth: WebAuth,
     router: Router,
+    parts: parts::Parts,
 }
 
 impl RemoteBrowsers {
     pub(crate) fn new(auth: WebAuth, router: Router) -> Self {
         Self {
             jars: Default::default(),
+            parts: Default::default(),
             auth,
             router,
         }
@@ -106,6 +119,7 @@ impl RemoteBrowsers {
         );
         let jar = self.jar(&job.session)?;
         let guard = jar.lock().await;
+        let cookie = guard.clone();
         let mut request = Request::builder()
             .method(method)
             .uri(job.path)
@@ -125,6 +139,18 @@ impl RemoteBrowsers {
             }
         }
         let request = request.body(Body::from(data)).map_err(io::Error::other)?;
+        if request.uri().path().starts_with(parts::PREFIX) {
+            return self
+                .parts
+                .read(&self.auth, job.id, &job.session, request)
+                .await;
+        }
+        let negotiated = request.method() == Method::GET
+            && request.uri().path().starts_with("/api/")
+            && request
+                .headers()
+                .get("x-requested-with")
+                .is_some_and(|v| v == "Astrion-Parts-1");
         let result = self
             .router
             .clone()
@@ -162,14 +188,44 @@ impl RemoteBrowsers {
         {
             headers.push(("x-astrion-application-page".into(), "1".into()));
         }
-        let bytes = to_bytes(result.into_body(), MAX_BODY)
-            .await
-            .map_err(io::Error::other)?;
-        Ok(BrowserReply {
-            id: job.id,
-            status,
-            headers,
-            body: URL_SAFE_NO_PAD.encode(bytes),
-        })
+        let mime = result
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split(';').next())
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        let chunkable = negotiated
+            && status == 200
+            && cookie.is_some()
+            && !result.headers().contains_key("content-encoding")
+            && !result.headers().contains_key("content-disposition")
+            && mime == "application/json";
+        let limit = if chunkable { parts::LIMIT } else { MAX_BODY };
+        let bytes = match to_bytes(result.into_body(), limit).await {
+            Ok(bytes) => bytes,
+            Err(e)
+                if std::error::Error::source(&e)
+                    .is_some_and(|cause| cause.is::<http_body_util::LengthLimitError>()) =>
+            {
+                return Ok(parts::error(
+                    job.id,
+                    413,
+                    "remote_response_too_large",
+                    &format!(
+                        "目标机响应超过远程传输上限（{} MiB）。",
+                        limit / 1024 / 1024
+                    ),
+                ));
+            }
+            Err(e) => return Err(io::Error::other(e)),
+        };
+        if bytes.len() > MAX_BODY
+            && let Some(cookie) = cookie
+        {
+            return self.parts.start(job.id, job.session, cookie, bytes, &mime);
+        }
+        parts::encode(job.id, status, headers, bytes, chunkable).await
     }
 }

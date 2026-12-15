@@ -23,7 +23,10 @@ function compile(file, imports = {}, globals = {}) {
       if (key === '@/composables/useConversationTitle') {
         return compile('static/src/composables/useConversationTitle.ts', { vue: require('vue') });
       }
-      if (['@/utils/generatingLabel', '@/utils/taskErrorToast'].includes(key)) {
+      if (key.endsWith('/stores/conversationStorageMigration')) {
+        return { useConversationStorageMigrationStore: () => ({}), requiresConversationMigration: (status, code) => status === 409 && code === 'conversation_migration_required' };
+      }
+      if (['@/utils/generatingLabel', '@/utils/taskErrorToast', '@/utils/remoteResponse', '@/utils/responseBlocks'].includes(key)) {
         return compile(`static/src/utils/${key.split('/').pop()}.ts`, { '@/locales': imports['@/locales'] || locale }, globals);
       }
       // 桌面多视图可见性：测试默认恒可见（轮询/刷新行为同网页端）

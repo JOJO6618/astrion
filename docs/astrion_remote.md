@@ -15,7 +15,7 @@
 
 自行编译时，在装有 Rust 和 OpenSSL 开发库的机器上，从仓库根目录执行 `cargo build --locked --release --manifest-path backend-rust/Cargo.toml -p astrion-relay`，然后进入 `backend-rust/target/release/` 运行上述命令。
 
-Relay 监听 `127.0.0.1:8142`。在已有 nginx 的 HTTPS `server` 中加入以下配置，证书路径按部署填写。保留原始 Host 头，包括自定义 HTTPS 端口。单次网页正文上限为 16 MiB，设备回包使用 Base64 编码，反向代理应给编码后的请求留出空间。
+Relay 监听 `127.0.0.1:8142`。在已有 nginx 的 HTTPS `server` 中加入以下配置，证书路径按部署填写。保留原始 Host 头，包括自定义 HTTPS 端口。Relay 的每次传输最多承载 16 MiB 正文，设备回包使用 Base64 编码，反向代理应给编码后的请求留出空间。配对网页可以分块读取更大的对话响应。
 
 ```nginx
 server_name relay.example.com;
@@ -52,6 +52,15 @@ Host 配置了密码时，无论它由桌面应用还是 Web 服务启动，手�
 Relay 网页和 App 登录在连续 30 天未使用后过期；有效浏览器请求把服务端期限和登录 Cookie 一起续为 30 天，设备心跳和静态资源请求不续期。Host 密码登录同样按 30 天空闲续期；Host 当前把密码会话保存在内存，重启 Host 后仍需重新验证密码。退出 Relay 或撤销设备会同时撤销相应的设备网页会话。清空浏览器站点数据也会触发重新登录。
 
 使用组织 CA 签发的证书时，可以在启动 Host 或独立设备程序前设置 `ASTRION_REMOTE_CA_FILE`，指向该 CA 的 PEM 文件。手机端的地址检查和随后打开的浏览器各自验证 HTTPS 证书。面向普通 Android 用户部署时，使用 Android 系统和浏览器均信任的证书。
+
+### 配对网页读取大对话
+
+目标机的 Host 与它提供的网页一起更新。现有 Relay 透传 `X-Requested-With`、`Content-Type` 和 `Content-Encoding` 即可。Agent 和 Chat 共用 `static/src/utils/remoteResponse.ts`。仅配对网页的同源 `/api/` GET 在未设置 `X-Requested-With` 时声明 `Astrion-Parts-1`。上传、静态资源、附件、非 JSON 响应和旧网页沿用原来的 16 MiB 限制。
+
+- `backend-rust/src/web_auth/remote.rs` 对已协商的 200 JSON 响应，在超过 16 MiB 时保留同一份响应，返回清单。每个 Host 配对网页适配器共享 256 MiB 待取缓存，单份上限也是 256 MiB。只对至少 128 KiB 且压缩后更小的 JSON 或分块使用 gzip。限额以压缩前字节计。
+- 网页按偏移量顺序读取 4 MiB 一块的数据，校验长度后再解码完整 JSON。续读由配对适配器内部处理，逐次校验有效的 Host 登录、设备网页会话及原 Cookie。错序、跨会话和过期请求均被拒绝。最后一块取走、取消或空闲 45 秒后回收。中断不重跑原请求，切换对话时沿用原请求的 AbortSignal 和快照归属检查。
+- Host 超限、缓存繁忙、登录失效和过期分别返回 413、503、401、410 的 JSON 错误。其它适配器异常返回带错误正文的 502。前端遇到无效 JSON 时保留 HTTP 状态。
+- 旧 MCP 图片由历史展示投影移除内嵌字节，展开工具时按对话和调用读取。新结果使用媒体库。回归见 `test/2026-12-16_RemotePayload/`。
 
 ## 从另一台电脑使用共享工作区
 

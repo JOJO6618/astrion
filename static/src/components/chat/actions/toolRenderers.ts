@@ -42,7 +42,8 @@ export function renderEnhancedToolResult(
   action: any,
   formatSearchTopic: (filters: Record<string, any>) => string,
   formatSearchTime: (filters: Record<string, any>) => string,
-  formatSearchDomains: (filters: Record<string, any>) => string
+  formatSearchDomains: (filters: Record<string, any>) => string,
+  showMedia = true
 ): string {
   const tool = action.tool;
   const result = tool?.result;
@@ -67,7 +68,8 @@ export function renderEnhancedToolResult(
   const location = source && typeof source.device === 'string' && typeof source.workspace === 'string'
     ? summary(source.device, source.workspace)
     : '';
-  return body(location + inner + errorBlock(resultErrorText(result)));
+  const images = showMedia && name?.startsWith('mcp__') ? renderMcpImages(result) : '';
+  return body(location + inner + images + errorBlock(resultErrorText(result)));
 }
 
 function renderByTool(
@@ -588,6 +590,34 @@ function storedMediaUrl(result: any, kind: string): string {
   const ref = result.media_ref;
   if (result.success !== true || ref?.kind !== kind || typeof ref.media_id !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(ref.media_id)) return '';
   return withWorkspaceScope(`/api/conversations/media/${encodeURIComponent(ref.media_id)}`);
+}
+
+function renderMcpImages(result: any): string {
+  const alt = t('toolResults.media.viewImgAlt');
+  if (Array.isArray(result.media_refs)) {
+    return result.media_refs
+      .map((ref: unknown) =>
+        imageBlock(storedMediaUrl({ success: true, media_ref: ref }, 'image'), alt)
+      )
+      .join('');
+  }
+  const legacy = result.legacy_images;
+  if (
+    !legacy ||
+    !/^conv_[a-zA-Z0-9_-]+$/.test(legacy.conversation) ||
+    !Number.isSafeInteger(legacy.seq) ||
+    legacy.seq < 0 ||
+    typeof legacy.call !== 'string' ||
+    !Array.isArray(legacy.indices)
+  )
+    return '';
+  const base = `/api/conversations/${legacy.conversation}/mcp-images/${legacy.seq}`;
+  return legacy.indices
+    .filter((i: number) => Number.isSafeInteger(i) && i >= 0)
+    .map((i: number) =>
+      imageBlock(withWorkspaceScope(`${base}/${i}?call=${encodeURIComponent(legacy.call)}`), alt)
+    )
+    .join('');
 }
 
 function renderViewVideo(result: any, args: any): string {

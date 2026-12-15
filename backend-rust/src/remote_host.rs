@@ -12,7 +12,6 @@ use crate::{
 };
 use astrion_remote_device::{
     ExecutionPolicy, MANIFEST_PATH,
-    browser::BrowserReply,
     identity::{DeviceInfo, DeviceStore},
     link::{DeviceLink, enroll},
     manifest, transport,
@@ -256,12 +255,7 @@ async fn browser_requests(link: &DeviceLink, browsers: &RemoteBrowsers) {
                 let id = job.id.clone();
                 let reply = match browsers.serve(job).await {
                     Ok(reply) => reply,
-                    Err(_) => BrowserReply {
-                        id,
-                        status: 502,
-                        headers: vec![],
-                        body: String::new(),
-                    },
+                    Err(_) => crate::web_auth::remote::failed_reply(id),
                 };
                 // An abandoned web request is never executed again or used to cancel a Host task.
                 let _ = link.reply_to_browser(&reply).await;

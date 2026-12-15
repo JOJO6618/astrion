@@ -151,6 +151,13 @@ impl Database {
         Ok(result)
     }
 
+    pub(crate) fn tool_at(&self, conversation: &str, seq: usize) -> Result<Option<Value>, String> {
+        self.conn.query_row(
+            "SELECT body FROM messages WHERE conversation=? AND seq=? AND role='tool'",
+            params![conversation, seq], |row| row.get::<_, String>(0),
+        ).optional().map_err(error)?.map(|text| serde_json::from_str(&text).map_err(error)).transpose()
+    }
+
     pub(crate) fn has_message_id(&self, conversation: &str, id: &str) -> Result<bool, String> {
         self.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM messages WHERE conversation=? AND message_id=?)",

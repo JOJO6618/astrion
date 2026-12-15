@@ -66,12 +66,15 @@ impl Runtime {
         let (approval_review_records, resolved_tool_approval_ids) = task
             .map(|task| (task.approval_display.records(), task.approval_display.resolved()))
             .unwrap_or_default();
-        let mut document = public_document(document);
         let path = store.conversation_path(workspace_id, conversation_id)?;
+        let title_pending = store.pending_titles.contains(&(workspace_id.to_owned(), conversation_id.to_owned()));
+        // All fields are captured. Parse old inline MCP results outside the runtime lock.
+        drop(store);
+        let mut document = public_document(document);
         super::thinking::decorate(path.parent().expect("conversation parent"), conversation_id, &mut document);
         Ok(WebConversationSnapshot {
             document,
-            title_pending: store.pending_titles.contains(&(workspace_id.to_owned(), conversation_id.to_owned())),
+            title_pending,
             activity,
             goal_progress,
             compression,
@@ -93,6 +96,12 @@ impl Runtime {
 
     pub(crate) fn web_header(&self, workspace: &str, id: &str) -> Result<(Value,usize),RuntimeError> {
         self.store()?.header(workspace,id)
+    }
+
+    pub(crate) fn web_tool_at(&self, workspace: &str, id: &str, seq: usize) -> Result<Option<Value>, RuntimeError> {
+        let directory = self.store()?.workspace_dir(workspace)?;
+        let db = crate::conversation_db::Database::open_read_only(&directory).map_err(RuntimeError::storage)?;
+        db.tool_at(id, seq).map_err(RuntimeError::storage)
     }
 
     pub(crate) fn web_activity_counts(&self, workspace: &str, id: &str) -> Result<(usize,bool,bool),RuntimeError> {

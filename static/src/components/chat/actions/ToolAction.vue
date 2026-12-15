@@ -73,7 +73,8 @@ function renderToolResult(): string {
     props.action,
     props.formatSearchTopic,
     props.formatSearchTime,
-    props.formatSearchDomains
+    props.formatSearchDomains,
+    props.expanded || !!props.collapsing
   );
 }
 </script>

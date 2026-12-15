@@ -8,12 +8,15 @@ import './styles/index.scss';
 import { installTheme } from './utils/theme';
 import { installConversationFontSize } from './utils/conversationFontSize';
 import { installI18n } from './locales';
+import { remoteFetch } from './utils/remoteResponse';
 import { restoreRemoteConversation } from './utils/remoteBrowser';
 import { browserLocation } from './utils/browserLocation';
 import { hasDesktopSidebar } from './components/chrome/desktopSidebarBridge';
 import { desktopConversationLayout } from './components/chrome/desktopConversationLayout';
 
 // Select before importing/mounting Agent lifecycle or workspace resources.
+const remote = window.__ASTRION_REMOTE_NAVIGATION__;
+if (remote) window.fetch = remoteFetch(window.fetch.bind(window), new URL(remote.href).origin);
 restoreRemoteConversation();
 const root = /^\/chat(?:\/|$)/.test(browserLocation.pathname)
   ? defineAsyncComponent(() => import('./components/chat-mode/ChatShell.vue'))

@@ -117,6 +117,8 @@ export default {
 
   // ── 对话：加载（conversation/load.ts） ──
   loadConversationFailedTitle: '加载对话失败',
+  invalidResponse: '服务器未返回有效的 JSON 数据（HTTP {status}）。',
+  invalidRemotePart: '远程响应不完整，请重新加载对话。',
   loadConversationErrorTitle: '加载对话异常',
 
   // ── 版本控制（versioning.ts） ──

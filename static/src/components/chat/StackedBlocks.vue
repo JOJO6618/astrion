@@ -103,7 +103,7 @@
             </div>
             <div class="collapsible-content" :style="contentStyle(blockKey(action, idx))">
               <div class="content-inner">
-                <div v-html="renderToolResult(action)"></div>
+                <div v-html="renderToolResult(action, idx)"></div>
               </div>
             </div>
             <div v-if="isToolProcessing(action)" class="progress-indicator"></div>
@@ -171,12 +171,13 @@ const thinkingTitle = (action: any): string => {
   return action?.streaming ? t('chat.thinkingRunning') : t('chat.thinking');
 };
 
-const renderToolResult = (action: any) => {
+const renderToolResult = (action: any, idx: number) => {
   return renderEnhancedToolResult(
     action,
     props.formatSearchTopic,
     props.formatSearchTime,
-    props.formatSearchDomains
+    props.formatSearchDomains,
+    isExpanded(action, idx) || !!props.collapsingBlocks?.has(blockKey(action, idx))
   );
 };
 

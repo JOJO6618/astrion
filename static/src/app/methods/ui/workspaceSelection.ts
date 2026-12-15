@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { responseJson } from '@/utils/remoteResponse';
 import { workspaceScopedFetch as fetch } from '../workspaceRequestScope';
 import { useConversationTabsStore } from '../../../stores/conversationTabs';
 
@@ -30,7 +31,7 @@ export function selectWorkspaceIdentity(host, workspaceId, owns) {
         method: 'POST',
         headers: { 'X-Astrion-Workspace-Id': workspaceId }
       });
-      const result = await response.json();
+      const result = await responseJson(response);
       if (!response.ok || !result.success)
         throw new Error(result.error || 'Workspace selection failed');
       current.selected = String(result.data?.current_workspace_id || workspaceId);
