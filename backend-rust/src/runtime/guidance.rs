@@ -475,6 +475,7 @@ impl Consumed {
         for message in self.durable {
             let metadata = &message["metadata"];
             if metadata["source"] == "ultra_mode" || super::asta::personalization::is_notice(&message) { continue; }
+            if super::asta::time_notice::is_notice(&message) { continue; }
             let mut event = metadata.as_object().expect("guidance metadata").clone();
             event.insert("metadata".into(), metadata.clone());
             for key in ["message_id", "content"] {
@@ -538,6 +539,11 @@ pub(super) fn consume(
             && let Some(notice) = personalization::notice(&mut preferences_baseline, input)?
         {
             durable.push(notice);
+        }
+        if task.asta && item["source"] == "asta_notice"
+            && let Some(time) = super::asta::time_notice::before(&user)
+        {
+            durable.push(time);
         }
         durable.extend(attachment_messages(&mut media, user, item, local_only)?);
         if let Some(selected) = item["ultra_selected"].as_bool()

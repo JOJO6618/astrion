@@ -342,3 +342,6 @@ async fn dream_stop_and_disable_do_not_replace_cancel_or_report_pause_as_failure
 
 #[path = "asta_handoff.rs"]
 mod asta_handoff;
+
+#[path = "../2026-12-13_Dream持续轮询/polling.rs"]
+mod polling;

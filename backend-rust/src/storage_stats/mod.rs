@@ -31,7 +31,7 @@ use self::{
 };
 
 const CACHE_FILE: &str = "storage_stats.json";
-const CACHE_VERSION: u32 = 1;
+const CACHE_VERSION: u32 = 2;
 const STATS: &str = "/api/storage-stats";
 const REFRESH: &str = "/api/storage-stats/refresh";
 const CLEAN_LOGS: &str = "/api/storage-stats/clean/logs";

@@ -6,7 +6,11 @@ import type { UsageBreakdown, UsageSource } from './types';
 
 defineOptions({ name: 'UsageComposition' });
 
-const props = defineProps<{ breakdown: UsageBreakdown; sources: UsageSource[]; showSources: boolean }>();
+const props = defineProps<{
+  breakdown: UsageBreakdown;
+  sources: UsageSource[];
+  showSources: boolean;
+}>();
 
 interface Part {
   key: string;
@@ -16,8 +20,14 @@ interface Part {
 }
 
 const SERIES = ['--series-1', '--series-2', '--series-3', '--series-4'];
+const assistantColors = new Map([
+  ['asta', '--stats-asta'],
+  ['dream', '--stats-dream']
+]);
 
 const KIND_LABELS: Record<string, string> = {
+  asta: 'usageStats.asta',
+  dream: 'usageStats.dream',
   main: 'usageStats.kindMain',
   sub_agent: 'usageStats.kindSub',
   thinking_summary: 'usageStats.kindThinking',
@@ -27,9 +37,16 @@ const KIND_LABELS: Record<string, string> = {
 /** 超过分类色数量的部分合并为「其它」，避免颜色重复让人误读 */
 function toParts(entries: [string, string, number][]): Part[] {
   const sorted = entries.filter((entry) => entry[2] > 0).sort((a, b) => b[2] - a[2]);
-  const head = sorted.slice(0, SERIES.length - 1);
-  const rest = sorted.slice(SERIES.length - 1);
-  const parts = head.map(([key, label, value], index) => ({ key, label, value, color: SERIES[index] }));
+  // Preserve both assistants even when many workspaces outrank them.
+  const regular = sorted.filter(([key]) => !assistantColors.has(key));
+  const head = regular.slice(0, SERIES.length - 1);
+  const rest = regular.slice(SERIES.length - 1);
+  const parts = head.map(([key, label, value], index) => ({
+    key,
+    label,
+    value,
+    color: SERIES[index]
+  }));
   if (rest.length === 1) {
     const [key, label, value] = rest[0];
     parts.push({ key, label, value, color: SERIES[SERIES.length - 1] });
@@ -41,16 +58,25 @@ function toParts(entries: [string, string, number][]): Part[] {
       color: SERIES[SERIES.length - 1]
     });
   }
+  for (const [key, label, value] of sorted) {
+    const color = assistantColors.get(key);
+    if (color) parts.push({ key, label, value, color });
+  }
   return parts;
 }
 
 const rows = computed(() => {
   const kinds = Object.entries(props.breakdown.kinds).map(
-    ([key, value]) => [key, KIND_LABELS[key] ? t(KIND_LABELS[key]) : key, value] as [string, string, number]
+    ([key, value]) =>
+      [key, KIND_LABELS[key] ? t(KIND_LABELS[key]) : key, value] as [string, string, number]
   );
   const modes = Object.entries(props.breakdown.modes).map(
     ([key, value]) =>
-      [key, t(key === 'chat' ? 'usageStats.modeChat' : 'usageStats.modeAgent'), value] as [string, string, number]
+      [key, t(key === 'chat' ? 'usageStats.modeChat' : 'usageStats.modeAgent'), value] as [
+        string,
+        string,
+        number
+      ]
   );
   const result = [
     { title: t('usageStats.compByActor'), parts: toParts(kinds) },
@@ -68,7 +94,10 @@ const rows = computed(() => {
     );
     result.push({ title: t('usageStats.compBySource'), parts: toParts(sources) });
   }
-  return result.map((row) => ({ ...row, total: row.parts.reduce((sum, part) => sum + part.value, 0) }));
+  return result.map((row) => ({
+    ...row,
+    total: row.parts.reduce((sum, part) => sum + part.value, 0)
+  }));
 });
 </script>
 
@@ -83,7 +112,10 @@ const rows = computed(() => {
         <i
           v-for="part in row.parts"
           :key="part.key"
-          :style="{ width: `${(part.value / Math.max(1, row.total)) * 100}%`, background: `var(${part.color})` }"
+          :style="{
+            width: `${(part.value / Math.max(1, row.total)) * 100}%`,
+            background: `var(${part.color})`
+          }"
         ></i>
       </div>
       <div class="usage-keys">

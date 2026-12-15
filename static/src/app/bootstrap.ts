@@ -13,7 +13,8 @@ import {
 } from '../utils/showHtmlFullscreen';
 import { isAbsoluteHostFilePath, openWorkspaceFileResult } from '../utils/openExternal';
 import { useConversationStore } from '@/stores/conversation';
-import { withWorkspaceScope } from './methods/workspaceRequestScope';
+import { withWorkspaceScope, fileRequestUrl } from './methods/workspaceRequestScope';
+import { nodeFileReference } from '@/utils/fileOrigin';
 
 let showImageRenderSeq = 0;
 let allowWorkspaceContent = true;
@@ -196,11 +197,7 @@ function normalizeShowImageSrc(src: string) {
     trimmed = trimmed.slice(2);
   }
   if (!trimmed) return '';
-  if (trimmed.startsWith('/')) {
-    // host 模式保留绝对路径语义（如 /Users/xxx/img.png），后端全放行
-    return withWorkspaceScope(`/api/file/content?path=${encodeURIComponent(trimmed)}`);
-  }
-  return withWorkspaceScope(`/api/file/content?path=${encodeURIComponent(trimmed)}`);
+  return fileRequestUrl('/api/file/content', trimmed);
 }
 
 function parsePixelSize(raw: string | null, fallback: number) {
@@ -602,7 +599,7 @@ function renderShowImages(root: ParentNode | null = document) {
     }
 
     const rawSrc = node.getAttribute('src') || '';
-    const mappedSrc = normalizeShowImageSrc(rawSrc);
+    const mappedSrc = normalizeShowImageSrc(nodeFileReference(node, rawSrc));
     if (!mappedSrc) {
       // 不再静默吞掉：渲染可见错误占位，方便定位路径问题
       const figure = document.createElement('figure');
@@ -1452,7 +1449,7 @@ const showFileAppMap = new WeakMap<Element, any>();
  * 只读取 path 属性，预览内容直接在卡片内部展开。
  */
 function renderShowFileCard(node: Element) {
-  const path = (node.getAttribute('path') || '').trim().replace(/^\/+/, '');
+  const path = nodeFileReference(node, node.getAttribute('path') || '');
 
   if (!path) {
     node.replaceChildren(document.createTextNode(t('appCore.showFileMissingPath')));
@@ -1498,11 +1495,12 @@ function bindDownloadLinks(root: ParentNode) {
     link.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const path = link.getAttribute('data-path') || '';
+      const path = nodeFileReference(link, link.getAttribute('data-path') || '');
       if (!path || !allowWorkspaceContent) return;
-      const conversationId = isAbsoluteHostFilePath(path)
-        ? useConversationStore().currentConversationId
-        : undefined;
+      const conversationId =
+        isAbsoluteHostFilePath(path) || path.startsWith('@worktree/x')
+          ? useConversationStore().currentConversationId
+          : undefined;
       void openWorkspaceFileResult(path, conversationId).then((result) => {
         if (result.ok) return;
         useUiStore().pushToast({

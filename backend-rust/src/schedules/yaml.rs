@@ -51,6 +51,9 @@ pub(super) fn dump(value: &Value) -> Result<String> {
     let mut result = String::new();
     if fields.contains_key("executor") {
         let mut personal = fields.clone();
+        if let Some(child) = personal.get_mut("sub_agent").and_then(Value::as_object_mut) {
+            child.entry("reuse_policy").or_insert_with(|| Value::from("reuse"));
+        }
         for field in ["target", "configuration", "goal", "notifications"] {
             personal.remove(field);
         }

@@ -33,6 +33,8 @@ export default {
   appearance: '名字和形象', name: '助手名字', material: '材质', palette: '配色',
   plush: '毛绒', fabric: '布料', clay: '软陶', gloss: '亮面', apricot: '杏橘', cream: '奶油', lilac: '雾紫', mint: '薄荷', sky: '天蓝', ink: '墨',
   blush: '腮红', seams: '缝线', customize: '自定义', editAvatar: '编辑我的名字和形象',
+  freePokes: '随便戳',
+  freePokesDesc: '开启后，戳形象只播放动画，不会通知 Asta。',
   save: '保存', cancel: '取消', model: '主模型', inherit: '使用全局默认模型',
   notifications: '系统通知', notificationsDesc: 'Asta 需要联系你时发送系统通知。',
   notificationPermission: '系统通知权限',

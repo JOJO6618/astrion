@@ -85,7 +85,7 @@ import PdfPreview from './PdfPreview.vue';
 import { t } from '@/locales';
 import { useUiStore } from '@/stores/ui';
 import { downloadWorkspaceFile } from '@/utils/downloadFile';
-import { withWorkspaceScope } from '@/app/methods/workspaceRequestScope';
+import { fileRequestUrl } from '@/app/methods/workspaceRequestScope';
 
 // 文本类文件内容缓存，避免父组件反复重建卡片时重复 fetch 导致闪烁
 const SHOW_FILE_CONTENT_CACHE = new Map<string, { content: string; ts: number }>();
@@ -261,7 +261,7 @@ function inferShowFileType(path: string): string {
 }
 
 function buildContentUrl() {
-  return withWorkspaceScope(`/api/file/content?path=${encodeURIComponent(props.path)}`);
+  return fileRequestUrl('/api/file/content', props.path);
 }
 
 /**
@@ -333,7 +333,7 @@ async function loadContent() {
   error.value = '';
 
   // 文本类文件优先读缓存，避免重复 fetch 导致闪烁
-  if (!['image', 'pdf'].includes(fileType.value)) {
+  if (!props.path.startsWith('@worktree/') && !['image', 'pdf'].includes(fileType.value)) {
     const cached = getCachedShowFileContent(props.path);
     if (cached !== null) {
       rawContent.value = cached;

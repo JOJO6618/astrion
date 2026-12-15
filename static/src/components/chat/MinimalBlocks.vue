@@ -88,6 +88,7 @@
                       @scroll="handleScroll(stepId(action, index), $event)"
                     >
                       <MarkdownRenderer
+                        :file-origin="action.fileOrigin"
                         :content="action.content || ''"
                         :is-streaming="!!action.streaming"
                         thinking
@@ -130,6 +131,7 @@
         />
         <div v-else class="text-content" :class="{ 'streaming-text': group.streaming }">
           <MarkdownRenderer
+            :file-origin="group.fileOrigin"
             :content="group.content || ''"
             :is-streaming="group.streaming"
             :citations="citations"
@@ -194,6 +196,7 @@ interface Action {
   blockId?: string;
   toolBatchId?: string;
   responseMessageId?: string;
+  fileOrigin?: string;
   thinkingSummary?: string;
   thinkingSummaryRevision?: number;
   tool?: {
@@ -216,6 +219,7 @@ interface BlockGroup {
   content?: string;
   streaming?: boolean;
   responseMessageId?: string;
+  fileOrigin?: string;
 }
 
 const props = defineProps<{
@@ -402,6 +406,7 @@ const blockGroups = computed(() => {
           id: action.id || `text-${idx}`,
           content: action.content,
           streaming: action.streaming,
+          fileOrigin: action.fileOrigin,
           responseMessageId: action.responseMessageId
         });
       } else {

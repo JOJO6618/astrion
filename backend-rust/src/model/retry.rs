@@ -43,24 +43,45 @@ impl Attempt {
         GoalFailure::provider_delay(error).unwrap_or(RETRY_DELAY)
     }
 
+    fn retry_delay(&self, error: &str) -> Duration {
+        // Only reqwest's pre-send connect classification is eligible. Never replay
+        // a possibly sent POST early, even if its error text mentions a connection.
+        if error.starts_with("request_error: connect:") && GoalFailure::provider_delay(error).is_none() {
+            return match self.number {
+                1 => Duration::from_millis(500),
+                2 => Duration::from_secs(1),
+                3 => Duration::from_secs(2),
+                4 => Duration::from_secs(4),
+                5 => Duration::from_secs(8),
+                _ => RETRY_DELAY,
+            };
+        }
+        Self::delay_for(error)
+    }
+
+    fn delay_seconds(&self) -> Value {
+        if self.delay.subsec_nanos() == 0 { json!(self.delay.as_secs()) }
+        else { json!(self.delay.as_secs_f64()) }
+    }
+
     pub(crate) fn start_event(&self) -> Value {
         json!({"attempt":self.number,"max_attempts":self.limit})
     }
 
     pub(crate) fn error_event(&self, error: &str) -> Value {
-        json!({"message":error,"retry":true,"fatal":false,"retry_in":self.delay.as_secs(),
+        json!({"message":error,"retry":true,"fatal":false,"retry_in":self.delay_seconds(),
             "attempt":self.number,"max_attempts":self.limit})
     }
 
     pub(crate) fn reset_event(&self) -> Value {
         json!({"reason":"discarded_attempt","attempt":self.number + 1,
-            "max_attempts":self.limit,"retry_in":self.delay.as_secs()})
+            "max_attempts":self.limit,"retry_in":self.delay_seconds()})
     }
 
     pub(crate) async fn wait(&self) { tokio::time::sleep(self.delay).await; }
 
     pub(crate) async fn wait_after(&self, error: &str) {
-        tokio::time::sleep(Self::delay_for(error)).await;
+        tokio::time::sleep(self.retry_delay(error)).await;
     }
 
     pub(crate) fn retry_summary(&self, error: &str) -> bool {
@@ -125,7 +146,7 @@ impl TurnRetries {
         } else if empty_output(error) {
             (&mut self.empty, 1, Duration::ZERO)
         } else if GoalFailure::from_message(error).reason() == "retryable" {
-            (&mut self.transport, MAX_ATTEMPTS - 1, Attempt::delay_for(error))
+            (&mut self.transport, MAX_ATTEMPTS - 1, attempt.retry_delay(error))
         } else { return None; };
         if *count >= retries { return None; }
         let limit = attempt.number + retries - *count;

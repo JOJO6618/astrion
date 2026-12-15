@@ -68,6 +68,7 @@ const executors = computed(() => [
   option('asta', 'executorAsta'),
   option('sub_agent', 'executorChild')
 ]);
+const reusePolicies = computed(() => [option('reuse', 'reuseChild'), option('new', 'newChild')]);
 const childPermissions = computed(() => [
   option('workspace_readonly', 'perm_readonly'),
   option('workspace_write', 'childReadWrite')
@@ -182,9 +183,16 @@ function setExecutor(executor: string) {
       draft.sub_agent ??= {
         workspace_id: '',
         access_level: 'workspace_readonly',
+        reuse_policy: 'reuse',
         browser_enabled: false
       };
     }
+  });
+}
+function setReusePolicy(policy: string) {
+  if (policy !== 'reuse' && policy !== 'new') return;
+  props.edit((draft) => {
+    if (draft.sub_agent) draft.sub_agent.reuse_policy = policy;
   });
 }
 function setChildPermission(permission: string) {
@@ -484,6 +492,15 @@ function setGoalLimit(key: 'max_turns' | 'max_tokens', text: string) {
           />
         </div>
         <div class="sch-field">
+          <span class="sch-field-label">{{ t('schedules.reusePolicy') }}</span>
+          <UiSelect
+            :model-value="subAgent.reuse_policy ?? 'reuse'"
+            :options="reusePolicies"
+            :label="t('schedules.reusePolicy')"
+            @update:model-value="setReusePolicy"
+          />
+        </div>
+        <div class="sch-field">
           <span class="sch-field-label">{{ t('schedules.childAccess') }}</span>
           <UiSelect
             :model-value="subAgent.access_level"
@@ -761,7 +778,8 @@ function setGoalLimit(key: 'max_turns' | 'max_tokens', text: string) {
       :aria-expanded="advancedOpen"
       @click="emit('toggle-advanced')"
     >
-      <span>{{ t('schedules.advanced') }}</span><ScheduleIcon name="chevron-down" />
+      <span>{{ t('schedules.advanced') }}</span
+      ><ScheduleIcon name="chevron-down" />
     </button>
     <div v-if="advancedOpen" class="sch-advanced-fields">
       <div class="sch-field-grid">

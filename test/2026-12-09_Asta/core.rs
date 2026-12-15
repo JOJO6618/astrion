@@ -159,3 +159,5 @@ mod personalization;
 
 #[path = "../2026-12-10_Asta戳形象/avatar_poke.rs"]
 mod avatar_poke;
+#[path = "../2026-12-14_Asta随便戳/avatar_poke_settings.rs"]
+mod avatar_poke_settings;

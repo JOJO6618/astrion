@@ -5,9 +5,11 @@ export default {
   // ── 范围筛选 ──
   sourceAria: '统计范围',
   sourceTitle: '统计范围',
-  sourceDesc: '选择要统计的工作区或 Chat',
+  sourceDesc: '选择工作区、Chat、Asta 或 Dream',
   updatedTitle: '数据更新',
-  allSources: '全部工作区',
+  allSources: '全部来源',
+  asta: 'Asta',
+  dream: 'Dream',
   chatSource: 'Chat 对话',
   unassignedSource: '其它对话',
   // ── 状态 ──
@@ -86,7 +88,7 @@ export default {
   compTitle: '构成',
   compByActor: '按执行者',
   compByMode: '按模式',
-  compBySource: '按工作区',
+  compBySource: '按来源',
   kindMain: '主智能体',
   kindSub: '子智能体',
   kindThinking: '思考摘要',

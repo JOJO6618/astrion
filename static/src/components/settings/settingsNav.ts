@@ -122,6 +122,7 @@ const entries = (section: SettingsSection, list: Array<string | [string, string]
 const P = 'personalization.';
 
 const SEARCH_ENTRIES: SearchEntry[] = [
+  ...entries('asta', [['asta.freePokes', 'asta.freePokesDesc']]),
   ...entries('dream', ['dream.enabled', 'dream.nightlyTime', 'dream.groupModel', 'dream.summaryModel', 'dream.sources']),
   ...entries('model-pref', [
     `${P}defaultModelTitle`,
@@ -134,7 +135,8 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     `${P}codexModelsRowTitle`,
     `${P}codexUsageTitle`,
     `${P}codexResetsTitle`,
-    [`${P}codexProxyRowTitle`, `${P}codexProxyDesc`]
+    [`${P}codexProxyEnabled`, `${P}codexProxyDesc`],
+    [`${P}codexProxyRowTitle`, `${P}codexProxyAddressDesc`]
   ]),
   ...entries('personalization', [
     [`${P}preferencesTitle`, `${P}preferencesDesc`],

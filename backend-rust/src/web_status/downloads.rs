@@ -40,6 +40,14 @@ fn metadata(app: &App, scope: &Scope, headers: &HeaderMap) -> Result<Value> {
 
 fn locate(app: &App, meta: &Value, raw: &str) -> Result<(PathBuf, PathBuf)> {
     let root = &app.project_path;
+    if crate::worktree::file_origin::pinned(raw) {
+        let execution = if raw.starts_with("@worktree/x") {
+            Worktree::new(root).and_then(|tree| tree.execution_root(meta)).ok()
+        } else { None };
+        let target = crate::worktree::file_origin::resolve(root, execution.as_deref(), raw)
+            .ok_or(WebError::invalid("原工作树不可用或已无访问权限"))?;
+        return Ok((target.root, target.file));
+    }
     if let Some(mapped) = meta["conversation_transfer"]["paths"][raw].as_str()
         && mapped.starts_with(".astrion/conversation_assets/")
         && crate::conversation_transfer::assets::components(mapped).is_ok()

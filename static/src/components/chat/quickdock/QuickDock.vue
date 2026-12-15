@@ -76,6 +76,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { t } from '@/locales';
+import { displayFilePath } from '@/utils/fileOrigin';
+import { fileConversation, fileRequestUrl } from '@/app/methods/workspaceRequestScope';
 import { downloadWorkspaceFile } from '@/utils/downloadFile';
 import { scrollToSubAgentCard } from './navigation';
 import { canAutoExpandQuickDock } from './autoExpansion';
@@ -438,7 +440,8 @@ async function revealInManager() {
   const path = m.key;
   quickDock.closeMenu();
   try {
-    const resp = await fetch(`/api/project/file-open-apps?path=${encodeURIComponent(path)}`);
+    const conversation = fileConversation(path);
+    const resp = await fetch(fileRequestUrl('/api/project/file-open-apps', path));
     const payload = await resp.json().catch(() => ({}));
     if (!resp.ok || !payload?.success) {
       throw new Error(payload?.error || t('quickdock.revealDetectAppsFailed'));
@@ -447,10 +450,11 @@ async function revealInManager() {
     if (!apps.length) {
       throw new Error(t('quickdock.revealNoAppsFound'));
     }
+    if (conversation !== fileConversation(path)) return;
     const openResp = await fetch('/api/project/open-file-with-app', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, app_id: apps[0].id })
+      body: JSON.stringify({ path, app_id: apps[0].id, conversation_id: conversation })
     });
     const openPayload = await openResp.json().catch(() => ({}));
     if (!openResp.ok || !openPayload?.success) {
@@ -475,7 +479,7 @@ async function copyPath() {
     uiStore.pushToast({ message, type, duration: 2000 });
   if (navigator.clipboard?.writeText) {
     try {
-      await navigator.clipboard.writeText(path);
+      await navigator.clipboard.writeText(displayFilePath(path));
       toast(t('quickdock.copiedRelativePath'), 'success');
       return;
     } catch {
@@ -483,7 +487,7 @@ async function copyPath() {
     }
   }
   const ta = document.createElement('textarea');
-  ta.value = path;
+  ta.value = displayFilePath(path);
   ta.style.position = 'fixed';
   ta.style.opacity = '0';
   document.body.appendChild(ta);

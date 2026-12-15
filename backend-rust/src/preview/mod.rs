@@ -309,6 +309,7 @@ impl Context {
 }
 
 struct FileScope {
+    data: PathBuf,
     workspace: PathBuf,
     execution: Option<PathBuf>,
     primary: Option<ReadFile>,
@@ -318,6 +319,7 @@ struct FileScope {
 impl FileScope {
     fn open(workspace: &Path, execution: Option<&Path>, data: &Path) -> Self {
         Self {
+            data: data.to_owned(),
             workspace: workspace.to_owned(),
             execution: execution.map(Path::to_owned),
             primary: ReadFile::open(workspace, data).ok(),
@@ -347,6 +349,7 @@ impl FileScope {
 
     fn exists(&self, path: &str) -> bool {
         let path = path.trim();
+        if crate::worktree::file_origin::pinned(path) { return true; }
         let Some((root, _)) = self.resolve(path) else {
             return false;
         };
@@ -358,6 +361,12 @@ impl FileScope {
 
     fn read(&self, path: &str) -> Result<Vec<u8>, String> {
         let path = path.trim();
+        if crate::worktree::file_origin::pinned(path) {
+            let target = crate::worktree::file_origin::resolve(&self.workspace, self.execution.as_deref(), path)
+                .ok_or_else(|| "原工作树不可用或已无访问权限".to_owned())?;
+            let reader = ReadFile::open(&target.root, &self.data).map_err(|error| error.to_string())?;
+            return reader.read_bytes(target.file.to_str().ok_or("Invalid path")?);
+        }
         let (_, files) = self
             .resolve(path)
             .ok_or_else(|| "File is unavailable".to_owned())?;

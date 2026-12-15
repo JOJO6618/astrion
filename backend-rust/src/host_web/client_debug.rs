@@ -41,13 +41,13 @@ async fn receive(State(log):State<Arc<Mutex<Log>>>, peer:Option<Extension<Connec
             return Ok((StatusCode::TOO_MANY_REQUESTS,Json(json!({"ok":false,"error":"rate_limited","retry_after":wait}))).into_response());
         }
         hits.push_back(now);
-        append(&log.directory,value)?;
+        append(&log.directory,"goal_mode_debug.log",value)?;
         Ok(Json(json!({"ok":true})).into_response())
     }).await;
     result.ok().and_then(Result::ok).unwrap_or_else(||(StatusCode::SERVICE_UNAVAILABLE,Json(json!({"ok":false,"error":"Debug log unavailable"}))).into_response())
 }
 
-fn append(directory:&Path, value:Value) -> io::Result<()> {
+pub(crate) fn append(directory:&Path, filename:&str, value:Value) -> io::Result<()> {
     let serialized = serde_json::to_string(&value)?;
     let mut entry = if serialized.chars().count()>4000 {
         json!({"truncated":true,"raw_preview":serialized.chars().take(4000).collect::<String>()})
@@ -55,7 +55,6 @@ fn append(directory:&Path, value:Value) -> io::Result<()> {
     entry.as_object_mut().unwrap().entry("server_ts").or_insert_with(||json!(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64()));
     std::fs::create_dir_all(directory)?;
     let dir=Dir::open_ambient_dir(directory,ambient_authority())?;
-    let filename="goal_mode_debug.log";
     let mut options=OpenOptions::new();
     options.create(true).append(true).follow(FollowSymlinks::No);
     #[cfg(unix)] {

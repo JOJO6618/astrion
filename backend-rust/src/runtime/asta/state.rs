@@ -14,6 +14,7 @@ pub(super) struct Settings {
     pub name: String,
     pub model: String,
     pub notifications: bool,
+    pub free_pokes: bool,
     pub idle_compression_tokens: u64,
     pub hard_compression_tokens: u64,
     pub appearance: Appearance,
@@ -24,7 +25,7 @@ pub(super) struct Settings {
     pub schema: u32,
 }
 impl Default for Settings {
-    fn default() -> Self { Self { enabled:false,name:DEFAULT_NAME.into(),model:String::new(),notifications:true,
+    fn default() -> Self { Self { enabled:false,name:DEFAULT_NAME.into(),model:String::new(),notifications:true,free_pokes:false,
         idle_compression_tokens:150_000,hard_compression_tokens:400_000,appearance:Appearance::default(),
         sub_agent_model_low:String::new(),sub_agent_model_medium:String::new(),sub_agent_model_high:String::new(),schema:1 } }
 }

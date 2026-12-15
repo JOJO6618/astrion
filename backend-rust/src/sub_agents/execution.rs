@@ -250,10 +250,16 @@ impl SubAgents {
                 record["rust_remote_workspace_id"] = json!(parent.workspace_id);
             }
             ChildScope::bind(object(&record)?, &parent.workspace_id, &parent.root, self.registry.data_dir())?;
-            queue(&mut record, &user, deadline)?;
+            let input = queue(&mut record, &user, deadline)?;
+            if assistant && metadata["asta_schedule"].is_object() {
+                input["asta_plan_input"] = json!(true);
+            }
             let context = Context::new(&record, &prompt);
             doc["tasks"][&task_id] = record;
             sync_instance(&mut doc, &parent.conversation_id, &task_id)?;
+            if assistant && let Some(plan) = metadata["asta_schedule"]["schedule_id"].as_str() {
+                doc["states"][&parent.conversation_id]["plan_children"][plan] = json!(task_id);
+            }
             self.launch_with_context(&mut live, &mut doc, parent, &task_id, Some((context, model, dispatch)))?;
             let mut result = protocol::public_record(object(&doc["tasks"][&task_id])?);
             result["success"] = json!(true);
@@ -297,6 +303,7 @@ impl SubAgents {
         let Some(id)=find_name(&records,name)else{return Ok(());};
         let record=&records[id];
         if record.get("asta_owner")!=Some(&Value::Bool(true)) || record["asta_schedule"]["run_id"]!=run || record["status"]=="terminated" {return Ok(());}
+        if record["asta_schedule"]["result"].is_object() { return Ok(()); }
         let actual=assistant_parent(&doc["tasks"][id],parent)?;
         let _gate=self.execution.actor_gate.work(&actual,id)?;
         let row=&mut doc["tasks"][id];
@@ -324,11 +331,17 @@ impl SubAgents {
         if let Some(schedule)=schedule {
             if record["asta_owner"]!=true{return Err("Plan child is not owned by Asta".into());}
             if record["asta_schedule"]["run_id"]==schedule["run_id"] {return Ok(json!({"success":true,"duplicate":true}));}
-            if running(object(record)?){return Err("The plan child is still running".into());}
+            if running(object(record)?){return Err(super::PLAN_CHILD_BUSY.into());}
         }
         let _dispatch = self.check_resumable(&live, parent, id, record)?;
-        queue(record, text, budget)?;
-        if let Some(schedule)=schedule{record["asta_schedule"]=schedule.clone();}
+        let input = queue(record, text, budget)?;
+        if let Some(schedule) = schedule {
+            input["asta_plan_input"] = json!(true);
+            record["asta_schedule"] = schedule.clone();
+            if let Some(plan) = schedule["schedule_id"].as_str() {
+                doc["states"][&parent.conversation_id]["plan_children"][plan] = json!(id);
+            }
+        }
         self.registry.store(&doc).map_err(storage)?;
         self.launch_locked(&mut live, &mut doc, parent, id)?;
         Ok(json!({"success":true,"name":canonical_name,"message":"消息已接收；本轮结束后会自动通知。"}))
@@ -544,7 +557,12 @@ impl SubAgents {
         doc["tasks"][id]["model_key"]=json!(model.key());
         live.models.insert(id.into(),model.clone());
         let (timeout, checkpoints) = if resume_waiting { (None, Vec::new()) } else { consume_work(&mut doc["tasks"][id], &mut context, true)? };
-        if record["asta_owner"] == true { doc["tasks"][id]["waiting_for_slot"] = json!(true); }
+        if record["asta_owner"] == true {
+            // The registry owns this identity across restarts, compaction and follow-ups.
+            let plan_child = record["asta_schedule"].is_object();
+            context.document["asta_plan_child"] = json!(plan_child);
+            doc["tasks"][id]["waiting_for_slot"] = json!(!plan_child);
+        }
         sync_instance(doc, &parent.conversation_id, id)?;
         self.registry.store_consumed_work(doc, &mut context, parent, &checkpoints).map_err(storage)?;
         if let Some(model) = initial_model { live.models.insert(id.into(), model); }
@@ -577,7 +595,7 @@ impl SubAgents {
         Ok(lease)
     }
 
-    fn model(&self, live: &Live, id: &str, record: &Value) -> Result<ModelConfig, String> {
+    pub(super) fn model(&self, live: &Live, id: &str, record: &Value) -> Result<ModelConfig, String> {
         if let Some(model) = live.models.get(id) { return Ok(model.clone()); }
         let key = record["model_key"].as_str().ok_or("原模型不可用。")?;
         self.resolve_with_fallback(key, record["reasoning_effort"].as_str(),&self.preferences()?)
@@ -697,11 +715,17 @@ impl SubAgents {
             format!("{}，本轮已停止；保留上下文，可发送消息继续。", stop.tool_result())
         });
         let output = content.as_deref().or(stopped_output.as_deref()).map(|text| context.final_output(text));
+        // A normal follow-up keeps the instance exemption, but must neither
+        // overwrite the plan result nor produce another scheduled report.
+        let scheduled = record["asta_schedule"].is_object() && record["asta_plan_round"] != false;
+        if scheduled {
+            record["asta_schedule"]["result"] = json!({"end_reason":reason,"final_result":content});
+        }
         if let Some(text) = content.as_deref() {
             record["final_result"] = json!(text);
             if notify && !text.trim().is_empty() {
                 let schedule = &record["asta_schedule"];
-                let text = if schedule.is_object() {
+                let text = if scheduled {
                     let instruction = crate::schedules::asta_completion_notification_instruction(schedule);
                     format!("<asta_schedule schedule_id=\"{}\" run_id=\"{}\">\n{instruction}原始指令：\n{}\n\n执行报告：\n{text}\n</asta_schedule>",
                         schedule["schedule_id"].as_str().unwrap_or_default(),
@@ -710,7 +734,7 @@ impl SubAgents {
                 } else {
                     text.to_owned()
                 };
-                let report = message_id("msg");
+                let report = message_id(if scheduled { crate::runtime::asta::time_notice::PLAN_REPORT } else { "msg" });
                 remember_report(record, context.work_anchor(), &report);
                 push_notice(&mut doc, parent, notice(NoticeType::Output, &name, None, &report, text.trim()))?;
             }
@@ -778,6 +802,9 @@ pub(super) fn consume_work(record: &mut Value, context: &mut Context, new_round:
         let id = record["round_id"].as_u64().unwrap_or_default().saturating_add(1);
         let timeout = work.first().and_then(|entry| entry["timeout"].as_u64());
         record["round_id"] = json!(id);
+        if record["asta_schedule"].is_object() {
+            record["asta_plan_round"] = json!(work.iter().any(|input| input["asta_plan_input"] == true));
+        }
         record["timeout_seconds"] = json!(timeout);
         record["status"] = json!("running");
         record["end_reason"] = Value::Null;

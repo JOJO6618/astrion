@@ -15,7 +15,7 @@ async fn stale_registry_upgrades_once_and_freezes_exact_provider_price() {
     let path = fixture.path("modelsdev_cache.json");
     put(
         &path,
-        json!({"version":2, "fetched_at":"2000-01-01T00:00:00Z", "providers":{"openai":{"models":{"same":{"cost":{"input":93}}}}}}),
+        json!({"version":3, "fetched_at":Timestamp::now().to_string(), "providers":{"openai":{"models":{"same":{"cost":{"input":93}}}}}}),
     );
     put(
         &fixture.path("providers_catalog.json"),
@@ -41,7 +41,7 @@ async fn stale_registry_upgrades_once_and_freezes_exact_provider_price() {
     assert!(second.rates.cache_read.is_none());
     assert!(second.rates.output.is_none());
     let cache = read(&path);
-    assert_eq!(cache["version"], 3);
+    assert_eq!(cache["version"], 4);
     let fetched = cache["fetched_at"].as_str().unwrap();
     assert_eq!(fetched.len(), 20);
     assert_eq!(first.fetched_at.as_deref(), Some(fetched));
