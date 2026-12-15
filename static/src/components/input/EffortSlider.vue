@@ -35,6 +35,7 @@ const OVERSHOOT_RATIO = 0.05;
 const OVERSHOOT_MAX = 3;
 
 const trackRef = ref<HTMLElement | null>(null);
+const knobPositionRef = ref<HTMLElement | null>(null);
 const knobRef = ref<HTMLElement | null>(null);
 const fillRef = ref<HTMLElement | null>(null);
 const dotEls: (HTMLElement | null)[] = [];
@@ -113,7 +114,8 @@ const applyVisualX = (x: number) => {
   wrap?.position(trackWidth.value, x);
   const measured = trackWidth.value > EDGE * 2;
   const expr = measured ? `${x}px` : posPct(levelIndex.value);
-  if (knobRef.value) knobRef.value.style.transform = `translate(calc(${expr} - 50%), -50%)`;
+  if (knobPositionRef.value)
+    knobPositionRef.value.style.transform = `translate(calc(${expr} - 50%), -50%)`;
   if (fillRef.value) fillRef.value.style.clipPath = `inset(0 calc(100% - (${expr})) 0 0 round 9px)`;
   for (let i = 0; i < props.stops.length; i++) {
     const el = dotEls[i];
@@ -324,10 +326,12 @@ onBeforeUnmount(() => {
     <div class="effort-header">
       <div class="header-state header-idle">
         <span class="header-title">{{ $t('quickdock.effortTitle') }}</span>
-        <span class="header-value"
-          ><span v-if="ultraAvailable && ultraSelected" class="ultra-chip">Ultra</span
-          >{{ valueLabel }}</span
-        >
+        <span class="header-value">
+          <span v-if="ultraAvailable && ultraSelected" class="ultra-chip">{{
+            $t('quickdock.swarm')
+          }}</span>
+          {{ valueLabel }}
+        </span>
       </div>
       <div class="header-state header-drag" aria-hidden="true">
         <span>{{ $t('quickdock.effortMoreEfficient') }}</span>
@@ -345,7 +349,7 @@ onBeforeUnmount(() => {
         :aria-valuemin="0"
         :aria-valuemax="stops.length - 1"
         :aria-valuenow="activeLevel"
-        :aria-valuetext="ultraSelected ? `Ultra · ${valueLabel}` : valueLabel"
+        :aria-valuetext="ultraSelected ? `${$t('quickdock.swarm')} · ${valueLabel}` : valueLabel"
         :aria-description="ultraAvailable ? hint : undefined"
         :aria-disabled="(disabled && !ultraAvailable) || undefined"
         @pointerdown="onPointerDown"
@@ -376,7 +380,9 @@ onBeforeUnmount(() => {
           :stop="stops[activeLevel]"
           :width="trackWidth"
         />
-        <div ref="knobRef" class="knob"></div>
+        <div ref="knobPositionRef" class="knob-position">
+          <div ref="knobRef" class="knob"></div>
+        </div>
       </div>
       <div class="level-labels" aria-hidden="true">
         <span v-if="ultraAvailable && dragging && axis !== 'x'" class="ultra-hint">{{ hint }}</span>
@@ -602,19 +608,22 @@ onBeforeUnmount(() => {
   background: var(--effort-dot-covered);
 }
 
-/* 圆钮：left 恒 0，水平位置由 JS 写 transform */
-.knob {
+/* 外层负责轨道定位，内层绕圆心回弹，避免 scale 同时缩放横向位移。 */
+.knob-position {
   position: absolute;
   left: 0;
   top: 50%;
   z-index: 2;
+  transform: translate(-50%, -50%);
+}
+
+.knob {
   width: 22px;
   height: 22px;
   border-radius: 50%;
   background: var(--effort-knob-bg);
   border: 1px solid var(--border-default);
   box-shadow: 0 1px 3px var(--effort-knob-shadow);
-  transform: translate(-50%, -50%);
   cursor: grab;
 }
 

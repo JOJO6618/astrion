@@ -141,11 +141,12 @@ export const computed = {
     return !!useModelStore().currentModel?.supportsChatgptFastMode;
   },
   headerEffortLabel() {
-    if (!this.showEffortSlider) return this.ultraSelected ? 'Ultra' : '';
+    const mode = this.ultraSelected ? t('quickdock.swarm') : '';
+    if (!this.showEffortSlider) return mode;
     const effort = String(this.reasoningEffort || 'default')
       .trim()
       .toLowerCase();
-    return this.ultraSelected ? `${effort} · Ultra` : effort;
+    return mode ? `${effort} · ${mode}` : effort;
   },
   currentModelLabel() {
     const modelStore = useModelStore();

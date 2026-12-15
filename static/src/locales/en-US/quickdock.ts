@@ -77,10 +77,11 @@ export default {
   workflowEndRow: 'Complete',
 
   // —— Effort slider ——
-  ultraPullEnter: 'Pull down to enter Ultra',
-  ultraReleaseEnter: 'Release to enter Ultra',
-  ultraPullExit: 'Pull down to exit Ultra',
-  ultraReleaseExit: 'Release to exit Ultra',
+  swarm: 'Swarm',
+  ultraPullEnter: 'Pull down to enter Swarm',
+  ultraReleaseEnter: 'Release to Swarm',
+  ultraPullExit: 'Pull down to exit Swarm',
+  ultraReleaseExit: 'Release to exit Swarm',
   effortTitle: 'Reasoning effort',
   effortDefault: 'Default',
   effortNone: 'None',

@@ -67,7 +67,23 @@ async function check(reducedMotion) {
   await pull(35);
   await pull(65, true);
   assert.equal(await page.evaluate(() => window.fixture.toggles), 0);
+  // Sample the rendered center, since independent CSS scale can move a translated knob
+  // even when the effort, transform string and fill endpoint all stay unchanged.
+  const knob = track.locator('.knob');
+  const initial = await knob.boundingBox();
+  const center = initial.x + initial.width / 2;
+  const measureDrift = () => knob.evaluate(async (element, expected) => {
+    let drift = 0;
+    const start = performance.now();
+    do {
+      await new Promise(requestAnimationFrame);
+      const rect = element.getBoundingClientRect();
+      drift = Math.max(drift, Math.abs(rect.left + rect.width / 2 - expected));
+    } while (performance.now() - start < 900);
+    return drift;
+  }, center);
   await pull(60);
+  const enterDrift = await measureDrift();
   await page.waitForFunction(() =>
     document.querySelector('.s-rim')?.style.strokeDasharray.startsWith('50')
   );
@@ -83,6 +99,9 @@ async function check(reducedMotion) {
     window.fixture.locked = true;
   });
   await pull(62);
+  const exitDrift = await measureDrift();
+  console.log(`${reducedMotion} horizontal drift (px): enter=${enterDrift}, exit=${exitDrift}`);
+  assert.ok(enterDrift < 0.1 && exitDrift < 0.1, 'Vertical release moved the knob sideways');
   await page.waitForFunction(() => document.querySelector('.s-rim')?.style.opacity === '0');
   assert.deepEqual(await page.evaluate(() => [window.fixture.selected, window.fixture.changes]), [
     false,

@@ -2,7 +2,7 @@ use super::{Runtime, RuntimeError};
 use serde_json::{Value, json};
 
 pub(super) const ENABLED: &str = include_str!("../../../prompts/main_agent/dynamic/ultra.txt");
-const EXIT: &str = "Ultra 模式已退出。从本条用户消息起，恢复本对话的常规协作规则。";
+const EXIT: &str = "Swarm 模式已退出。从本条用户消息起，恢复本对话的常规协作规则。";
 
 pub(super) fn selection(payload: &Value) -> Result<Option<bool>, RuntimeError> {
     payload
