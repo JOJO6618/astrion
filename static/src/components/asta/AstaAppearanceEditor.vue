@@ -85,7 +85,7 @@ async function save() {
 <style scoped>
 .asta-editor { display:grid; gap:12px; }
 .asta-editor-preview { display:flex; justify-content:center; }
-.asta-editor-preview :deep(.asta-actor) {
+.asta-editor-preview :deep(.asta-actor-frame) {
   width:min(100%, clamp(75px, calc((85dvh - 344px) * 1.558), 312px));
   height:auto;
   aspect-ratio:156 / 100.1;
@@ -104,13 +104,13 @@ async function save() {
 
 @media (max-height:460px) {
   .asta-editor { grid-template-columns:64px minmax(0, 1fr); align-items:center; }
-  .asta-editor-preview :deep(.asta-actor) { width:100%; height:auto; }
+  .asta-editor-preview :deep(.asta-actor-frame) { width:100%; height:auto; }
   .asta-editor-options,.ui-dialog-error { grid-column:1 / -1; }
 }
 
 @media (max-height:390px) and (min-width:480px) {
   .asta-editor { grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr); gap:8px 16px; }
-  .asta-editor-preview :deep(.asta-actor) { width:64px; }
+  .asta-editor-preview :deep(.asta-actor-frame) { width:64px; }
   .asta-editor-options { grid-area:1 / 2 / span 2; }
 }
 </style>

@@ -129,10 +129,13 @@ export const useAstaStore = defineStore('asta', {
       this.loading = true; const generation = this.generation;
       const request = (async () => {
         try {
-          const snapshot = await astaApi<AstaSnapshot>();
+          const snapshot = await astaApi<AstaSnapshot>('', { signal: AbortSignal.timeout(10_000) });
           if (generation !== this.generation || this.saving) return false;
           this.applySnapshot(snapshot); this.error = ''; return true;
-        } catch (error) { if (generation === this.generation) this.error = (error as Error).message; return false; }
+        } catch (error) {
+          if (generation === this.generation) this.error = (error as Error).name === 'TimeoutError' ? t('asta.connectionTimeout') : (error as Error).message;
+          return false;
+        }
         finally { this.loading = false; loads.delete(this); }
       })();
       loads.set(this, request); return request;

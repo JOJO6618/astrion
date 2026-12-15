@@ -1,83 +1,28 @@
 // @ts-nocheck
-import { ASTA_POSES } from "./poses";
-import { ASTA_SHADERS } from "./shaders";
+import { ASTA_POSES } from './poses';
+import { createProgramCache } from './programs';
+import type { ActorAppearance, ActorFrame } from './protocol';
 // Renderer adapted from the Asta concept demo. poses.js and shaders.js are its original sources.
-export function createActor(glCanvas: HTMLCanvasElement) {
+export function createActorRenderer(glCanvas: OffscreenCanvas) {
   'use strict';
-
-  const { VS, FS } = ASTA_SHADERS;
-  const { I, PALETTES, STATES, STATE_FN, blendPose, clamp, easeInOut, hexToLin, pokeEyeFold, pokeOverlay } =
+  const { I, PALETTES, STATE_FN, blendPose, clamp, easeInOut, hexToLin, pokeEyeFold, pokeOverlay } =
     ASTA_POSES;
   const gl = glCanvas.getContext('webgl2', {
     alpha: true,
     premultipliedAlpha: true,
     antialias: false,
     depth: false,
-    stencil: false
+    stencil: false,
+    failIfMajorPerformanceCaveat: true
   });
-  const instances = [];
-  const pointer = { x: 0, y: 0, active: false };
-  let renderScale = 1;
-  if (!gl) {
-    glCanvas.hidden = true;
-    return null;
-  }
-  function compile(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      const log = gl.getShaderInfoLog(s);
-      console.error(log);
-      throw new Error('shader compile failed: ' + log);
-    }
-    return s;
-  }
-  const prog = gl.createProgram();
-  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
-  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
-  gl.bindAttribLocation(prog, 0, 'aPos');
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-  gl.useProgram(prog);
+  if (!gl) throw new Error('Asta WebGL2 unavailable');
+  const drawWithProp = createProgramCache(gl);
   const vbo = gl.createBuffer();
+  if (!vbo) throw new Error('Asta could not allocate vertex buffer');
   gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-  const U = {};
-  [
-    'uView',
-    'uCamPos',
-    'uCamFwd',
-    'uCamRight',
-    'uCamUp',
-    'uTanHalf',
-    'uPxPerUnit',
-    'uBodyRot',
-    'uBodyPos',
-    'uBodyScl',
-    'uMini',
-    'uMiniK',
-    'uMiniFace',
-    'uGly',
-    'uFace',
-    'uProp',
-    'uP',
-    'uMat',
-    'uBodyCol',
-    'uEyeCol',
-    'uBlushCol',
-    'uAccCol',
-    'uBgCol',
-    'uShadow',
-    'uFloorY',
-    'uFlash',
-    'uSeam'
-  ].forEach((n) => {
-    U[n] = gl.getUniformLocation(prog, n);
-  });
 
   function bodyRot(pitch, yaw, roll) {
     const cx = Math.cos(pitch),
@@ -104,30 +49,23 @@ export function createActor(glCanvas: HTMLCanvasElement) {
     a[0] * b[1] - a[1] * b[0]
   ];
 
-  const settings = { mat: 0, pal: 0, blush: true, seam: true };
-
-  function setGlobals() {
-    const pal = PALETTES[settings.pal];
-    gl.uniform1i(U.uMat, settings.mat);
+  function setGlobals(U, settings: ActorAppearance) {
+    const pal = PALETTES[settings.palette];
+    gl.uniform1i(U.uMat, settings.material);
     gl.uniform3fv(U.uBodyCol, hexToLin(pal.body));
     gl.uniform3fv(U.uEyeCol, hexToLin(pal.eye));
     gl.uniform3fv(U.uBlushCol, hexToLin(pal.blush));
     gl.uniform3fv(U.uAccCol, hexToLin(pal.acc));
-    gl.uniform1f(U.uSeam, settings.seam && (settings.mat === 0 || settings.mat === 3) ? 1 : 0);
+    gl.uniform1f(
+      U.uSeam,
+      settings.seam && (settings.material === 0 || settings.material === 3) ? 1 : 0
+    );
     gl.uniform1f(U.uFloorY, -1.1);
   }
 
-  function drawInst(inst, pose, r) {
-    const s = renderScale,
-      H = glCanvas.height;
-    const x = Math.round(r.left * s),
-      y = Math.round(r.top * s);
-    const w = Math.round(r.width * s),
-      h = Math.round(r.height * s);
-    if (w < 2 || h < 2) return;
-    const y0 = H - (y + h);
-    gl.viewport(x, y0, w, h);
-    gl.scissor(x, y0, w, h);
+  function drawInst(U, inst, pose, settings: ActorAppearance) {
+    const { width: w, height: h } = glCanvas;
+    gl.viewport(0, 0, w, h);
 
     const f = pose.f;
     const half = inst.compact ? 1.04 : 1.62;
@@ -138,7 +76,7 @@ export function createActor(glCanvas: HTMLCanvasElement) {
     const fwd = norm3([-cam[0], tgtY - cam[1], -cam[2]]);
     const right = norm3(cross3(fwd, [0, 1, 0]));
     const up = cross3(right, fwd);
-    gl.uniform4f(U.uView, x, y0, w, h);
+    gl.uniform4f(U.uView, 0, 0, w, h);
     gl.uniform3fv(U.uCamPos, cam);
     gl.uniform3fv(U.uCamFwd, fwd);
     gl.uniform3fv(U.uCamRight, right);
@@ -162,7 +100,6 @@ export function createActor(glCanvas: HTMLCanvasElement) {
     gl.uniform3f(U.uMiniFace, f[I.miniFace], f[I.miniFace + 1], f[I.miniFace + 2]);
     gl.uniform4fv(U.uGly, f.subarray(I.eyeL, I.eyeR + 8));
     gl.uniform3f(U.uFace, f[I.look], f[I.look + 1], settings.blush ? f[I.blush] : 0);
-    gl.uniform1i(U.uProp, inst.compact ? 0 : pose.prop);
     gl.uniform4fv(U.uP, pose.pp);
     gl.uniform3fv(U.uBgCol, inst.bg);
     gl.uniform1f(U.uShadow, inst.compact ? 0 : 0.3);
@@ -170,17 +107,16 @@ export function createActor(glCanvas: HTMLCanvasElement) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  function makeInst(el, opts) {
-    const inst = {
-      el,
-      state: opts.state || 'idle',
+  function makeInst() {
+    return {
+      state: 'idle',
       prev: null,
       tStart: 0,
       prevStart: 0,
       transStart: -10,
-      compact: !!opts.compact,
-      track: opts.track,
-      seed: opts.seed != null ? opts.seed : Math.random() * 50,
+      compact: false,
+      track: null,
+      seed: 1.3,
       lx: 0,
       ly: 0,
       blinkNext: 1 + Math.random() * 3,
@@ -188,14 +124,9 @@ export function createActor(glCanvas: HTMLCanvasElement) {
       blinkDouble: false,
       pokeAt: null,
       pokeEyeFrom: 0,
-      bg: [0.9, 0.9, 0.9],
-      mirror: opts.mirror || null,
-      bgEl: opts.bgEl || el.parentElement,
-      lastPose: null,
+      bg: [0.95, 0.95, 0.95],
       rect: null
     };
-    instances.push(inst);
-    return inst;
   }
   function setState(inst, s, now) {
     if (inst.state === s) return;
@@ -220,116 +151,39 @@ export function createActor(glCanvas: HTMLCanvasElement) {
     return pose;
   }
 
-  const actor = makeInst(glCanvas, { state: 'idle', track: pointer, seed: 1.3 });
-  actor.bg = [0.95, 0.95, 0.95];
-  let lastTick = -1;
-  let visible = false;
-  let scheduled = 0;
-  function paint(ms, force = false) {
-    const tick = Math.floor(((ms + 0.5) * 60) / 1000);
-    if (!force && tick === lastTick) return;
-    lastTick = tick;
-    const r = glCanvas.getBoundingClientRect();
-    // Size from layout, not the on-screen rect: AstaShell slides the actor with a
-    // transform, and the buffer should be allocated once for the destination size.
-    const cw = glCanvas.clientWidth,
-      ch = glCanvas.clientHeight;
-    renderScale = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, Math.round(cw * renderScale)),
-      h = Math.max(1, Math.round(ch * renderScale));
-    if (glCanvas.width !== w || glCanvas.height !== h) {
-      glCanvas.width = w;
-      glCanvas.height = h;
-    }
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    actor.rect = r;
-    setGlobals();
-    drawInst(actor, computePose(actor, ms / 1000), {
-      left: 0,
-      top: 0,
-      width: cw,
-      height: ch
-    });
-  }
-  function frame(ms) {
-    scheduled = 0;
-    if (!visible || document.hidden) return;
-    paint(ms);
-    scheduled = requestAnimationFrame(frame);
-  }
-  function syncVisibility() {
-    if (visible && !document.hidden) {
-      if (!scheduled) scheduled = requestAnimationFrame(frame);
-    } else {
-      cancelAnimationFrame(scheduled);
-      scheduled = 0;
-    }
-  }
-  const intersection = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    syncVisibility();
-  });
-  intersection.observe(glCanvas);
-  document.addEventListener('visibilitychange', syncVisibility);
-  const onPointer = (e) => {
-    pointer.x = e.clientX;
-    pointer.y = e.clientY;
-    pointer.active = true;
-  };
-  window.addEventListener('pointermove', onPointer);
-  const onLeave = () => {
-    pointer.active = false;
-  };
-  document.addEventListener('pointerleave', onLeave);
   return {
-    paintFrame() {
-      paint(performance.now(), true);
-    },
-    dispose() {
-      visible = false; cancelAnimationFrame(scheduled); intersection.disconnect();
-      document.removeEventListener('visibilitychange', syncVisibility);
-      window.removeEventListener('pointermove', onPointer); document.removeEventListener('pointerleave', onLeave);
-      gl.deleteBuffer(vbo); gl.deleteProgram(prog);
-      // A dialog leave transition keeps the canvas on screen after unmount; losing the context
-      // there paints the browser's broken-canvas placeholder, so wait until it is detached.
-      const release = () => {
-        if (glCanvas.isConnected) requestAnimationFrame(release);
-        else gl.getExtension('WEBGL_lose_context')?.loseContext();
+    isContextLost: () => gl.isContextLost(),
+    createActor() {
+      const actor = makeInst();
+      let lastPoke = 0;
+      return (frame: ActorFrame): Promise<ImageBitmap> => {
+        if (gl.isContextLost()) throw new Error('Asta WebGL context lost');
+        const now = frame.portrait ? 4 : performance.now() / 1000;
+        if (Object.hasOwn(STATE_FN, frame.state)) setState(actor, frame.state, now);
+        if (frame.poke !== lastPoke) {
+          lastPoke = frame.poke;
+          actor.pokeEyeFrom =
+            actor.state === 'idle' && actor.pokeAt !== null
+              ? pokeEyeFold(now - actor.pokeAt, actor.pokeEyeFrom)
+              : 0;
+          actor.pokeAt = now;
+        }
+        actor.rect = frame.rect;
+        actor.track = frame.pointer;
+        // Transitions can still show the previous state's prop.
+        const pose = computePose(actor, now);
+        return drawWithProp(actor.compact ? 0 : pose.prop, (U) => {
+          if (glCanvas.width !== frame.width || glCanvas.height !== frame.height) {
+            glCanvas.width = frame.width;
+            glCanvas.height = frame.height;
+          }
+          gl.clearColor(0, 0, 0, 0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          setGlobals(U, frame.appearance);
+          drawInst(U, actor, pose, frame.appearance);
+          return glCanvas.transferToImageBitmap();
+        });
       };
-      release();
-    },
-    state(key) {
-      if (STATE_FN[key]) setState(actor, key, performance.now() / 1000);
-    },
-    appearance({ material, palette, blush, seam }) {
-      Object.assign(settings, { mat: material, pal: palette, blush, seam });
-    },
-    poke() {
-      const now = performance.now() / 1000;
-      actor.pokeEyeFrom = actor.state === 'idle' && actor.pokeAt !== null
-        ? pokeEyeFold(now - actor.pokeAt, actor.pokeEyeFrom)
-        : 0;
-      actor.pokeAt = now;
-    },
-    capture(key, t, pal = 0, detail = settings) {
-      const previous = { ...actor };
-      const saved = { ...settings };
-      const wasTracking = pointer.active;
-      Object.assign(settings, { pal, mat: detail.mat, blush: detail.blush, seam: detail.seam });
-      actor.state = key;
-      actor.prev = null;
-      actor.transStart = -10;
-      actor.tStart = 0;
-      actor.pokeAt = null;
-      pointer.active = false;
-      paint(t * 1000, true);
-      const uri = glCanvas.toDataURL();
-      Object.assign(actor, previous);
-      Object.assign(settings, saved);
-      pointer.active = wasTracking;
-      lastTick = -1;
-      return uri;
     }
   };
 }

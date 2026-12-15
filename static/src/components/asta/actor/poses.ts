@@ -119,7 +119,7 @@ function lookTrack(p, inst, g, amt) {
   const pointer = inst.track;
   let tx, ty;
   if (pointer?.active) {
-    const r = inst.rect || inst.el.getBoundingClientRect();
+    const r = inst.rect;
     const dx = (pointer.x - (r.left + r.width / 2)) / (r.width * 0.6);
     const dy = (pointer.y - (r.top + r.height * 0.47)) / (r.height * 0.6);
     tx = Math.tanh(dx);
