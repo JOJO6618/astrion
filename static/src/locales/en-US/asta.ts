@@ -1,5 +1,6 @@
 export default {
   title: 'Asta', avatar: 'Asta avatar', enable: 'Enable Asta', disable: 'Disable Asta',
+  connecting: 'Connecting to Asta…', connectionTimeout: 'Asta connection timed out. Retrying.', preparingAnimation: 'Preparing animation…',
   onboarding: {
     heading: 'Leave it to Asta',
     intro: 'An assistant that keeps an eye on your workspaces, looks things up, and checks in on schedule. You can make it look and sound the way you like.',

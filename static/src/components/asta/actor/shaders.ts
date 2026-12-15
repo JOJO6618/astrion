@@ -2,16 +2,31 @@
 'use strict';
 
 export const ASTA_SHADERS = (() => {
-const PROP = {
-  none: 0, think: 1, read: 2, write: 3, search: 4, web: 5, vision: 6, memory: 7, todo: 8,
-  ask: 9, sleep: 10, signal: 11, conversations: 12, settings: 13, schedule: 14, browser: 15,
-};
+  const PROP = {
+    none: 0,
+    think: 1,
+    read: 2,
+    write: 3,
+    search: 4,
+    web: 5,
+    vision: 6,
+    memory: 7,
+    todo: 8,
+    ask: 9,
+    sleep: 10,
+    signal: 11,
+    conversations: 12,
+    settings: 13,
+    schedule: 14,
+    browser: 15
+  };
 
-const VS = `#version 300 es
+  const VS = `#version 300 es
 in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
-const FS = `#version 300 es
+  // Specialize before linking so ANGLE can discard all unused prop branches.
+  const fragmentForProp = (prop: number) => `#version 300 es
 precision highp float;
 precision highp int;
 out vec4 outColor;
@@ -31,7 +46,7 @@ uniform float uMiniK;
 uniform vec3 uMiniFace;
 uniform vec4 uGly[4];
 uniform vec3 uFace;
-uniform int uProp;
+const int uProp = ${prop};
 uniform vec4 uP[6];
 uniform int uMat;
 uniform vec3 uBodyCol;
@@ -1092,5 +1107,5 @@ void main() {
   outColor = res;
 }`;
 
-return { VS, FS, PROP };
+  return { VS, fragmentForProp, PROP };
 })();

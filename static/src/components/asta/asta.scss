@@ -38,8 +38,9 @@
   position:absolute; z-index:2; top:5px; left:calc(50% - var(--asta-top-width) / 2); width:var(--asta-top-width);
   display:flex; flex-direction:column; align-items:center; pointer-events:none;
   transform-origin:0 0; transition:transform var(--asta-place-move);
-  .asta-actor,.asta-name { pointer-events:auto; }
+  .asta-actor-image,.asta-name { pointer-events:auto; }
 }
+.asta-connection-status { width:100%; height:28px; overflow:hidden; color:var(--text-secondary); font-size:12px; line-height:28px; text-align:center; white-space:nowrap; text-overflow:ellipsis; }
 .asta-shell[data-actor-place='dock'] {
   .asta-history-head { padding-top:24px; }
   .asta-dock-spacer { height:var(--asta-dock-height); }

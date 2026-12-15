@@ -84,7 +84,6 @@ const { animation: actorState, timelineActivity } = useAstaActivity(
   () => asta.snapshot,
   id => asta.messages.some(message => message.id === id && message.status === 'sent')
 );
-const actorView = ref<InstanceType<typeof AstaActor>>();
 const actorReady = ref(false);
 const recordAvatarPoke = createAvatarPokes(poke => astaApi('/avatar-poke', {
   method: 'POST', body: JSON.stringify(poke), signal: AbortSignal.timeout(5_000)
@@ -108,10 +107,6 @@ const showWelcome = computed(() => welcoming.value || welcomePhase.value === 'le
 let hop: Animation | undefined;
 let spinTimer: ReturnType<typeof setTimeout> | undefined;
 let finishSpin: (() => void) | undefined;
-watch(welcomeReady, ready => {
-  // Draw after Vue updates the shared visibility, before the browser paints that frame.
-  if (ready) actorView.value?.paintFrame();
-}, { flush: 'post' });
 watch(showWelcome, visible => {
   if (!visible) {
     deckReady.value = false;
@@ -291,7 +286,8 @@ onBeforeUnmount(() => {
     </div>
     <!-- Outside the header so it can slide between the top and the composer. -->
     <div ref="person" class="asta-person">
-      <AstaActor v-if="asta.snapshot" ref="actorView" :appearance="asta.snapshot.settings.appearance" :state="welcoming ? welcomePose : actorState" @ready="actorReady = true" @poke="pokeAvatar" />
+      <AstaActor v-if="asta.snapshot" :appearance="asta.snapshot.settings.appearance" :state="welcoming ? welcomePose : actorState" @ready="actorReady = true" @poke="pokeAvatar" />
+      <span v-else-if="!asta.error || asta.loading" class="asta-connection-status" role="status">{{ $t('asta.connecting') }}</span>
       <!-- The name is not shown for now; its entry to appearance settings stays for a later return. -->
       <button type="button" class="asta-name" hidden @click="editing = true">{{ asta.snapshot?.name || 'Asta' }}</button>
     </div>

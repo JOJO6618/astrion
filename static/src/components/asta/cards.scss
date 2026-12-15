@@ -22,7 +22,7 @@ body[data-theme='dark'] .asta-card {
   &.is-portrait { position:relative; background:none; border-radius:0; overflow:visible; }
   // The live portrait is a 156:100 render, rather than the demo’s 256px asset.
   // Scale its visible body to 40px and center that body in the 48px slot.
-  &.is-portrait .asta-portrait img { position:absolute; width:113px; height:72.4px; max-width:none; left:-32.5px; top:-14.6px; }
+  &.is-portrait .asta-portrait .asta-actor-image { inset:-14.6px auto auto -32.5px; width:113px; height:72.4px; }
   svg { width:22px; height:22px; }
 }
 .asta-card-head-text { flex:1; min-width:0; padding-right:5px; }

@@ -9,6 +9,7 @@ import { defineAsyncComponent, onBeforeUnmount, onMounted } from 'vue';
 import ConversationTabStrip from '@/components/chrome/ConversationTabStrip.vue';
 import ConversationStorageMigrationDialog from '@/components/overlay/ConversationStorageMigrationDialog.vue';
 import { useConversationTabsStore } from '@/stores/conversationTabs';
+import { prewarmAstaActor } from '@/components/asta/actor/client';
 import { desktopSidebarBridge } from './desktopSidebarBridge';
 
 const DesktopSidebar = defineAsyncComponent(() => import('./DesktopSidebar.vue'));
@@ -16,6 +17,7 @@ const sidebarAvailable = Boolean(desktopSidebarBridge()?.setSidebarWidth);
 const tabsStore = useConversationTabsStore();
 let themeTimer = 0;
 let removeShellRequests = () => {};
+let releaseAstaPrewarm: (() => void) | undefined;
 
 function syncTheme() {
   try {
@@ -30,6 +32,7 @@ function syncTheme() {
 }
 
 onMounted(() => {
+  releaseAstaPrewarm = prewarmAstaActor();
   tabsStore.startPolling();
   removeShellRequests = tabsStore.installShellRequests();
   syncTheme();
@@ -37,6 +40,7 @@ onMounted(() => {
   window.addEventListener('storage', syncTheme);
 });
 onBeforeUnmount(() => {
+  releaseAstaPrewarm?.();
   tabsStore.stopPolling();
   removeShellRequests();
   if (themeTimer) window.clearInterval(themeTimer);

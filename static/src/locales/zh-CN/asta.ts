@@ -1,5 +1,6 @@
 export default {
   title: 'Asta', avatar: 'Asta 形象', enable: '启用 Asta', disable: '关闭 Asta',
+  connecting: '正在连接 Asta…', connectionTimeout: '连接 Asta 超时，正在重试。', preparingAnimation: '正在准备动画…',
   onboarding: {
     heading: '交给 Asta 吧',
     intro: '一个一直在线的助手：替你照看工作区、上网查资料、按时留意你在意的事，还会长成你喜欢的样子。',

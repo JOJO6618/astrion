@@ -26,6 +26,22 @@ export default defineConfig({
           this.addWatchFile(fileURLToPath(new URL(`./static/src/desktop-startup/${file}`, import.meta.url)));
         }
       },
+      generateBundle: {
+        order: 'post',
+        handler(_options, bundle) {
+          const manifest = bundle['.vite/manifest.json'];
+          if (manifest?.type !== 'asset' || typeof manifest.source !== 'string') return;
+          const entries = JSON.parse(manifest.source) as Record<string, { file: string }>;
+          const registered = new Set(Object.values(entries).map(entry => entry.file));
+          // Vite emits built workers as JS assets, without entries in its manifest.
+          for (const asset of Object.values(bundle)) {
+            if (asset.type === 'asset' && asset.fileName.endsWith('.js') && !registered.has(asset.fileName)) {
+              entries[asset.fileName] = { file: asset.fileName };
+            }
+          }
+          manifest.source = JSON.stringify(entries, null, 2);
+        }
+      },
       // Runs after the manifest/CSS are written, including each build --watch update.
       writeBundle() {
         for (const name of buildScripts) {
