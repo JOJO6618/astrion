@@ -113,6 +113,7 @@ export function useAstaActivity(
     const id = lastReplyId.value;
     const waiting = !activity || activity.state === 'wait' || replyMessageId(activity) === id;
     if (task_id && id && waiting && isMessageSent(id)) return id;
+    return undefined;
   });
   watch(sentReplyInGap, (id, _, onCleanup) => {
     settledReplyId.value = undefined;
