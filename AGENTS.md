@@ -374,16 +374,16 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 ## 16) 预览面板（Preview Panel）
 
-> 智能体创建的 HTML、启动的 dev server、输出的 localhost 链接自动进右侧 dock「预览」窗口。代理架构与隔离细节见 `AD/preview_panel.md`。
+> Web 端的右侧「预览」窗口列出 HTML 文件和正文中的本地服务链接。桌面端通过内置浏览器打开网页链接。代理架构与隔离细节见 `AD/preview_panel.md`。
 
 - **预览目标检测** `backend-rust/src/runtime/preview_tracking.rs`，两类捕获源：① `write_file`/`edit_file` 的 `.html`/`.htm`；② 流式输出的 localhost 链接（120 字符滚动缓冲，防 URL 跨 chunk 断裂）。**run_command/terminal 输出检测已删除**（脏数据主来源）。URL 路径限 ASCII 白名单；裸主机与 favicon 不记录；尾部 `/` 归一后按**完整 URL** 去重（同 origin 不同 path 保留多条，刻意设计）；`0.0.0.0` 映射 `127.0.0.1`。存储 `metadata.preview_targets`，同 URL 重复命中不写不广播。
 - **安全模型 = 换源隔离**（同源端点 + `sandbox` 等于无沙箱）。localhost 走**独立预览服务器**（`server/preview_server.py`）：只绑 127.0.0.1 随机高位端口；路径带每对话 token（优先 `metadata.preview_token`，被整文件回写冲掉时用 `_derived_preview_token()`）；两道关卡 = Host 头白名单（防 DNS rebinding）+ token 注册表反查。`build_preview_runtime()` 在 targets/bootstrap/messages 三处带 `preview_base` + `preview_token`。
 - **预览服务器解析工作区必须传显式身份（硬约束）**：独立 Flask app 无主应用 session，`_resolve_context()` 必须传 `identity=RuntimeIdentity(host_mode=True, host_workspace_id=<注册工作区>, role=<注册角色>)`；否则造出假工作区 `users/<u>/projects/<ws>/project`，并用同一缓存键把错误 project_path 的 terminal 写进全局终端池（此后文件预览必报「文件不可用」，直到进程重启）。
-- **Host 预览统一启用**（唯一判定 `is_preview_enabled()` = `IS_HOST_MODE`，记录／端点／序列化／prompt 四处门控一致）。**远端域名**（Host 经反代）时前端回退旧同源端点 `/api/preview/file|proxy`。**SSRF 防护：只代理当前对话已登记的端口。** MVP 限制：不转发 WebSocket（HMR 失效）、动态 import/fetch 绝对路径不重写、代理每请求一次 HTTP 拉取。
+- **Host 预览记录与界面分开判断**。**远端域名**（Host 经反代）时前端回退旧同源端点 `/api/preview/file|proxy`。**SSRF 防护：只代理当前对话已登记的端口。** MVP 限制：不转发 WebSocket（HMR 失效）、动态 import/fetch 绝对路径不重写、代理每请求一次 HTTP 拉取。
 - **前端**：`stores/preview.ts`、`PreviewWindow.vue`、`PreviewPanel.vue`。自动展开 `preview_auto_open`（默认 false）：最新目标优先、同目标更新不重弹、手动关闭后本次任务内不再展开、对话区 <300px 不展开。**窄布局自动折叠**：<300px 按「快捷面板组（快捷面板＋文件预览＋预览窗口）→ 右侧终端/Git」折叠，手动展开则强制保留至该组关闭，单向不自动展开。
 - **桌面端预览窗口已停用**：壳内不渲染两个预览组件，`preview_auto_open` 不生效，预览目标不计入快捷面板判定；**后端照常记录 `metadata.preview_targets`，只是不展示**。正文 http(s) 链接由 App.vue document 级 capture 拦截（仅 `__ASTRION_DESKTOP__`）转内置浏览器（先 `nativeBrowserStore.open = true`，拿到 lease 后 `navigate`；超时或缺作用域回退 `openExternal`）；**同源链接必须放行**。
-- **正文文件链接分流**：`a.md-download-link` / `a[data-download="1"]` 在 Host 模式调 `/api/system/open-file` 用默认程序打开（失败 toast 后端文案）；判定走 `settings.isHostMode`；`<show_file>` 下载按钮不受影响。
-- **Prompt**：`prompts/preview_panel.txt` 冻结注入——启动服务器后必须**写完整地址**、不要引导用户手动开浏览器、自我验证仍走 Playwright。
+- **正文文件链接分流**。Host 允许访问工作区内容时，`a.md-download-link` / `a[data-download="1"]` 调 `/api/system/open-file` 用默认程序打开，失败时提示后端文案。`<show_file>` 下载按钮不受影响。
+- **提示词**。主 Agent 按 `prompts/main_agent/static.txt` 给出完整服务地址或本地文件打开链接。`dynamic/features.txt` 在桌面端注入 `desktop_links.txt`，浏览器工具关闭或不可用时也不提示预览窗口。`web_preview.txt` 仅描述 Web 界面。沿用 §4 冻结规则。
 
 ## 17) 代码索引（codegraph）
 
