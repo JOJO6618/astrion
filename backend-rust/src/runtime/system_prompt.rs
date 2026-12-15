@@ -106,9 +106,14 @@ pub(super) fn freeze(
         } else {
             None
         };
+        // The desktop shell still handles links when the Agent cannot use browser tools.
+        let desktop = store.native_browser.is_some()
+            || std::env::var_os("ASTRION_DESKTOP_VERSION").is_some_and(|version| !version.is_empty());
+        let browser_tools = (store.native_browser.is_some() && can_write)
+            .then(|| settings["browser_tools_enabled"] == true);
         let input = Inputs {
             root, project_name, created_at: &created_at, knowledge: &knowledge, preferences: &preferences, model,
-            modes, recent, browser: store.native_browser.is_some() && can_write, catalog, disabled, history_dir,
+            modes, recent, features: feature_prompt(desktop, browser_tools), catalog, disabled, history_dir,
         };
         build(metadata, input)
     })
@@ -170,15 +175,25 @@ struct Inputs<'a> {
     preferences: &'a Value,
     model: &'a ModelConfig,
     modes: [(&'static str, &'static str); 4],
-    browser: bool,
+    features: String,
     recent: String,
     catalog: String,
     disabled: Option<String>,
     history_dir: Option<std::path::PathBuf>,
 }
 
+fn feature_prompt(desktop: bool, browser_tools: Option<bool>) -> String {
+    let browser_state = match browser_tools {
+        Some(true) => "开启",
+        Some(false) => "关闭",
+        None => "不可用",
+    };
+    let page_links = if desktop { dynamic!("desktop_links") } else { dynamic!("web_preview") };
+    render(dynamic!("features"), &[("browser_state", browser_state), ("page_links", page_links.trim())])
+}
+
 fn build(metadata: &mut Map<String, Value>, input: Inputs<'_>) -> Result<String, RuntimeError> {
-    let Inputs { root, project_name, created_at, knowledge, preferences, model, modes, recent, browser, catalog, disabled, history_dir } = input;
+    let Inputs { root, project_name, created_at, knowledge, preferences, model, modes, recent, features, catalog, disabled, history_dir } = input;
     let mut parts = vec![STATIC.trim().to_owned()];
     parts.extend(sections::personalization(preferences));
     for (name, enabled) in [("AGENTS.md", "agents_md_auto_inject"), ("CLAUDE.md", "claude_md_auto_inject")] {
@@ -214,9 +229,7 @@ fn build(metadata: &mut Map<String, Value>, input: Inputs<'_>) -> Result<String,
     if metadata.get("ultra_effective").and_then(Value::as_bool) == Some(true) {
         parts.push(super::ultra::ENABLED.trim().to_owned());
     }
-    let browser_state = if !browser { "不可用" }
-        else if metadata.get("browser_tools_enabled") == Some(&Value::Bool(true)) { "开启" } else { "关闭" };
-    parts.push(render(dynamic!("features"), &[("preview_state", "可用"), ("browser_state", browser_state)]));
+    parts.push(features);
     if let Some(worktree) = sections::worktree(metadata, root) {
         parts.push(worktree);
     }
@@ -272,3 +285,7 @@ fn render(template: &str, values: &[(&str, &str)]) -> String {
 #[cfg(test)]
 #[path = "../../../test/2026-11-24_Rust后端/system_prompt_contract.rs"]
 mod contract;
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-15_桌面网页交付提示词/page_links.rs"]
+mod page_links;
