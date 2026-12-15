@@ -6,6 +6,7 @@ use crate::{project_git::runner::Git, runtime::{Runtime, RuntimeError}, workspac
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum FileError {
     Invalid,
+    Origin,
     Missing,
 }
 
@@ -15,14 +16,17 @@ pub(super) struct Scope {
 }
 
 impl Scope {
-    pub(super) fn for_request(runtime: &Runtime, workspace: &RegisteredWorkspace, conversation: &str) -> Result<Self, RuntimeError> {
-        let root = registered_root(workspace).map_err(|_| RuntimeError::new(404, "Workspace not found"))?;
+    pub(super) fn from_registered_root(
+        runtime: &Runtime, workspace: &RegisteredWorkspace, root: PathBuf, conversation: &str,
+    ) -> Result<Self, RuntimeError> {
         if conversation.is_empty() {
             return Ok(Self { execution: Ok(root.clone()), workspace: root });
         }
         let id = if conversation.starts_with("conv_") { conversation.to_owned() } else { format!("conv_{conversation}") };
         let not_found = || RuntimeError::new(404, "Conversation not found");
-        if runtime.bound_workspace(&workspace.id)?.as_deref() != Some(root.as_path()) {
+        // The runtime and the catalog both store the native canonical path, including
+        // the Windows extended-length prefix. `root` already uses Git spelling.
+        if runtime.bound_workspace(&workspace.id)?.as_ref() != Some(&workspace.path) {
             return Err(not_found());
         }
         let document = runtime.session_history(&workspace.id, &id).map_err(|error| {
@@ -49,6 +53,9 @@ impl Scope {
     }
 
     pub(super) fn git_file(&self, path: &str) -> Result<PathBuf, FileError> {
+        if crate::worktree::file_origin::pinned(path) {
+            return self.workspace_file(path, false);
+        }
         let raw = Path::new(path);
         validate_raw(path)?;
         if !raw.is_absolute() && !is_relative(raw) {
@@ -59,6 +66,11 @@ impl Scope {
 
     pub(super) fn workspace_file(&self, path: &str, restore_root: bool) -> Result<PathBuf, FileError> {
         validate_raw(path)?;
+        if crate::worktree::file_origin::pinned(path) {
+            let target = crate::worktree::file_origin::resolve(&self.workspace, self.execution.as_deref().ok(), path)
+                .ok_or(FileError::Origin)?;
+            return locate_file(&target.file, &[&target.root]);
+        }
         let execution = self.execution.as_ref().map_err(|error| *error)?;
         let allowed = [self.workspace.as_path(), execution.as_path()];
         if path == "/workspace" {
@@ -93,12 +105,29 @@ impl Scope {
     }
 }
 
-pub(super) fn registered_root(workspace: &RegisteredWorkspace) -> io::Result<PathBuf> {
-    let root = canonicalize(&workspace.path)?;
-    if root != workspace.path || !root.is_dir() {
-        return Err(io::Error::other("Workspace directory has changed"));
+#[derive(Debug)]
+pub(super) enum RootError {
+    Resolve(io::Error),
+    Changed(PathBuf),
+    Metadata(PathBuf, io::Error),
+}
+
+pub(super) fn registered_root(workspace: &RegisteredWorkspace) -> Result<PathBuf, RootError> {
+    // Check the native registration before converting to the spelling used by
+    // locate_file, Git and worktree references. Never follow a replacement link.
+    let root = fs::canonicalize(&workspace.path).map_err(RootError::Resolve)?;
+    if root != workspace.path {
+        return Err(RootError::Changed(root));
     }
-    Ok(root)
+    let metadata = fs::symlink_metadata(&root)
+        .map_err(|error| RootError::Metadata(root.clone(), error))?;
+    if metadata.is_symlink() {
+        return Err(RootError::Changed(root));
+    }
+    if !metadata.is_dir() {
+        return Err(RootError::Metadata(root, io::ErrorKind::NotADirectory.into()));
+    }
+    Ok(crate::project_git::path_for_git(&root).into_owned())
 }
 
 fn git_root(root: &Path) -> PathBuf {

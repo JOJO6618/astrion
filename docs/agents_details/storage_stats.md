@@ -5,19 +5,20 @@
 ## 入口与前端
 
 - 设置页「账户 → 存储空间」（`/settings/storage`，与用量统计同宽列）。
-- 前端：`settings/tabs/StorageTab.vue` + `tabs/storage/`；文案命名空间 `storageStats`；分类色为新增 `--storage-1..8`（三主题＋首屏回退已补齐）。
+- 前端：`settings/tabs/StorageTab.vue` + `tabs/storage/`；文案命名空间 `storageStats`；分类色为新增 `--storage-1..8`、`--stats-asta` 和 `--stats-dream`（三主题＋首屏回退已补齐）。
 - 分区登记三处同步：`settingsNav.ts` 的 NAV_GROUPS／SECTION_TITLE_KEYS、`SettingsShell` 的 SECTION_COMPONENTS、`stores/settings.ts` 的 `SettingsSection`。
 
 ## 统计范围与口径
 
-- **范围 = 数据根内**：`modules/storage_stats/scanner.py` 一次遍历 `DATA_DIR` + `LOGS_DIR`，按 `catalog.py` 的最长前缀规则归桶。
-- 8 类：备份与快照 / 日志 / 浏览器MCP / Agent 对话 / 对话媒体 / 子智能体 / Chat 对话 / 其他；未命中归「其他」，**保证总和等于实际占用**。
+- `backend-rust/src/storage_stats/scanner.rs` 一次遍历 `DATA_DIR` 和 `LOGS_DIR`，每个文件只计一次。
+- 共 10 类，分别为备份与快照、日志、浏览器 MCP、Agent 对话、对话媒体、子智能体、Chat 对话、Asta、Dream 和其他。未命中归「其他」，各类之和等于总占用。
+- Asta 包括 `asta/`、`conversations/asta/` 和专属费用账本。Dream 包括 `dream/` 和专属费用账本。账本识别复用用量统计的 `AssistantLedger`。共享子智能体数据库、媒体、Chat 记忆、备份和日志按原类别计量，不按请求比例拆分。
 - **不遍历工作区项目目录里的 `.astrion/`**；沙箱不计（host 无持久目录，Windows WSL vhdx 属系统层）。
 - 符号链接跳过；字节数优先 `st_blocks`（与 `du` 同口径），Windows 回退 `st_size`。
 
 ## 缓存与刷新
 
-- 缓存文件 `<DATA_DIR>/storage_stats.json`（version 守卫）。
+- 缓存文件 `<DATA_DIR>/storage_stats.json`（v2，旧版缓存失效后自动重扫）。
 - `GET /api/storage-stats` 只读缓存（毫秒级）；无缓存时触发后台扫描。
 - `POST /api/storage-stats/refresh` 启动单飞后台扫描（进程内锁，不排队）。
 - 前端进入页面先渲染缓存，再触发重扫，并以 `scanned_at` 变化为轮询终点（30s 超时收口）。
@@ -25,7 +26,7 @@
 ## 可用范围与鉴权
 
 - **仅 host 模式开放**：统计口径是整个数据根，多用户部署会读到他人数据、清理会删他人文件；非 host 统一返回 `available=false`（前端显示不可用提示）。
-- 接口沿用 `@api_login_required`；前端 POST 依赖 `static/security.js` 的全局 CSRF 注入。
+- 接口沿用 Host 会话认证；前端 POST 依赖 `static/security.js` 的全局 CSRF 注入。
 
 ## 清理：只覆盖两类
 
@@ -41,5 +42,5 @@
 
 ## 回归与验收边界
 
-- 回归目录 `test/2026-11-15_存储空间统计/`（11 个用例，全部临时目录）。
+- `cargo test --locked --manifest-path backend-rust/Cargo.toml --test storage_stats_contract` 使用临时目录验证分类、缓存、扫描与清理。用装有 Flask 的 Python 3.11 运行旧版对照时，设置 `ASTRION_STORAGE_STATS_PYTHON` 并追加 `-- --include-ignored`。
 - Windows 数据根、三主题视觉与真实清理后的后端连续性仍需实机验收。

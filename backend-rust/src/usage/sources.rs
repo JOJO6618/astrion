@@ -13,12 +13,32 @@ use super::{
     ReportQuery,
     exchange_rates::cached_rate,
     ledger::{atomic_json, exclusive_lock},
+    money::{Usd, parse_amount},
     report::{self, Buckets},
 };
 
 const CHAT: &str = "chat";
 const UNASSIGNED: &str = "ws:__unassigned__";
 const CACHE_FILE: &str = "usage_stats_rollup.json";
+
+#[derive(Clone, Copy)]
+pub(crate) enum AssistantLedger {
+    Asta,
+    Dream,
+}
+
+impl AssistantLedger {
+    pub(crate) fn identify(id: &str) -> Option<Self> {
+        if id == "asta_dream" {
+            return Some(Self::Dream);
+        }
+        // Both initial and reset sessions use simple UUIDs. Dispatched Agent
+        // conversations (conv_asta_dispatch_...) belong to their workspaces.
+        let suffix = id.strip_prefix("conv_asta_")?;
+        (suffix.len() == 32 && suffix.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .then_some(Self::Asta)
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct WorkspaceRef {
@@ -135,16 +155,36 @@ fn ledger_dir(root: &Path) -> PathBuf {
     directory.canonicalize().unwrap_or(directory)
 }
 
-/// Fold the shared Agent, Chat, and legacy account ledgers once per UUID.
-/// A quota estimate uses existing prices and never adds a monetary record.
-pub(crate) fn weekly_gpt_values(
-    data_dir: &Path,
-    start: i64,
-    end: jiff::Timestamp,
-    percent: f64,
-) -> (String, Option<String>) {
-    use super::money::{Usd, parse_amount};
-    use std::collections::{BTreeSet, HashSet};
+/// Reuse a single ledger scan when correcting earlier samples of one account.
+#[derive(Default)]
+pub(crate) struct CodexCharges(Vec<(Timestamp, Usd)>);
+
+impl CodexCharges {
+    pub(crate) fn values(
+        &self,
+        start: i64,
+        end: Timestamp,
+        percent: f64,
+    ) -> (String, Option<String>) {
+        let mut total = Usd::default();
+        for (recorded, amount) in &self.0 {
+            if recorded.as_second() >= start && *recorded < end {
+                total.add(amount);
+            }
+        }
+        (
+            total
+                .weekly_value(None)
+                .unwrap_or_else(|| "0.000000".into()),
+            total.weekly_value(Some(percent)),
+        )
+    }
+}
+
+/// The caller resolves the selected OAuth connection. Filter before UUID
+/// deduplication so another provider cannot shadow a subscription request.
+pub(crate) fn codex_charges(data_dir: &Path, account: &str) -> CodexCharges {
+    use std::collections::BTreeSet;
 
     let mut roots = BTreeSet::from([ledger_dir(data_dir), ledger_dir(&data_dir.join("chat"))]);
     if let Ok(entries) = fs::read_dir(data_dir) {
@@ -152,7 +192,7 @@ pub(crate) fn weekly_gpt_values(
             roots.insert(ledger_dir(&entry.path()));
         }
     }
-    let mut total = Usd::default();
+    let mut charges = CodexCharges::default();
     let mut counted = HashSet::new();
     for directory in roots {
         let Ok(files) = fs::read_dir(directory) else {
@@ -178,31 +218,22 @@ pub(crate) fn weekly_gpt_values(
                 continue;
             };
             for (id, request) in requests {
-                let Some(model_key) = request["price"]["model_key"].as_str() else {
-                    continue;
-                };
-                if !model_key.to_ascii_lowercase().contains("gpt") || counted.contains(id) {
+                if request["price"]["provider_id"].as_str() != Some(account)
+                    || counted.contains(id)
+                    || request["status"] == "unpriced"
+                {
                     continue;
                 }
-                let Some(recorded) = request["recorded_at"].as_str().and_then(quota_timestamp)
-                else {
-                    continue;
-                };
-                if recorded.as_second() >= start && recorded < end {
+                if let Some(recorded) = request["recorded_at"].as_str().and_then(quota_timestamp)
+                    && let Some(amount) = parse_amount(&request["cost_usd"])
+                {
                     counted.insert(id.clone());
-                    if let Some(amount) = parse_amount(&request["cost_usd"]) {
-                        total.add(&amount);
-                    }
+                    charges.0.push((recorded, amount));
                 }
             }
         }
     }
-    (
-        total
-            .weekly_value(None)
-            .unwrap_or_else(|| "0.000000".into()),
-        total.weekly_value(Some(percent)),
-    )
+    charges
 }
 
 pub(crate) fn quota_timestamp(value: &str) -> Option<jiff::Timestamp> {
@@ -250,6 +281,8 @@ fn gather(config: &UsageConfig) -> Vec<Source> {
     }
     let chat_dir = config.chat_root.as_deref().map(ledger_dir);
     let mut unassigned = Source::new(UNASSIGNED.into(), String::new(), "agent");
+    let mut asta = Source::new("asta".into(), "Asta".into(), "agent");
+    let mut dream = Source::new("dream".into(), "Dream".into(), "agent");
     let source_for =
         |index: usize| source_indexes[&format!("ws:{}", config.workspaces[index].workspace_id)];
     for group in &groups {
@@ -301,9 +334,18 @@ fn gather(config: &UsageConfig) -> Vec<Source> {
             }
         }
         for (conversation_id, buckets) in conversations {
-            let target = match owners.get(&conversation_id) {
-                Some(&owner) => &mut result[owner],
-                None => &mut unassigned,
+            let assistant = if shared.as_ref() == Some(&group.directory) {
+                AssistantLedger::identify(&conversation_id)
+            } else {
+                None
+            };
+            let target = match assistant {
+                Some(AssistantLedger::Asta) => &mut asta,
+                Some(AssistantLedger::Dream) => &mut dream,
+                None => match owners.get(&conversation_id) {
+                    Some(&owner) => &mut result[owner],
+                    None => &mut unassigned,
+                },
             };
             target.conversations.push(buckets);
         }
@@ -318,6 +360,9 @@ fn gather(config: &UsageConfig) -> Vec<Source> {
         chat.conversations.extend(collect(&directory).into_values());
     }
     result.push(chat);
+    if shared.is_some() {
+        result.extend([asta, dream]);
+    }
     result
 }
 

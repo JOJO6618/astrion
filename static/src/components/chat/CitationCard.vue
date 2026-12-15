@@ -1,10 +1,4 @@
 <script lang="ts">
-// 文件摘要懒加载缓存：模块级，卡片实例之间共享（重新打开同一引用不再请求）
-import { ref as moduleRef } from 'vue';
-
-const snippetCache = moduleRef<Record<string, string>>({});
-const pendingSnippets = new Set<string>();
-
 const IMAGE_EXTS = new Set([
   '.png',
   '.jpg',
@@ -43,8 +37,9 @@ const PAGE_MOTION = '120ms cubic-bezier(0.2, 0.8, 0.2, 1)';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { t } from '@/locales';
 import { useQuickDockStore } from '@/stores/quickDock';
+import { displayFilePath } from '@/utils/fileOrigin';
 import { useUiStore } from '@/stores/ui';
-import { withWorkspaceScope } from '@/app/methods/workspaceRequestScope';
+import { fileRequestUrl } from '@/app/methods/workspaceRequestScope';
 import {
   keepCitationPopover,
   leaveCitationPopover,
@@ -58,6 +53,9 @@ defineOptions({ name: 'CitationCard' });
 
 const props = defineProps<{ card: CitationCardState }>();
 
+// A fresh popover rechecks file content and access, including revoked external roots.
+const snippetCache = ref<Record<string, string>>({});
+const pendingSnippets = new Set<string>();
 const quickDock = useQuickDockStore();
 const uiStore = useUiStore();
 
@@ -75,6 +73,8 @@ const leavingBodies = ref(0);
 /** 高度过渡或旧正文离场期间盒子与内容高度不一致：暂停纵向滚动，避免闪出滚动条 */
 const lockScroll = computed(() => resizing.value || leavingBodies.value > 0);
 const scrollEl = ref<HTMLElement | null>(null);
+const imageEl = ref<HTMLImageElement | null>(null);
+let pageVersion = 0;
 let endResize: (() => void) | null = null;
 
 const annotations = computed(() => props.card.annotations);
@@ -100,7 +100,7 @@ function isImageFile(ann: CitationAnnotation): boolean {
 
 /** /api/file/content 的 inline 白名单含 image/，可直接作为 <img> 源 */
 function fileContentUrl(ann: CitationAnnotation): string {
-  return withWorkspaceScope(`/api/file/content?path=${encodeURIComponent(ann.file_path || '')}`);
+  return fileRequestUrl('/api/file/content', ann.file_path || '');
 }
 
 function iconHtml(ann: CitationAnnotation): string {
@@ -110,7 +110,7 @@ function iconHtml(ann: CitationAnnotation): string {
 
 function sourceText(ann: CitationAnnotation): string {
   return isFile(ann)
-    ? ann.file_path || ann.file_name || ''
+    ? displayFilePath(ann.file_path || ann.file_name || '')
     : (ann.domain || '').replace(/^www\./, '');
 }
 
@@ -244,19 +244,37 @@ async function stepPager(delta: number) {
   const el = rootEl.value;
   if (next === currentIndex.value || !el) return;
   // offsetHeight 不受进场 scale 影响；过渡中途取到的是当前值，连续翻页接着走不跳回
+  const version = ++pageVersion;
   const from = el.offsetHeight;
   endResize?.();
+  // 旧正文离场后不再撑高卡片。保持当前高度，直到新正文可以测量。
+  el.style.height = `${from}px`;
+  resizing.value = true;
   pageDir.value = delta > 0 ? 1 : -1;
   currentIndex.value = next;
-  // 本次 flush 内旧正文进入离场（onBodyBeforeLeave 锁住滚动），新正文已在文档流中，下面量到的就是新高度
   await nextTick();
-  if (rootEl.value !== el) return;
+  if (version !== pageVersion || rootEl.value !== el) return;
   if (scrollEl.value) scrollEl.value.scrollTop = 0;
-  place();
   upgradeCitationFavicons(el);
+
+  // nextTick 只保证节点已挂载。用当前页的真实图片，避免重复请求或误取离场图片。
+  const image = imageEl.value;
+  if (image && !image.complete) {
+    try {
+      await image.decode();
+    } catch {
+      // 加载失败时按替代文本的实际高度收尾，仍允许继续翻页。
+    }
+    if (version !== pageVersion || rootEl.value !== el) return;
+  }
+
+  el.style.height = '';
+  place();
   const to = el.offsetHeight;
-  if (prefersReducedMotion() || Math.abs(from - to) < 1) return;
-  resizing.value = true;
+  if (prefersReducedMotion() || Math.abs(from - to) < 1) {
+    resizing.value = false;
+    return;
+  }
   el.style.height = `${from}px`;
   void el.offsetHeight; // 先落定起点再开过渡
   el.style.transition = `height ${PAGE_MOTION}`;
@@ -384,10 +402,10 @@ onBeforeUnmount(() => endResize?.());
           <div v-if="metaText(current)" class="cp-meta">{{ metaText(current) }}</div>
           <img
             v-if="isImageFile(current)"
+            ref="imageEl"
             class="cp-image"
             :src="fileContentUrl(current)"
             :alt="current.file_name || ''"
-            loading="lazy"
             @click.stop="openImagePreview(current)"
           />
           <div
@@ -597,6 +615,7 @@ onBeforeUnmount(() => endResize?.());
 }
 
 .citation-popover.is-resizing .cp-scroll {
+  flex-grow: 1; /* 等待新图时保留旧正文滑出的可见区域 */
   overflow-y: hidden;
 }
 

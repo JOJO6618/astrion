@@ -20,6 +20,8 @@ export default {
   catMedia: 'Chat media',
   catSubAgents: 'Sub-agents',
   catChat: 'Chat conversations',
+  catAsta: 'Asta',
+  catDream: 'Dream',
   catOther: 'Other',
   // ── Cleanup ──
   cleanupTitle: 'Clean up',

@@ -18,6 +18,9 @@ use uuid::Uuid;
 
 use super::*;
 
+#[path = "../2026-12-13_Asta_Dream统计/usage.rs"]
+mod assistant_stats;
+
 struct Fixture(PathBuf);
 
 impl Fixture {
@@ -401,7 +404,7 @@ fn report_preserves_sources_ranges_timezone_and_unpriced_usage() {
         report["ranges"]["7"]["modes"],
         json!({"agent":550,"chat":110})
     );
-    assert_eq!(report["sources"].as_array().unwrap().len(), 4);
+    assert_eq!(report["sources"].as_array().unwrap().len(), 6);
     assert_eq!(report["sources"][1]["has_data"], false);
     assert_eq!(report["sources"][2]["id"], "ws:__unassigned__");
     assert_eq!(report["exchange_rate"]["stale"], true);
@@ -562,7 +565,7 @@ async fn host_router_reloads_trusted_workspace_ownership_after_catalog_changes()
             .iter()
             .filter_map(|source| source["id"].as_str())
             .collect::<Vec<_>>(),
-        ["ws:alpha", "ws:beta", "ws:__unassigned__", "chat"]
+        ["ws:alpha", "ws:beta", "ws:__unassigned__", "chat", "asta", "dream"]
     );
     assert_eq!(body["data"]["overview"]["requests"], 3);
     assert_eq!(body["data"]["overview"]["cost_usd"], "1.203");

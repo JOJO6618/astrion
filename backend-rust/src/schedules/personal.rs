@@ -9,11 +9,16 @@ pub(super) fn normalize(value:&Value,now:Timestamp,previous:Option<&Value>)->Res
         .map(|value| schema::boolean(value, "notify_on_completion"))
         .transpose()?.unwrap_or(false);
     let child=if executor=="sub_agent"{
-        schema::object(&value["sub_agent"],&["workspace_id","access_level","browser_enabled"],"sub_agent")?;
+        schema::object(&value["sub_agent"],&["workspace_id","access_level","browser_enabled","reuse_policy"],"sub_agent")?;
+        let policy = match value["sub_agent"].get("reuse_policy") {
+            None => "reuse",
+            Some(value) => value.as_str().filter(|v| matches!(*v, "reuse" | "new"))
+                .ok_or_else(|| ScheduleError::invalid("sub_agent.reuse_policy must be reuse or new"))?,
+        };
         let workspace=schema::identifier(&value["sub_agent"]["workspace_id"],"sub_agent.workspace_id")?;
         let access=value["sub_agent"]["access_level"].as_str().filter(|access|matches!(*access,"workspace_readonly"|"workspace_write")).ok_or_else(||ScheduleError::invalid("sub_agent.access_level must be workspace_readonly or workspace_write"))?;
         let browser=schema::boolean(&value["sub_agent"]["browser_enabled"],"sub_agent.browser_enabled")?;
-        Some(json!({"workspace_id":workspace,"access_level":access,"browser_enabled":browser}))
+        Some(json!({"workspace_id":workspace,"access_level":access,"browser_enabled":browser,"reuse_policy":policy}))
     }else{if !value["sub_agent"].is_null(){return Err(ScheduleError::invalid("executor asta must omit sub_agent"));}None};
     let mut ordinary=value.clone();let fields=ordinary.as_object_mut().ok_or_else(||ScheduleError::invalid("Expected plan object"))?;
     fields.remove("executor");fields.remove("sub_agent");

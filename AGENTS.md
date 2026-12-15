@@ -239,7 +239,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 ### 10.5 审核智能体
 
-- 设置页「审核智能体」→ `personalization.json` 的 `review_agents`；三个：`auto_approval`／`goal_review`／`workflow_review`，字段只有 `model`（留空=自动规则）与 `max_rounds`（默认 10）。**思考固定开启、推理强度走默认、无设置项**；**无产品层超时**（流式 300s 无块即断流重试）；**取证命令超时固定 60s**。模型请求复用 `backend-rust/src/model/retry.rs`（首次加最多 9 次重试，按供应商的 `Retry-After` 等待，缺省为 10 秒），用量记入账本（§22）。旧的独立 json 与 `sub_agent_models.json` **已废除，无兼容**。
+- 设置页「审核智能体」→ `personalization.json` 的 `review_agents`；三个：`auto_approval`／`goal_review`／`workflow_review`，字段只有 `model`（留空=自动规则）与 `max_rounds`（默认 10）。**思考固定开启、推理强度走默认、无设置项**；**无产品层超时**（流式 300s 无块即断流重试）；**取证命令超时固定 60s**。模型请求复用 `backend-rust/src/model/retry.rs`（首次加最多 9 次重试，优先按供应商的 `Retry-After` 等待，Codex 建连失败按 0.5、1、2、4、8、10 秒退避，其余缺省为 10 秒），用量记入账本（§22）。旧的独立 json 与 `sub_agent_models.json` **已废除，无兼容**。
 - **送审上下文**：user 为紧凑纯文本；直接输入/运行引导/ask 问答合计最近 5 条、普通调用＋结果最近 5 个，固定附已批准计划/当前目标并去重；工具须按结果配对（不能用执行前的 `_recent_tool_actions`）；历史补查用本次冻结快照。审核失败独立 error、不执行且不转人工；新引导/条件变化使旧审核失效。契约 `docs/auto_approval_review.md`。
 
 ### 10.6) 运行模式（work_mode）系统
@@ -264,6 +264,8 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **Linux host** 见 §20；**Windows** = WSL2 最小根文件系统白名单。
 
 ## 11) 统一子智能体
+
+以下容量规则适用于普通 Agent。Asta 实例总数不限，普通直属子智能体并发上限为 50。定时子智能体及其后续追问免占名额，无独立并发上限，完成后保留。复用与时间通知见 `docs/scheduled_tasks.md`。
 
 所有主对话只用普通 ConversationManager；**禁止**在业务代码加入双目录回退或旧传统子任务恢复（旧数据仅离线迁移）。
 
@@ -368,20 +370,20 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 9. **模型切换与重连**：Chat Completions 与 Responses 可互切；只向同一 Responses 连接回放加密推理。OAuth 重连验证账号身份并保留连接 ID，刷新目录后报告完成。目录暂缺时对话与设置保留原模型 key，无法使用的对话模型显示「未选择模型」。细则见 `AD/settings_and_providers.md`。
 10. **模型目录自动刷新**：`POST /api/providers/refresh-all` 刷全部已连接 + Codex，前端进入应用与每小时各调一次（挂在 `app/lifecycle.ts` 的 settingsRoute 分支之前），进程内每小时最多真跑一次、重复调用返回 `skipped`。**不要在 `start_background_jobs` 加后端定时器**（会变成应用关着也刷）。
 11. **Responses 请求形状（绕开 OpenAI 6.2 缓存回归）**：gpt-6.2 系**不缓存 `instructions`**（缓存缺口≈system 大小），`input` 前缀照常缓存；工具 schema 编译更严（`propertyNames` 直接 `invalid_json_schema`）。`translate.py` 两条硬约定：① OpenAI 系端点把 system 作为 `input` 首条 `role:"developer"` 发送且**完全不写 `instructions`**（第三方网关上的非 OpenAI 模型保持原形状）；② `flatten_tools()` 前必须过 `sanitize_json_schema()`（剥 `propertyNames`／`patternProperties`／`if-then-else`，参数名不动）。只做减法；`prompt_cache_key` 只对 codex_oauth／openai-api／第一方端点下发。**改前先确认 OpenAI 是否已修复**；回归 `test/2026-11-19_*`。
-12. **出站代理统一走 `net` 模块**（`backend-rust/src/net.rs`）：优先级 环境变量 → 显式配置（`codex_models.json` 的 `proxy`）→ 操作系统系统代理（macOS `SCDynamicStoreCopyProxies`，回退 CFNetwork；Windows 注册表 `Internet Settings` 的 `ProxyEnable/ProxyServer/ProxyOverride`）；`localhost/127.0.0.1/::1` 强制直连。所有对外客户端（模型请求 `chat.rs`、模型发现、Codex OAuth、额度、网页工具、参考数据）必须 `net::apply` + `net::resolve`，**不要再自建裸 `Client::builder()`**；本机通信（MCP transport、preview、native_browser、desktop_bridge）保持直连。绕过列表里**单独一项 `*`** 才是「全部直连」，`*.local` 这类通配不能判成全局绕过（否则代理被整个丢弃）。
+12. **出站代理统一走 `net` 模块**（`backend-rust/src/net.rs`）：Codex 单独读取 `codex_models.json` 的 `proxy_enabled`，新用户关闭，升级首次有代理才开启，关闭用 `.no_proxy()`，开启按手填 → 环境变量 → 系统代理。其余请求沿用环境变量 → 显式配置 → 系统代理（macOS `SCDynamicStoreCopyProxies`，回退 CFNetwork；Windows 注册表 `Internet Settings` 的 `ProxyEnable/ProxyServer/ProxyOverride`）；`localhost/127.0.0.1/::1` 强制直连。所有对外客户端（模型请求 `chat.rs`、模型发现、Codex OAuth、额度、网页工具、参考数据）必须经 `net::apply`，自动检测走 `net::resolve`，Codex 手填走 `net::manual_proxy`，**不要再自建裸 `Client::builder()`**；本机通信（MCP transport、preview、native_browser、desktop_bridge）保持直连。绕过列表里**单独一项 `*`** 才是「全部直连」，`*.local` 这类通配不能判成全局绕过（否则代理被整个丢弃）。
 
 ## 16) 预览面板（Preview Panel）
 
-> 智能体创建的 HTML、启动的 dev server、输出的 localhost 链接自动进右侧 dock「预览」窗口。代理架构与隔离细节见 `AD/preview_panel.md`。
+> Web 端的右侧「预览」窗口列出 HTML 文件和正文中的本地服务链接。桌面端通过内置浏览器打开网页链接。代理架构与隔离细节见 `AD/preview_panel.md`。
 
-- **检测唯一权威** `modules/preview_targets.py`，两类捕获源：① `write_file`/`edit_file` 的 `.html`/`.htm`；② 流式输出的 localhost 链接（120 字符滚动缓冲，防 URL 跨 chunk 断裂）。**run_command/terminal 输出检测已删除**（脏数据主来源）。URL 路径限 ASCII 白名单；裸主机与 favicon 不记录；尾部 `/` 归一后按**完整 URL** 去重（同 origin 不同 path 保留多条，刻意设计）；`0.0.0.0` 映射 `127.0.0.1`。存储 `metadata.preview_targets`，同 URL 重复命中不写不广播。
+- **预览目标检测** `backend-rust/src/runtime/preview_tracking.rs`，两类捕获源：① `write_file`/`edit_file` 的 `.html`/`.htm`；② 流式输出的 localhost 链接（120 字符滚动缓冲，防 URL 跨 chunk 断裂）。**run_command/terminal 输出检测已删除**（脏数据主来源）。URL 路径限 ASCII 白名单；裸主机与 favicon 不记录；尾部 `/` 归一后按**完整 URL** 去重（同 origin 不同 path 保留多条，刻意设计）；`0.0.0.0` 映射 `127.0.0.1`。存储 `metadata.preview_targets`，同 URL 重复命中不写不广播。
 - **安全模型 = 换源隔离**（同源端点 + `sandbox` 等于无沙箱）。localhost 走**独立预览服务器**（`server/preview_server.py`）：只绑 127.0.0.1 随机高位端口；路径带每对话 token（优先 `metadata.preview_token`，被整文件回写冲掉时用 `_derived_preview_token()`）；两道关卡 = Host 头白名单（防 DNS rebinding）+ token 注册表反查。`build_preview_runtime()` 在 targets/bootstrap/messages 三处带 `preview_base` + `preview_token`。
 - **预览服务器解析工作区必须传显式身份（硬约束）**：独立 Flask app 无主应用 session，`_resolve_context()` 必须传 `identity=RuntimeIdentity(host_mode=True, host_workspace_id=<注册工作区>, role=<注册角色>)`；否则造出假工作区 `users/<u>/projects/<ws>/project`，并用同一缓存键把错误 project_path 的 terminal 写进全局终端池（此后文件预览必报「文件不可用」，直到进程重启）。
-- **Host 预览统一启用**（唯一判定 `is_preview_enabled()` = `IS_HOST_MODE`，记录／端点／序列化／prompt 四处门控一致）。**远端域名**（Host 经反代）时前端回退旧同源端点 `/api/preview/file|proxy`。**SSRF 防护：只代理当前对话已登记的端口。** MVP 限制：不转发 WebSocket（HMR 失效）、动态 import/fetch 绝对路径不重写、代理每请求一次 HTTP 拉取。
+- **Host 预览记录与界面分开判断**。**远端域名**（Host 经反代）时前端回退旧同源端点 `/api/preview/file|proxy`。**SSRF 防护：只代理当前对话已登记的端口。** MVP 限制：不转发 WebSocket（HMR 失效）、动态 import/fetch 绝对路径不重写、代理每请求一次 HTTP 拉取。
 - **前端**：`stores/preview.ts`、`PreviewWindow.vue`、`PreviewPanel.vue`。自动展开 `preview_auto_open`（默认 false）：最新目标优先、同目标更新不重弹、手动关闭后本次任务内不再展开、对话区 <300px 不展开。**窄布局自动折叠**：<300px 按「快捷面板组（快捷面板＋文件预览＋预览窗口）→ 右侧终端/Git」折叠，手动展开则强制保留至该组关闭，单向不自动展开。
 - **桌面端预览窗口已停用**：壳内不渲染两个预览组件，`preview_auto_open` 不生效，预览目标不计入快捷面板判定；**后端照常记录 `metadata.preview_targets`，只是不展示**。正文 http(s) 链接由 App.vue document 级 capture 拦截（仅 `__ASTRION_DESKTOP__`）转内置浏览器（先 `nativeBrowserStore.open = true`，拿到 lease 后 `navigate`；超时或缺作用域回退 `openExternal`）；**同源链接必须放行**。
-- **正文文件链接分流**：`a.md-download-link` / `a[data-download="1"]` 在 Host 模式调 `/api/system/open-file` 用默认程序打开（失败 toast 后端文案）；判定走 `settings.isHostMode`；`<show_file>` 下载按钮不受影响。
-- **Prompt**：`prompts/preview_panel.txt` 冻结注入——启动服务器后必须**写完整地址**、不要引导用户手动开浏览器、自我验证仍走 Playwright。
+- **正文文件链接分流**。Host 允许访问工作区内容时，`a.md-download-link` / `a[data-download="1"]` 调 `/api/system/open-file` 用默认程序打开，失败时提示后端文案。`<show_file>` 下载按钮不受影响。
+- **提示词**。主 Agent 按 `prompts/main_agent/static.txt` 给出完整服务地址或本地文件打开链接。`dynamic/features.txt` 在桌面端注入 `desktop_links.txt`，浏览器工具关闭或不可用时也不提示预览窗口。`web_preview.txt` 仅描述 Web 界面。沿用 §4 冻结规则。
 
 ## 17) 代码索引（codegraph）
 
@@ -457,7 +459,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 > 契约 `docs/conversation_api_costs.md`；细则 `AD/api_costs.md`。
 
 - **范围**：总花费 = 主 + 每个子智能体 + 思考摘要 + 三个审核智能体请求（审核自 2026-11-06 计入）；按非缓存输入、缓存命中输入、输出三项计价，不单列缓存写入，**冷启动豁免不减免费用**。token 五项与 tokens/s 保持主智能体口径，目标模式 Token 上限保持主／子口径；明细按执行者独立显示（审核 `actor_id=review_agent:<key>`）。
-- **价格与账本**：`modules/api_pricing.py` 捕获请求当时精确价格；`modelsdev_registry.py` 版本 2 缓存保留 `cost.*` 及来源时间，**不借其它提供商价格**；`modules/conversation_costs.py` 写 `<工作区 data_dir>/api_costs/<conversation_id>.json`（原子、UUID 防重、Decimal 累加）。**缺单价或缺 usage 标记为未计价，禁止当免费。**
+- **价格与账本**见 `backend-rust/src/usage/`。v4 价格缓存保留 `cost.tiers`，单次输入（含缓存命中）严格超过阈值时整笔按最高适用档计价。只匹配本提供商与精确模型，缺单价或 usage 标记未计价。`ledger.rs` 按请求 UUID 防重并原子保存美元金额。Codex 周报按订阅连接 ID 精确归属，禁止按模型名称猜账号。
 - **子恢复**：`modules/sub_agent/usage.py` 统一归一化、保存 `token_usage.cached_input`、继承累计统计；压缩只清上下文、**不清历史累计**。
 - **币种**：`display_currency` = USD/CNY（默认 USD），**人民币只转换显示、不改账本**；`modules/exchange_rates.py` 每 UTC 日后台更新汇率，失败保留缓存，**无首次缓存不虚构汇率**。
 - **等待态**：头像 `api_request_start` 优先于上次工具意图与残留流式状态；响应开始或任务终结清除，停止后不重显。
@@ -498,9 +500,9 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 > 细则与回归见 `AD/usage_stats.md`、`test/2026-11-06_用量统计页/`。
 
-- **入口**：设置页「账户 → 用量统计」（`/settings/usage`，内容列 1040px）；前端 `settings/tabs/UsageStatsTab.vue` + `tabs/usage/`，文案 `usageStats`，图表色用 `--heat-*`／`--series-*`（三主题＋首屏回退已补齐）。
-- **唯一数据源 = 对话费用账本**（`<data_dir>/api_costs/`，只读）；`modules/usage_stats/` 维护可重建派生缓存 `usage_stats_rollup.json`（按账本 mtime/size 增量，UTC 小时 × 模型 × 执行者）。**禁止**另写用量计数或改写账本；未计价请求单列，不当免费。
-- **来源归集**：工作区与 Chat 目录经可信身份解析，查询**不创建执行实例、不选择工作区**；host 共享 `DATA_DIR/api_costs` 时按各工作区 `conv_*.json` 归属，归属不到进「其它对话」。
+- **入口**：设置页「账户 → 用量统计」（`/settings/usage`，内容列 1040px）；前端 `settings/tabs/UsageStatsTab.vue` + `tabs/usage/`，文案 `usageStats`，图表色用 `--heat-*`／`--series-*`／`--stats-asta`／`--stats-dream`（三主题＋首屏回退已补齐）。
+- **唯一数据源 = 对话费用账本**（`<data_dir>/api_costs/`，只读）；`backend-rust/src/usage/` 维护可重建派生缓存 `usage_stats_rollup.json`（按账本 mtime/size 增量，UTC 小时 × 模型 × 执行者）。**禁止**另写用量计数或改写账本；未计价请求单列，不当免费。
+- **来源归集**：查询不创建执行实例、不选择工作区。Host 共享账本中 Asta 和 Dream 独立统计，派工对话仍归目标工作区。普通对话按工作区数据库和旧 JSON 归属，未匹配的归「其它对话」。Chat 单独统计。
 - **接口** `GET /api/usage-stats`（source / model_group / tz / tz_offset）；`model_group=name`（默认）按模型名称合并、`provider` 保留提供商前缀（`report.py::group_model_key`，账本与缓存不拆分）。时区换算后端出报表时完成；粒度、指标、范围前端切换，统计范围与模型分组变化才重新请求。
 
 ## 27) 对话级 Git worktree
@@ -511,7 +513,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **工具**：`enter_worktree`（创建/进入；创建必传 `start_ref` 与 `include_uncommitted`，携带未提交修改用复制并保留原修改）与 `exit_worktree`（返回主目录、保留成果）；**不提供合并工具、不自动清理**。
 - **切换时机**：用户只在主智能体空闲时切换。初始环境进 system，后续变更由工具结果／user 通知传达，**冻结 system 不改**。跟随父树的子智能体在完整工具批次边界或下一次工作前同步。独立工作的子智能体保持自己的绑定。
 - **子工作树**：主智能体可在 `create_sub_agent.worktree` 指定跟随或独立绑定。子 `exit_worktree` 回到跟随父树。独立绑定跨子轮次保留，退出或终结时释放，具体准入和占用规则见工作树契约。
-- **执行根跟随**：前台/后台命令与新终端按当前执行根解析，既有进程保留原 cwd；技能与项目记忆归属原工作区；编辑记录/预览用 workspace-relative 路径，根偏移时模型工具结果用绝对路径，**不得把 bootstrap 的文件资源改成执行根后重复拼接**；失效绑定保留恢复入口，**执行失败不得回退主目录**；非 Local 后端明确拒绝。
+- **执行根跟随**：前台/后台命令与新终端按当前执行根解析，既有进程保留原 cwd；技能与项目记忆归属原工作区；文件记录、正文块和预览绑定产生时的工作树，外部工作树读取须复核当前授权（详见 `docs/git_worktree.md`），**不得把 bootstrap 的文件资源改成执行根后重复拼接**；失效绑定保留恢复入口，**执行失败不得回退主目录**；非 Local 后端明确拒绝。
 - **外部/非托管工作树**：`enter` 可按 `branch_name` 或 `directory` 进入已有工作树。两个都提供时，目录当前检出的分支必须与 `branch_name` 一致。create 只落 `.astrion/worktrees/`，不接受路径、不产生授权。工作区外需：模型侧在「路径授权」可读写集合内或 `execution_mode=direct`；用户手动切换须是本仓库已注册工作树（拒绝主工作树、符号链接、非工作树目录）。绑定外部根时写 `git_worktree.grant={path, added}`，运行期只由 `modules/git_worktree/grants.py` 的 ContextVar 经 `get_macos_writable_paths`／`get_macos_readable_paths` 单点并入沙箱边界（文件工具、前后台命令、`terminal_manager` cwd 守门同源），**禁止写用户级策略文件**；`threading.Thread` 不继承 ContextVar，后台命令必须显式快照并重绑。该根下有运行中子智能体/后台命令/终端时拒绝退出；退出即清除绑定与临时放行。
 - **绑定点必须覆盖主任务全流程**：除工具分发外，`server/chat_flow.py::process_message_task` 线程入口、`service.enter`（branch_name 分支）与 `service.change`（exit 前残留检查）也必须包 `bind_extra_roots`；只绑工具层会漏掉建对话与系统提示词的 git 状态校验，表现为「发送失败：工作目录必须在项目文件夹内」。
 - **前端与草稿**：`/api/git-worktree/inspect` 的预检结果就是状态栏分支权威值（`/tmp` 与 `/private/tmp` 不能靠字符串比对）；`/new` 草稿目标不得被 `hydrate()` 无条件清空（仅 `cid !== null` 时清）；`refresh`/`select` 以输入栏弹窗的对话身份为准；**i18n 文案禁止裸 `@`**（vue-i18n 会按 linked message 解析并抛 `INVALID_LINKED_FORMAT`，整个下拉渲染中断）。
@@ -523,7 +525,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 > 细则见 `AD/storage_stats.md`（2026-11-19 从本节下沉）。
 
 - **仅 host 模式开放**：口径是整个数据根，多用户部署会读到他人数据、清理会删他人文件；非 host 返回 `available=false`。接口沿用 `@api_login_required`，前端 POST 依赖 `static/security.js` 的全局 CSRF 注入。
-- **范围 = 数据根内**：`modules/storage_stats/scanner.py` 一次遍历 `DATA_DIR` + `LOGS_DIR`，按 `catalog.py` 最长前缀归 8 桶，未命中归「其他」，**总和等于实际占用**；不遍历工作区 `.astrion/`；沙箱不计；符号链接跳过；字节数优先 `st_blocks`（与 du 同口径），Windows 回退 `st_size`。
+- **范围 = 数据根内**：`backend-rust/src/storage_stats/scanner.rs` 一次遍历 `DATA_DIR` + `LOGS_DIR`，按路径分为 10 类（含 Asta 与 Dream 专属数据），未命中归「其他」，**总和等于实际占用**；不遍历工作区 `.astrion/`；沙箱不计；符号链接跳过；字节数优先 `st_blocks`（与 du 同口径），Windows 回退 `st_size`。
 - **缓存 + 进入刷新**：`<DATA_DIR>/storage_stats.json`（version 守卫）；`GET` 只读缓存（无缓存触发后台扫描），`POST /api/storage-stats/refresh` 单飞后台扫描（进程内锁、不排队）；前端先渲染缓存再重扫，以 `scanned_at` 变化为轮询终点（30s 收口）。
 - **清理只覆盖两类**：`clean/logs`（活动 `*.log` **截断为 0 字节**——用截断而非 unlink，活动句柄会让空间无法及时释放；归档与非日志文件删除、递归子目录）与 `clean/backups`（`keep_days` 1–3650，按 `save/<conv_*>/meta.json.updated_at`，缺失回退目录 mtime，整份删除；只处理 `conv_*` 并复校验父目录身份，符号链接与非 `conv_` 跳过）。**其余类别只统计不清理。**
 - **前端**：清理前走 `uiStore.requestConfirm`（danger），显示份数与预计释放；成功后 `pushToast` 并强制重载（先收口旧轮询）；「保留最近」= 7/30/90/自定义（行内数字输入，Enter 严格校验、Esc/失焦静默退出），预计删除量由扫描缓存 `backups` 明细实时计算。

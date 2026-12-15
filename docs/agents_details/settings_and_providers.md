@@ -50,6 +50,14 @@
 
 ---
 
+### Codex 网络（2026-12-14）
+
+- 账号共用 `codex_models.json` 的 `proxy_enabled` 和 `proxy`。持有 Host 实例锁后、初始化运行数据前执行一次迁移。首次安装关闭。已有 Host 令牌、运行记录、Codex 数据或用户配置的旧安装，检测到手动地址、环境变量或系统代理才开启。已有布尔值始终优先，自动发现的地址不存入手动字段。损坏文件不覆盖。
+- `CodexNetwork.vue` 的开关即时保存，手动地址单独保存，关闭时保留已保存的地址。关闭后不读取自动配置，HTTP 客户端显式 `.no_proxy()`，系统路由仍可经过 TUN。开启时优先手动 HTTP(S) 地址，手动留空按环境变量、系统代理自动发现，两者都没有时由系统路由。该策略覆盖后端 Codex 登录、刷新、模型、用量、兑换和 Responses，不改变浏览器或其他提供商。
+- `providers/codex_oauth/network.rs` 只复用传输层。数据目录、开关、代理来源、地址或绕过列表变化时切换池，5 秒和 10 秒连接超时各用自己的客户端，每个主机最多保留 4 条空闲连接，空闲 30 秒过期。已发请求继续使用原客户端。收到完成事件后，后台读取 HTTP 尾部最多 500 毫秒，超过 16 KiB 即停止。
+- `model/retry.rs` 保持原尝试上限和供应商等待时间。仅 `request_error: connect:` 首次等待 0.5 秒，随后 1、2、4、8 秒，之后 10 秒。发送中断和流中断沿用原规则。`codex_network.log` 复用 Host 日志目录和轮转，只记时间、代理来源、客户端缓存命中、阶段、耗时、HTTP 状态和白名单错误类型。客户端命中不能证明 TCP 已复用。
+- 离线回归和独立 TLS 对照探针见 `test/2026-12-14_Codex代理与连接/`。
+
 ### ChatGPT高速模式（2026-10-30）
 
 - UI：顶栏模型弹窗底部右侧「高速模式」开关（2026-11-18 起，左侧为「默认推理」），悬停显示「模型输出更快，但会消耗更多额度」。仅 `responses_auth=codex_oauth` 的模型显示；模型不支持时禁用。Agent／Chat／手机共用 `ModelEffortPanel.vue`。
@@ -64,7 +72,7 @@
 - 宿主机用量抽屉仅保留上下排列的 Token 统计与 ChatGPT 订阅额度；容器模式保留原四格。输入栏圆环复用同一额度状态，桌面 hover／键盘焦点展开、手机点击开关，原 Token 上下文始终显示。悬停小卡只显示额度数字与重置时间，不显示百分比条；点击打开的大面板与手机点击态才显示条。
 - 使用 ChatGPT 订阅模型时，按精确选中模型的 `isChatgptModel + providerId` 定位 OAuth 连接；使用其他模型时，也显示额度，选择账号列表中第一个已登录订阅（跳过缺凭证／未连接条目）。不按模型名或普通提供商 ID 猜测 OAuth 身份。管理查询仍只允许管理员；普通用户的圆环保留原 Token 信息。
 - `static/src/stores/chatgptQuota.ts` 按账号隔离数据和在途请求，30 秒缓存、请求 30 秒截止。`components/token/useChatgptQuota.ts` 共用窗口百分比与本地重置日期格式，仅可见期间每分钟刷新，卸载清理；百分比统一为已使用。
-- `/api/codex/usage` 返回显式 `account_id`、`account_hash` 和 `usage`；`refresh=1` 为手动刷新。后端 `utils/api_client/codex/usage.py` 按账号合并查询，缓存 30 秒，凭证文件元数据变化即失效；成功兑换限额重置后失效缓存。HTTP 客户端按账号复用，代理变化时换连接，connect=5 秒／read=10 秒；只读 GET 连接失败重试一次，不重试兑换 POST。
+- `/api/codex/usage` 返回显式 `account_id`、`account_hash` 和 `usage`；`refresh=1` 为手动刷新。后端 `utils/api_client/codex/usage.py` 按账号合并查询，缓存 30 秒，凭证文件元数据变化即失效；成功兑换限额重置后失效缓存。Rust 传输层按上文网络策略复用，账号身份和请求头逐次构建，connect=5 秒／read=10 秒；只读 GET 连接失败重试一次，不重试兑换 POST。
 - `CodexAuthManager.get_access_token_sync()` 与异步模型请求共用同一刷新锁并做二次检查，防止设置页同时查询 usage/reset-credits 导致重复轮换 refresh token。网络刷新使用 connect=5 秒／read=10 秒。
 - 离线回归：`test/2026-10-31_ChatGPT额度/`；真实代理网络、订阅服务稳定性与移动端视觉仍需实机确认。
 

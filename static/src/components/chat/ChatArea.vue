@@ -403,6 +403,7 @@
                           :class="{ 'streaming-text': group.action.streaming }"
                         >
                           <MarkdownRenderer
+                            :file-origin="group.action.fileOrigin"
                             :content="group.action.content || ''"
                             :is-streaming="group.action.streaming"
                             :citations="citationsForMessage(msg)"
@@ -645,6 +646,7 @@
                         />
                         <div v-else class="text-content" :class="{ 'streaming-text': action.streaming }">
                           <MarkdownRenderer
+                            :file-origin="action.fileOrigin"
                             :content="action.content || ''"
                             :is-streaming="action.streaming"
                             :citations="citationsForMessage(msg)"
@@ -887,7 +889,12 @@
     >
       <div class="quick-nav-preview-user">{{ quickNavPreviewUser }}</div>
       <div class="quick-nav-preview-ai">
-        <MarkdownRenderer :content="quickNavPreviewAi" :is-streaming="false" />
+        <MarkdownRenderer
+          :key="quickNavOrigin"
+          :file-origin="quickNavOrigin"
+          :content="quickNavPreviewAi"
+          :is-streaming="false"
+        />
       </div>
     </div>
   </div>
@@ -3109,16 +3116,16 @@ function extractUserFirstLine(msg: any): string {
   return lines[0] || t('chat.emptyInput');
 }
 
-function extractAssistantLastText(msg: any): string {
+function extractAssistantLastText(msg: any): { text: string; fileOrigin?: string } {
   const actions = Array.isArray(msg?.actions) ? msg.actions : [];
   for (let i = actions.length - 1; i >= 0; i -= 1) {
     const action = actions[i];
     if (action?.type === 'text' && typeof action?.content === 'string' && action.content.trim()) {
-      return action.content.trim();
+      return { text: action.content.trim(), fileOrigin: action.fileOrigin };
     }
   }
   const content = msg?.content;
-  return typeof content === 'string' ? content.trim() : '';
+  return { text: typeof content === 'string' ? content.trim() : '' };
 }
 
 function extractAssistantPlainText(msg: any): string {
@@ -3155,20 +3162,23 @@ const quickNavItems = computed(() => {
     // 该输入所产生的最后一次输出：下一条真实用户输入之前、最后一条 assistant 消息的最终文本
     const end = k + 1 < userIndexes.length ? userIndexes[k + 1] : msgs.length;
     let aiText = '';
+    let fileOrigin: string | undefined;
     for (let i = end - 1; i > msgIndex; i -= 1) {
       const m = msgs[i];
       if (!m || m.role !== 'assistant') {
         continue;
       }
-      const text = extractAssistantLastText(m);
-      if (text) {
-        aiText = text;
+      const reply = extractAssistantLastText(m);
+      if (reply.text) {
+        aiText = reply.text;
+        fileOrigin = reply.fileOrigin;
         break;
       }
     }
     return {
       msgIndex,
       userText: extractUserFirstLine(msgs[msgIndex]),
+      fileOrigin,
       aiText: aiText || t('chat.noReply')
     };
   });
@@ -3412,6 +3422,7 @@ function onQuickNavLineClick(item: any) {
 const QUICK_NAV_PREVIEW_HEIGHT = 116;
 const quickNavPreviewUser = ref('');
 const quickNavPreviewAi = ref('');
+const quickNavOrigin = ref<string>();
 const quickNavPreviewStyle = ref<Record<string, string>>({});
 
 watch(quickNavActiveIndex, (idx) => {
@@ -3424,6 +3435,7 @@ watch(quickNavActiveIndex, (idx) => {
   }
   quickNavPreviewUser.value = item.userText;
   quickNavPreviewAi.value = item.aiText;
+  quickNavOrigin.value = item.fileOrigin;
   const shell = shellRef.value;
   const lineEl = quickNavLineEls.get(idx);
   if (!shell || !lineEl) {

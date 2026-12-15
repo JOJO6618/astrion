@@ -5,9 +5,11 @@ export default {
   // ── Source filter ──
   sourceAria: 'Scope',
   sourceTitle: 'Scope',
-  sourceDesc: 'Workspace or Chat to include in the stats',
+  sourceDesc: 'Choose a workspace, Chat, Asta, or Dream',
   updatedTitle: 'Last updated',
-  allSources: 'All workspaces',
+  allSources: 'All sources',
+  asta: 'Asta',
+  dream: 'Dream',
   chatSource: 'Chat',
   unassignedSource: 'Other conversations',
   // ── Status ──
@@ -86,7 +88,7 @@ export default {
   compTitle: 'Breakdown',
   compByActor: 'By agent',
   compByMode: 'By mode',
-  compBySource: 'By workspace',
+  compBySource: 'By source',
   kindMain: 'Main agent',
   kindSub: 'Sub-agents',
   kindThinking: 'Thinking summaries',

@@ -189,7 +189,7 @@ pub(super) fn restore(
     super::verify_workspace_binding(&store, &workspace.id, Some(&workspace.path))?;
     recover(runtime, &store, &workspace.id, &id)?;
     if !processes_idle(&store, &workspace.id, &id) {
-        return Err(RuntimeError::new(409, "对话仍有活动任务、终端或后台命令").into());
+        return Err(RuntimeError::new(409, "对话仍有活动任务、运行中的命令或待处理的后台通知").into());
     }
     let parent = parent(&store, &workspace.id, &id)?;
     let _lease = runtime

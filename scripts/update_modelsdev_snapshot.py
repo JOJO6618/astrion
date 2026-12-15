@@ -5,8 +5,8 @@
     python3 scripts/update_modelsdev_snapshot.py            # 在线拉取 api.json
     python3 scripts/update_modelsdev_snapshot.py /path/to/api.json  # 从本地文件
 
-快照只保留 catalog 中映射了 modelsdev_key 的 provider，瘦身逻辑复用
-``modules/modelsdev_registry.py::slim_full_dump``（与在线缓存同构）。
+快照只保留 catalog 中映射了 modelsdev_key 的 provider，价格字段与
+Rust usage::pricing::slim_cost 保持一致。
 """
 
 from __future__ import annotations
@@ -50,8 +50,24 @@ def clean_rates(cost: Any) -> dict[str, float]:
     return rates
 
 
+def slim_cost(cost: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = clean_rates(cost)
+    tiers = []
+    for row in cost.get('tiers') if isinstance(cost.get('tiers'), list) else []:
+        tier = row.get('tier') if isinstance(row, dict) else None
+        if not isinstance(tier, dict) or tier.get('type') != 'context':
+            continue
+        size = tier.get('size')
+        rates = clean_rates(row)
+        if type(size) is int and 0 < size < 2**64 and rates:
+            tiers.append({**rates, 'tier': {'type': 'context', 'size': size}})
+    if tiers:
+        result['tiers'] = tiers
+    return result
+
+
 def slim_full_dump(full: Dict[str, Any], md_keys: set[str]) -> Dict[str, Any]:
-    """全量 api.json → 瘦身结构（只保留指定 provider 与所需字段）。脚本与在线缓存共用。"""
+    """全量 api.json → 瘦身结构（只保留指定 provider 与所需字段）。"""
     providers: Dict[str, Any] = {}
     for key in sorted(md_keys):
         pdata = full.get(key)
@@ -78,14 +94,14 @@ def slim_full_dump(full: Dict[str, Any], md_keys: set[str]) -> Dict[str, Any]:
                     if (value := positive_token_limit(limit.get(field))) is not None:
                         entry[cached_field] = value
             if isinstance(m.get("cost"), dict):
-                entry["cost"] = clean_rates(m["cost"])
+                entry["cost"] = slim_cost(m["cost"])
             models[model_id] = entry
         providers[key] = {"npm": pdata.get("npm"), "models": models}
     from datetime import datetime, timezone
 
     return {
-        "version": 3,
-        "source": _API_URL,
+        "version": 4,
+        "source": API_URL,
         "fetched_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "providers": providers,
     }

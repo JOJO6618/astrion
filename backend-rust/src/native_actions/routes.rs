@@ -32,25 +32,28 @@ struct Actions {
     catalog: Box<dyn Fn() -> io::Result<HostCatalog> + Send + Sync>,
     platform: Arc<dyn Platform>,
     icon_key: hmac::Key,
+    log: Box<dyn Fn(Value) + Send + Sync>,
 }
 
 impl NativeActions {
     pub fn new(
         runtime: Runtime, data: PathBuf,
         catalog: impl Fn() -> io::Result<HostCatalog> + Send + Sync + 'static,
+        log: impl Fn(Value) + Send + Sync + 'static,
     ) -> Self {
-        Self::with_platform(runtime, data, catalog, Arc::new(System))
+        Self::with_platform(runtime, data, catalog, Arc::new(System), log)
     }
 
     fn with_platform(
         runtime: Runtime, data: PathBuf,
         catalog: impl Fn() -> io::Result<HostCatalog> + Send + Sync + 'static,
         platform: Arc<dyn Platform>,
+        log: impl Fn(Value) + Send + Sync + 'static,
     ) -> Self {
         // If the operating system cannot provide entropy, never mint predictable proofs.
         let icon_key = hmac::Key::generate(hmac::HMAC_SHA256, &SystemRandom::new())
             .expect("Host icon proof entropy unavailable");
-        Self(Arc::new(Actions { runtime, data, catalog: Box::new(catalog), platform, icon_key }))
+        Self(Arc::new(Actions { runtime, data, catalog: Box::new(catalog), platform, icon_key, log: Box::new(log) }))
     }
 
     /// Mount under the Host browser session guard and the selected workspace scope.
@@ -116,6 +119,7 @@ const FAILED: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 fn file_error(error: FileError, missing: StatusCode) -> Failure {
     match error {
         FileError::Invalid => Failure::new(BAD, "文件路径无效", "Invalid file path"),
+        FileError::Origin => Failure::new(BAD, "原工作树不可用或已无访问权限", "Original worktree unavailable or access revoked"),
         FileError::Missing => Failure::new(missing, "文件不存在", "File not found"),
     }
 }
@@ -162,15 +166,14 @@ async fn open_in_manager(
     run(actions, move |app, _| {
         let payload = body(payload);
         let args = Args::parse(query);
-        let scope = Scope::for_request(&app.runtime, &workspace, args.conversation(&payload))?;
+        let scope = app.scope(&workspace, args.conversation(&payload))?;
         let explicit = text(&payload, "workspace_id");
         let target = if explicit.is_empty() || explicit == workspace.id {
             scope.project_directory()
         } else {
             let catalog = (app.catalog)().map_err(|_| Failure::new(FAILED, "无法读取工作区", "Cannot load workspaces"))?;
             let other = catalog.by_id(explicit).ok_or_else(|| Failure::new(MISSING, "工作区不存在", "Workspace not found"))?;
-            let root = registered_root(other).map_err(|_| Failure::new(MISSING, "工作区不存在", "Workspace not found"))?;
-            root
+            app.checked_root(other)?
         };
         app.platform.open_path(&target).map_err(|_| Failure::new(FAILED, "无法打开文件管理器", "Cannot open file manager"))?;
         Ok(success(None))
@@ -182,7 +185,7 @@ async fn file_applications(
 ) -> Response {
     run(actions, move |app, _| {
         let args = Args::parse(query);
-        let scope = Scope::for_request(&app.runtime, &workspace, args.get("conversation_id"))?;
+        let scope = app.scope(&workspace, args.get("conversation_id"))?;
         let file = scope.git_file(args.get("path")).map_err(|error| file_error(error, BAD))?;
         let apps: Vec<_> = app.platform.applications(&file).iter().filter_map(|row| app.application(row)).collect();
         Ok(success(Some(json!({"apps": apps}))))
@@ -223,7 +226,7 @@ async fn open_with_app(
     run(actions, move |app, _| {
         let args = Args::parse(query);
         let payload = body(payload);
-        let scope = Scope::for_request(&app.runtime, &workspace, args.conversation(&payload))?;
+        let scope = app.scope(&workspace, args.conversation(&payload))?;
         let id = text(&payload, "app_id");
         if id.is_empty() { return Err(Failure::new(BAD, "未选择应用", "No app selected")); }
         let file = scope.git_file(text(&payload, "path")).map_err(|error| file_error(error, BAD))?;
@@ -271,7 +274,7 @@ async fn open_file(
     run(actions, move |app, _| {
         let args = Args::parse(query);
         let payload = body(payload);
-        let scope = Scope::for_request(&app.runtime, &workspace, args.conversation(&payload))?;
+        let scope = app.scope(&workspace, args.conversation(&payload))?;
         let file = scope.workspace_file(text(&payload, "path"), true).map_err(|error| file_error(error, MISSING))?;
         app.platform.open_path(&file).map_err(|_| open_failed())?;
         Ok(success(Some(json!({"path": file}))))
@@ -288,7 +291,7 @@ async fn save_file(
     run(actions, move |app, en| {
         let args = Args::parse(query);
         let payload = body(payload);
-        let scope = Scope::for_request(&app.runtime, &workspace, args.conversation(&payload))?;
+        let scope = app.scope(&workspace, args.conversation(&payload))?;
         let path = text(&payload, "path");
         if path.is_empty() { return Err(file_error(FileError::Invalid, MISSING)); }
         let kind = text(&payload, "kind");
@@ -314,5 +317,9 @@ fn save_error(error: SaveError) -> Failure {
     }
 }
 
+#[path = "workspace.rs"]
+mod workspace;
+
 #[cfg(test)]
-pub(super) use {NativeActions as TestNativeActions};
+#[path = "../../../test/2026-12-15_文件链接工作区校验/native_workspace.rs"]
+mod workspace_tests;

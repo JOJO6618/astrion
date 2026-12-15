@@ -6,6 +6,7 @@ use serde_json::{Number, Value};
 use super::{money::Usd, token_count};
 
 pub(super) const MODELS_DEV: &str = "https://models.dev/api.json";
+pub(crate) const MODELSDEV_CACHE_VERSION: u64 = 4;
 
 /// A request-time snapshot. Rates are USD per million tokens.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -17,6 +18,10 @@ pub struct PriceSnapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub modelsdev_key: Option<String>,
     pub rates: Rates,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub context_tiers: Vec<ContextTier>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_over: Option<u64>,
     pub source: Option<String>,
     pub fetched_at: Option<String>,
 }
@@ -29,6 +34,12 @@ pub struct Rates {
     pub cache_read: Option<Number>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output: Option<Number>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ContextTier {
+    pub over: u64,
+    pub rates: Rates,
 }
 
 /// Reader for the shared models.dev capability/price cache and bundled snapshot.
@@ -71,6 +82,7 @@ impl PricingSource {
         let cost = &registry["providers"][provider]["models"][model_id]["cost"];
         if cost.is_object() {
             snapshot.rates = rates(cost);
+            snapshot.context_tiers = context_tiers(cost).collect();
             snapshot.source = registry
                 .get("source")
                 .map_or(Some(MODELS_DEV.into()), |v| v.as_str().map(str::to_owned));
@@ -80,7 +92,41 @@ impl PricingSource {
     }
 }
 
-pub(super) fn rates(cost: &Value) -> Rates {
+// The legacy context_over_200k alias also appears on models whose actual
+// threshold is 272k. Only explicit context tiers identify the boundary.
+fn context_tiers(cost: &Value) -> impl Iterator<Item = ContextTier> + '_ {
+    cost["tiers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let tier = &row["tier"];
+            let over = tier["size"].as_u64()?;
+            if tier["type"] != "context" || over == 0 {
+                return None;
+            }
+            let rates = rates(row);
+            (rates != Rates::default()).then_some(ContextTier { over, rates })
+        })
+}
+
+/// Both catalog refresh and request-time refresh write this shared cache.
+pub(crate) fn slim_cost(cost: &Value) -> Value {
+    let mut result = serde_json::json!(rates(cost));
+    let tiers: Vec<_> = context_tiers(cost)
+        .map(|entry| {
+            let mut row = serde_json::json!(entry.rates);
+            row["tier"] = serde_json::json!({"type": "context", "size": entry.over});
+            row
+        })
+        .collect();
+    if !tiers.is_empty() {
+        result["tiers"] = Value::Array(tiers);
+    }
+    result
+}
+
+fn rates(cost: &Value) -> Rates {
     Rates {
         input: rate(cost, "input"),
         cache_read: rate(cost, "cache_read"),
@@ -133,6 +179,16 @@ pub struct CostEntry {
 pub fn calculate_cost(raw: Option<&Value>, mut price: PriceSnapshot) -> CostEntry {
     let usage = raw.and_then(normalize_usage);
     let tokens = usage.unwrap_or_default();
+    // Select once for the entire request, including cache hits. Keep only
+    // the applied rates and boundary in the ledger, not every unused tier.
+    if let Some(tier) = std::mem::take(&mut price.context_tiers)
+        .into_iter()
+        .filter(|tier| tokens.input_tokens > tier.over)
+        .max_by_key(|tier| tier.over)
+    {
+        price.rates = tier.rates;
+        price.context_over = Some(tier.over);
+    }
     price.rates.input = price.rates.input.and_then(clean_rate);
     price.rates.cache_read = price.rates.cache_read.and_then(clean_rate);
     price.rates.output = price.rates.output.and_then(clean_rate);

@@ -7,6 +7,7 @@
 //    由宿主后端弹原生「另存为」对话框（与 mac 行为对齐，两端一致）。
 // 2. 浏览器：保持原有 fetch → blob → a.download 行为不变。
 
+import { fileConversation, fileRequestUrl } from '@/app/methods/workspaceRequestScope';
 import { isDesktopShell } from '@/utils/desktopPlatform';
 import { browserLocation } from '@/utils/browserLocation';
 
@@ -34,7 +35,7 @@ function baseName(path: string): string {
 function downloadUrl(path: string, kind: 'file' | 'folder'): string {
   return kind === 'folder'
     ? `/api/download/folder?path=${encodeURIComponent(path)}`
-    : `/api/download/file?path=${encodeURIComponent(path)}`;
+    : fileRequestUrl('/api/download/file', path);
 }
 
 /** 桌面壳：请求宿主后端弹原生保存对话框并把文件写到用户选定位置 */
@@ -46,7 +47,12 @@ async function saveViaHostDialog(
     const response = await fetch('/api/system/save-file', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, default_name: filename, kind: 'file' })
+      body: JSON.stringify({
+        path,
+        default_name: filename,
+        kind: 'file',
+        conversation_id: fileConversation(path)
+      })
     });
     let payload: any = null;
     try {
@@ -122,7 +128,7 @@ export async function downloadWorkspaceFile(
       return { status: 'failed', error: 'folder not supported' };
     }
     const outcome = await saveViaHostDialog(path, filename);
-    if (outcome.status !== 'failed') return outcome;
+    if (outcome.status !== 'failed' || path.startsWith('@worktree/')) return outcome;
     console.warn('[download] 宿主保存失败，回退浏览器下载:', outcome.error);
   }
 

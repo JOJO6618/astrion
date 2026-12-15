@@ -4,7 +4,7 @@
 //! token (refreshing and atomically rotating `refresh_token` when the JWT is
 //! within five minutes of expiry), fetch `{api_base}/models` with the Codex CLI
 //! headers and ETag conditional request, and persist the per-account model
-//! cache. Login/logout remain in the Python Codex API.
+//! cache. Login and logout use the sibling codex_lifecycle module.
 //!
 //! Network endpoints are configurable so contract tests can use a loopback
 //! upstream with synthetic credentials; production defaults match
@@ -48,7 +48,14 @@ const DEFAULT_CLIENT_VERSION: &str = "0.172.0";
 const REFRESH_SKEW_SECONDS: i64 = 300;
 
 mod catalog;
+mod network;
 mod settings;
+pub(crate) use network::Trace;
+pub use settings::initialize_codex_network;
+
+pub fn set_codex_network_log(log: impl Fn(Value) + Send + Sync + 'static) {
+    let _ = network::LOG.set(Box::new(log));
+}
 
 const MODELS_TIMEOUT: Duration = Duration::from_secs(30);
 const TOKEN_TIMEOUT: Duration = Duration::from_secs(10);
@@ -148,6 +155,7 @@ pub struct CodexTransport {
 /// One successfully authorized credential snapshot. Opaque to callers except
 /// for `fingerprint`, the stable encrypted-reasoning scope.
 pub struct CodexResponsesAuthorization {
+    trace: Trace,
     client: reqwest::Client,
     endpoint: String,
     access_token: String,
@@ -248,8 +256,9 @@ impl CodexTransport {
             .unwrap_or_else(|_| self.config.data_dir.clone())
             .display()
             .to_string();
-        let client = oauth_client(&self.config).await?;
+        let (client, trace) = network::checkout(&self.config, Duration::from_secs(10)).await?;
         Ok(CodexResponsesAuthorization {
+            trace,
             client,
             endpoint: self.config.responses_url().to_owned(),
             access_token: access,
@@ -339,14 +348,28 @@ impl CodexTransport {
         body: &Value,
     ) -> Result<reqwest::Response, String> {
         let headers = authorization.headers(session_id)?;
-        authorization
+        let start = std::time::Instant::now();
+        let mut response = authorization
             .client
             .post(&authorization.endpoint)
             .headers(headers)
             .json(body)
             .send()
             .await
-            .map_err(|error| format!("request_error: {}", crate::net::describe_error(&error)))
+            .map_err(|error| {
+                let phase = if error.is_connect() { "connect" } else { "send" };
+                let detail = crate::net::transport_error(&error);
+                authorization.trace.record(phase, start.elapsed(), None, Some(&detail));
+                // reqwest may classify a connect timeout as both timeout and connect.
+                if error.is_connect() && error.is_timeout() {
+                    format!("request_error: connect: {detail}")
+                } else {
+                    format!("request_error: {detail}")
+                }
+            })?;
+        authorization.trace.record("headers", start.elapsed(), Some(response.status().as_u16()), None);
+        response.extensions_mut().insert(authorization.trace);
+        Ok(response)
     }
 
     fn validate_authorization(
@@ -733,9 +756,7 @@ fn fallback(cache_path: PathBuf, mut result: Map<String, Value>, error: String) 
     }
 }
 
-/// OAuth HTTP client: injected test client, otherwise environment proxy plus
-/// the optional `codex_models.json` `proxy` key. No total timeout so an SSE
-/// Responses body can stream; individual callers add their own deadlines.
+/// SSE responses have no total deadline. Callers set per-operation timeouts.
 pub(super) async fn oauth_client(config: &CodexConfig) -> Result<reqwest::Client, String> {
     oauth_client_with_connect_timeout(config, Duration::from_secs(10)).await
 }
@@ -744,26 +765,7 @@ pub(super) async fn oauth_client_with_connect_timeout(
     config: &CodexConfig,
     connect_timeout: Duration,
 ) -> Result<reqwest::Client, String> {
-    if let Some(client) = config.client_handle() {
-        return Ok(client.clone());
-    }
-    let data_dir = config.data_dir().to_owned();
-    let config_file =
-        tokio::task::spawn_blocking(move || read_object(&data_dir.join("codex_models.json")))
-            .await
-            .map_err(|error| format!("proxy_read_error: {error}"))?;
-    // 显式配置低于环境变量、高于系统代理；三者都为空时直连。
-    let configured = settings::configured_proxy(&config_file);
-    let proxy = crate::net::resolve(configured.as_deref());
-    let builder = crate::net::apply(
-        reqwest::Client::builder()
-            .connect_timeout(connect_timeout)
-            .redirect(reqwest::redirect::Policy::none()),
-        proxy.as_ref(),
-    );
-    builder
-        .build()
-        .map_err(|error| format!("client_error: {error}"))
+    network::checkout(config, connect_timeout).await.map(|(client, _)| client)
 }
 
 pub(super) async fn usable_access_token(
@@ -827,7 +829,7 @@ pub(super) async fn refresh_access_token(
         .map_err(|error| {
             format!(
                 "刷新 Codex token 网络失败: {}",
-                crate::net::describe_error(&error)
+                crate::net::transport_error(&error)
             )
         })?;
     if response.status() != reqwest::StatusCode::OK {

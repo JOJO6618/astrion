@@ -33,6 +33,8 @@ export default {
   appearance: 'Name and appearance', name: 'Assistant name', material: 'Material', palette: 'Palette',
   plush: 'Plush', fabric: 'Fabric', clay: 'Soft clay', gloss: 'Glossy', apricot: 'Apricot', cream: 'Cream', lilac: 'Lilac', mint: 'Mint', sky: 'Sky', ink: 'Ink',
   blush: 'Blush', seams: 'Seams', customize: 'Customize', editAvatar: 'Edit my name and appearance',
+  freePokes: 'Poke freely',
+  freePokesDesc: 'Pokes only play the animation without notifying Asta.',
   save: 'Save', cancel: 'Cancel', model: 'Main model', inherit: 'Use global default model',
   notifications: 'System notifications', notificationsDesc: 'Notify you when Asta needs to contact you.',
   notificationPermission: 'System notification permission',

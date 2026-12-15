@@ -24,6 +24,8 @@ function fixture() {
     './conversation/session': session
   });
   const imports = {
+    '@/components/chrome/desktopSidebarBridge': { hasDesktopSidebar: () => false },
+    '@/utils/browserLocation': { browserLocation: { pathname: '/' } },
     '@/locales': locale, '../common': { debugLog: noop, goalModeDebugLog: noop },
     '../conversation/session': session, '../auxiliaryOwnership': owner,
     '../../../stores/conversation': { useConversationStore: () => store },
@@ -37,6 +39,7 @@ function fixture() {
     ...compile(base + 'taskPolling/sync.ts', imports, globals).syncMethods,
     currentConversationId: 'A', currentHostWorkspaceId: 'ws', versioningHostMode: true,
     hostWorkspaces: [{ workspace_id: 'ws', running_task_count: 0 }],
+    loadConversationsList: noop,
     inputMessage: 'hello', composerBusy: false, mainChatIdle: true,
     $forceUpdate: noop, uiPushToast: (value) => toasts.push(value),
     sendMessage: () => { sent++; },
@@ -143,23 +146,21 @@ test('failed verification retains the cache and does not send blindly', async ()
   assert.equal(f.sent, 0); assert.equal(f.host.runningWorkspaceTasks[0].status, 'running');
   assert.equal(f.toasts[0].message, 'appUi.fetchRunningTasksFailed');
 });
-test('title events update both type caches, workspace groups, search and tabs in place', () => {
+test('title events update workspace caches, workspace groups, search and tabs in place', () => {
   const f = fixture(); const item = () => ({ id: 'A', title: 'New Chat' });
-  f.store.conversations = [item()]; f.store.conversationsCache.normal.list = f.store.conversations;
-  f.store.conversationsCache.multi_agent.list = [item()]; f.store.searchResults = [item()];
+  f.store.activateWorkspaceCache('ws'); f.store.conversations.push(item());
+  f.store.getWorkspaceCache('ws', 'non-empty').list = [item()]; f.store.searchResults = [item()];
   f.store.searchGroups = [{ results: [item()] }]; f.store.ensureWorkspaceGroup('ws');
   const group = f.store.workspaceGroups[0]; group.conversations.push(item());
-  group.conversationsByType.multi_agent.push(item());
   f.store.runningWorkspaceTasks = [task('running', { conversation_id: 'A', conversation_title: 'New Chat' })];
-  const lists = [f.store.conversations, f.store.conversationsCache.multi_agent.list,
-    f.store.searchResults, f.store.searchGroups[0].results, group.conversations,
-    group.conversationsByType.multi_agent];
+  const lists = [f.store.conversations, f.store.getWorkspaceCache('ws', 'non-empty').list,
+    f.store.searchResults, f.store.searchGroups[0].results, group.conversations];
   f.host.handleConversationChanged({ conversation_id: 'A', title: 'Generated title' }, 0);
   for (const list of lists) assert.equal(list[0].title, 'Generated title');
-  assert.equal(group.conversations, group.conversationsByType.normal);
+  assert.equal(f.store.conversations, f.store.getWorkspaceCache('ws').list);
   assert.equal(f.host.currentConversationTitle, 'Generated title');
   assert.equal(f.store.runningWorkspaceTasks[0].conversation_title, 'Generated title');
-  assert.deepEqual(f.tabs.at(-1), ['A', 'Generated title']);
+  assert.deepEqual(f.tabs.at(-1), ['A', 'Generated title', 'ws']);
 });
 test('task index refreshes titles generated after background completion', async () => {
   const f = fixture(); f.store.ensureWorkspaceGroup('ws');

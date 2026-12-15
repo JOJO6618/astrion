@@ -14,9 +14,15 @@ USD = ((输入 - 缓存命中输入) × cost.input
 
 不单列缓存写入费用。冷启动豁免只影响缓存命中率，不减免费用。输出按 API 返回的 completion/output token 口径，不重复加上其中已包含的推理 token。
 
-价格仅匹配该提供商的精确模型 ID；不借用其它提供商价格。`modules/modelsdev_registry.py` 的版本 2 瘦身缓存保留上述三项单价，源为 https://models.dev/api.json（美元／百万 token），仍沿用六小时缓存。在主／子模型请求开始前捕获价格和模型身份，版本 1 缓存会刷新升级；刷新失败保持已有数据，没有价格则标记「未计价」。
+价格按提供商和精确模型 ID 匹配。`backend-rust/src/usage/pricing.rs` 统一清洗 https://models.dev/api.json 返回的三项单价及 `cost.tiers`。v4 缓存有效期六小时，旧版在下一次刷新时升级。刷新失败保留已有数据，缺少所需价格时标记「未计价」。
 
-计费与凭证来源无关（2026-10-09 用户拍板）：API Key、ChatGPT 订阅（OAuth，`openai-codex`）与第三方编程套餐一律按 models.dev 的模型单价折算，金额表示「这次请求按 API 单价折算值多少」，不是服务商账单。订阅模型价格来自 models.dev 的 `openai` provider（`config/providers_catalog.json` 的 `modelsdev_key: openai`，由 `utils/api_client/codex/models.py` 注入 profile）。查不到精确模型单价（隐藏/internal 模型、无 `modelsdev_key` 的本地或特殊链路条目）时显示「未计价」，不虚构、不按零计。
+每次请求前冻结价格。结算时只看本次 `input_tokens`（含缓存命中），在 `tier.type=context` 中选取严格小于该输入量的最大 `tier.size`。没有命中时沿用基础价。整笔请求的输入、缓存命中与输出均取同一档，账本保存实际 `price.rates` 和命中的 `price.context_over`。不按输出量或对话累计量选档，不从 `context_over_200k` 名字推断阈值，不另加 Fast 倍率。
+
+API Key、ChatGPT 订阅与第三方套餐都按对应模型的 API 单价折算。`backend-rust/src/catalog/codex.rs` 为订阅连接指定 `modelsdev_key=openai` 查价，并用 `provider_id` 保留具体连接身份。
+
+## Codex 周期价值
+
+`providers/quota/weekly.rs` 使用该订阅的额度周期和已用比例。`usage/sources.rs` 只汇总 `price.provider_id` 与该连接完全相同的请求，再按请求 UUID 去重。非订阅 GPT 和身份缺失的记录不计入周报。`weekly_quota.json` v1 的当前与历史金额按原周期和采样截止时间从现存账本重新汇总，后台采样保存为 v2。缺少有效时间的旧样本不展示金额。历史请求保留入账时的金额，不按现价重算。
 
 ## 持久化与恢复
 

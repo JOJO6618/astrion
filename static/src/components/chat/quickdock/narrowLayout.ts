@@ -24,7 +24,7 @@ const RIGHT_PANELS_HANDLE_WIDTH = 6;
 export type NarrowCollapseTarget = 'quick-group' | 'right-panels' | null;
 
 export interface NarrowLayoutSnapshot {
-  chatWidth: number;
+  chatWidth: number | null;
   /** 快捷面板组任一成员处于展开 */
   quickGroupOpen: boolean;
   quickGroupForced: boolean;
@@ -36,24 +36,27 @@ export interface NarrowLayoutSnapshot {
 /** 纯函数：当前宽度不足时，下一步该折叠哪一组；无需折叠返回 null。 */
 export function decideNarrowCollapse(snapshot: NarrowLayoutSnapshot): NarrowCollapseTarget {
   const { chatWidth } = snapshot;
-  if (!Number.isFinite(chatWidth) || chatWidth <= 0) return null;
+  if (chatWidth === null || !Number.isFinite(chatWidth) || chatWidth < 0) return null;
   if (chatWidth >= NARROW_MIN_CHAT_WIDTH) return null;
   if (snapshot.quickGroupOpen && !snapshot.quickGroupForced) return 'quick-group';
   if (snapshot.rightPanelsOpen && !snapshot.rightPanelsForced) return 'right-panels';
   return null;
 }
 
-/** 当前对话区宽度；未挂载或不可见时返回 0。 */
-export function measureChatWidth(): number {
-  if (typeof document === 'undefined') return 0;
+/** 浏览器展开后，flex 可能把对话区挤到 0px。只有布局尚不可测时才返回 null。 */
+export function measureChatWidth(): number | null {
+  if (typeof document === 'undefined') return null;
   const chat = document.querySelector<HTMLElement>('.chat-container');
-  return chat ? chat.getBoundingClientRect().width : 0;
+  if (!chat?.parentElement) return null;
+  const { width, height } = chat.getBoundingClientRect();
+  if (height <= 0 || (width === 0 && chat.parentElement.clientWidth === 0)) return null;
+  return width;
 }
 
 /** 在现有对话区宽度上再占用 addedWidth 后，是否仍保留足够宽度。测不到宽度时视为放不下。 */
 export function hasRoomFor(addedWidth: number): boolean {
   const chatWidth = measureChatWidth();
-  if (!Number.isFinite(chatWidth) || chatWidth <= 0) return false;
+  if (chatWidth === null || !Number.isFinite(chatWidth) || chatWidth <= 0) return false;
   return chatWidth - addedWidth >= NARROW_MIN_CHAT_WIDTH;
 }
 

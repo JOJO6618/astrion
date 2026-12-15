@@ -15,10 +15,11 @@
 - **检测实现**：Rust 使用 `backend-rust/src/runtime/preview_tracking.rs`，旧版 Python 使用 `modules/preview_targets.py`。**两类捕获源**（2026-09-29 简化，原为三类）：
   1. `write_file`/`edit_file` 的 `.html`/`.htm` 文件（挂钩 `tools_execution._record_edited_file`）
   2. 模型流式输出的 localhost/127.0.0.1/[::1] 链接（`chat_flow_stream_loop` 滚动缓冲 120 字符增量扫描，防 URL 跨 chunk 断裂；每次回复内去重）
-  - **run_command/terminal_input/terminal_snapshot 输出检测已删除**（2026-09-29 用户拍板）：实测命令输出是脏数据主来源（浏览器控制台 `@ url:行号` 后缀、代码模板 `f"http://127.0.0.1:{port}/"` 假地址），且放行条件「输出非空」几乎恒真形同虚设；服务器地址改由 prompt（`prompts/preview_panel.txt`）要求模型在回复中主动写出完整 URL
+  - **run_command/terminal_input/terminal_snapshot 输出检测已删除**（2026-09-29 用户拍板）。命令输出可能包含控制台行号或代码模板中的假地址。`prompts/main_agent/static.txt` 要求模型在回复正文中给出完整服务地址。
 - **URL 识别规则**（2026-09-29 重写，修复 Markdown/中文粘连）：路径为 ASCII 白名单字符集（`* ' " ( ) [ ] :` 与非 ASCII 一概不粘）；裸主机（无端口无路径）不记录；favicon.ico 等静态资源噪音不记录；尾部 `/` 归一后去重。`_normalize` 对存量条目按新规则自愈清洗（脏 URL 截回干净形态重新去重、无效条目剔除、label 统一重算），所有读取出口（preview.py / conversation.py / conversation_bootstrap.py）均走 `_normalize`，老对话读出自愈无需迁移。测试：`test/历史测试_日期不明/test_preview_targets.py`。
 - **聊天消息裸 URL 渲染截断**（2026-09-29）：remark-gfm autolink-literal 按 GFM 规范只修剪尾随 ASCII 标点，中文/全角符号/Markdown 残余会被整段粘进链接；`useMarkdownRenderer.ts` 的 `cleanAutolinkLiteralsPlugin`（rehype 层）把 autolink 生成的 <a> 在第一个「URL 不可能字符」处截断（Markdown 定界符 + 全角/CJK 标点 + 弯引号），显示文字不变只修链接范围；刻意保留 CJK 表意文字（维基百科类合法 URL）。
 - **0.0.0.0 归一化**：`0.0.0.0` 是监听地址不是访问地址（Chrome 已禁访问），扫描时统一映射为 127.0.0.1 再记录。
+- Rust 文件目标的路径包含生成时的工作树标识。读取和相对资源解析遵循 [历史文件归属](../git_worktree.md#历史文件归属rust-host)。
 - **存储**：对话 `metadata.preview_targets`（按对话隔离，跟随压缩/重启）；服务器按**完整 URL** 去重——同 origin 不同 path 保留多条（用户拍板：根地址与具体页面是独立预览目标），同 URL 重复命中不写不广播（防流式刷屏）；label 格式 `:端口[/路径] · 框架`（同端口多条靠路径区分）。
 - **广播**：与 edited_files 同一链路——`context_manager._web_terminal_callback("preview_targets_updated", {preview_targets})` 进任务事件流；bootstrap 回填走对话 messages 接口的 `data.preview_targets`（文件目标过滤已删除文件）。
 
@@ -46,7 +47,8 @@
 
 ### 16.4 Prompt
 
-- 主 Agent 的固定预览规则集中 `prompts/main_agent/static.txt`，明确仅在初始化功能状态表明可用时适用；`main_agent/dynamic/features.txt` 记录初始可用性，整体保存进 `frozen_system_prompt`。旧 `frozen_preview_panel_prompt` 只用于原序迁移。核心要求仍为：启动服务器后写完整地址、不要引导用户手动开浏览器。
+- 主 Agent 的 `prompts/main_agent/static.txt` 说明如何交付服务地址和本地 HTML 文件。`dynamic/features.txt` 分别展示浏览器工具状态和网页链接说明。桌面浏览器桥存在或 `ASTRION_DESKTOP_VERSION` 非空时使用 `desktop_links.txt`，即使工具关闭或不可用也不引导用户查找预览窗口。其他环境使用 `web_preview.txt`，说明仅适用于提供预览面板的 Web 界面。
+- 首次生成和压缩重建时写入 `frozen_system_prompt`。旧 `frozen_preview_panel_prompt` 只用于原序迁移。回归见 `test/2026-12-15_桌面网页交付提示词/`。
 
 ---
 

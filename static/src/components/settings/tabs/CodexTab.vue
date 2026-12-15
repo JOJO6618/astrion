@@ -5,6 +5,7 @@ import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
 import { useChatgptQuotaStore } from '@/stores/chatgptQuota';
 import { quotaWindowLabel } from '@/components/token/quotaWindow';
+import CodexNetwork from './CodexNetwork.vue';
 import CodexWeeklyValue from './CodexWeeklyValue.vue';
 
 defineOptions({ name: 'CodexTab' });
@@ -23,12 +24,6 @@ const quotaStore = useChatgptQuotaStore();
 const loading = ref(true);
 const loadError = ref('');
 const status = ref<Record<string, any>>({});
-const proxyInput = ref('');
-const proxySaving = ref(false);
-const proxySaved = ref(false);
-// 已保存的代理值：输入与它不同时才出现「保存」
-const proxySavedValue = ref('');
-const proxyDirty = computed(() => proxyInput.value.trim() !== proxySavedValue.value);
 const usage = ref<Record<string, any> | null>(null);
 const usageError = ref('');
 const credits = ref<Record<string, any> | null>(null);
@@ -137,19 +132,6 @@ const fetchStatus = async () => {
     if (seq === statusSeq) loadError.value = String(e?.message || e);
   } finally {
     if (seq === statusSeq) loading.value = false;
-  }
-};
-
-const fetchSettings = async () => {
-  try {
-    const resp = await fetch('/api/codex/settings', { cache: 'no-store' });
-    const data = await resp.json();
-    if (data?.success) {
-      proxyInput.value = data.proxy || '';
-      proxySavedValue.value = proxyInput.value;
-    }
-  } catch (_) {
-    /* 代理设置读取失败不阻塞主界面 */
   }
 };
 
@@ -335,27 +317,6 @@ const consumeReset = async (credit: Record<string, any>) => {
   }
 };
 
-const saveProxy = async () => {
-  proxySaving.value = true;
-  proxySaved.value = false;
-  try {
-    const resp = await fetch('/api/codex/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ proxy: proxyInput.value.trim() })
-    });
-    const data = await resp.json();
-    if (data?.success) {
-      proxyInput.value = data.proxy || '';
-      proxySavedValue.value = proxyInput.value;
-      proxySaved.value = true;
-      setTimeout(() => (proxySaved.value = false), 2000);
-    }
-  } finally {
-    proxySaving.value = false;
-  }
-};
-
 const selectAccount = async (accountId: string) => {
   accountMenuOpen.value = false;
   if (!accountId || accountId === selectedAccountId.value) return;
@@ -398,7 +359,6 @@ onMounted(async () => {
   } else {
     loading.value = false;
   }
-  void fetchSettings();
 });
 </script>
 
@@ -632,37 +592,7 @@ onMounted(async () => {
         <CodexWeeklyValue :account-id="selectedAccountId" />
       </template>
 
-      <!-- 代理设置 -->
-      <div class="stg-section-divider">
-        <span class="stg-section-divider__label">{{ $t('personalization.codexProxyTitle') }}</span>
-      </div>
-      <div class="stg-card">
-        <div class="stg-textarea-row">
-          <span class="stg-row-copy">
-            <span class="stg-row-title">{{ $t('personalization.codexProxyRowTitle') }}</span>
-            <span class="stg-row-desc">{{ $t('personalization.codexProxyDesc') }}</span>
-          </span>
-          <div class="stg-field">
-            <input
-              v-model="proxyInput"
-              type="text"
-              :placeholder="$t('personalization.codexProxyPlaceholder')"
-              :aria-label="$t('personalization.codexProxyRowTitle')"
-              spellcheck="false"
-              @keydown.enter.prevent="proxyDirty && saveProxy()"
-            />
-            <button
-              v-if="proxyDirty || proxySaved"
-              type="button"
-              class="stg-field-action is-text"
-              :disabled="proxySaving || !proxyDirty"
-              @click="saveProxy"
-            >
-              {{ proxySaved ? $t('personalization.codexProxySaved') : $t('common.save') }}
-            </button>
-          </div>
-        </div>
-      </div>
+      <CodexNetwork />
     </template>
   </section>
 </template>

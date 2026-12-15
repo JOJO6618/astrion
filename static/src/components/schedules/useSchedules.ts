@@ -4,6 +4,7 @@ export type ScheduleKind = 'workspace' | 'asta';
 export interface ScheduleSubAgent {
   workspace_id: string;
   access_level: 'workspace_readonly' | 'workspace_write';
+  reuse_policy?: 'reuse' | 'new';
   browser_enabled: boolean;
 }
 

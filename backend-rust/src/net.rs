@@ -52,8 +52,7 @@ impl ProxyConfig {
 
 /// 解析当前应该使用的代理。
 ///
-/// `configured` 是调用方手上的显式配置（例如 `codex_models.json` 的 `proxy`），
-/// 它低于环境变量、高于系统代理。
+/// 通用配置低于环境变量、高于系统代理。Codex 的显式开关由其设置模块先处理。
 pub fn resolve(configured: Option<&str>) -> Option<ProxyConfig> {
     if let Some(config) = from_env() {
         return Some(config);
@@ -116,6 +115,21 @@ fn env_no_proxy() -> Option<String> {
         .filter_map(|key| std::env::var(key).ok())
         .map(|value| value.trim().to_owned())
         .find(|value| !value.is_empty())
+}
+
+/// A manually selected endpoint must not silently fall back to auto-detection.
+pub(crate) fn manual_proxy(value: &str) -> Option<ProxyConfig> {
+    let url = normalize_url(value)?;
+    let parsed = reqwest::Url::parse(&url).ok()?;
+    if parsed.host().is_none() || parsed.port() == Some(0) || parsed.path() != "/"
+        || parsed.query().is_some() || parsed.fragment().is_some()
+        || url.chars().any(char::is_whitespace) || url.contains('\\')
+        || url.split_once("://")?.1.starts_with('/')
+    {
+        return None;
+    }
+    Proxy::all(&url).ok()?;
+    Some(ProxyConfig { url, no_proxy: None, source: ProxySource::Configured })
 }
 
 fn configured_proxy(value: &str) -> Option<ProxyConfig> {
@@ -205,6 +219,14 @@ pub fn describe_current() -> Option<String> {
 /// 之前用 `error.without_url()` 只留下 "error sending request"，
 /// 丢失了 DNS、连接、TLS 等真实原因，网络问题时完全无法定位。
 pub fn describe_error(error: &reqwest::Error) -> String {
+    let mut message = transport_error(error);
+    if error.is_connect() && resolve(None).is_none() {
+        message.push_str("（连接失败且未检测到代理：可能是 DNS 污染或网络被阻断）");
+    }
+    message
+}
+
+pub(crate) fn transport_error(error: &reqwest::Error) -> String {
     let kind = if error.is_timeout() {
         "timeout"
     } else if error.is_connect() {
@@ -228,9 +250,6 @@ pub fn describe_error(error: &reqwest::Error) -> String {
         if depth >= 5 {
             break;
         }
-    }
-    if error.is_connect() && resolve(None).is_none() {
-        text.push_str("（连接失败且未检测到代理：可能是 DNS 污染或网络被阻断）");
     }
     text
 }
