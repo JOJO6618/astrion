@@ -226,6 +226,7 @@ export class ViewManager {
   }
   setShown(entry, visible) {
     entry.shown = visible;
+    if (!visible && alive(entry.view)) this.hooks.onViewHidden?.(entry);
     if (alive(entry.view)) entry.view.webContents.send('shell:visibility', { visible });
   }
   evict() {

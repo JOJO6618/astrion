@@ -3,6 +3,16 @@
 // contextIsolation 下页面主世界读不到 preload 变量，必须走 contextBridge。
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+if (process.platform === 'darwin' && process.isMainFrame) {
+  contextBridge.exposeInMainWorld('astrionSpeech', {
+    request: (type, value) => ipcRenderer.invoke('speech:request', type, value),
+    listen(callback) {
+      const listener = (_, packet) => callback(packet);
+      ipcRenderer.on('speech:event', listener);
+      return () => ipcRenderer.removeListener('speech:event', listener);
+    }
+  });
+}
 contextBridge.exposeInMainWorld('astrionFileAttachments', {
   pathForFile: file => webUtils.getPathForFile(file)
 });

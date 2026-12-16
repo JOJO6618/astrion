@@ -1,0 +1,43 @@
+export default {
+  enabled: 'Voice input',
+  description: 'Dictate for up to 60 seconds with Apple Speech. Astrion does not save recordings.',
+  language: 'Recognition language',
+  followSystem: 'System default ({language})',
+  supported: 'On-device recognition is available for this language.',
+  local: 'On-device recognition only',
+  localDescription: 'When off, macOS chooses how to process speech and may send audio to Apple.',
+  shortcut: 'Hold to dictate',
+  shortcutHint: 'Hold the shortcut in Astrion to speak. Release to insert the text.',
+  waitKey: 'Press a shortcut',
+  keyHint:
+    'Press a modifier or function key, or combine ⌘, ⌥ or ⌃ with a letter, number or space. Esc cancels.',
+  reset: 'Reset',
+  permissions: 'System permissions',
+  microphone: 'Microphone',
+  recognition: 'Speech recognition',
+  openPrivacy: 'Open System Settings',
+  allowed: 'Allowed',
+  denied: 'Denied',
+  restricted: 'Restricted by macOS',
+  unknown: 'Requested on first use',
+  recording: 'Listening…',
+  starting: 'Preparing dictation…',
+  finishing: 'Finalizing text…',
+  start: 'Start dictation (hold {key})',
+  cancel: 'Cancel dictation',
+  confirm: 'Finish and insert text',
+  errors: {
+    usage: 'Speech permissions are missing from this app. Use the packaged macOS version.',
+    busy: 'Another window is using voice input.',
+    language: 'This language is unavailable. Choose another in Voice settings.',
+    speech: 'Allow Astrion to use speech recognition in System Settings.',
+    microphone: 'Allow Astrion to use the microphone in System Settings.',
+    offline:
+      'On-device recognition is unavailable. Choose another language or turn off on-device only mode.',
+    unavailable: 'Speech recognition is unavailable. Try again later.',
+    device: 'Cannot use this microphone. Check the audio input device.',
+    silent: 'No speech detected.',
+    timeout: 'Recognition timed out. Check the text in the input field.',
+    save: 'Could not save voice settings.'
+  }
+};

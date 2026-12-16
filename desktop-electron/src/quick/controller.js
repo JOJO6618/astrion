@@ -14,6 +14,7 @@ import { QuickVisibility } from './visibility.js';
 import { inputPermission, resolveListenerBinary } from './listener.js';
 import { configureWorkspaceVisibility } from './workspace-visibility.js';
 import { isUpdaterInstalling } from '../updater-state.js';
+import { cancelSpeech, registerSpeech } from '../speech/controller.js';
 import { defaultQuickConfig, patchQuickConfig, quickSettingsPath } from './config.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -99,7 +100,11 @@ export async function startQuickEntry({ debug = false, port, dataRoot, dataDir, 
   // 快捷窗，导致 ShipIt 判定“仍有实例在运行”而放弃安装。
   quickWindow.on('close', (event) => { if (!quitting && !isUpdaterInstalling()) { event.preventDefault(); hideQuickEntry(); } });
   capture = new CaptureController(quickWindow, hideQuickEntry);
-  visibility = new QuickVisibility(quickWindow, () => capture.dismissOverlays());
+  registerSpeech({ origin: gateway.base, quick: quickWindow.webContents, quickURL: assets.url, isManagedView });
+  visibility = new QuickVisibility(quickWindow, () => {
+    cancelSpeech(quickWindow.webContents);
+    capture.dismissOverlays();
+  });
   const trusted = (event) => event.senderFrame === event.sender.mainFrame && (
     event.sender === quickWindow.webContents ||
     (isManagedView?.(event.sender) && event.sender.getURL().startsWith(gateway.base + '/'))

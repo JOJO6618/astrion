@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import VoiceControls from '@/components/input/voice/VoiceControls.vue';
+import VoicePreview from '@/components/input/voice/VoicePreview.vue';
+import { useVoiceInput } from '@/composables/useVoiceInput';
+import { textareaTarget } from '@/composables/speechBridge';
 import UiIcon from '@/components/ui/UiIcon.vue';
 import AstaSlashMenu from './AstaSlashMenu.vue';
 import UiMenu from '@/components/ui/UiMenu.vue';
@@ -21,6 +25,30 @@ const root = ref<HTMLElement>(); const editor = ref<HTMLTextAreaElement>(); cons
 const probe = ref<HTMLElement>();
 const images = ref<HTMLInputElement>(); const documents = ref<HTMLInputElement>();
 const menu = ref(false); const multiline = ref(false);
+const voice = useVoiceInput({
+  identity: () => JSON.stringify([asta.snapshot?.conversation_id, asta.snapshot?.context_reset_at]),
+  blocked: () => !asta.snapshot?.settings.enabled || asta.resetBusy || asta.sending,
+  editor: () => editor.value,
+  notify: (title) => ui.pushToast({ title, type: 'error' }),
+  capture() {
+    menu.value = false;
+    slash.value?.close();
+    return textareaTarget(
+      editor.value,
+      () => asta.draft.text,
+      (text) => {
+        asta.draft.text = text;
+        edited();
+      }
+    );
+  }
+});
+watch(
+  () => voice.active,
+  (active) => {
+    if (!active) void nextTick(measure);
+  }
+);
 const uploading = computed(() => asta.uploading);
 const ready = computed(
   () =>
@@ -87,6 +115,7 @@ function picked(event: Event) {
   input.value = '';
 }
 function onKey(event: KeyboardEvent) {
+  if (voice.active) return;
   if (event.isComposing || slash.value?.keydown(event)) return;
   if (resolveEnterIntent(event, personal.form.send_shortcut) === 'send') { event.preventDefault(); if (ready.value) void asta.send(); }
 }
@@ -147,7 +176,9 @@ onBeforeUnmount(() => { disposed = true; observer?.disconnect(); });
         <FileChips :files="asta.draft.files" removable variant="composer" :previewable="false" @remove="removeFile" />
       </div>
       <div class="asta-compose-input">
+        <VoicePreview v-if="voice.active" class="stadium-input" :voice="voice" />
         <textarea
+          v-show="!voice.active"
           ref="editor"
           v-model="asta.draft.text"
           class="stadium-input asta-compose-text"
@@ -164,11 +195,13 @@ onBeforeUnmount(() => { disposed = true; observer?.disconnect(); });
         />
         <div ref="probe" class="stadium-input asta-line-probe" aria-hidden="true" />
       </div>
-      <div class="input-actions">
+      <VoiceControls v-if="voice.active" bar :voice="voice" />
+      <div v-else class="input-actions">
         <div class="input-actions-left">
           <button ref="attach" type="button" class="stadium-btn add-btn asta-attach" :aria-label="$t('asta.attach')" :disabled="!asta.snapshot?.settings.enabled || asta.resetBusy || uploading" @click.stop="menu = !menu"><UiIcon name="plus" /></button>
         </div>
         <div class="input-actions-right">
+          <VoiceControls :voice="voice" />
           <button type="button" class="stadium-btn send-btn asta-send" :disabled="!ready" :aria-label="$t('asta.send')" @click="asta.send()"><span class="send-icon" aria-hidden="true" /></button>
         </div>
       </div>

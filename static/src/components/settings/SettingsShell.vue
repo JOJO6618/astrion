@@ -11,6 +11,7 @@ import CodexTab from './tabs/CodexTab.vue';
 import GeneralTab from './tabs/GeneralTab.vue';
 import PersonalizationSettings from './tabs/PersonalizationSettings.vue';
 import ChatTab from './tabs/ChatTab.vue';
+import VoiceTab from './tabs/VoiceTab.vue';
 import QuickEntrySettings from './tabs/QuickEntrySettings.vue';
 import RemoteDeviceSettings from './tabs/RemoteDeviceSettings.vue';
 import WorkspaceTab from './tabs/WorkspaceTab.vue';
@@ -29,7 +30,7 @@ import UsageStatsTab from './tabs/UsageStatsTab.vue';
 import StorageTab from './tabs/StorageTab.vue';
 import UiIconButton from '@/components/ui/UiIconButton.vue';
 import UiSearchField from '@/components/ui/UiSearchField.vue';
-import { isDesktopShell } from '@/utils/desktopPlatform';
+import { isDesktopShell, isMacDesktopShell } from '@/utils/desktopPlatform';
 import { t } from '@/locales';
 import { usePersonalizationStore } from '@/stores/personalization';
 import { useConversationTabsStore } from '@/stores/conversationTabs';
@@ -70,6 +71,7 @@ usePersonalizationContext(activeSection);
 const isAdmin = computed(() => settingsStore.isAdmin);
 const quickChatSupported = isDesktopShell() && Boolean(window.astrionQuickSettings);
 const canShowSection = (section: SettingsSection) =>
+  (section !== 'voice' || (isMacDesktopShell() && Boolean(window.astrionSpeech))) &&
   (section !== 'quick-chat' || quickChatSupported) &&
   (!SETTINGS_ADMIN_SECTIONS.has(section) || isAdmin.value);
 
@@ -112,6 +114,7 @@ const SECTION_COMPONENTS: Record<SettingsSection, Component> = {
   personalization: PersonalizationSettings,
   chat: ChatTab,
   'quick-chat': QuickEntrySettings,
+  voice: VoiceTab,
   workspace: WorkspaceTab,
   remote: RemoteDeviceSettings,
   search: SearchTab,

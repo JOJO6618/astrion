@@ -29,6 +29,7 @@ import sandbox from './zh-CN/sandbox';
 import update from './zh-CN/update';
 import commandBlocking from './zh-CN/commandBlocking';
 import quickEntry from './zh-CN/quickEntry';
+import speech from './zh-CN/speech';
 import git from './zh-CN/git';
 
 import goal from './zh-CN/goal';
@@ -47,6 +48,7 @@ export default {
   storageStats,
   git,
   quickEntry,
+  speech,
   common,
   personalization,
   settings,

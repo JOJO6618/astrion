@@ -25,6 +25,7 @@ export type SettingsSection =
   | 'personalization'
   | 'chat'
   | 'quick-chat'
+  | 'voice'
   | 'workspace'
   | 'remote'
   | 'search'

@@ -57,6 +57,7 @@ globalThis.__controllerMocks = {
   permissionCheck() { permissionChecks++; return 'granted'; }
 };
 const modules = {
+  '../speech/controller.js': 'export function registerSpeech() {} export function cancelSpeech() {}',
   electron: 'export const { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } = globalThis.__controllerMocks;',
   'node:child_process': 'export const spawn = (...args) => globalThis.__controllerMocks.spawn(...args);',
   'node:fs/promises': 'export default globalThis.__controllerMocks.fs;',
@@ -70,6 +71,7 @@ const modules = {
 const built = await build({ entryPoints: ['desktop-electron/src/quick/controller.js'], bundle: true, write: false, format: 'esm', platform: 'node',
   define: { 'import.meta.url': JSON.stringify(new URL('../../desktop-electron/src/quick/controller.js', import.meta.url).href) },
   plugins: [{ name: 'isolated-controller', setup(builder) {
+    builder.onResolve({ filter: /^\.\.\/speech\/controller\.js$/ }, args => ({path: args.path, namespace: 'mock'}));
     builder.onResolve({ filter: /^electron$|^node:child_process$|^node:fs\/promises$|^\.\/(gateway|assets|capture|discovery|input-regions|listener)\.js$/ }, args => ({path: args.path, namespace: 'mock'}));
     builder.onLoad({filter: /.*/, namespace: 'mock'}, args => ({contents: modules[args.path]}));
   } }]
