@@ -8,6 +8,10 @@ use futures_util::{StreamExt, stream};
 type Reply=(StatusCode,Json<Value>);
 pub(super) fn router(asta:Asta)->Router {
     Router::new().route("/api/asta",get(snapshot).patch(configure))
+        .route("/api/asta/tasks", get(|State(asta):State<Asta>| blocking(move || asta.running_dispatches())))
+        .route("/api/asta/workspaces", get(|State(asta):State<Asta>| blocking(move || asta.composer_workspaces())))
+        .route("/api/asta/skills", get(|State(asta):State<Asta>| blocking(move || asta.composer_skills())))
+        .route("/api/asta/compress", post(compress))
         .route("/api/asta/activity", get(activity))
         .route("/api/asta/avatar-poke",post(avatar_poke))
         .route("/api/asta/reset",post(reset))
@@ -31,6 +35,11 @@ async fn blocking(job:impl FnOnce()->Result<Value,String>+Send+'static)->Reply {
         Ok(Err(error))=>(StatusCode::BAD_REQUEST,Json(json!({"success":false,"error":error}))),
         Err(error)=>(StatusCode::SERVICE_UNAVAILABLE,Json(json!({"success":false,"error":error.to_string()}))),
     }
+}
+#[derive(Deserialize)]
+struct CompressRequest { conversation_id: String }
+async fn compress(State(asta): State<Asta>, Json(request): Json<CompressRequest>) -> Reply {
+    blocking(move || asta.request_manual_compression(&request.conversation_id)).await
 }
 async fn snapshot(State(asta):State<Asta>)->Reply{blocking(move||asta.snapshot()).await}
 async fn activity(State(asta): State<Asta>) -> Response {

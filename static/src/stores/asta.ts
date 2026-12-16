@@ -12,6 +12,16 @@ export interface AstaSettings {
   idle_compression_tokens: number; hard_compression_tokens: number;
   appearance: AstaAppearance; sub_agent_model_low: string; sub_agent_model_medium: string; sub_agent_model_high: string;
 }
+export interface AstaWorkspace {
+  id: string;
+  name: string;
+  path: string;
+}
+export interface AstaSkill {
+  name: string;
+  path: string;
+  description: string;
+}
 export interface AstaMessage {
   id: string; sequence?: number; task_id?: string; role: string; type: string; text?: string; created_at: number; status: string;
   images?: MediaRef[]; videos?: MediaRef[]; files?: string[];
@@ -30,6 +40,8 @@ export interface AstaSnapshot {
   running: boolean; welcomed: boolean; task_id: string | null; error: string | null; revision: number;
   activity: AstaActivity | null;
   context_tokens?: number; context_limit?: number;
+  compression_pending?: boolean;
+  compression_index?: number;
 }
 export async function astaApi<T = any>(path = '', options: RequestInit = {}): Promise<T> {
   const globals = window as typeof window & { ensureCsrfToken?: () => Promise<unknown> };
@@ -71,7 +83,15 @@ export const astaPokeSettingsKey = 'astrion:asta:poke-settings';
 const loads = new WeakMap<object, Promise<boolean>>();
 const configurations = new WeakMap<object, Promise<boolean>>();
 function emptyDraft(owner = '') {
-  return { owner, text: '', media: [] as MediaRef[], files: [] as string[], pendingId: '' };
+  return {
+    owner,
+    text: '',
+    media: [] as MediaRef[],
+    files: [] as string[],
+    pendingId: '',
+    dispatch: null as Pick<AstaWorkspace, 'id' | 'name'> | null,
+    skills: [] as Pick<AstaSkill, 'name' | 'path'>[]
+  };
 }
 function readDraft(): ReturnType<typeof emptyDraft> {
   try { return { ...emptyDraft(), ...JSON.parse(localStorage.getItem(astaDraftKey) || '{}') }; }
@@ -211,13 +231,22 @@ export const useAstaStore = defineStore('asta', {
       }
     },
     async send() {
+      if (this.draft.dispatch && !this.draft.text.trim()) return;
       if (this.sending || this.resetBusy || (!this.draft.text.trim() && !this.draft.media.length && !this.draft.files.length)) return;
       const revision = this.draftRevision;
       const owner = this.snapshot?.conversation_id;
       const id = this.draft.pendingId || crypto.randomUUID(); this.draft.pendingId = id;
       this.draft.owner = owner || this.draft.owner;
       localStorage.setItem(astaDraftKey, JSON.stringify(this.draft));
-      const payload = { message_id: id, message: this.draft.text, images: this.draft.media.filter(media => media.kind === 'image'),
+      const payload = {
+        message_id: id,
+        message: this.draft.text,
+        ...(owner ? { conversation_id: owner } : {}),
+        ...(this.draft.dispatch ? { dispatch_workspace_id: this.draft.dispatch.id } : {}),
+        ...(this.draft.skills?.length
+          ? { skill_refs: this.draft.skills.map(({ path }) => ({ path })) }
+          : {}),
+        images: this.draft.media.filter((media) => media.kind === 'image'),
         videos: this.draft.media.filter(media => media.kind === 'video'), files: [...this.draft.files], host_files: [...this.draft.files] };
       this.merge([{ id, role: 'user', type: 'text', text: payload.message, created_at: Date.now() / 1000, status: 'sending', images: payload.images, videos: payload.videos, files: payload.files }]);
       this.sending = true; this.error = '';

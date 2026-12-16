@@ -271,6 +271,7 @@ fn project_message<'a>(
             }
         }
         "system" if !chat => {}
+        "user" if !chat && content.is_string() => return Ok(super::dispatch::user_message(message)),
         "user" => {}
         _ => return Err("unsupported message role"),
     }

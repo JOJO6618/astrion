@@ -24,6 +24,7 @@ const props = withDefaults(
   defineProps<{
     open: boolean;
     anchor?: HTMLElement | null;
+    above?: HTMLElement | null;
     items: UiMenuItem[];
     value?: string;
     actions?: boolean;
@@ -59,6 +60,7 @@ function choose(item: UiMenuItem) {
   <UiPopover
     :open="open"
     :anchor="anchor"
+    :above="above"
     :role="actions ? 'menu' : 'listbox'"
     :label="label"
     :min-width="width"

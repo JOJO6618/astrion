@@ -203,3 +203,5 @@ async fn asta_opencode_header_is_emitted_with_stable_external_identity_across_co
     after.complete(&[json!({"role":"user","content":"after compression"})],&[],|_|{}).await.unwrap();
     let headers=headers.lock().unwrap();assert_eq!(headers.len(),5);assert!(headers.iter().all(|value|value=="stable-external"));server.abort();
 }
+
+include!("../2026-12-16_Asta输入栏/compression.rs");

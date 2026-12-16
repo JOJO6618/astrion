@@ -11,6 +11,10 @@ pub mod web;
 include!("knowledge/project_tools.rs");
 
 impl Knowledge {
+    pub(crate) fn composer_menu(&self) -> io::Result<Vec<Value>> {
+        skills::workspace_menu(self)
+    }
+
     pub fn global_memory(&self) -> io::Result<global_memory::GlobalMemory> {
         global_memory::GlobalMemory::from_data(&self.data)
     }

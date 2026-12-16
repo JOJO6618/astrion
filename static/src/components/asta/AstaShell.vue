@@ -44,6 +44,11 @@ const menuItems = computed(() => {
   if (asta.snapshot?.settings.enabled) items.push({ value: 'disable', label: t('asta.disable'), disabled });
   return items;
 });
+function composerPanel(name: 'appearance' | 'context' | 'clear') {
+  if (name === 'appearance') editing.value = true;
+  else if (name === 'clear') clearing.value = true;
+  else moreMenu.value = true;
+}
 function selectAction(value: string) {
   moreMenu.value = false;
   if (value === 'clear') clearing.value = true;
@@ -75,11 +80,6 @@ const contextIdleMark = computed(() => {
 const contextIdleTitle = computed(() => t('asta.contextIdleMark', {
   tokens: compactTokens(asta.snapshot?.settings.idle_compression_tokens || 0)
 }));
-/** The whole page accepts files: images and videos become Asta media, other files join the draft. */
-function dropped(event: DragEvent) {
-  const files = event.dataTransfer?.files;
-  if (files?.length) void asta.attachFiles(Array.from(files));
-}
 const { animation: actorState, timelineActivity } = useAstaActivity(
   () => asta.snapshot,
   id => asta.messages.some(message => message.id === id && message.status === 'sent')
@@ -282,7 +282,17 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <main v-desktop-conversation-layout ref="shell" class="asta-shell" :class="{ 'is-welcoming': welcoming, 'is-welcome-ready': welcomeReady, 'is-welcome-hopping': welcomePhase === 'leaving' }" :data-follow-state="pinned ? 'locked' : 'escaped'" @dragover.prevent @drop.prevent.stop="dropped">
+  <main
+    v-desktop-conversation-layout
+    ref="shell"
+    class="asta-shell"
+    :class="{
+      'is-welcoming': welcoming,
+      'is-welcome-ready': welcomeReady,
+      'is-welcome-hopping': welcomePhase === 'leaving'
+    }"
+    :data-follow-state="pinned ? 'locked' : 'escaped'"
+  >
     <div ref="scroller" class="asta-scroll messages-area" :inert="welcoming" @scroll.passive="scroll" tabindex="0">
       <div ref="flow" class="asta-flow">
         <div ref="historyHead" class="asta-history-head"><button v-if="asta.more" type="button" :disabled="asta.loadingHistory" @click="older">{{ asta.loadingHistory ? $t('asta.loading') : $t('asta.older') }}</button></div>
@@ -334,7 +344,13 @@ onBeforeUnmount(() => {
     <footer ref="footer" class="asta-footer" :inert="welcoming">
       <div v-if="!welcoming && (asta.error || asta.snapshot?.error)" class="asta-error" role="alert">{{ asta.error || asta.snapshot?.error }}<button v-if="!asta.snapshot?.welcomed && !asta.snapshot?.context_reset_at && asta.snapshot?.settings.enabled && !asta.snapshot?.running" type="button" @click="astaApi('/welcome/retry', { method: 'POST' }).then(() => asta.load()).catch(error => asta.error = error.message)">{{ $t('asta.retryWelcome') }}</button></div>
       <div v-if="asta.snapshot && !asta.snapshot.settings.enabled && !welcoming" class="asta-enable"><UiDialogButton variant="primary" :disabled="asta.saving || asta.resetBusy" @click="asta.configure({ enabled: true })">{{ $t('asta.enable') }}</UiDialogButton></div>
-      <AstaComposer v-else-if="asta.snapshot?.settings.enabled" :key="asta.snapshot?.conversation_id" @resize="follow" />
+      <AstaComposer
+        v-else-if="asta.snapshot?.settings.enabled"
+        :key="asta.snapshot?.conversation_id"
+        @resize="follow"
+        @panel="composerPanel"
+        @navigate="navigate"
+      />
     </footer>
     <AstaAppearanceEditor :open="editing" @close="editing = false" />
   </main>

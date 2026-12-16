@@ -2,6 +2,7 @@
 
 #[path = "legacy/agent.rs"]
 mod agent;
+pub(crate) mod dispatch;
 #[path = "legacy/media.rs"]
 pub(crate) mod media;
 #[path = "legacy/tree.rs"]

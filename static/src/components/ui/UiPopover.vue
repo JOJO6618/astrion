@@ -20,6 +20,8 @@ const props = withDefaults(
   defineProps<{
     open: boolean;
     anchor?: HTMLElement | null;
+    /** 贴在指定容器上方，触发按钮仍决定宽度、动画原点与外部点击。 */
+    above?: HTMLElement | null;
     role?: 'menu' | 'listbox' | 'dialog';
     label?: string;
     /** 宽度下限：选项菜单 205，操作菜单 165；不足时取触发器宽度。 */
@@ -55,8 +57,12 @@ const closeSelf = () => requestClose(false);
 function place(element: HTMLElement) {
   const anchor = props.anchor;
   if (!anchor) return;
-  const rect = anchor.getBoundingClientRect();
-  const desiredWidth = props.matchAnchorWidth ? rect.width : Math.max(rect.width, props.minWidth);
+  const trigger = anchor.getBoundingClientRect();
+  const rect = props.above?.getBoundingClientRect() ?? trigger;
+  const gap = props.above ? 8 : 5;
+  const desiredWidth = props.matchAnchorWidth
+    ? trigger.width
+    : Math.max(trigger.width, props.minWidth);
   const width = Math.min(desiredWidth, window.innerWidth - 24);
   element.style.width = `${width}px`;
   const desired = props.alignEnd ? rect.right - width : rect.left;
@@ -67,19 +73,24 @@ function place(element: HTMLElement) {
   const height = element.offsetHeight;
   const below = window.innerHeight - rect.bottom - 12;
   const above = rect.top - 12;
-  const up = below < height && above > below;
-  const available = Math.max(32, (up ? above : below) - 5);
+  const up = !!props.above || (below < height && above > below);
+  const available = Math.max(32, (up ? above : below) - gap);
   element.style.maxHeight = `${Math.min(props.maxHeight, window.innerHeight * 0.65, available)}px`;
   const finalHeight = element.offsetHeight;
-  element.style.top = `${up ? Math.max(12, rect.top - finalHeight - 5) : rect.bottom + 5}px`;
+  element.style.top = `${up ? Math.max(12, rect.top - finalHeight - gap) : rect.bottom + gap}px`;
   element.style.setProperty('--ui-popover-offset', up ? '4px' : '-4px');
-  const originX = Math.min(width, Math.max(0, rect.left + rect.width / 2 - left));
+  const originX = Math.min(width, Math.max(0, trigger.left + trigger.width / 2 - left));
   element.style.transformOrigin = `${originX}px ${up ? 'bottom' : 'top'}`;
 }
 
+let placementObserver: ResizeObserver | undefined;
 function onEnter(element: Element) {
   const el = element as HTMLElement;
   place(el);
+  if (props.above) {
+    placementObserver = new ResizeObserver(() => place(el));
+    placementObserver.observe(props.above);
+  }
   const target =
     el.querySelector<HTMLElement>('[aria-selected="true"]') ||
     el.querySelector<HTMLElement>('[data-popover-item]:not(:disabled)') ||
@@ -145,6 +156,8 @@ function attach() {
 }
 
 function detach() {
+  placementObserver?.disconnect();
+  placementObserver = undefined;
   document.removeEventListener('pointerdown', onPointerDown, true);
   document.removeEventListener('keydown', onDocumentKeydown, true);
   document.removeEventListener('scroll', onScroll, true);

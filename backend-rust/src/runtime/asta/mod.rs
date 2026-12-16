@@ -6,6 +6,7 @@ pub(in crate::runtime) mod personalization;
 pub(in crate::runtime) mod stream;
 pub(in crate::runtime) mod messages;
 mod routes;
+mod composer;
 mod history;
 mod presentation;
 mod notifications;
@@ -45,6 +46,7 @@ pub(super) struct Inner {
     tool_execution:Mutex<()>,
     memory_writes:Mutex<()>,
     pub(super) maintenance:tokio::sync::Mutex<()>,
+    manual_compression: std::sync::atomic::AtomicBool,
     wake:tokio::sync::Notify,
     registry:std::sync::OnceLock<crate::workspace_catalog::manage::WorkspaceRegistry>,
     maintenance_cancel:Mutex<tokio_util::sync::CancellationToken>,
@@ -66,6 +68,7 @@ impl Asta {
         let timeline=Timeline::open(&root)?;
         timeline.close_streams(None)?;
         let service=Self(Arc::new(Inner{root,runtime:runtime.clone(),catalog,dream,workspaces:Arc::new(workspaces),
+            manual_compression: Default::default(),
             state:Mutex::new(state),timeline,activity:tokio::sync::broadcast::channel(128).0,
             activity_shutdown:tokio_util::sync::CancellationToken::new(),dispatch:Mutex::new(()),inbound:Mutex::new(()),card_writes:Mutex::new(()),reset:Mutex::new(()),tool_execution:Mutex::new(()),memory_writes:Mutex::new(()),maintenance:tokio::sync::Mutex::new(()),wake:tokio::sync::Notify::new(),registry:std::sync::OnceLock::new(),maintenance_cancel:Mutex::new(tokio_util::sync::CancellationToken::new())}));
         runtime.asta.set(Arc::downgrade(&service.0)).map_err(|_|"Asta is already attached")?;
@@ -110,6 +113,7 @@ impl Asta {
             "conversation_id":state.conversation_id,"workspace_id":state.workspace_id,"file_workspace_id":file_workspace,"welcomed":state.welcomed,
             "running":task_id.is_some(),"task_id":task_id,"error":state.error,
             "resetting":self.reset_pending(),"context_reset_at":state.context_reset_at,
+            "compression_pending":self.manual_requested(),"compression_index":state.compression_index,
             "context_tokens":context_tokens,"context_limit":context_limit,
             "activity":activity,"revision":self.0.timeline.revision()?}))
     }
@@ -150,7 +154,7 @@ impl Asta {
             let mut next=state.clone();next.settings=settings;next.error=None;
             self.persist(&next)?;if !next.settings.enabled||!next.settings.notifications{self.0.timeline.clear_notifications()?;}*state=next;disabled
         };
-        if disabled {self.0.maintenance_cancel.lock().map_err(|e|e.to_string())?.cancel();self.stop_owned()?;}
+        if disabled {self.set_manual_requested(false);self.0.maintenance_cancel.lock().map_err(|e|e.to_string())?.cancel();self.stop_owned()?;}
         else if self.state()?.settings.enabled {let mut cancel=self.0.maintenance_cancel.lock().map_err(|e|e.to_string())?;if cancel.is_cancelled(){*cancel=tokio_util::sync::CancellationToken::new();}}
         self.0.wake.notify_one();
         self.snapshot()
@@ -167,6 +171,9 @@ impl Asta {
         let _inbound=self.0.inbound.lock().map_err(|e|e.to_string())?;
         self.require_no_reset()?;
         if !self.state()?.settings.enabled {return Err("Asta is disabled".into());}
+        if let Some(expected) = payload.get("conversation_id") && expected != &self.state()?.conversation_id {
+            return Err("Asta has already changed; reload and try again".into());
+        }
         let id=payload["message_id"].as_str().filter(|id|valid_id(id)).ok_or("A stable message_id is required")?;
         let text=payload["message"].as_str().unwrap_or_default();
         if text.trim().is_empty()&&!super::guidance::has_attachments(payload){return Err("Message cannot be empty".into());}
@@ -185,7 +192,8 @@ impl Asta {
             existing
         } else {
             let prefs = personalization::read_config(self.0.catalog.host_data_dir()).map_err(|e| e.to_string())?;
-            json!({"id":id,"source":null,"created_at":super::now(),"payload":payload,
+            let notice = self.composer_notice(payload)?;
+            json!({"id":id,"source":null,"created_at":super::now(),"payload":payload,"composer_notice":notice,
                 (personalization::INPUT): self.resolve_preferences(&prefs)?})
         };
         self.queue(&item)?;
@@ -260,6 +268,17 @@ impl Asta {
         poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select!{biased;_ = stop.changed()=>{if let Ok(cancel)=self.0.maintenance_cancel.lock(){cancel.cancel();}return;},_ = poll.tick()=>(),_ = self.0.wake.notified()=>()}
+            // An ending turn may have passed its last safe point before the click.
+            // Consume the same request while idle, before starting the next inbox item.
+            if self.manual_requested() {
+                tokio::select! {
+                    biased;
+                    _ = stop.changed() => { if let Ok(cancel)=self.0.maintenance_cancel.lock(){cancel.cancel();} return; },
+                    result = self.compress_manual_idle() => if let Err(error) = result {
+                        if let Ok(mut state) = self.state() { state.error=Some(error); let _=self.persist(&state); }
+                    }
+                }
+            }
             let service=self.clone();
             let result=tokio::task::spawn_blocking(move||{
                 if service.reset_pending() { service.resume_reset() } else { service.flush() }
@@ -335,6 +354,11 @@ impl Runtime {
         let source=item["source"].as_str();
         let preferences = source.is_none().then(|| item.get(personalization::INPUT)).flatten();
         let mut payload=item["payload"].as_object().cloned().map(Value::Object).unwrap_or_else(||json!({"message":item["content"]}));
+        let notice = item["composer_notice"].as_str();
+        if let Some(fields) = payload.as_object_mut() {
+            fields.remove("skill_refs"); // Already resolved at acceptance, including busy guidance.
+            fields.remove("composer_notice");
+        }
         payload["conversation_id"]=json!(saved.conversation_id);
         let (exists,active,delivered,marker)={
             let store=self.store()?;
@@ -354,6 +378,7 @@ impl Runtime {
             return Ok(true);
         }
         if let Some(active)=active {
+            if let Some(text) = notice { payload["composer_notice"] = json!(text); }
             self.enqueue_guidance(workspace,&active,&payload,Some((id,source)),preferences)?;
             if let Some(service)=self.asta_service(){service.link_schedule_task(item,&active,false).map_err(RuntimeError::storage)?;}
             return Ok(false);
@@ -376,7 +401,7 @@ impl Runtime {
                 user_message_metadata:Some(if let Some(source)=source{json!({"message_id":id,"source":source,"runtime_injected":true,"is_auto_generated":true})}else{json!({"message_id":id,"asta_user":true})}),
                 tools:Arc::new(tools::Tools{base}),
             },Some(approval),if source.is_some(){Origin::Automatic}else{Origin::User},
-                AdmissionNotices { asta_preferences: preferences, ..Default::default() })?
+                AdmissionNotices { asta_preferences: preferences, hidden: notice, ..Default::default() })?
         };
         if let Some(service)=self.asta_service(){service.link_schedule_task(item,&admitted.task_id,true).map_err(RuntimeError::storage)?;}
         self.spawn_admitted(admitted,model);Ok(true)

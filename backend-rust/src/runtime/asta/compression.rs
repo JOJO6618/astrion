@@ -22,6 +22,46 @@ struct Batch{
     lanes:[Lane;4],committed:bool,finished:bool,
 }
 impl Asta {
+    pub(super) fn manual_requested(&self) -> bool {
+        self.0.manual_compression.load(std::sync::atomic::Ordering::Acquire)
+    }
+    pub(super) fn set_manual_requested(&self, value: bool) {
+        self.0.manual_compression.store(value, std::sync::atomic::Ordering::Release);
+    }
+    pub(super) fn request_manual_compression(&self, expected: &str) -> Result<Value, String> {
+        let _dispatch = self.0.dispatch.lock().map_err(|e| e.to_string())?;
+        self.require_no_reset()?;
+        let saved = self.state()?.clone();
+        if saved.conversation_id != expected || !saved.settings.enabled { return Err("Asta conversation is unavailable".into()); }
+        if self.manual_requested() { return Ok(json!({"success":true,"pending":true})); }
+        let _maintenance = self.0.maintenance.try_lock().map_err(|_| "Asta is already performing maintenance")?;
+        if self.context_tokens()? == 0 && self.active_task(&saved)?.is_none() && !self.pending_compression()? {
+            return Err("No Asta context to compress".into());
+        }
+        self.model_for(&saved.settings)?;
+        self.set_manual_requested(true);
+        self.0.wake.notify_one();
+        Ok(json!({"success":true,"pending":true}))
+    }
+    pub(super) async fn compress_manual_idle(&self) -> Result<(), String> {
+        let Ok(_maintenance) = self.0.maintenance.try_lock() else { return Ok(()) };
+        if !self.manual_requested() || self.reset_pending() { return Ok(()); }
+        let saved = self.state()?.clone();
+        if self.active_task(&saved)?.is_some() { return Ok(()); }
+        let result: Result<(), String> = async {
+            if saved.settings.enabled {
+                let model = self.model_for(&saved.settings)?;
+                self.compress(None, &model, None).await?;
+            }
+            Ok(())
+        }.await;
+        self.set_manual_requested(false);
+        if result.is_ok() && saved.error.is_some() {
+            let mut state = self.state()?;
+            if state.error == saved.error { state.error = None; self.persist(&state)?; }
+        }
+        result
+    }
     fn compression_path(&self)->PathBuf{self.0.root.join("compaction/current.json")}
     fn pending_compression(&self)->Result<bool,String>{
         let path=self.compression_path();
@@ -54,11 +94,14 @@ impl Asta {
         let settings=self.state()?.settings.clone();
         // Preserve the configured hard ceiling while reserving room on smaller models.
         let threshold=settings.hard_compression_tokens.min(model.context_limit().saturating_mul(3)/4);
-        if self.request_context_tokens(messages)?<threshold&&!self.pending_compression()?{return Ok(None);}
+        if !self.manual_requested() && self.request_context_tokens(messages)?<threshold&&!self.pending_compression()?{return Ok(None);}
         let _maintenance=self.0.maintenance.lock().await;
-        if self.0.runtime.store().map_err(|e|e.message)?.tasks.get(task).is_some_and(|task|task.asta_compaction_failed){return Ok(None);}
-        if self.request_context_tokens(messages)?<threshold&&!self.pending_compression()?{return Ok(None);}
-        match self.compress(Some(task),model,None).await {
+        let manual = self.manual_requested();
+        if !manual && self.0.runtime.store().map_err(|e|e.message)?.tasks.get(task).is_some_and(|task|task.asta_compaction_failed){return Ok(None);}
+        if !manual && self.request_context_tokens(messages)?<threshold&&!self.pending_compression()?{return Ok(None);}
+        let result = self.compress(Some(task),model,None).await;
+        if manual { self.set_manual_requested(false); }
+        match result {
             Ok(next)=>Ok(next),
             Err(error) if self.request_context_tokens(messages)?<model.context_limit()=>{
                 if let Some(task)=self.0.runtime.store().map_err(|e|e.message)?.tasks.get_mut(task){task.asta_compaction_failed=true;}
@@ -69,7 +112,7 @@ impl Asta {
     }
     pub(in crate::runtime) async fn before_dream(&self)->Result<bool,String>{
         let Ok(_maintenance)=self.0.maintenance.try_lock()else{return Ok(false);};
-        if self.reset_pending(){return Ok(false);}
+        if self.reset_pending() || self.manual_requested(){return Ok(false);}
         let state=self.state()?.clone();
         if !state.settings.enabled{return Ok(true);}
         if !self.0.runtime.assistant_maintenance_idle().map_err(|e|e.message)?{return Ok(false);}
