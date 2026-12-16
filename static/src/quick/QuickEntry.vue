@@ -7,6 +7,10 @@ import { isWindowsDesktopShell } from '@/utils/desktopPlatform';
 import { t } from '@/locales';
 import QuickIcon from './QuickIcon.vue';
 import QuickPrompt from './QuickPrompt.vue';
+import VoiceControls from '@/components/input/voice/VoiceControls.vue';
+import VoicePreview from '@/components/input/voice/VoicePreview.vue';
+import { useVoiceInput } from '@/composables/useVoiceInput';
+import { textareaTarget } from '@/composables/speechBridge';
 import { useQuickRuntime } from './runtime';
 const state = useQuickRuntime();
 const {
@@ -44,6 +48,25 @@ const workspaceButton = ref<HTMLElement>(),
 const menuPosition = ref({ left: '0px', bottom: '0px' });
 const windowOpen = ref(false),
   closing = ref(false);
+const voice = useVoiceInput({
+  identity: () => JSON.stringify([workspace.value, conversation.value]),
+  blocked: () => !windowOpen.value || closing.value || sending.value,
+  editor: () => prompt.value?.element(),
+  capture() {
+    closeMenu();
+    return textareaTarget(
+      prompt.value?.element(),
+      () => draft.value,
+      (text) => {
+        draft.value = text;
+      }
+    );
+  },
+  notify(message) {
+    error.value = message;
+    collapsed.value = false;
+  }
+});
 const pointer = ref<{ x: number; y: number }>();
 const displayedReply = computed(() => [reply.value, error.value].filter(Boolean).join('\n\n'));
 const replyStreaming = computed(() => streaming.value && !error.value);
@@ -223,6 +246,7 @@ function outsideClick(event: PointerEvent) {
   closeMenu();
 }
 function keydown(event: KeyboardEvent) {
+  if (voice.active || event.defaultPrevented) return;
   if (event.isComposing || event.keyCode === 229) return;
   if (event.key === 'Escape') {
     event.preventDefault();
@@ -327,6 +351,7 @@ onMounted(async () => {
     }
   });
   cleanupHide = state.bridge.onHide(() => {
+    voice.cancel(false);
     showGeneration++;
     cancelAnimationFrame(entryFrame);
     closeMenu();
@@ -479,13 +504,16 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
+        <VoicePreview v-if="voice.active" :voice="voice" />
         <QuickPrompt
+          v-show="!voice.active"
           ref="prompt"
           v-model="draft"
           :send-shortcut="sendShortcut"
-          @submit="state.send()"
+          @submit="!voice.active && state.send()"
         />
         <button
+          v-if="!voice.active"
           ref="chatButton"
           class="meta-button conversation-button menu-trigger"
           :class="{ active: menu === 'chat' }"
@@ -495,7 +523,9 @@ onBeforeUnmount(() => {
           <span>{{ chatTitle }}</span
           ><QuickIcon name="chevronDown" />
         </button>
+        <VoiceControls :voice="voice" />
         <button
+          v-if="!voice.active"
           class="send-button"
           :disabled="sending || (!running && !draft.trim() && !images.length)"
           :aria-label="
@@ -513,6 +543,7 @@ onBeforeUnmount(() => {
           </svg>
         </button>
       </div>
+      <VoiceControls v-if="voice.active" bar :voice="voice" />
     </section>
     <Transition name="setup">
       <section v-if="setupVisible" class="setup-panel">

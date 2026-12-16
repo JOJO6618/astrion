@@ -30,8 +30,13 @@ extraResources:
     to: quick-entry-capture
   - from: .cache/notification-permission.node
     to: notification-permission.node
+  - from: .cache/speech.node
+    to: speech.node
 
 mac:
+  extendInfo:
+    NSMicrophoneUsageDescription: 使用麦克风将你的语音输入当前对话，停止听写后释放麦克风。
+    NSSpeechRecognitionUsageDescription: 将口述内容转换为文字。默认在本机识别，关闭仅本机识别后音频可能发送给 Apple。
   category: public.app-category.productivity
   icon: ../desktop/src-tauri/icons/icon.icns
   # 签名身份：electron-updater 的 mac 更新验签走 codesign（不像 tauri 用 minisign），

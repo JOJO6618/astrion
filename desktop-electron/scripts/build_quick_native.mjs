@@ -2,8 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, existsSync, copyFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildSpeech } from './build_speech.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (process.platform === 'darwin') {
+  buildSpeech();
   mkdirSync(path.join(desktop, '.cache'), { recursive: true });
   const nodeHeaders = path.resolve(path.dirname(process.execPath), '../include/node');
   execFileSync('/usr/bin/clang', [

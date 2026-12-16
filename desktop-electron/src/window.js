@@ -20,6 +20,7 @@ import { app, BaseWindow, ipcMain, nativeTheme, screen, shell, View, WebContents
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cancelSpeech } from './speech/controller.js';
 import { broadcastQuickConversationFont, quickEnabled } from './quick/controller.js';
 import { isUpdaterInstalling } from './updater-state.js';
 import { NativeBrowser } from './browser/index.js';
@@ -543,6 +544,7 @@ export function createMainWindow(port, route = '/') {
     loadRecency,
     saveRecency,
     hooks: {
+      onViewHidden: (entry) => cancelSpeech(entry.view.webContents),
       onViewCreated: (entry) => { nativeBrowser?.addViewHost(entry.view, entry.window); },
       onViewDestroyed: (entry) => { nativeBrowser?.removeViewHost(entry.view); },
       onPresentationChanged: () => {
@@ -608,6 +610,9 @@ function bindMainWindowLifecycle() {
   mainWindow.on('leave-full-screen', layoutViews);
   mainWindow.on('maximize', layoutViews);
   mainWindow.on('unmaximize', layoutViews);
+  for (const event of ['hide', 'minimize']) {
+    mainWindow.on(event, () => cancelSpeech(getActiveView()?.webContents));
+  }
   mainWindow.on('close', (event) => {
     // 安装更新时必须放行关闭：quitAndInstall() 先关窗口、之后才发 before-quit，
     // 此刻 appQuitting 仍为 false；若这里 preventDefault，应用永远退不出去，

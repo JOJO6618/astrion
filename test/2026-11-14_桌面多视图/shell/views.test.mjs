@@ -411,11 +411,17 @@ test('拖出：落点建窗迁入、active 乐观显示右侧继任，并请 chr
   assert.equal(f.manager.activeKey, 'c');
 });
 
-test('拖出：无右侧取左侧；非 conv/非 main 标签或无落点时的处理', () => {
+test('拖出空白对话后隐藏独立窗口仅通知该视图，页面标签不能拖出', () => {
   const f = fixture();
   f.manager.handleSnapshot(snap(1, [conv('a'), conv('b'), { key: 'pg', kind: 'page', route: '/settings', placement: 'main' }, conv('n', { kind: 'new', conversation_id: '' })], 'b'));
   assert.equal(f.manager.dragTab({ key: 'pg', phase: 'drop' }), false);
-  assert.equal(f.manager.dragTab({ key: 'n', phase: 'drop' }), false);
+  assert.equal(f.manager.dragTab({ key: 'n', phase: 'drop' }), true);
+  assert.equal(f.manager.entries.get('n').placement, 'detached');
+  const hidden = [];
+  f.manager.hooks.onViewHidden = entry => hidden.push(entry.key);
+  f.manager.detachedVisibility('n', false);
+  f.manager.detachedVisibility('n', false);
+  assert.deepEqual(hidden, ['n']);
   const g = fixture();
   g.manager.handleSnapshot(snap(1, [conv('a'), conv('b')], 'b'));
   assert.equal(g.manager.dragTab({ key: 'b', phase: 'drop' }), true);
@@ -585,10 +591,12 @@ test('tear：立即建窗（不聚焦）、视图迁入、继任标签显示、�
   assert.equal(f.manager.pendingDetach.get('b'), Infinity);
   // 只允许一次拖出
   assert.equal(f.manager.dragTab({ key: 'a', phase: 'tear', screenX: 1, screenY: 1 }), false);
-  // 页面/new 标签不可 tear
+  // 与已绑定对话一样，空白新对话可拖到独立窗口。
   const g = fixture();
   g.manager.handleSnapshot(snap(1, [conv('a'), conv('n', { kind: 'new', conversation_id: '' })], 'a'));
-  assert.equal(g.manager.dragTab({ key: 'n', phase: 'tear' }), false);
+  assert.equal(g.manager.dragTab({ key: 'n', phase: 'tear' }), true);
+  assert.equal(g.manager.entries.get('n').placement, 'detached');
+  assert.equal(g.manager.dragTab({ key: 'n', phase: 'cancel' }), true);
 });
 
 test('move：窗口位置 = 指针 - 偏移；其他 key / 无拖拽的 move 被忽略', () => {

@@ -43,6 +43,8 @@
 - **快捷对话**：macOS 和 Windows 共用 `/settings/quick-chat` 设置。快捷默认工作区/模型留空分别继承 host 工作区目录的 `default_workspace_id` 与个性化 `default_model`，每次唤起刷新；模型须支持图片，不可用时提示，不擅自换模型。启用后保留现有单一 Host 后端与菜单栏；**显式启动应用自动打开主窗口，启动期间的程序坞激活意图保留到后端就绪**，关闭主窗口隐藏而不退出。macOS 快捷窗及截图覆盖层不设置 `skipTaskbar=true`，避免将整个应用转为 UIElement；主应用保持 regular 身份。当前必须先启动应用，登录自启动延后实现。原生 Swift 监听与截图辅助程序由 `build:quick-native` 编译并随包签名，快捷对话来源为 `metadata.quick_entry=true`，快捷菜单按工作区仅查询该来源且先过滤后分页。详细说明见 `desktop-electron/QUICK_ENTRY.md`。
 - **macOS 浮窗跨桌面身份（2026-10-05）**：快捷窗与截图覆盖层统一调用 `desktop-electron/src/quick/workspace-visibility.js`，`setVisibleOnAllWorkspaces` 必须同时设置 `visibleOnFullScreen: true` 和 `skipTransformProcessType: true`。只禁用 `skipTaskbar` 不足以阻止 Electron 将应用切换为 UIElement；默认全屏兼容变换也会隐藏程序坞并影响运行点。真实 Electron 的 Foreground 身份检查见 `test/2026-10-05_程序坞全屏浮窗/`。
 
+- macOS 的 `build:quick-native` 同时生成双架构 `speech.node`。使用 `npm --prefix desktop-electron run build:rust:app` 验收主包的语音和麦克风用途声明。详见[语音输入与测试](../macos_voice_input.md)。
+
 ### Desktop（`desktop/`，旧 Tauri 2 桌面壳及保留的原生模块）
 
 旧版 Tauri 程序与打包入口已退役。Electron 继续复用此目录的 Rust staging、图标、Windows 快捷键和 WGC 原生模块。跨壳更新补签命令与官网下载清单见 `docs/windows_electron.md`。以下为旧壳实现记录。

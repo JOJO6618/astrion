@@ -1,4 +1,14 @@
 const { contextBridge, ipcRenderer } = require('electron');
+if (process.platform === 'darwin' && process.isMainFrame) {
+  contextBridge.exposeInMainWorld('astrionSpeech', {
+    request: (type, value) => ipcRenderer.invoke('speech:request', type, value),
+    listen(callback) {
+      const listener = (_, packet) => callback(packet);
+      ipcRenderer.on('speech:event', listener);
+      return () => ipcRenderer.removeListener('speech:event', listener);
+    }
+  });
+}
 let pointerFrame = 0;
 window.addEventListener('mousemove', () => {
   if (pointerFrame) return;

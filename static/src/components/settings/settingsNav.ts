@@ -57,6 +57,7 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       { id: 'chat', labelKey: 'chatMode.settings', icon: 'chat' },
       { id: 'quick-chat', labelKey: 'settings.navQuickChat', icon: 'quick-chat' },
+      { id: 'voice', labelKey: 'settings.navVoice', icon: 'voice' },
       { id: 'workspace', labelKey: 'settings.navWorkspace', icon: 'workspace' },
       { id: 'remote', labelKey: 'settings.remote.title', icon: 'remote' },
       { id: 'search', labelKey: 'settings.navSearch', icon: 'search' },
@@ -91,6 +92,7 @@ export const SECTION_TITLE_KEYS: Record<SettingsSection, string> = {
   personalization: 'settings.personalizationTitle',
   chat: 'chatMode.settings',
   'quick-chat': 'settings.quickChatTitle',
+  voice: 'settings.voiceTitle',
   workspace: 'settings.workspaceTitle',
   remote: 'settings.remote.title',
   search: 'settings.searchTitle',
@@ -181,6 +183,14 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     'quickEntry.shortcut',
     'quickEntry.defaultWorkspace',
     'quickEntry.defaultModel'
+  ]),
+  ...entries('voice', [
+    'speech.enabled',
+    'speech.language',
+    'speech.local',
+    'speech.shortcut',
+    'speech.microphone',
+    'speech.recognition'
   ]),
   ...entries('workspace', [
     `${P}defaultPermissionTitle`,

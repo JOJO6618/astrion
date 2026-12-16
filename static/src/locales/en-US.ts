@@ -30,6 +30,7 @@ import sandbox from './en-US/sandbox';
 import update from './en-US/update';
 import commandBlocking from './en-US/commandBlocking';
 import quickEntry from './en-US/quickEntry';
+import speech from './en-US/speech';
 import git from './en-US/git';
 
 import goal from './en-US/goal';
@@ -50,6 +51,7 @@ const enUS: DeepString<typeof zhCN> = {
   storageStats,
   git,
   quickEntry,
+  speech,
   common,
   personalization,
   settings,

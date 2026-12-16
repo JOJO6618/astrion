@@ -151,6 +151,7 @@
   &.is-multiline { border-color:var(--border-default); }
   .asta-attach { padding:0; }
   .asta-send { padding:0; }
+  .voice-preview { font: inherit; font-size: 15px; line-height: 23px; padding: 0 4px; max-height: min(8lh, 28dvh); }
   .asta-compose-input { position:relative; display:flex; width:100%; min-width:0; }
   .asta-compose-text,.asta-line-probe { font-family:inherit; font-size:15px; line-height:23px; white-space:pre-wrap; word-break:normal; overflow-wrap:break-word; letter-spacing:normal; padding:0 4px; box-sizing:border-box; }
   .asta-compose-text { flex:1 1 auto; width:100%; height:23px; min-height:23px; max-height:min(8lh,28dvh); border-radius:0; scrollbar-width:thin; }

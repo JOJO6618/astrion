@@ -18,7 +18,7 @@ function fixture(context) {
   const noop = () => {};
   const renderer = createRenderer({ patchProp: noop, insert: noop, remove: noop, createElement: () => ({}), createText: () => ({}), createComment: () => ({}), setText: noop, setElementText: noop, parentNode: () => null, nextSibling: () => null });
   let submits = 0;
-  const app = renderer.createApp({ ...Prompt, render: () => null }, { modelValue: '', onSubmit: () => submits++ });
+  const app = renderer.createApp({ ...Prompt, render: () => null }, { modelValue: '', sendShortcut: 'enter', onSubmit: () => submits++ });
   app.mount({});
   const setup = app._instance.setupState;
   const input = { selectionStart: 0, selectionEnd: 0, scrollLeft: 0, scrollTop: 0, clientWidth: 200, clientHeight: 31 };

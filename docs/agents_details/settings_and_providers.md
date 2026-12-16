@@ -26,6 +26,8 @@
 8. **自动保存统一走合并队列（2026-11-18）**：改完即存的设置一律用 `static/src/utils/saveQueue.ts`。停手 1s 保存，连续修改最长 3s 一次，每个窗口同时最多一个请求在途，在途期间的修改随后补发。个性化 store 的 `scheduleAutoSave(key)` 只登记当前视图实际修改的字段，同一批字段合并成一次 `POST /api/personalization`，由后端合并到最新设置，避免旧窗口覆盖其他窗口保存的值。主题、简略消息、个性化总开关和 Git 状态栏通过同一队列立即保存。输入框失焦、切换分区、离开设置页、页面隐藏或关闭时调用 `flushAutoSave()`（卸载使用 keepalive，请求体超 60 KB 退化为普通请求）。Chat 设置分区复用该队列。空态下 `app/methods/ui/model.ts` 改默认模型沿用需同步结果的单字段 POST。
 9. **业务接口限流与 host 模式（2026-11-18）**：`server/security.py` 的 `@rate_limited` 默认 `host_exempt=True`，host 模式（桌面端恒为 host）下认证后的业务接口全部放行；认证后仍属猜密码性质的接口须显式 `host_exempt=False`（现有：管理员二次验证）。登录前入口（登录、注册、Host 密码、未认证的 `/api/client_debug_log`）直接调用 `check_rate_limit`，任何模式都限流。Web 模式个性化保存限额为 60 次／分钟。`server/app_legacy.py` 中的旧限流副本已删除，只维护 `server/security.py` 一份。
 
+10. [语音输入](../macos_voice_input.md)仅在有语音桥的 macOS 桌面端开放 `/settings/voice`。菜单、搜索和深链共用 `canShowSection`。设置经合并队列立即写入 Electron 用户目录，查询权限不发起授权请求。
+
 ### 15.2 提供商体系（opencode 式）
 
 **机制一句话**：设置页「提供商」分区选服务商 → 填 API key → 后端 GET 其 `/models` 自动拉取全部模型注册进模型库；「模型」分区按提供商分组做可见性开关（用户级）+ custom_models.json 的 UI 化管理。

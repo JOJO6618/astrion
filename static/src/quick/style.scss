@@ -48,6 +48,11 @@ button:focus-visible { outline: 2px solid var(--quick-entry-caret); outline-offs
 .conversation-button > span:first-child { flex: 1; min-width: 0; text-align: left; }
 .conversation-button > span:first-child, .conversation-list .menu-copy { text-overflow: clip; mask-image: linear-gradient(to right, var(--quick-metal-black) 85%, transparent 100%); -webkit-mask-image: linear-gradient(to right, var(--quick-metal-black) 85%, transparent 100%); }
 .conversation-button .quick-icon { width: 14px; height: 14px; margin-left: auto; }
+.quick-window .voice-action { height: 32px; border-radius: 8px; }
+.quick-window .voice-mic { margin-right: -4px; }
+.quick-window .voice-preview { margin-left: 6px; font: 500 20px/31px 'Baskerville', 'Iowan Old Style', 'Songti SC', serif; letter-spacing: -.35px; max-height: 124px; }
+.quick-window .voice-bar { padding: 0 0 12px 9px; }
+.quick-window .voice-bar .voice-confirm { background: var(--quick-entry-button); color: var(--quick-entry-button-ink); }
 .quick-window .send-button { display: grid; place-items: center; flex: 0 0 39px; width: 39px; height: 39px; padding: 0; border-radius: 12px; background: var(--quick-entry-button); color: var(--quick-entry-button-ink); box-shadow: var(--quick-entry-button-shadow); }
 .send-button:disabled { opacity: .45; cursor: default; }
 .send-arrow { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -118,6 +123,7 @@ button:focus-visible { outline: 2px solid var(--quick-entry-caret); outline-offs
 .setup-enter-from, .setup-leave-to { opacity: 0; }
 @media (max-width: 760px) {
   .input-row { gap: 6px; }
+  .quick-window .voice-mic { margin-right: 0; }
   .composer { padding-right: 10px; }
   .attachments { max-width: 78px; }
   .quick-window .conversation-button { flex-basis: 80px; font-size: 12px; padding: 0 4px; }

@@ -95,7 +95,7 @@ onBeforeUnmount(() => {
   observer?.disconnect();
   document.removeEventListener('selectionchange', selectionChanged);
 });
-defineExpose({ focus });
+defineExpose({ focus, element: () => input.value });
 </script>
 
 <template>

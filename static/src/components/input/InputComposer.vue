@@ -308,7 +308,9 @@
           </div>
           <div class="input-row">
             <div class="stadium-input-rich">
+              <VoicePreview v-if="voice.active" class="stadium-input" :voice="voice" />
               <EditorContent
+                v-show="!voice.active"
                 :editor="editor"
                 class="stadium-input stadium-input-tiptap"
                 :class="{ 'is-disabled': !isConnected || inputLocked }"
@@ -317,7 +319,8 @@
               />
             </div>
           </div>
-          <div class="input-actions">
+          <VoiceControls v-if="voice.active" bar :voice="voice" />
+          <div v-else class="input-actions">
             <div class="input-actions-left">
               <button
                 type="button"
@@ -401,6 +404,7 @@
               </div>
             </div>
             <div class="input-actions-right">
+              <VoiceControls :voice="voice" />
               <button
                 type="button"
                 class="stadium-btn send-btn"
@@ -740,6 +744,10 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref, watch, nextTick, computed } from 'vue';
 import { browserLocation } from '@/utils/browserLocation';
+import VoiceControls from './voice/VoiceControls.vue';
+import VoicePreview from './voice/VoicePreview.vue';
+import { richTextTarget } from './voice/richTextTarget';
+import { useVoiceInput } from '@/composables/useVoiceInput';
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/vue-3';
 import StarterKit from '@tiptap/starter-kit';
 import Mention from '@tiptap/extension-mention';
@@ -2529,6 +2537,7 @@ const sendButtonTitle = computed(() => {
 });
 
 const requestSendOrStop = () => {
+  if (voice.active) return;
   if (!showStopIcon.value) placeholderRefreshPending = true;
   emit('send-or-stop');
 };
@@ -2599,6 +2608,7 @@ const editor = useEditor({
       class: 'stadium-input-editor'
     },
     handleKeyDown(_view, event) {
+      if (voice.active) return true;
       const intent = resolveEnterIntent(event, sendShortcut.value);
       const modified = hasEnterModifier(event);
       // 带修饰键的发送（Ctrl/⌘+Enter）优先于斜杠 / @ 菜单，保持原行为
@@ -2623,6 +2633,7 @@ const editor = useEditor({
       return false;
     },
     handlePaste(_view, event) {
+      if (voice.active) return true;
       // 剪贴板包含文件（截图/复制的图片等）时接管粘贴，走上传流程；
       // 纯文本粘贴返回 false，保持默认行为
       const files = collectClipboardFiles(event);
@@ -2644,6 +2655,25 @@ const editor = useEditor({
   },
   onFocus() {
     emit('input-focus');
+  }
+});
+
+const voice = useVoiceInput({
+  identity: () =>
+    JSON.stringify([props.chatMode, props.currentHostWorkspaceId, props.currentConversationId]),
+  blocked: () => !props.isConnected || props.inputLocked,
+  editor: () => (editor.value && !editor.value.isDestroyed ? editor.value.view.dom : null),
+  notify: (title) => useUiStore().pushToast({ title, type: 'error' }),
+  capture() {
+    const instance = editor.value;
+    if (!instance || instance.isDestroyed || !instance.isEditable) return null;
+    closeSlashMenu();
+    closeFileAtMenu();
+    return richTextTarget(instance, () => {
+      if (instance.isDestroyed || voice.active || editor.value !== instance) return;
+      instance.view.focus();
+      adjustTextareaSize();
+    });
   }
 });
 
