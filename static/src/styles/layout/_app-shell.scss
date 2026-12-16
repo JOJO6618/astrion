@@ -1,7 +1,13 @@
-// Electron paints the window backdrop behind the transparent content view.
-html.desktop-workspace:not(.desktop-detached) body {
-  background: transparent;
-  clip-path: inset(0 round var(--desktop-content-radius) 0 0 var(--desktop-content-radius));
+// The native surface stays visible until the page paints its own content.
+html.desktop-workspace:not(.desktop-detached) {
+  body {
+    background: transparent;
+    clip-path: inset(0 round var(--desktop-content-radius) 0 0 var(--desktop-content-radius));
+  }
+
+  #app {
+    background: transparent;
+  }
 }
 
 /* 主体容器，让三栏布局占满视口 */

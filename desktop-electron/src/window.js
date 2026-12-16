@@ -4,6 +4,7 @@
 //   ├─ chrome 视图：顶部固定 46px 独立对话标签条（加载 /chrome，常驻——
 //   │   内容视图切换/刷新/进设置页都不会让它重载或闪动，这是独立视图结构的
 //   │   存在理由，用户明确要求保留）
+//   ├─ 主窗口圆角底板：原生 View，常驻在所有内容视图下方
 //   └─ 内容视图 × N：每个标签一个 WebContentsView，加载 http://127.0.0.1:<port>/…?tab=<key>
 //       （前后端同源，cookie/CSRF 零改动）。显示/隐藏/LRU/预热由 views/manager.js 的
 //       ViewManager 按后端导航快照收敛（设计见 docs/desktop_multi_view.md）。
@@ -15,7 +16,7 @@
 //   - window.open 一律拦截：http(s) 转系统浏览器（预览面板「外部打开」按钮由此
 //     在桌面端真正可用，Tauri 壳下是静默失败的）。
 
-import { app, BaseWindow, ipcMain, nativeTheme, screen, shell, WebContentsView } from 'electron';
+import { app, BaseWindow, ipcMain, nativeTheme, screen, shell, View, WebContentsView } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +27,7 @@ import { setBrowserSurfaceColor } from './browser/geometry.js';
 import { popoutScopeId } from './browser/policy.js';
 import { desktopSupported, windowChromeOptions } from './platform.js';
 import { ViewManager } from './views/manager.js';
+import { MainContentSurface } from './views/content-surface.js';
 import { createDetachedWindow, applyDetachedChromeTheme } from './views/detached-window.js';
 import { CHROME_STRIP_HEIGHT } from './views/layout.js';
 import { initialMainWindowBounds, watchMainWindowWorkArea } from './views/work-area.js';
@@ -60,11 +62,12 @@ const normalizeSurface = value => typeof value === 'string' && SURFACE_PATTERN.t
 const surfaceFile = () => path.join(app.getPath('userData'), 'window-surface.json');
 const recencyFile = () => path.join(app.getPath('userData'), 'view-recency.json');
 let surfaceColor = DEFAULT_SURFACE;
+let groupColor = DEFAULT_SURFACE;
 let backdropColor = DEFAULT_BACKDROP;
 function loadSurfaceColors() {
   try {
     const saved = JSON.parse(fs.readFileSync(surfaceFile(), 'utf8'));
-    return { color: normalizeSurface(saved.color) || DEFAULT_SURFACE, backdrop: normalizeSurface(saved.backdrop) || DEFAULT_BACKDROP };
+    return { color: normalizeSurface(saved.color) || DEFAULT_SURFACE, backdrop: normalizeSurface(saved.backdrop) || DEFAULT_BACKDROP, group: normalizeSurface(saved.group) };
   } catch {
     return { color: DEFAULT_SURFACE, backdrop: DEFAULT_BACKDROP };
   }
@@ -103,14 +106,17 @@ function loadRecency() {
 function saveRecency(value) {
   fs.promises.writeFile(recencyFile(), JSON.stringify(value), { mode: 0o600 }).catch(() => {});
 }
-function applySurfaceColor(color, backdrop) {
+function applySurfaceColor(color, backdrop, group) {
   color = normalizeSurface(color);
   if (!color || !mainWindow || mainWindow.isDestroyed()) return;
   backdrop = normalizeSurface(backdrop) || backdropColor;
-  if (color !== surfaceColor || backdrop !== backdropColor) {
+  group = normalizeSurface(group) || color;
+  if (color !== surfaceColor || backdrop !== backdropColor || group !== groupColor) {
     surfaceColor = color;
     backdropColor = backdrop;
-    fs.promises.writeFile(surfaceFile(), JSON.stringify({ color, backdrop }), { mode: 0o600 }).catch(() => {});
+    groupColor = group;
+    views?.contentSurface.setColors(color, group);
+    fs.promises.writeFile(surfaceFile(), JSON.stringify({ color, backdrop, group }), { mode: 0o600 }).catch(() => {});
   }
   mainWindow.setBackgroundColor(backdrop);
   mainWindow.contentView.setBackgroundColor(backdrop);
@@ -157,9 +163,9 @@ ipcMain.on('shell:conversation-font-family', (event, family) => {
 });
 
 // 只接受受管内容视图（应用自身页面）的上报；网页与 chrome 条都没有这个通道。
-ipcMain.on('window:surface', (event, color, backdrop) => {
+ipcMain.on('window:surface', (event, color, backdrop, group) => {
   if (!fromContentView(event)) return;
-  applySurfaceColor(color, backdrop);
+  applySurfaceColor(color, backdrop, group);
 });
 // 当前主题键 → 壳层记忆（页面 applyTheme 时上报），供下次启动首帧使用；
 // 值真的变化时再广播给其余受管视图（标签条 + 内容视图），让挂在后台的视图跟着换色。
@@ -458,6 +464,7 @@ function allocateMainWindow() {
   nativeTheme.themeSource = currentThemeKey() === 'dark' ? 'dark' : 'light';
   const colors = loadSurfaceColors();
   surfaceColor = colors.color;
+  groupColor = colors.group || surfaceColor;
   backdropColor = colors.backdrop;
   const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   mainWindow = new BaseWindow({
@@ -523,6 +530,7 @@ export function createMainWindow(port, route = '/') {
     origin,
     window: mainWindow,
     chromeView,
+    contentSurface: new MainContentSurface(new View(), surfaceColor, groupColor),
     createView,
     getCursor: () => screen.getCursorScreenPoint(),
     // quitAndInstall 先关窗口、后发 before-quit，故两者都要判断。

@@ -18,7 +18,7 @@ contextBridge.exposeInMainWorld('astrionQuickSettings', {
 contextBridge.exposeInMainWorld('__ASTRION_DESKTOP__', true);
 // 前端主题底色/主题键 → 壳层（启动与拉伸时未绘制区域的颜色，兼下次启动的首帧主题）。
 contextBridge.exposeInMainWorld('astrionWindow', {
-  surface: (color, backdrop) => ipcRenderer.send('window:surface', color, backdrop),
+  surface: (color, backdrop, group) => ipcRenderer.send('window:surface', color, backdrop, group),
   theme: key => ipcRenderer.send('shell:theme', key),
   conversationFontSize: size => ipcRenderer.send('shell:conversation-font-size', size),
   conversationFontFamily: family => ipcRenderer.send('shell:conversation-font-family', family),

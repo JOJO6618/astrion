@@ -131,3 +131,13 @@ node test/2026-11-14_桌面多视图/frontend/p2.cjs
 ```
 
 离线回归不等同于真机验收；拖出、红绿灯、多显示器、输入法由用户验收。前端产物、后端模块与 Electron 壳同包发布，旧壳（无 `astrionShell`）加载新前端按网页端降级。
+
+## 主窗口内容区首帧与圆角
+
+`desktop-electron/src/views/content-surface.js` 的 `MainContentSurface` 只持有一个原生 `View`。它随主窗口常驻，位于所有标签内容视图下方，不占预热名额，不随标签销毁、拖出或放回。侧栏弹层升降时要保留底板和内容视图的相对顺序。
+
+底板与主窗口内容视图共用 `mainContentBounds`。原生半径按 `--desktop-content-radius` 的 16 CSS px 和窗口缩放换算，只有底板向右延伸一个半径。窗口边界裁掉右侧圆角，页面视口、原生网页与鼠标坐标保持原值。`window:surface` 同步主题底色，设置、定时任务和项目 Git 使用 `--group-page-bg`，其余标签使用 `--surface-base`。相同颜色切页无需重绘底板。
+
+`static/index.html` 在加载样式表前按常驻侧栏桥与 `tab` 参数启用 `desktop-workspace`。主窗口的 `body` 和 `#app` 透明，页面内容从首帧起裁剪左侧两角。独立窗口按 `desktop-detached` 使用完整区域。历史对话的占位与动画保持原触发条件，普通页面不添加加载动画，切页不等待额外帧。
+
+回归测试位于 `test/2026-12-16_桌面内容区圆角/`。运行 `node --test test/2026-12-16_桌面内容区圆角/surface.test.mjs`。前端构建后用 `desktop-electron/node_modules/.bin/electron test/2026-12-16_桌面内容区圆角/electron.cjs` 验证原生视图和首屏交接。该测试使用临时配置与本机模拟响应，实际切页观感由用户验收。
