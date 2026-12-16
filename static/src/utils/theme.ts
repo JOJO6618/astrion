@@ -11,7 +11,7 @@ const isThemeKey = (value: unknown): value is ThemeKey =>
   value === 'classic' || value === 'light' || value === 'dark';
 
 interface DesktopThemeBridge {
-  surface?: (color: string, backdrop: string) => void;
+  surface?: (color: string, backdrop: string, group: string) => void;
   theme?: (theme: ThemeKey) => void;
   onThemeChange?: (callback: (theme: string) => void) => () => void;
 }
@@ -42,7 +42,8 @@ const syncDesktopTheme = (theme: ThemeKey) => {
     const styles = getComputedStyle(document.documentElement);
     const color = styles.getPropertyValue('--surface-base').trim();
     const backdrop = styles.getPropertyValue('--chrome-bar-bg').trim();
-    if (/^#[a-f\d]{6}$/i.test(color)) bridge.surface?.(color, backdrop);
+    const group = styles.getPropertyValue('--group-page-bg').trim();
+    if (/^#[a-f\d]{6}$/i.test(color)) bridge.surface?.(color, backdrop, group);
   });
 };
 

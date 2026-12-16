@@ -26,6 +26,7 @@ export class ViewManager {
    * @param {string} deps.origin 后端 origin（http://127.0.0.1:<port>）
    * @param {object} deps.window 主窗口（BaseWindow 形：contentView.add/removeChildView、getContentBounds、isDestroyed）
    * @param {object} deps.chromeView 顶部标签条视图
+   * @param {import('./content-surface.js').MainContentSurface} [deps.contentSurface] 主窗口圆角底板
    * @param {(spec:{key:string,url:string,legacy:boolean})=>object} deps.createView 创建并开始加载内容视图（初始隐藏）
    * @param {(spec:{key:string,point:object|null,focus:boolean},callbacks:object)=>object} [deps.createDetachedWindow]
    *   创建独立对话窗口（views/detached-window.js）；callbacks: onClose/onFocus/onResize/onVisibility
@@ -37,9 +38,11 @@ export class ViewManager {
    * @param {{set:Function,clear:Function}} [deps.timers]
    * @param {() => number} [deps.now]
    */
-  constructor({ origin, window, chromeView, createView, createDetachedWindow, getCursor, isQuitting = () => false, hooks = {}, loadRecency, saveRecency,
+  constructor({ origin, window, chromeView, contentSurface, createView, createDetachedWindow, getCursor, isQuitting = () => false, hooks = {}, loadRecency, saveRecency,
     timers = defaultTimers, now = Date.now, maxViews = MAX_RESIDENT_VIEWS, legacyDelay = LEGACY_DELAY_MS, warmupStep = WARMUP_STEP_MS }) {
     Object.assign(this, { origin, window, chromeView, createView, createDetachedWindow, getCursor, isQuitting, hooks, saveRecency, timers, now, maxViews, legacyDelay, warmupStep });
+    this.contentSurface = contentSurface;
+    if (contentSurface) window.contentView.addChildView(contentSurface.view);
     /** @type {Map<string, import('./entry.js').Entry>} */
     this.entries = new Map();
     /** 独立对话窗口：key → BaseWindow（位置记忆在 detached-window.js）。 */
@@ -159,6 +162,7 @@ export class ViewManager {
     for (const key of plan.hide) this.hideEntry(this.entries.get(key));
     if (!plan.active) {
       this.activeKey = '';
+      this.contentSurface?.select('');
       this.sendConversationLayout();
       this.evict();
       return;
@@ -198,6 +202,7 @@ export class ViewManager {
     const switched = this.activeKey !== entry.key;
     const wasShown = entry.shown;
     this.activeKey = entry.key;
+    this.contentSurface?.select(entry.pageType);
     entry.view.setBounds(this.mainBounds(entry.kind));
     entry.view.setVisible(true);
     if (!entry.shown || switched) {
@@ -738,6 +743,7 @@ export class ViewManager {
     if (this.disposed || this.window.isDestroyed()) return;
     const size = this.contentSize();
     this.chromeView?.setBounds(chromeBounds(size, this.sidebarWidth));
+    this.contentSurface?.layout(mainContentBounds(size, this.sidebarWidth), this.chromeView.webContents.getZoomFactor());
     for (const entry of this.entries.values()) {
       if (entry.placement !== 'detached' && alive(entry.view)) entry.view.setBounds(this.mainBounds(entry.kind, size));
     }

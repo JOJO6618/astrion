@@ -11,7 +11,6 @@ import { installI18n } from './locales';
 import { remoteFetch } from './utils/remoteResponse';
 import { restoreRemoteConversation } from './utils/remoteBrowser';
 import { browserLocation } from './utils/browserLocation';
-import { hasDesktopSidebar } from './components/chrome/desktopSidebarBridge';
 import { desktopConversationLayout } from './components/chrome/desktopConversationLayout';
 
 // Select before importing/mounting Agent lifecycle or workspace resources.
@@ -29,5 +28,4 @@ installI18n(app);
 installTheme();
 installConversationFontSize();
 app.directive('desktop-conversation-layout', desktopConversationLayout);
-document.documentElement.classList.toggle('desktop-workspace', hasDesktopSidebar());
 app.mount('#app');

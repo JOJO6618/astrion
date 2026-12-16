@@ -19,12 +19,13 @@
             if (t === 'classic' || t === 'light' || t === 'dark') {
                 root.setAttribute('data-theme', t);
             }
+            // Clip every desktop tab before the first stylesheet paints, including independent pages.
+            if (window.astrionShell?.persistentSidebar === true && new URLSearchParams(location.search).has('tab')) {
+                root.classList.add('desktop-workspace');
+            }
             // Match the historical conversation URLs accepted by the web entry.
             if (/^\/(?:chat\/)?(?:conv_)?(?:\d{8}_\d{6}_\d{3}|import_[a-f0-9]{32})\/?$/.test(location.pathname)) {
                 root.setAttribute('data-initial-conversation-opening', '');
-                if (window.astrionShell?.persistentSidebar && new URLSearchParams(location.search).has('tab')) {
-                    root.setAttribute('data-initial-desktop-sidebar', '');
-                }
             }
         })();
         </script>
@@ -47,7 +48,7 @@
           .conversation-opening__eye { fill: none; stroke: currentColor; stroke-width: 10; stroke-linecap: round; }
           #initial-conversation-opening { position: fixed; z-index: 1; background: var(--surface-panel); }
           @media (width > 768px) {
-            html:not([data-initial-desktop-sidebar]) #initial-conversation-opening {
+            html:not(.desktop-workspace) #initial-conversation-opening {
               inset-inline-start: var(--conversation-collapsed-width, 44px);
             }
           }
