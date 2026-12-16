@@ -1,8 +1,8 @@
 // Locale namespace: appCore (en-US mirror, keys must match zh-CN/appCore.ts exactly).
 export default {
   // Drag & drop upload / initial loading (App.vue)
-  dragUploadText: 'Release to upload images',
-  dragUploadHint: 'Drag image or video files here',
+  dragUploadText: 'Drop to attach',
+  dragUploadHint: 'Images, videos, and other files',
   openingConversation: 'Loading conversation',
   startingDesktop: 'Starting Astrion',
   conversationOpenFailed: 'Could not load the conversation',

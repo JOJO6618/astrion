@@ -63,6 +63,7 @@ export async function mounted() {
 
   if (this.settingsRoute || this.schedulesRoute || this.astaRoute) {
     // Independent pages load account data without initializing Agent resources.
+    if (this.astaRoute) this.setupDragAndDrop();
     await this.restoreConversationTabView?.();
     window.addEventListener('popstate', this.handlePopState);
     window.addEventListener('keydown', this.handleGlobalTabShortcut);

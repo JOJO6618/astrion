@@ -2,7 +2,13 @@
 import { t } from '@/locales';
 import { usePolicyStore } from '../../../stores/policy';
 import { useModelStore } from '../../../stores/model';
+import { useAstaStore } from '../../../stores/asta';
 import './shared';
+
+function canDropOnAsta() {
+  const asta = useAstaStore();
+  return !!asta.snapshot?.settings.enabled && !asta.resetBusy && !asta.uploading;
+}
 
 export const dragMethods = {
   handleDragEnter(event: DragEvent) {
@@ -10,7 +16,7 @@ export const dragMethods = {
     event.stopPropagation();
     // 检查是否包含文件
     if (event.dataTransfer?.types?.includes('Files')) {
-      this.dragOverActive = true;
+      this.dragOverActive = !this.astaRoute || canDropOnAsta();
     }
   },
   handleDragOver(event: DragEvent) {
@@ -32,6 +38,13 @@ export const dragMethods = {
     event.preventDefault();
     event.stopPropagation();
     this.dragOverActive = false;
+
+    // Asta owns its draft and uploads independently of the Agent connection.
+    if (this.astaRoute) {
+      const files = event.dataTransfer?.files;
+      if (files?.length && canDropOnAsta()) void useAstaStore().attachFiles(Array.from(files));
+      return;
+    }
 
     if (!this.isConnected) {
       this.uiPushToast({

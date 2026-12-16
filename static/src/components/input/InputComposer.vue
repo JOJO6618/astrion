@@ -25,37 +25,18 @@
         @after-enter="handleSlashMenuAfterEnter"
         @after-leave="handleSlashMenuAfterLeave"
       >
-        <div
+        <SlashMenuList
           v-if="skillSlashMenuOpen"
           :key="slashMenuMode"
-          class="skill-slash-menu-wrapper"
-          role="listbox"
-          :aria-label="slashMenuAriaLabel"
-        >
-          <div ref="skillSlashList" class="skill-slash-menu" @scroll="onSlashScroll">
-            <button
-              v-for="(item, index) in activeSlashMenuItems"
-              :key="item.id"
-              type="button"
-              class="skill-slash-item"
-              :class="{
-                'skill-slash-item--active': index === skillSlashActiveIndex && !slashManualScrolled,
-                'skill-slash-item--disabled': item.disabled
-              }"
-              role="option"
-              :aria-selected="index === skillSlashActiveIndex"
-              :disabled="item.disabled"
-              @mousedown.prevent="selectSlashMenuItem(index)"
-            >
-              <span class="skill-slash-item__name">{{ item.label }}</span>
-              <span class="skill-slash-item__description">{{ item.description }}</span>
-            </button>
-            <div v-if="!activeSlashMenuItems.length" class="skill-slash-empty">
-              {{ slashMenuEmptyText }}
-            </div>
-          </div>
-          <div class="skill-slash-menu__highlight" :style="slashHighlightStyle" />
-        </div>
+          ref="slashMenuView"
+          :label="slashMenuAriaLabel"
+          :items="activeSlashMenuItems"
+          :empty="slashMenuEmptyText"
+          :active="skillSlashActiveIndex"
+          :highlight="slashHighlightStyle"
+          @scroll="onSlashScroll"
+          @select="selectSlashMenuItem"
+        />
       </transition>
       <FileAtMenu
         ref="fileAtMenuRef"
@@ -765,6 +746,8 @@ import Mention from '@tiptap/extension-mention';
 import Placeholder from '@tiptap/extension-placeholder';
 import { TextSelection } from 'prosemirror-state';
 import QuickMenu from '@/components/input/QuickMenu.vue';
+import SlashMenuList from './SlashMenuList.vue';
+import { slashToken } from './slashToken';
 import ComposerApprovalDock from '@/components/input/ComposerApprovalDock.vue';
 import WorktreeMenu from '@/components/input/WorktreeMenu.vue';
 import WorktreeDialog from '@/components/input/WorktreeDialog.vue';
@@ -1064,7 +1047,8 @@ const skillsLoading = ref(false);
 const skillSlashOpen = ref(false);
 const skillSlashQuery = ref('');
 const skillSlashActiveIndex = ref(0);
-const skillSlashList = ref<HTMLElement | null>(null);
+const slashMenuView = ref<InstanceType<typeof SlashMenuList>>();
+const skillSlashList = computed(() => slashMenuView.value?.list);
 const slashMenuMode = ref<SlashMenuMode>('root');
 const slashMenuParentIndex = ref(0);
 const slashMenuTransitioning = ref(false);
@@ -1377,18 +1361,7 @@ const findSlashToken = () => {
   const { state } = instance;
   const { $from } = state.selection;
   const beforeInLine = $from.parent.textBetween(0, $from.parentOffset, '\n', '\n');
-  const match = /(^|[ \n])(\/{1,2})([^\s/]*)$/.exec(beforeInLine);
-  if (!match) return null;
-  const slashes = match[2] || '/';
-  const query = match[3] || '';
-  const start = $from.pos - query.length - slashes.length;
-  const end = $from.pos;
-  return {
-    start,
-    end,
-    query,
-    doubleSlash: slashes.length === 2
-  };
+  return slashToken(beforeInLine, $from.pos);
 };
 
 const findAtToken = () => {

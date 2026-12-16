@@ -215,3 +215,5 @@ async fn asta_dispatch_restart_without_terminal_receipt_reports_interrupted() {
     permits.add_permits(1);
     server.abort();
 }
+
+include!("../2026-12-16_Asta输入栏/dispatch.rs");

@@ -3,8 +3,8 @@
 // 使用方：static/src/App.vue、static/src/app/{bootstrap,computed,state}.ts
 export default {
   // ── 拖拽上传 / 首屏加载（App.vue） ──
-  dragUploadText: '松开鼠标上传图片',
-  dragUploadHint: '支持拖拽图片、视频文件到此处',
+  dragUploadText: '松开鼠标添加附件',
+  dragUploadHint: '支持图片、视频和其他文件',
   openingConversation: '正在加载对话',
   startingDesktop: '正在启动 Astrion',
   conversationOpenFailed: '对话加载失败',

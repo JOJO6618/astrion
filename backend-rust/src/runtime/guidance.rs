@@ -90,6 +90,12 @@ impl Runtime {
             item["id"]=json!(id);
             item["source"]=json!(if source.is_some(){"asta_notice"}else{"asta_human"});
             item["host_source"]=json!(source);
+            if source == Some("asta_dispatch") {
+                item["asta_sender"] = payload["asta_sender"].clone();
+            }
+            if source.is_none() && let Some(notice) = payload["composer_notice"].as_str() {
+                item["composer_notice"] = json!(notice);
+            }
             if source.is_none() && let Some(preferences) = asta_preferences {
                 item[super::asta::personalization::INPUT] = preferences.clone();
             }
@@ -326,7 +332,7 @@ fn windows_attachment_paths(mut text: String, files: &[Value]) -> String {
 
 fn model_media(durable: &[Value], data: &FsPath, workspace: &FsPath, execution_root: &FsPath, document: &Value) -> Vec<Value> {
     let mut model: Vec<_> = durable.iter()
-        .map(|message| json!({"role":"user","content":message["content"]})).collect();
+        .map(crate::legacy::dispatch::user_message).collect();
     let media_document = json!({"messages":durable,"metadata":{"conversation_transfer":document["metadata"]["conversation_transfer"]}});
     crate::legacy::media::attach(&media_document, &mut model, data, workspace, execution_root);
     model
@@ -475,7 +481,7 @@ impl Consumed {
         for message in self.durable {
             let metadata = &message["metadata"];
             if metadata["source"] == "ultra_mode" || super::asta::personalization::is_notice(&message) { continue; }
-            if super::asta::time_notice::is_notice(&message) { continue; }
+            if super::asta::time_notice::is_notice(&message) || (task.asta && metadata["source"] == "runtime_notice") { continue; }
             let mut event = metadata.as_object().expect("guidance metadata").clone();
             event.insert("metadata".into(), metadata.clone());
             for key in ["message_id", "content"] {
@@ -524,7 +530,7 @@ pub(super) fn consume(
         let asta=matches!(item["source"].as_str(),Some("asta_human"|"asta_notice"));
         let text=if asta {raw_text}else{raw_text.trim()};
         if text.trim().is_empty() {continue;}
-        let user = if asta {
+        let mut user = if asta {
             json!({"message_id":item["id"],"role":"user","content":text,
                 "metadata":if item["source"]=="asta_human" {json!({"asta_user":true})}
                     else {json!({
@@ -534,6 +540,11 @@ pub(super) fn consume(
                         "starts_work":false,
                     })}})
         }else{runtime_message("guidance", text, "chat")};
+        if item["source"] == "asta_notice" && item["host_source"] == "asta_dispatch" {
+            user["metadata"]["asta_sender"] = item["asta_sender"].clone();
+            user["metadata"]["asta_dispatch"] = json!(true);
+            user["metadata"]["message_source"] = json!("asta_dispatch");
+        }
         if task.asta && item["source"] == "asta_human"
             && let Some(input) = item.get(personalization::INPUT)
             && let Some(notice) = personalization::notice(&mut preferences_baseline, input)?
@@ -546,6 +557,10 @@ pub(super) fn consume(
             durable.push(time);
         }
         durable.extend(attachment_messages(&mut media, user, item, local_only)?);
+        if task.asta && item["source"] == "asta_human" && let Some(text) = item["composer_notice"].as_str() {
+            durable.push(json!({"role":"user","content":text,"message_id":Uuid::new_v4(),
+                "metadata":{"visibility":"hidden","source":"runtime_notice","message_source":"runtime_notice","starts_work":false}}));
+        }
         if let Some(selected) = item["ultra_selected"].as_bool()
             && let Some(notice) = super::ultra::apply(&mut effective, selected)
         {

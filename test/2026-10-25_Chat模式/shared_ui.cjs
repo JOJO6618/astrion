@@ -51,7 +51,7 @@ function compileComponent(file, overrides={}) {
   }},{filename:file});
   return module.exports.default;
 }
-const sharedFiles = ['static/src/components/chat/ConversationModelHeader.vue','static/src/components/chat/ChatArea.vue','static/src/components/chat/MinimalBlocks.vue','static/src/components/input/InputComposer.vue','static/src/components/sidebar/ConversationSidebar.vue','static/src/components/chat-mode/ChatShell.vue'];
+const sharedFiles = ['static/src/components/chat/ConversationModelHeader.vue','static/src/components/chat/ChatArea.vue','static/src/components/chat/MinimalBlocks.vue','static/src/components/input/InputComposer.vue','static/src/components/input/SlashMenuList.vue','static/src/components/sidebar/ConversationSidebar.vue','static/src/components/chat-mode/ChatShell.vue'];
 for(const file of sharedFiles){
   const {descriptor,errors} = compiler.parse(fs.readFileSync(path.join(root,file),'utf8'),{filename:file});
   assert.deepEqual(errors,[]);
@@ -73,10 +73,12 @@ for(const file of sharedFiles){
     const InputComposer = vue.defineComponent({props:['inputMessage','chatMode','networkEnabled'],setup(props){return ()=>vue.h('div',{'data-component':'InputComposer','data-chat':props.chatMode,'data-network':props.networkEnabled},props.inputMessage);}});
     const component = compileComponent('static/src/components/chat-mode/ChatShell.vue',{
       '@/chat/useChatPage':{useChatPage:()=>page},
+      '@/components/chrome/desktopSidebarBridge':{hasDesktopSidebar:()=>false},
       '@/components/chat/ChatArea.vue':{default:ChatArea},
       '@/components/input/InputComposer.vue':{default:InputComposer}
     });
     const app=vue.createSSRApp(component);
+    app.directive('desktop-conversation-layout',{});
     app.config.globalProperties.$t=key=>key;
     const html=await renderToString(app);
     assert.ok(html.includes('data-component="ConversationSidebar"'));
@@ -87,5 +89,5 @@ for(const file of sharedFiles){
     assert.equal(html.includes('blank-hero-overlay'),empty);
     assert.ok(!html.includes('data-component="ChatComposer"'));
   }
-  console.log('Shared Chat UI checks passed: tree projection, tool cancellation, media, 6 SFCs, empty and populated shell rendering.');
+  console.log(`Shared Chat UI checks passed: tree projection, tool cancellation, media, ${sharedFiles.length} SFCs, empty and populated shell rendering.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});

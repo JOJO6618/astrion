@@ -54,6 +54,7 @@ impl Asta {
             let reset = Reset { kind, id: uuid::Uuid::new_v4().simple().to_string(), at: super::super::now(),
                 workspace: saved.workspace_id.clone(), conversation: saved.conversation_id.clone() };
             state::save(&self.reset_path(), &reset)?;
+            self.set_manual_requested(false);
             reset
         };
         self.finish_reset(&reset)

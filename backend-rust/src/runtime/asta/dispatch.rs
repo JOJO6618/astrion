@@ -28,6 +28,7 @@ impl Asta {
             let workspace=self.target_workspace(args["workspace_id"].as_str().ok_or("workspace_id is required")?)?;
             let conversation=if new{format!("conv_asta_dispatch_{}",uuid::Uuid::new_v4().simple())}else{args["conversation_id"].as_str().ok_or("conversation_id is required")?.into()};
             let mut payload=json!({"message":args["message"].as_str().filter(|s|!s.trim().is_empty()).ok_or("message is required")?,"message_source":"asta_dispatch"});
+            payload["asta_sender"] = json!(self.state()?.settings.name);
             let mut images=Vec::new();let mut files=Vec::new();
             for item in args["attachments"].as_array().into_iter().flatten(){
                 let raw=item["path"].as_str().ok_or("Attachment path is required")?;
@@ -110,6 +111,7 @@ impl Asta {
                         "source":"asta_dispatch",
                         "is_auto_generated":true,
                         "asta_dispatch":true,
+                        "asta_sender":payload["asta_sender"],
                         "starts_work":true,
                     })),
                     tools:Arc::new(tools),

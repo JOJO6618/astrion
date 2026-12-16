@@ -771,8 +771,7 @@ impl Runtime {
             admission.tools
         };
         let worktree_notice = tools.allows_workflow().then(|| worktree::notice(&mut document["metadata"])).flatten();
-        let user = json!({"role":"user","content":message});
-        let mut durable_user = user.clone();
+        let mut durable_user = json!({"role":"user","content":message});
         let message_source = optional_string(payload, "message_source")?.map(str::to_owned);
         let message_metadata = admission.user_message_metadata.or_else(|| message_source.as_ref().map(|source| json!({"message_source":source})));
         if let Some(metadata) = &message_metadata {
@@ -791,6 +790,7 @@ impl Runtime {
         let mut task = Task::new(start, workspace_id, conversation_id.clone(), sender);
         task.max_iterations=payload["max_iterations"].as_u64().filter(|n| *n>0);
         task.asta = tools.is_asta();
+        task.asta_dispatched = message_metadata.as_ref().is_some_and(|meta| meta["asta_dispatch"] == true);
         if task.asta {
             task.asta_activity = self.asta_service().map(|service| asta::activity::Tracker::new(service.0.activity.clone()));
             document["metadata"]["asta_active_task"] = json!({"task_id":task_id,"created_at":created_at,"message_id":durable_user["message_id"]});
@@ -900,7 +900,8 @@ impl Runtime {
                     self.attachments_are_local_only(workspace_id, &conversation_id)?,
                 )?
             } else {
-                (vec![durable_user], vec![user])
+                let projected = crate::legacy::dispatch::user_message(&durable_user);
+                (vec![durable_user], vec![projected])
             };
             let prior_count = document.raw()["messages"].as_array().unwrap().len();
             let input_index = prior_count + durable.len();
