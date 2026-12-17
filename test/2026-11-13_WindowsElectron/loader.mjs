@@ -29,6 +29,7 @@ export const app = { getVersion: () => '0.0.0', getName: () => 'Astrion', isPack
 export const BaseWindow = class { on() {} };
 export const BrowserWindow = class { on() {} };
 export const WebContentsView = class {};
+export const webContents = {};
 export const ipcMain = { handle: noop, on: noop, once: noop, removeHandler: noop, removeListener: noop };
 export const shell = { openExternal: async () => {}, showItemInFolder: noop };
 export const dialog = { showErrorBox: noop, showSaveDialog: async () => ({ canceled: true }), showOpenDialog: async () => ({ canceled: true, filePaths: [] }) };

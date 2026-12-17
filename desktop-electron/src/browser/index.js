@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { app, ipcMain, dialog } from 'electron';
+import { app, ipcMain, dialog, shell } from 'electron';
 import { BrowserProfile } from './profile.js';
 import { BrowserFeatures } from './features.js';
 import { BrowserTabs } from './tabs.js';
@@ -11,7 +11,10 @@ import { BrowserCredentials } from './passwords/service.js';
 import { BrowserContextMenu, contextMenuLabels } from './context-menu.js';
 import { relayBrowserInput } from './input.js';
 import { browserBounds, browserViewport, setBrowserSurfaceColor } from './geometry.js';
-import { scopeKey, scopeAlias, safeFilename, manualNavigationURL, profileKey, popoutScopeId, ownerScopeId } from './policy.js';
+import {
+  scopeKey, scopeAlias, safeFilename, manualNavigationURL, conversationLinkURL, externalProtocolURL,
+  profileKey, popoutScopeId, ownerScopeId
+} from './policy.js';
 import { BrowserHost } from './host.js';
 import { followAiTarget } from './follow.js';
 import { createPopoutWindow, focusPopoutWindow } from './popout-window.js';
@@ -168,9 +171,8 @@ export class NativeBrowser {
     return true;
   }
   async openConversationLink(event, value) {
-    if (typeof value !== 'string' || value.length > 8192 || !/^https?:\/\//i.test(value)) return false;
-    const url = URL.parse(value);
-    if (!url || url.origin === this.origin || url.username || url.password) return false;
+    const url = conversationLinkURL(value, this.origin);
+    if (!url) return false;
     const host = this.check(event);
     if (host.popout || !this.views) return false;
     const view = host.view;
@@ -185,8 +187,29 @@ export class NativeBrowser {
     const popout = await this.popoutForTab(tab, view, isCurrent);
     if (!popout || !isCurrent() || popout.window.isDestroyed() || this.popouts.get(popout.owner) !== popout) return false;
     focusPopoutWindow(popout);
-    await this.command(popout, { action: 'navigate', value: url.href });
+    // The caller is the conversation, so deliver selection-only changes to the popout too.
+    try {
+      const snapshot = await this.command(popout, { action: 'conversation-link', value: url });
+      if (snapshot.lease) popout.send('browser:state', snapshot);
+    } catch (error) {
+      popout.message(error.message);
+    }
     return true;
+  }
+  conversationLinkCommand(host, value) {
+    const url = conversationLinkURL(value, this.origin);
+    if (!url) throw new Error('unsupported_browser_url');
+    const active = host.active();
+    const eligible = tab => tab && tab.owner === host.owner && tab.profile === host.profile &&
+      !tab.section && !tab.retiredDownload && (tab.suspended || (tab.view && !tab.view.webContents.isDestroyed()));
+    // Resolve atomically against the owner's live tabs. Include query, fragment and pending loads.
+    const matches = tab => eligible(tab) && (tab.pendingURL || tab.url) === url;
+    const existing = matches(active) ? active : [...this.tabs.values()].find(matches);
+    if (existing) return { action: 'select', id: existing.id };
+    if (eligible(active) && !active.pendingURL && active.url === 'about:blank') {
+      return { action: 'navigate', id: active.id, value: url };
+    }
+    return { action: 'new', value: url };
   }
   /** 该对话网页视图应挂载的窗口：已弹出 → 弹出窗口；否则 → 持有该对话视图的窗口；
    *  视图已被淘汰（或不在任何窗口）→ 主窗口，隐藏停放。 */
@@ -325,9 +348,19 @@ export class NativeBrowser {
     return tab;
   }
   async command(host, payload) {
-    const { action, id, value } = payload;
-    if (WINDOW_ACTIONS.has(action)) { this.windowCommand(host, action); return this.snapshot(host); }
-    if (host.detached && !PROFILE_ACTIONS.has(action)) throw new Error('browser_detached');
+    if (WINDOW_ACTIONS.has(payload.action)) { this.windowCommand(host, payload.action); return this.snapshot(host); }
+    if (host.detached && !PROFILE_ACTIONS.has(payload.action)) throw new Error('browser_detached');
+    // This command is restricted to the trusted panel after explicit user confirmation.
+    // Site navigation, redirects and AI commands never dispatch to system applications.
+    if (payload.action === 'open-protocol') {
+      if (!host.lease || payload.lease !== host.lease || !host.presented || !host.window.isFocused() ||
+          host.active()?.id !== payload.id) throw new Error('stale_browser_view');
+      const target = externalProtocolURL(payload.value);
+      await shell.openExternal(target).catch(() => { throw new Error('external_app_unavailable'); });
+      return this.snapshot(host);
+    }
+    const { action, id, value } = payload.action === 'conversation-link'
+      ? this.conversationLinkCommand(host, payload.value) : payload;
     const owner = host.owner, profile = host.profile;
     if (!PROFILE_ACTIONS.has(action)) this.retention.visit(owner);
     if (!['close', 'reorder', 'duplicate', 'new', 'internal'].includes(action) && !PROFILE_ACTIONS.has(action)) {

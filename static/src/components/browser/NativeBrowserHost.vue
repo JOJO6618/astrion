@@ -78,7 +78,7 @@ onMounted(() => {
   );
   subscriptions.push(
     bridge.onMessage((event) => {
-      if (event.lease === store.snapshot?.lease) store.error = event.message || '';
+      if (event.lease === store.snapshot?.lease) store.showError(event.message || '');
     })
   );
 });

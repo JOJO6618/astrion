@@ -24,10 +24,12 @@ function fixture({ selected = true } = {}) {
       restore: () => events.push('restore'), show: () => events.push('show'), focus: () => events.push('focus')
     },
     view: { webContents: { isDestroyed: () => false, focus() {} } },
+    send: (channel, snapshot) => events.push([channel, snapshot.activeId]),
+    lease: 'popout',
     trusted: () => false,
     active: () => browserTab
   };
-  const browserTab = selected ? { id: 'previous-page', owner, profile, suspended: false, section: '', view: popout.view } : undefined;
+  const browserTab = selected ? { id: 'previous-page', url: 'https://example.com/original', owner, profile, suspended: false, section: '', view: popout.view } : undefined;
   const competingOwner = `${profileKey('another-login')}:${popoutScopeId(tab)}`;
   const browser = Object.assign(Object.create(NativeBrowser.prototype), {
     origin,
@@ -38,13 +40,14 @@ function fixture({ selected = true } = {}) {
     tabs: browserTab ? new Map([[browserTab.id, browserTab]]) : new Map(),
     selected: browserTab ? new Map([[owner, browserTab.id]]) : new Map(),
     features: new Map(),
-    retention: { resume() {} },
+    retention: { resume() {}, visit() {} },
     registry: {
       clearDownloadAttribution() {},
+      persist() {},
       load: (current, url) => events.push(['navigate', current.id, url]),
-      create: (url, options) => events.push(['create', options.owner, url])
+      create: (url, options) => { browser.selected.set(options.owner, 'created'); events.push(['create', options.owner, url]); }
     },
-    snapshot() {},
+    snapshot(host) { return { lease: host.lease, activeId: this.selected.get(host.owner) }; },
     layout() {}
   });
   sender.session = { fetch: async () => ({ ok: true, json: async () => ({ success: true, session: { logged_in: true, username: 'signed-in' } }) }) };
@@ -52,15 +55,15 @@ function fixture({ selected = true } = {}) {
 }
 
 test('a conversation without an embedded browser lease uses its own minimized popout', async () => {
-  const { browser, event, events } = fixture();
+  const { browser, event, events, owner } = fixture();
   assert.equal(await browser.openConversationLink(event, outside), true);
-  assert.deepEqual(events, ['restore', 'show', 'focus', ['navigate', 'previous-page', outside]]);
+  assert.deepEqual(events, ['restore', 'show', 'focus', ['create', owner, outside], ['browser:state', 'created']]);
 });
 
 test('a popout with no selected page opens the link in a browser tab', async () => {
   const { browser, event, events, owner } = fixture({ selected: false });
   assert.equal(await browser.openConversationLink(event, outside), true);
-  assert.deepEqual(events.at(-1), ['create', owner, outside]);
+  assert.deepEqual(events.slice(-2), [['create', owner, outside], ['browser:state', 'created']]);
 });
 
 test('other profiles cannot handle the link, and a hidden view cannot finish a pending route', async () => {

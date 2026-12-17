@@ -381,7 +381,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **预览服务器解析工作区必须传显式身份（硬约束）**：独立 Flask app 无主应用 session，`_resolve_context()` 必须传 `identity=RuntimeIdentity(host_mode=True, host_workspace_id=<注册工作区>, role=<注册角色>)`；否则造出假工作区 `users/<u>/projects/<ws>/project`，并用同一缓存键把错误 project_path 的 terminal 写进全局终端池（此后文件预览必报「文件不可用」，直到进程重启）。
 - **Host 预览记录与界面分开判断**。**远端域名**（Host 经反代）时前端回退旧同源端点 `/api/preview/file|proxy`。**SSRF 防护：只代理当前对话已登记的端口。** MVP 限制：不转发 WebSocket（HMR 失效）、动态 import/fetch 绝对路径不重写、代理每请求一次 HTTP 拉取。
 - **前端**：`stores/preview.ts`、`PreviewWindow.vue`、`PreviewPanel.vue`。自动展开 `preview_auto_open`（默认 false）：最新目标优先、同目标更新不重弹、手动关闭后本次任务内不再展开、对话区 <300px 不展开。**窄布局自动折叠**：<300px 按「快捷面板组（快捷面板＋文件预览＋预览窗口）→ 右侧终端/Git」折叠，手动展开则强制保留至该组关闭，单向不自动展开。
-- **桌面端预览窗口已停用**：壳内不渲染两个预览组件，`preview_auto_open` 不生效，预览目标不计入快捷面板判定；**后端照常记录 `metadata.preview_targets`，只是不展示**。正文 http(s) 链接由 App.vue document 级 capture 拦截（仅 `__ASTRION_DESKTOP__`）转内置浏览器（先 `nativeBrowserStore.open = true`，拿到 lease 后 `navigate`；超时或缺作用域回退 `openExternal`）；**同源链接必须放行**。
+- **桌面端预览窗口已停用**。壳内不渲染两个预览组件，`preview_auto_open` 不生效，预览目标不计入快捷面板判定。后端照常记录 `metadata.preview_targets`。桌面正文网页外链由 App.vue 在捕获阶段拦截，优先交给本对话的独立浏览器窗口，否则展开内嵌面板并等连接就绪。两者共用 `conversation-link`，依次选择同址标签、当前空白页、新标签。超时或缺作用域回退 `openExternal`，同源链接必须放行。地址栏和 AI 导航保持各自的选页规则，详见 `docs/native_browser.md`。
 - **正文文件链接分流**。Host 允许访问工作区内容时，`a.md-download-link` / `a[data-download="1"]` 调 `/api/system/open-file` 用默认程序打开，失败时提示后端文案。`<show_file>` 下载按钮不受影响。
 - **提示词**。主 Agent 按 `prompts/main_agent/static.txt` 给出完整服务地址或本地文件打开链接。`dynamic/features.txt` 在桌面端注入 `desktop_links.txt`，浏览器工具关闭或不可用时也不提示预览窗口。`web_preview.txt` 仅描述 Web 界面。沿用 §4 冻结规则。
 

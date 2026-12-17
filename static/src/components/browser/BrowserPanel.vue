@@ -85,11 +85,29 @@
         <BrowserMenu v-if="store.menu" @action="menuAction" />
       </Transition>
       <BrowserPopovers />
+      <UiDialog
+        :open="!!store.externalAddress"
+        :title="$t('browser.externalTitle')"
+        @close="store.externalAddress = ''"
+      >
+        <p class="ui-dialog-text">{{ $t('browser.externalDescription') }}</p>
+        <div class="ui-dialog-code" dir="ltr">{{ store.externalAddress }}</div>
+        <template #actions>
+          <UiDialogButton @click="store.externalAddress = ''">{{
+            $t('common.cancel')
+          }}</UiDialogButton>
+          <UiDialogButton variant="primary" @click="store.confirmExternalAddress()">
+            {{ $t('browser.externalOpen') }}
+          </UiDialogButton>
+        </template>
+      </UiDialog>
     </template>
   </aside>
 </template>
 <script setup lang="ts">
 import { provide } from 'vue';
+import UiDialog from '@/components/ui/UiDialog.vue';
+import UiDialogButton from '@/components/ui/UiDialogButton.vue';
 import BrowserIcon from './BrowserIcon.vue';
 import BrowserButton from './BrowserButton.vue';
 import BrowserFloatingStatus from './BrowserFloatingStatus.vue';

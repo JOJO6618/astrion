@@ -7,6 +7,19 @@ import { applyTextDocumentTheme } from './text-documents.js';
 import { internalSection, internalURL } from './internal-pages.js';
 const passwordPreload = fileURLToPath(new URL('./passwords/page-preload.cjs', import.meta.url));
 
+// Electron 35 can stop a committed media document without did-finish-load.
+// Inspect the actual document only for that specific loadURL rejection.
+async function isMediaDocument(wc) {
+  try {
+    return await wc.executeJavaScriptInIsolatedWorld(1001, [{ code: `(() => {
+      const player = document.querySelector('video, audio');
+      return /^(audio|video)[/]/i.test(document.contentType) && !!player?.controls && !player.error;
+    })()` }]);
+  } catch {
+    return false;
+  }
+}
+
 export class BrowserTabs {
   constructor(manager) { this.manager = manager; }
   createInternal(section, options = {}) {
@@ -91,6 +104,7 @@ export class BrowserTabs {
     });
     const navigating = (_event, destination, inPlace, isMain) => {
       if (!isMain || inPlace || tab.retiredDownload) return;
+      if (tab.loadRequest?.committedURL) tab.loadRequest = null;
       manager.credentials?.navigating(tab, destination);
       tab.pendingURL = destination; tab.url = destination; tab.error = ''; tab.textDocument = false;
       update();
@@ -99,6 +113,7 @@ export class BrowserTabs {
     wc.on('did-redirect-navigation', navigating);
     wc.on('did-navigate', (_event, destination) => {
       if (tab.retiredDownload) return;
+      if (tab.loadRequest) tab.loadRequest.committedURL = destination;
       tab.error = ''; tab.pendingURL = ''; tab.url = destination; tab.favicon = '';
       if (destination !== 'about:blank') {
         tab.committedDocument = true;
@@ -160,14 +175,25 @@ export class BrowserTabs {
     if (tab.section) return this.create(url, { id: tab.id, owner: tab.owner, profile: tab.profile });
     if (tab.suspended) { tab.url = url; return this.manager.retention.resume(tab); }
     tab.error = ''; tab.url = url; tab.pendingURL = url;
-    const sequence = tab.loadSequence = (tab.loadSequence || 0) + 1;
-    tab.view.webContents.loadURL(url).catch(error => {
-      if (!tab.view || tab.view.webContents.isDestroyed() || tab.retiredDownload || tab.loadSequence !== sequence) return;
-      if (error.code === 'ERR_ABORTED' && (tab.view.webContents.isLoading() || tab.pendingURL !== url)) return;
+    const wc = tab.view.webContents;
+    const request = { committedURL: '' };
+    tab.loadRequest = request;
+    const current = () => tab.loadRequest === request && tab.view?.webContents === wc &&
+      !wc.isDestroyed() && !tab.retiredDownload && !tab.error;
+    wc.loadURL(url).catch(async error => {
+      if (!current()) return;
+      if (error.code === 'ERR_ABORTED' && (wc.isLoading() || tab.pendingURL !== url)) return;
+      if (error.code === 'ERR_FAILED' && error.errno === -2 && !tab.pendingURL &&
+          request.committedURL && wc.getURL() === request.committedURL) {
+        const media = await isMediaDocument(wc);
+        if (!current() || media || wc.getURL() !== request.committedURL) return;
+      }
       tab.pendingURL = '';
-      if (error.code === 'ERR_ABORTED') tab.url = tab.view.webContents.getURL() || 'about:blank';
+      if (error.code === 'ERR_ABORTED') tab.url = wc.getURL() || 'about:blank';
       else tab.error = error.message;
       this.manager.layout(); this.manager.publish();
+    }).finally(() => {
+      if (tab.loadRequest === request) tab.loadRequest = null;
     });
     this.persist(tab.owner); this.manager.layout(); this.manager.publish();
   }
