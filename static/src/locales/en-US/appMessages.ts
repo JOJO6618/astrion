@@ -9,7 +9,7 @@ export default {
     pending:
       'Found one older conversation. Migrate it to open it in Astrion 1.0. | Found {count} older conversations. Migrate them to open them in Astrion 1.0.',
     running: 'Migrating older conversations…',
-    result: 'Migrated {migrated} · Failed {failed}',
+    result: 'Migrated {migrated}, failed {failed}',
     later: 'Later',
     start: 'Start migration',
     open: 'Migrate conversations',

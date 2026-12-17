@@ -1,16 +1,16 @@
 // Locale namespace: toolResults (en-US mirror, keys must match zh-CN/toolResults.ts exactly).
 export default {
   access: {
-    working_dir_write: 'Sandbox · working directory writes only',
-    workspace_write: 'Sandbox · workspace writes only',
-    sandbox_write: 'Sandbox · workspace and authorized paths writable',
+    working_dir_write: 'Sandbox writes limited to the working directory',
+    workspace_write: 'Sandbox writes limited to the workspace',
+    sandbox_write: 'Sandbox writes allowed in the workspace and authorized paths',
     full_access: 'Full access',
     onceGranted: 'Full access approved for this command',
     alreadyActive: 'Full access is already active'
   },
   // —— Status labels (symbol-prefixed, semantically different from bare common.* words) ——
   status: {
-    idle: 'Round ended · resumable',
+    idle: 'Round ended, ready to resume',
     successMark: '✓ Success',
     failedMark: '✗ Failed',
     completed: '✓ Done',
@@ -308,7 +308,7 @@ export default {
     memoryUpdate: 'Memory updated',
     memoryDelete: 'Memory deleted',
     subAgentResultName: 'Sub-agent #{agentId}',
-    subAgentResultMeta: ' (task {taskId}) · {status} · {outcome}',
+    subAgentResultMeta: ' (task {taskId}) {status} {outcome}',
     searchQuote: '"{text}"',
     readSearch: 'Search {query}, got {count} results',
     readExtract: 'Extracted {n} lines'

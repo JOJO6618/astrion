@@ -223,7 +223,7 @@ export default {
   tabStripPageSettings: 'Settings',
   tabStripPageWorkflows: 'Workflows',
   tabStripPageGit: 'Git',
-  tabStripPageGitWorkspace: 'Git · {workspace}',
+  tabStripPageGitWorkspace: 'Git / {workspace}',
   tabStripPageSchedules: 'Scheduled tasks',
   tabStripSettingsHint: 'Settings',
   tabStripSyncFailed: 'Sync failed. Retry',

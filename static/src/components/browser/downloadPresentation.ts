@@ -6,8 +6,8 @@ export function downloadProgress(row: BrowserDownload) {
   const status = t(`browser.${row.state}`, row.state);
   const received = formatBytes(row.received);
   const size = row.total ? `${received} / ${formatBytes(row.total)}` : received;
-  if (row.state !== 'progressing' || !row.total) return `${size} · ${status}`;
-  return `${size} · ${status} ${Math.min(99, Math.floor((row.received / row.total) * 100))}%`;
+  if (row.state !== 'progressing' || !row.total) return `${size} ${status}`;
+  return `${size} ${status} ${Math.min(99, Math.floor((row.received / row.total) * 100))}%`;
 }
 
 export function downloadTransfer(row: BrowserDownload) {
@@ -18,7 +18,7 @@ export function downloadTransfer(row: BrowserDownload) {
       t('browser.downloadEstimatedCompletion', { time: downloadTime(row.estimatedCompletionAt) })
     );
   }
-  return details.join(' · ');
+  return details.join(' ');
 }
 
 export function downloadTime(timestamp: number) {

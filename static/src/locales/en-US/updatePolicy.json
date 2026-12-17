@@ -11,7 +11,7 @@
   "downloading": "Downloading the update…",
   "installing": "Installing. Astrion will restart automatically…",
   "failed": "The update did not complete. Check again before retrying.",
-  "versionLine": "Current {current} · Target {latest}",
+  "versionLine": "Update from {current} to {latest}",
   "cached": "The update server is unavailable. A saved, valid update requirement is being enforced.",
   "requestFailed": "The action did not complete. Please try again."
 }

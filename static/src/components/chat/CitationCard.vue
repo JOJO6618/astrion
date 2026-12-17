@@ -128,7 +128,7 @@ function locatorText(ann: CitationAnnotation): string {
         : t('chat.citationLine', { line: ann.line_start })
     );
   }
-  return bits.join(' · ');
+  return bits.join(' ');
 }
 
 /** 标题下的次文字：网页为完整网址，文件为页码／行号 */

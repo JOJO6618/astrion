@@ -35,7 +35,7 @@ export default {
   customPlaceholder: '天数',
   customApply: '确定',
   customHint: '1–3650 天',
-  willRemove: '将删除 {count} 份备份 · 约 {size}',
+  willRemove: '将删除 {count} 份备份，预计释放 {size}',
   nothingToRemove: '没有超过该时间的备份',
   cleanButton: '清理',
   cleanLogsButton: '全部清空',

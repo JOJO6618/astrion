@@ -65,7 +65,7 @@
       </table>
       <div v-for="item in reasons" :key="item.key" class="nb-import-reason">
         <span
-          >{{ $t(labels[item.type]) }} ·
+          >{{ $t(labels[item.type]) }}
           {{ $t(reasonKeys[item.reason] || 'browser.importInvalidRecord') }}</span
         ><span>{{ item.count }}</span>
       </div>
@@ -123,7 +123,7 @@
             >{{ $t('browser.useChromePassword', { index: index + 1 })
             }}<small
               >{{ candidate.sourceURL
-              }}{{ candidate.modified ? ' · ' + date(candidate.modified) : '' }}</small
+              }}{{ candidate.modified ? ' ' + date(candidate.modified) : '' }}</small
             ></span
           >
         </button>

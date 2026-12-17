@@ -9,7 +9,7 @@ import ProviderIcon from './ProviderIcon.vue';
 import { useCodexLogin } from './useCodexLogin';
 
 /**
- * OpenAI · ChatGPT 订阅（auth=codex_oauth）连接对话框。
+ * OpenAI ChatGPT 订阅（auth=codex_oauth）连接对话框。
  * 提供「浏览器授权 / 无头设备码」两种方式，是 Codex 登录的唯一入口
  * （走 /api/codex/login/* 链路，逻辑在 useCodexLogin）；
  * Codex 分区（CodexTab.vue）不再内联登录 / 断开 / 刷新模型。
@@ -57,7 +57,7 @@ const {
     :title="
       reconnectId
         ? $t('settings.providerReconnect')
-        : $t('settings.connectDialogTitle', { name: `${entry.name} · ${entry.badge || 'OAuth'}` })
+        : $t('settings.connectDialogTitle', { name: `${entry.name} (${entry.badge || 'OAuth'})` })
     "
     @close="emit('close')"
   >

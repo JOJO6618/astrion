@@ -85,7 +85,7 @@ const repositoryOptions = computed(() =>
   }))
 );
 const branchOptions = computed(() => [
-  { value: '', label: currentBranch.value ? `${currentBranch.value} · HEAD` : 'HEAD' },
+  { value: '', label: currentBranch.value ? `${currentBranch.value} (HEAD)` : 'HEAD' },
   ...branches.value.map((b) => ({ value: b.ref, label: b.name }))
 ]);
 const refOptions = computed(() => branches.value.map((b) => ({ value: b.ref, label: b.name })));

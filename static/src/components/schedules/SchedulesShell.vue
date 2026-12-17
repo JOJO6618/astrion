@@ -886,9 +886,7 @@ onBeforeUnmount(() => {
             <div class="sch-detail-meta">
               <ScheduleIcon :name="current.executor ? 'asta' : 'folder'" />
               <span v-if="current.executor">{{ executorName(current.executor) }}</span>
-              <span v-if="current.executor && currentWorkspace">·</span>
               <span v-if="currentWorkspace">{{ workspaceName(currentWorkspace) }}</span>
-              <span v-if="current.executor || currentWorkspace">·</span>
               <span>{{ nextLabel }}</span>
             </div>
           </div>

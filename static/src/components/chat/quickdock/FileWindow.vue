@@ -35,7 +35,7 @@
         </button>
         <UiFileName
           class="qd-file-name"
-          v-bind="fileLabel(row.path)"
+          :name="fileLabel(row.path)"
           :full-path="displayFilePath(row.path)"
         />
       </li>

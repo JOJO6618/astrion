@@ -63,7 +63,7 @@ export const migrationPageHtml = String.raw`<!doctype html>
       fill.style.width = percent + '%';
     }
     status.textContent = ({ idle: text.preparing, scanning: text.scanning, copying: text.copying, verifying: text.verifying, done: text.done })[progress.phase] || progress.phase;
-    detail.textContent = total && progress.phase !== 'error' ? percent + '% · ' + (progress.files_done || 0) + '/' + (progress.files_total || 0) + text.items : '';
+    detail.textContent = total && progress.phase !== 'error' ? percent + '%  ' + (progress.files_done || 0) + '/' + (progress.files_total || 0) + text.items : '';
     if (progress.phase === 'error') {
       stopped = Boolean(progress.backend_ready);
       title.textContent = text.failed;

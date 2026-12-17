@@ -41,7 +41,7 @@ export default {
   uploadSourceNote: 'From quarantine logs',
   emptyRecords: 'No records',
   unnamedFile: 'Unnamed file',
-  uploadMeta: '{username} · {size} · {source}',
+  uploadMeta: '{username} {size} {source}',
   accepted: 'Allowed',
   blocked: 'Blocked',
   usernameRequired: 'Please enter a username',

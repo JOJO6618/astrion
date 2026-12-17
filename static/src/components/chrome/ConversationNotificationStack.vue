@@ -10,7 +10,7 @@
       <button
         type="button"
         class="conversation-notification-body"
-        :aria-label="`${t('appUi.conversationNotification.open', { title: titleOf(banner) })} · ${statusOf(banner)}`"
+        :aria-label="`${t('appUi.conversationNotification.open', { title: titleOf(banner) })}, ${statusOf(banner)}`"
         @click="openConversation(banner.id)"
       >
         <span class="conversation-notification-copy">
@@ -18,7 +18,6 @@
           <span class="conversation-notification-meta">
             <template v-if="banner.workspaceLabel">
               <span class="conversation-notification-workspace">{{ banner.workspaceLabel }}</span>
-              <span aria-hidden="true">·</span>
             </template>
             <span class="conversation-notification-status">{{ statusOf(banner) }}</span>
           </span>
@@ -187,6 +186,7 @@ onUnmounted(() => {
   min-width: 0;
 }
 .conversation-notification-status {
+  margin-left: auto;
   flex: 0 0 auto;
   max-width: 100%;
 }

@@ -237,6 +237,7 @@ export default {
   localBadge: 'Local',
   providerConnected: 'Connected',
   providerModelsCount: '{count} models available',
+  providerDetails: 'View details',
   providerRefresh: 'Refresh models',
   providerReconnect: 'Reconnect',
   providerDisconnect: 'Disconnect',

@@ -30,6 +30,7 @@ import {
   resultErrorText,
   seconds,
   summary,
+  summaryRows,
   warning,
   yesNo
 } from './toolResultHtml';
@@ -66,7 +67,7 @@ export function renderEnhancedToolResult(
       : renderByTool(name, result, args, formatSearchTopic, formatSearchTime, formatSearchDomains);
   const source = result.remote_source;
   const location = source && typeof source.device === 'string' && typeof source.workspace === 'string'
-    ? summary(source.device, source.workspace)
+    ? summary([source.device, source.workspace].filter(Boolean).join(' / '))
     : '';
   const images = showMedia && name?.startsWith('mcp__') ? renderMcpImages(result) : '';
   return body(location + inner + images + errorBlock(resultErrorText(result)));
@@ -235,12 +236,12 @@ function renderRemoteWorkspaceList(result: {
     const availability = t(
       device.online ? 'toolResults.remote.online' : 'toolResults.remote.offline'
     );
-    const heading = `${device.device_name} · ${availability}`;
+    const heading = `${device.device_name} (${availability})`;
     if (!device.online) return heading;
     if (!device.workspaces?.length) return `${heading}\n  ${t('toolResults.remote.noWorkspaces')}`;
 
     const workspaces = device.workspaces.map((workspace) => {
-      const permission = workspace.remembered ? ` · ${t('toolResults.remote.remembered')}` : '';
+      const permission = workspace.remembered ? ` (${t('toolResults.remote.remembered')})` : '';
       return `  ${workspace.name}${permission}`;
     });
     return [heading, ...workspaces].join('\n');
@@ -275,7 +276,7 @@ function renderRemoteWorkspaceConnection(result: {
           : 'toolResults.remote.connected'
       );
   const lines = [
-    [result.device_name, result.workspace_name].filter(Boolean).join(' · '),
+    [result.device_name, result.workspace_name].filter(Boolean).join(' / '),
     result.worktree ? lv(L('worktreeDirectory'), result.worktree) : '',
     resourceLabel ? t(resourceLabel) : ''
   ];
@@ -373,7 +374,8 @@ function renderBrowserTool(name: string, result: any, args: any): string {
       add(
         B('downloads'),
         [
-          `${download.name} · ${B('downloadId')} ${download.id}`,
+          download.name,
+          `${B('downloadId')} ${download.id}`,
           downloadProgress(download),
           downloadTransfer(download),
           completed,
@@ -745,7 +747,7 @@ function renderRunCommand(result: any, args: any): string {
     : result.full_access_already_active
       ? 'toolResults.access.alreadyActive'
       : '';
-  html += summary(
+  html += summaryRows(
     authorityKey ? t(authorityKey) : '',
     exitCode !== undefined && exitCode !== null ? lv(L('exitCode'), exitCode) : '',
     result.command_id ? lv(L('backgroundCommandId'), result.command_id) : ''
@@ -893,7 +895,7 @@ function renderConversationSearch(result: any, args: any): string {
         item.updated_at ? lv(L('updatedAt'), item.updated_at) : ''
       ].filter(Boolean);
       let entry = `<div class="search-result-item"><div class="search-result-title">${escapeHtml(item.title || t('toolResults.values.unnamedConversation'))}</div>`;
-      entry += `<div class="search-result-detail">${details.map(escapeHtml).join(' · ')}</div>`;
+      entry += summaryRows(...details);
       if (item.first_user_message) {
         entry += `<div class="search-result-detail search-result-detail--clamp">${escapeHtml(lv(L('firstUserMessage'), item.first_user_message))}</div>`;
       }
@@ -917,7 +919,7 @@ function renderConversationReview(result: any, args: any): string {
     pendingStatus(result)
   );
   if (!result?.success) return html;
-  html += summary(
+  html += summaryRows(
     result.title ? lv(L('title'), result.title) : '',
     result.path ? lv(L('reviewFile'), result.path) : '',
     result.char_count !== undefined ? lv(L('charCount'), result.char_count) : ''
@@ -996,8 +998,11 @@ function renderListWorkflows(result: any, args: any): string {
     .map((item: any) => {
       const source =
         item?.source === 'builtin' ? t('toolResults.values.builtin') : t('toolResults.values.user');
-      const detail = `${lv(L('source'), source)} · ${lv(L('nodeCount'), Number(item?.nodeCount || 0))}`;
-      return `<div class="search-result-item"><div class="search-result-title">${escapeHtml(item?.name || t('toolResults.values.unnamed'))}</div><div class="search-result-detail">${escapeHtml(item?.description || t('toolResults.values.noDescription'))}</div><div class="search-result-detail">${escapeHtml(detail)}</div></div>`;
+      const detail = summary(
+        lv(L('source'), source),
+        lv(L('nodeCount'), Number(item?.nodeCount || 0))
+      );
+      return `<div class="search-result-item"><div class="search-result-title">${escapeHtml(item?.name || t('toolResults.values.unnamed'))}</div><div class="search-result-detail">${escapeHtml(item?.description || t('toolResults.values.noDescription'))}</div>${detail}</div>`;
     })
     .join('');
   return (
@@ -1014,7 +1019,7 @@ function renderSaveWorkflow(result: any, args: any): string {
     : result.shadows_builtin
       ? t('toolResults.sentences.userCopyShadow')
       : '';
-  html += summary(
+  html += summaryRows(
     result.workflow_name ? lv(L('workflow'), result.workflow_name) : '',
     typeof result.node_count === 'number' ? lv(L('nodeCountTotal'), result.node_count) : '',
     modeText
@@ -1181,7 +1186,7 @@ function renderLoadTools(result: any, args: any): string {
   let html = meta(param(L('requestedTools'), requested.join(', ')), pendingStatus(result));
   if (!result?.success) return html;
 
-  html += summary(
+  html += summaryRows(
     loadedNow.length ? lv(L('loadedNow'), loadedNow.join(', ')) : '',
     already.length ? lv(L('alreadyLoaded'), already.join(', ')) : '',
     unavailable.length ? lv(L('unavailableTools'), unavailable.join(', ')) : ''

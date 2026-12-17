@@ -30,7 +30,10 @@ const items = computed(() =>
       <span class="storage-legend-dot" :style="{ background: item.color }"></span>
       <div class="storage-legend-text">
         <span class="storage-legend-name">{{ item.label }}</span>
-        <span class="storage-legend-value">{{ item.size }} · {{ item.share }}</span>
+        <span class="storage-legend-value"
+          ><span>{{ item.size }}</span
+          ><span>{{ item.share }}</span></span
+        >
       </div>
     </div>
   </div>
@@ -75,6 +78,8 @@ const items = computed(() =>
 }
 
 .storage-legend-value {
+  display: inline-flex;
+  gap: 8px;
   font-size: 13px;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;

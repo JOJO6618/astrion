@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 评审记录：ghost 按钮 + 操作菜单（UiMenu，两行选项：对话标题 / 状态 · 时间），右缘对齐按钮。
+ * 评审记录：ghost 按钮 + 操作菜单（UiMenu，两行选项：对话标题 / 状态 时间），右缘对齐按钮。
  */
 import { computed, ref } from 'vue';
 import { t } from '@/locales';
@@ -29,8 +29,8 @@ const items = computed(() =>
   props.reviews.length
     ? props.reviews.map((review) => ({
         value: review.conversation_id,
-        label: review.title || `${t('git.openReview')} · ${review.head_sha.slice(0, 8)}`,
-        description: `${status(review.status)} · ${shortDate(review.created_at)}`
+        label: review.title || `${t('git.openReview')} ${review.head_sha.slice(0, 8)}`,
+        description: `${status(review.status)} ${shortDate(review.created_at)}`
       }))
     : [{ value: '', label: t('git.noReviews'), disabled: true }]
 );

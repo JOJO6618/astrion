@@ -118,7 +118,7 @@ export function buildQuotaResetSummary(quota: UsageQuotaMap): string {
       parts.push(`${quotaTypeLabel(type)} ${formatResetTime(entry.reset_at)}`);
     }
   });
-  return parts.join(' · ');
+  return parts.join(' ');
 }
 
 export function isQuotaExceeded(quota: UsageQuotaMap, type: string): boolean {

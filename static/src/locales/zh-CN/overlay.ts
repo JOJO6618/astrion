@@ -23,7 +23,7 @@ export default {
   unnamedConversation: '未命名对话',
   currentTag: '当前',
   messageCount: '{n}条',
-  toolCount: ' · {n}工具',
+  toolCount: ' {n} 个工具',
   loadingMore: '载入中...',
   loadMore: '加载更多',
   noMore: '没有更多了',

@@ -11,7 +11,7 @@ import {
   param,
   pendingStatus,
   seconds,
-  summary,
+  summaryRows,
   yesNo
 } from './toolResultHtml';
 
@@ -122,7 +122,7 @@ export function renderSubAgentResult(name: string, result: any, args: any): stri
   }
 
   const message = result.success && typeof result.message === 'string' ? result.message : '';
-  return params + summary(
+  return params + summaryRows(
     message,
     name === 'create_sub_agent' && result.worktree?.directory && result.worktree.directory !== result.working_dir
       ? lv(L('worktreeDirectory'), result.worktree.directory)

@@ -22,7 +22,7 @@ export default {
   unnamedConversation: 'Untitled conversation',
   currentTag: 'Current',
   messageCount: '{n} msgs',
-  toolCount: ' · {n} tools',
+  toolCount: ' {n} tools',
   loadingMore: 'Loading...',
   loadMore: 'Load more',
   noMore: 'No more',

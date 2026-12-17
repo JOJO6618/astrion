@@ -9,7 +9,7 @@ export default {
     tasksDesc: '查看助手启动的工作区对话',
     emptyTasks: '当前没有正在执行的派工任务',
     emptyWorkspaces: '暂无可用工作区',
-    taskLine: '{workspace} · {time} · {status}',
+    taskLine: '{workspace} {time} {status}',
     seconds: '{n} 秒',
     minutes: '{n} 分钟',
     approval: '等待审批',

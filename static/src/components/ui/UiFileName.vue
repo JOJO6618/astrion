@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { fileNameParts } from '@/utils/fileNameParts';
 import { vOverflowTip } from './overflowTip';
 
-const props = defineProps<{ name: string; context?: string; suffix?: string; fullPath?: string }>();
+const props = defineProps<{ name: string; suffix?: string; fullPath?: string }>();
 const parts = computed(() => fileNameParts(props.name || ''));
 </script>
 
@@ -13,7 +13,7 @@ const parts = computed(() => fileNameParts(props.name || ''));
       ><span class="ui-file-head">{{ parts.head }}</span
       ><span class="ui-file-tail">{{ parts.tail }}</span></span
     ><span class="ui-file-extension">{{ parts.extension }}</span
-    ><span v-if="context || suffix" class="ui-file-context">{{ suffix || ` · ${context}` }}</span>
+    ><span v-if="suffix" class="ui-file-context">{{ suffix }}</span>
   </span>
 </template>
 

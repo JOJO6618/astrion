@@ -257,43 +257,19 @@ function transformShowHtmlBlocks(raw: string, isStreaming: boolean) {
 }
 
 function transformShowImageBlocks(raw: string) {
-  if (!raw || raw.indexOf('show_image') === -1) return raw;
-  let output = '';
-  let cursor = 0;
-  const openToken = '<show_image';
-  const closeToken = '</show_image>';
-
-  while (cursor < raw.length) {
-    const openIdx = raw.indexOf(openToken, cursor);
-    const closeIdx = raw.indexOf(closeToken, cursor);
-    if (openIdx === -1 && closeIdx === -1) {
-      output += raw.slice(cursor);
-      break;
+  // A custom element is not a void HTML element. A slash alone lets rehypeRaw
+  // absorb all following paragraphs into the image, changing its HTML every tick.
+  return raw.replace(
+    /<(\/?)show[_-]image\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi,
+    (tag, closing: string, attrs: string, offset: number) => {
+      if (isShowHtmlTagInsideMarkdownCode(raw, offset)) return tag;
+      if (closing) return '</show-image>';
+      if (/\/\s*$/.test(attrs)) {
+        return `<show-image${attrs.replace(/\/\s*$/, '')}></show-image>`;
+      }
+      return `<show-image${attrs}>`;
     }
-    const hasOpen = openIdx !== -1;
-    const hasClose = closeIdx !== -1;
-    const useOpen = hasOpen && (!hasClose || openIdx < closeIdx);
-    const hitIdx = useOpen ? openIdx : closeIdx;
-    if (hitIdx < 0) {
-      output += raw.slice(cursor);
-      break;
-    }
-    if (isShowHtmlTagInsideMarkdownCode(raw, hitIdx)) {
-      output += raw.slice(cursor, hitIdx + 1);
-      cursor = hitIdx + 1;
-      continue;
-    }
-    output += raw.slice(cursor, hitIdx);
-    if (useOpen) {
-      output += '<show-image';
-      cursor = hitIdx + openToken.length;
-      continue;
-    }
-    output += '</show-image>';
-    cursor = hitIdx + closeToken.length;
-  }
-
-  return output;
+  );
 }
 
 /**
@@ -307,12 +283,14 @@ function transformShowFileBlocks(raw: string) {
   // 1. 自闭合：<show_file .../> 或 <show-file .../>
   let output = raw.replace(
     /<show[_-]file\b([^>]*?)\s*\/>/gi,
-    (match, attrs: string) => `<show-file${attrs}></show-file>`
+    (match, attrs: string, offset: number) =>
+      isShowHtmlTagInsideMarkdownCode(raw, offset) ? match : `<show-file${attrs}></show-file>`
   );
   // 2. 开闭形式：<show_file ...> ... </show_file>，忽略内部内容，只保留属性
   output = output.replace(
     /<show[_-]file\b([^>]*)>([\s\S]*?)<\/show[_-]file>/gi,
-    (match, attrs: string) => `<show-file${attrs}></show-file>`
+    (match, attrs: string, _body: string, offset: number) =>
+      isShowHtmlTagInsideMarkdownCode(output, offset) ? match : `<show-file${attrs}></show-file>`
   );
   return output;
 }
@@ -724,7 +702,8 @@ export function parseMarkdownSegments(
       }
       return parseMarkdownSegments(part.content, isStreaming, false).map((segment) => ({
         ...segment,
-        key: `part-${part.start}-${segment.key}`
+        // The first UI tag may arrive long after the preceding text and code.
+        key: part.start === 0 ? segment.key : `part-${part.start}-${segment.key}`
       }));
     });
   }

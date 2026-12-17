@@ -96,11 +96,21 @@ export function preBox(text: unknown, label = ''): string {
   return box(`<pre>${escapeHtml(toText(text).replace(/\s+$/, ''))}</pre>`, label);
 }
 
-/** 结果摘要行（退出码、命中数、替换数等执行统计）。 */
-export function summary(...parts: string[]): string {
-  const items = parts.filter(Boolean);
+/** 短统计按字段换行。路径、命令 ID 和说明等独立字段由调用方指定纵排。 */
+function renderSummary(stacked: boolean, parts: string[]): string {
+  const items = parts.filter((part) => !isBlank(part));
   if (!items.length) return '';
-  return `<div class="tool-result-summary">${items.map(escapeHtml).join('<span class="tool-result-summary-sep">·</span>')}</div>`;
+  const layout = stacked && items.length > 1 ? ' tool-result-summary--stacked' : '';
+  const content = items.map((item) => `<span>${escapeHtml(item)}</span>`).join(' ');
+  return `<div class="tool-result-summary${layout}">${content}</div>`;
+}
+
+export function summary(...parts: string[]): string {
+  return renderSummary(false, parts);
+}
+
+export function summaryRows(...parts: string[]): string {
+  return renderSummary(true, parts);
 }
 
 export function empty(text: string): string {

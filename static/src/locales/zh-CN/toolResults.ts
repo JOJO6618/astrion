@@ -8,16 +8,16 @@
 //   - queryFailed「查询失败」/ title「标题」/ description「描述」/ mode「模式」
 export default {
   access: {
-    working_dir_write: '沙箱 · 仅工作目录可写',
-    workspace_write: '沙箱 · 仅工作区可写',
-    sandbox_write: '沙箱 · 工作区与授权路径可写',
+    working_dir_write: '沙箱仅允许写入工作目录',
+    workspace_write: '沙箱仅允许写入工作区',
+    sandbox_write: '沙箱允许写入工作区与授权路径',
     full_access: '完全访问',
     onceGranted: '本次完全访问已批准',
     alreadyActive: '当前为完全访问'
   },
   // —— 状态标签（带符号前缀，与 common 的裸词不同义）——
   status: {
-    idle: '本轮结束 · 可继续',
+    idle: '本轮已结束，可继续',
     successMark: '✓ 成功',
     failedMark: '✗ 失败',
     completed: '✓ 完成',
@@ -315,7 +315,7 @@ export default {
     memoryUpdate: '更新记忆',
     memoryDelete: '删除记忆',
     subAgentResultName: '子智能体 #{agentId}',
-    subAgentResultMeta: '（任务 {taskId}）· {status} · {outcome}',
+    subAgentResultMeta: '（任务 {taskId}） {status} {outcome}',
     searchQuote: '「{text}」',
     readSearch: '搜索{query}，得到{count}个结果',
     readExtract: '提取了{n}行'

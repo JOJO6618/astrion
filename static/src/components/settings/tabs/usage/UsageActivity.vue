@@ -130,7 +130,7 @@ function dayRows(day: UsageDay): [string, string][] {
     [t('usageStats.tipInput'), formatTokens(day.input_tokens)],
     [
       t('usageStats.tipCached'),
-      `${formatTokens(day.cached_tokens)} · ${formatPercent(day.cached_tokens, day.input_tokens)}%`
+      `${formatTokens(day.cached_tokens)} ${formatPercent(day.cached_tokens, day.input_tokens)}%`
     ],
     [t('usageStats.tipOutput'), formatTokens(day.output_tokens)]
   ];

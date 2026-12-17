@@ -255,7 +255,7 @@ fn mcp_servers(data: &Path) -> Vec<(String, Value)> {
                 .collect();
             Some((
                 format!("mcp_server__{}", &id[..id.len().min(52)]),
-                json!({"label": format!("MCP · {name}"), "tools": tools, "default_enabled": true}),
+                json!({"label": format!("MCP {name}"), "tools": tools, "default_enabled": true}),
             ))
         })
         .collect()

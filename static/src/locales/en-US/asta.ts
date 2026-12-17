@@ -9,7 +9,7 @@ export default {
     tasksDesc: 'Workspace conversations started by your assistant',
     emptyTasks: 'No delegated tasks are running',
     emptyWorkspaces: 'No workspaces available',
-    taskLine: '{workspace} · {time} · {status}',
+    taskLine: '{workspace} {time} {status}',
     seconds: '{n}s',
     minutes: '{n}m',
     approval: 'Awaiting approval',

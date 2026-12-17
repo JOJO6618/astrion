@@ -64,8 +64,8 @@ export default {
   appendFailed: '向 {path} 写入失败，内容已截获供后续修复。',
   appendWarning: '未检测到结束标记，请根据提示继续补充。',
   appendWarningFollow: '未检测到结束标记，请按提示继续补充。',
-  linesCount: '· 行数 {n}',
-  bytesCount: '· 字节 {n}',
+  linesCount: '行数 {n}',
+  bytesCount: '字节 {n}',
 
   // —— 系统消息 / 快捷导航 ——
   systemMessage: '系统消息 (role: {role})',

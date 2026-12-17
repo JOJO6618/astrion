@@ -61,7 +61,7 @@
         <UiFileName
           v-if="row.type === 'file' && row.path"
           class="qd-file-name"
-          v-bind="fileLabel(row.path)"
+          :name="fileLabel(row.path)"
           :full-path="displayFilePath(row.path)"
         />
         <span v-else class="qd-file-name">{{ row.label }}</span>

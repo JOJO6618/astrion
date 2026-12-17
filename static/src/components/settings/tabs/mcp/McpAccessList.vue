@@ -55,7 +55,7 @@ function toggle(id: string) {
     <UiSwitch
       :checked="server.enabled && serverIds.includes(server.id)"
       :disabled="disabled || mode === 'inherit' || !server.enabled"
-      :label="`${title} · ${server.name}`"
+      :label="`${title}, ${server.name}`"
       @toggle="toggle(server.id)"
     />
   </div>

@@ -61,16 +61,51 @@ onBeforeUnmount(() => { disposed = true; generation++; clearInterval(timer); });
       <button class="asta-card-action" type="button" @click="emit('navigate', { route: '/settings/personalization' })">{{ $t('asta.openSettings') }}</button>
     </template>
     <template v-else-if="card.type === 'conversation'">
-      <div class="asta-card-head"><div class="asta-card-tile" :class="{ 'is-loading': !detail && !error }"><AstaCardIcon kind="chat" /></div><div class="asta-card-head-text"><div class="asta-card-title">{{ detail?.title || $t('asta.conversationTitle') }}</div><div class="asta-card-sub">{{ error && !detail ? $t('asta.unavailable') : detail?.workspace || $t('asta.loading') }}<template v-if="detail && conversationStatus"> · <span>{{ conversationStatus }}</span></template></div></div></div>
+      <div class="asta-card-head">
+        <div class="asta-card-tile" :class="{ 'is-loading': !detail && !error }">
+          <AstaCardIcon kind="chat" />
+        </div>
+        <div class="asta-card-head-text">
+          <div class="asta-card-title">{{ detail?.title || $t('asta.conversationTitle') }}</div>
+          <div class="asta-card-sub">
+            {{ error && !detail ? $t('asta.unavailable') : detail?.workspace || $t('asta.loading')
+            }}<span v-if="detail && conversationStatus" class="asta-card-status">{{
+              conversationStatus
+            }}</span>
+          </div>
+        </div>
+      </div>
       <div v-if="error" class="asta-card-error" role="alert">{{ error }}<button type="button" @click="refresh()">{{ $t('asta.retry') }}</button></div>
       <button class="asta-card-action" type="button" :disabled="!detail" @click="emit('navigate', { workspaceId: card.workspace_id, conversationId: card.conversation_id })">{{ $t('asta.openConversation') }}</button>
     </template>
     <template v-else-if="card.type === 'schedule'">
       <div v-if="detail?.deleted" class="asta-card-head"><div class="asta-card-tile"><AstaCardIcon kind="clock" /></div><div class="asta-card-head-text"><div class="asta-card-title">{{ $t('asta.scheduleTitle') }}</div><div class="asta-card-sub">{{ $t('asta.deleted') }}</div></div></div>
       <template v-else-if="plan">
-        <div class="asta-card-head"><div class="asta-card-tile"><AstaCardIcon kind="clock" /></div><div class="asta-card-head-text"><div class="asta-card-title">{{ definition.name }}</div><div class="asta-card-sub">{{ timing }}<template v-if="timezone"> · {{ timezone }}</template></div></div></div>
+        <div class="asta-card-head">
+          <div class="asta-card-tile"><AstaCardIcon kind="clock" /></div>
+          <div class="asta-card-head-text">
+            <div class="asta-card-title">{{ definition.name }}</div>
+            <div class="asta-card-sub">
+              {{ timing }}<template v-if="timezone"> ({{ timezone }})</template>
+            </div>
+          </div>
+        </div>
+        <div v-if="definition.enabled && plan.next_at" class="asta-card-sub">
+          {{ $t('asta.nextRun', { time: shortDate(plan.next_at, definition.schedule?.timezone) }) }}
+        </div>
         <div v-if="definition.description" class="asta-card-body">{{ definition.description }}</div>
-        <button class="asta-card-action" :class="{ primary: !definition.enabled, 'is-done': definition.enabled }" type="button" :disabled="busy || definition.enabled" @click="enable"><AstaCardIcon v-if="definition.enabled" kind="check" /><template v-if="definition.enabled">{{ $t('asta.enabled') }}<template v-if="plan.next_at"> · {{ $t('asta.nextRun', { time: shortDate(plan.next_at, definition.schedule?.timezone) }) }}</template></template><template v-else>{{ busy ? $t('asta.enabling') : $t('asta.enablePlan') }}</template></button>
+        <button
+          class="asta-card-action"
+          :class="{ primary: !definition.enabled, 'is-done': definition.enabled }"
+          type="button"
+          :disabled="busy || definition.enabled"
+          @click="enable"
+        >
+          <AstaCardIcon v-if="definition.enabled" kind="check" /><template
+            v-if="definition.enabled"
+            >{{ $t('asta.enabled') }}</template
+          ><template v-else>{{ busy ? $t('asta.enabling') : $t('asta.enablePlan') }}</template>
+        </button>
       </template>
       <template v-else><div class="asta-card-head"><div class="asta-card-tile is-loading" /><div class="asta-card-head-text"><span class="asta-card-skeleton" /><span class="asta-card-skeleton" /></div></div><button class="asta-card-action" type="button" disabled>{{ $t('asta.enablePlan') }}</button></template>
     </template>

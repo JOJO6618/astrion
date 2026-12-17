@@ -27,6 +27,7 @@ body[data-theme='dark'] .asta-card {
 }
 .asta-card-head-text { flex:1; min-width:0; padding-right:5px; }
 .asta-card-title { font-size:15px; line-height:22px; font-weight:600; letter-spacing:-.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.asta-card-status { margin-inline-start: 8px; }
 .asta-card-sub { font-size:13px; line-height:20px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; span { color:var(--text-secondary); } }
 .asta-card-body { padding:0 5px; font-size:13px; line-height:20px; color:var(--text-secondary); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .asta-card .asta-card-action { box-sizing:border-box; position:relative; width:100%; height:40px; padding:0 14px; border:0; border-radius:10px; background:var(--asta-inset); color:var(--text-primary); font-size:14px; font-weight:500; display:flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:background-color 130ms ease,color 130ms ease;

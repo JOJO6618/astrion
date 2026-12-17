@@ -227,15 +227,22 @@ function renderToolResult(): string {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: 6px;
+  column-gap: 16px;
   font-size: calc(13px * var(--conversation-font-scale, 1));
   line-height: 1.6;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 
-.tool-result-summary-sep {
-  color: var(--text-tertiary);
+.tool-result-summary > span {
+  min-width: 0;
+  max-width: 100%;
+  white-space: pre-wrap;
+}
+
+.tool-result-summary--stacked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .tool-result-text {
