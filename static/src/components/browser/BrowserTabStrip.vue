@@ -1,6 +1,6 @@
 <template>
   <header class="nb-tabbar">
-    <div class="nb-tabs" role="tablist" :aria-label="$t('browser.title')">
+    <div ref="strip" class="nb-tabs" role="tablist" :aria-label="$t('browser.title')">
       <div
         v-for="tab in store.tabs"
         :key="tab.id"
@@ -63,7 +63,7 @@
   </header>
 </template>
 <script setup lang="ts">
-import { inject } from 'vue';
+import { inject, onMounted, ref, watch } from 'vue';
 import { browserControlsKey } from './useBrowserControls';
 import BrowserIcon from './BrowserIcon.vue';
 import BrowserButton from './BrowserButton.vue';
@@ -74,4 +74,13 @@ const { store, dragged, selectTab, tabContext, dragStart, drop, tabKeys, newTab,
   inject(browserControlsKey)!;
 const popoutWindow = browserPopoutWindow();
 const canPopout = browserCanPopout();
+const strip = ref<HTMLElement>();
+function revealActiveTab() {
+  strip.value?.querySelector('.nb-tab.active')?.scrollIntoView({
+    block: 'nearest',
+    inline: 'nearest'
+  });
+}
+onMounted(revealActiveTab);
+watch(() => store.active?.id, revealActiveTab, { flush: 'post' });
 </script>

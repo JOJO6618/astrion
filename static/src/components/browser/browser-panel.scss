@@ -16,7 +16,8 @@
   min-height: 0;
   background: var(--surface-base);
   color: var(--text-primary);
-  border-left: 1px solid var(--border-default);
+  // 保留原生网页的左侧坐标。分割线由调宽热区绘制。
+  border-left: 1px solid transparent;
   /* 界面外框统一系统无衬线（DESIGN.md §4），不继承对话正文的 Iowan 衬线 */
   font-family:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -120,15 +121,16 @@ html.desktop-workspace:not(.desktop-detached) .native-browser-panel {
   content: '';
   position: absolute;
   left: 3px;
-  top: 0;
+  top: 10px;
   bottom: 0;
   width: 1px;
-  background: transparent;
+  background: var(--border-default);
   pointer-events: none;
 }
 .nb-resizer:focus-visible::after,
 .nb-resizer:hover::after,
 .nb-resizer:active::after {
+  top: 0;
   background: var(--text-tertiary);
 }
 .nb-surface {

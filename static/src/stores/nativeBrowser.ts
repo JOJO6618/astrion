@@ -7,7 +7,7 @@ import {
   type BrowserSurfaceMetadata
 } from '@/components/browser/types';
 import { isDesktopShell } from '@/utils/desktopPlatform';
-import { currentLocale } from '@/locales';
+import { currentLocale, t } from '@/locales';
 import { browserContextMenuLabels } from '@/components/browser/contextMenuLabels';
 
 export type BrowserSection =
@@ -27,6 +27,7 @@ export const useNativeBrowserStore = defineStore('nativeBrowser', {
     open: false,
     connecting: false,
     navigationPending: false,
+    externalAddress: '',
     error: '',
     snapshot: null as BrowserSnapshot | null,
     menu: false,
@@ -67,9 +68,12 @@ export const useNativeBrowserStore = defineStore('nativeBrowser', {
         snapshot.revision < this.snapshot.revision
       )
         return;
+      if (snapshot.activeId !== this.snapshot.activeId || snapshot.detached)
+        this.externalAddress = '';
       this.snapshot = snapshot;
     },
     suspend() {
+      this.externalAddress = '';
       if (this.snapshot) this.geometry(null, false);
       connectEpoch++;
       navigationSequence++;
@@ -111,8 +115,19 @@ export const useNativeBrowserStore = defineStore('nativeBrowser', {
         if (this.snapshot?.lease !== lease) return;
         this.apply(snapshot);
       } catch (error) {
-        if (this.snapshot?.lease === lease) this.error = String((error as Error).message || error);
+        if (this.snapshot?.lease === lease)
+          this.showError(String((error as Error).message || error));
       }
+    },
+    showError(message: string) {
+      const messages: Record<string, string> = {
+        invalid_browser_url: 'browser.invalidAddress',
+        unsupported_browser_url: 'browser.unsupportedProtocol',
+        external_app_unavailable: 'browser.externalUnavailable',
+        browser_tab_limit: 'browser.tabLimitReached'
+      };
+      const key = message.split(' ').pop() || '';
+      this.error = Object.prototype.hasOwnProperty.call(messages, key) ? t(messages[key]) : message;
     },
     geometry(
       rect: BrowserRect | null,
@@ -131,6 +146,22 @@ export const useNativeBrowserStore = defineStore('nativeBrowser', {
         capturesInput,
         ...surface
       });
+    },
+    submitAddress(value: string) {
+      const address = value.trim();
+      if (/^(?:mailto|tel|magnet|ftp):/i.test(address)) {
+        this.menu = false;
+        this.error = '';
+        if (address.length > 8192) this.showError('invalid_browser_url');
+        else this.externalAddress = address;
+        return;
+      }
+      return this.navigate(address);
+    },
+    confirmExternalAddress() {
+      const value = this.externalAddress;
+      this.externalAddress = '';
+      if (value) void this.command('open-protocol', value, this.active?.id);
     },
     async navigate(value: string, newTab = false) {
       if (!value.trim()) return;

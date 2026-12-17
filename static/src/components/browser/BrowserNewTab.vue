@@ -1,7 +1,7 @@
 <template>
   <div class="nb-newtab" @keydown.esc="closeAll">
     <div class="nb-wordmark">Astrion</div>
-    <form class="nb-newtab-search" @submit.prevent="store.navigate(newtabText)">
+    <form class="nb-newtab-search" @submit.prevent="store.submitAddress(newtabText)">
       <BrowserIcon name="search" /><input
         v-model="newtabText"
         :placeholder="$t('browser.address')"
@@ -11,7 +11,7 @@
         class="nb-forward"
         name="arrowLeft"
         :label="$t('browser.go')"
-        @click="store.navigate(newtabText)"
+        @click="store.submitAddress(newtabText)"
       />
     </form>
     <div class="nb-quicklinks">

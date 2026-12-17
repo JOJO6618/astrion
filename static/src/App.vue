@@ -800,7 +800,21 @@ const openInNativeBrowser = async (url: string) => {
     return;
   }
   const browser = useNativeBrowserStore();
-  const scope = browserScopeForNavigation(useConversationTabsStore(), browserLocation.pathname, useAstaStore().snapshot);
+  const navigation = useConversationTabsStore();
+  const asta = useAstaStore();
+  const currentScope = () =>
+    browserScopeForNavigation(navigation, browserLocation.pathname, asta.snapshot);
+  const scope = currentScope();
+  const stillCurrent = () => {
+    const next = currentScope();
+    if (!scope || !next) return false;
+    if (scope.key) return next.key === scope.key;
+    return (
+      next.mode === scope.mode &&
+      next.workspace === scope.workspace &&
+      next.conversation === scope.conversation
+    );
+  };
   // 非对话页（设置/Git/工作流）没有浏览器作用域，退回系统浏览器
   if (!scope) {
     void openExternal(url);
@@ -810,11 +824,15 @@ const openInNativeBrowser = async (url: string) => {
   const openedInPopout = await browserBridge()
     ?.openConversationLink?.(url)
     .catch(() => false);
-  if (openedInPopout) return;
+  if (openedInPopout || !stillCurrent()) return;
   // 展开面板后由 NativeBrowserHost 建立连接，拿到 lease 才能下发导航
   browser.open = true;
-  if (await waitForBrowserLease()) await browser.navigate(url);
-  else void openExternal(url);
+  const connected = await waitForBrowserLease();
+  if (!stillCurrent() || !browser.open) return;
+  if (connected) {
+    browser.menu = false;
+    await browser.command('conversation-link', url);
+  } else void openExternal(url);
 };
 
 const onDesktopExternalLinkClick = (event: MouseEvent) => {
@@ -823,15 +841,17 @@ const onDesktopExternalLinkClick = (event: MouseEvent) => {
   const anchor = (event.target as HTMLElement | null)?.closest?.('a[href]');
   if (!anchor) return;
   const raw = anchor.getAttribute('href') || '';
-  if (!/^https?:\/\//i.test(raw)) return;
+  if (!/^(?:https?:)?\/\//i.test(raw)) return;
+  let url: URL;
   try {
-    if (new URL(raw).host === window.location.host) return;
+    url = new URL(raw.startsWith('//') ? `https:${raw}` : raw);
+    if (url.host === window.location.host) return;
   } catch {
     return;
   }
   event.preventDefault();
   event.stopPropagation();
-  void openInNativeBrowser(raw);
+  void openInNativeBrowser(url.href);
 };
 
 onMounted(() => {

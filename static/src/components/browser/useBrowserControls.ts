@@ -76,6 +76,7 @@ export function useBrowserControls() {
       siteInfo.value ||
       downloadsOpen.value ||
       addressSuggestions.open.value ||
+      !!store.externalAddress ||
       !!context.value ||
       !!permission.value ||
       store.resizing,
@@ -155,7 +156,7 @@ export function useBrowserControls() {
       currentURL && addressText.value === displayBrowserAddress(currentURL)
         ? currentURL
         : addressText.value;
-    void store.navigate(destination);
+    void store.submitAddress(destination);
     address.value?.blur();
   }
   async function newTab() {

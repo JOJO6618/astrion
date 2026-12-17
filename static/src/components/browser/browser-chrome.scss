@@ -4,8 +4,10 @@
   display: flex;
   align-items: center;
   gap: 3px;
-  padding: 0 6px 0 9px;
-  background: var(--chrome-bar-bg);
+  // 与 44px 对话顶栏共用中线，保留原有 46px 占位和网页坐标。
+  box-sizing: border-box;
+  padding: 0 6px 2px 9px;
+  background: var(--surface-base);
   user-select: none;
   z-index: 3;
 }
@@ -28,8 +30,8 @@
   min-width: 104px;
   width: 210px;
   height: 34px;
-  margin: 6px 3px;
-  border-radius: 8px;
+  margin: 5px 3px;
+  border-radius: 6px;
   padding: 0 7px 0 11px;
   display: flex;
   align-items: center;
@@ -38,42 +40,60 @@
   cursor: default;
 }
 .nb-tab:not(.active):hover {
-  background: var(--chrome-bar-hover);
-}
-.nb-tab:not(.active)::after {
-  content: '';
-  position: absolute;
-  right: -4px;
-  top: 9px;
-  height: 16px;
-  width: 1px;
-  background: var(--border-default);
+  background: color-mix(in srgb, var(--hover-bg) 65%, transparent);
 }
 .nb-tab.active {
-  height: 40px;
-  margin-bottom: 0;
-  border-radius: 8px 8px 0 0;
-  padding-bottom: 6px;
-  background: var(--surface-base);
+  background: var(--chrome-bar-bg);
   color: var(--text-primary);
   z-index: 2;
 }
-.nb-tab.active::before,
-.nb-tab.active::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  width: 8px;
-  height: 8px;
-  pointer-events: none;
-}
-.nb-tab.active::before {
-  left: -8px;
-  background: radial-gradient(circle at 0 0, transparent 8px, var(--surface-base) 8.5px);
-}
-.nb-tab.active::after {
-  right: -8px;
-  background: radial-gradient(circle at 100% 0, transparent 8px, var(--surface-base) 8.5px);
+// 只有独立窗口使用系统标题栏底色和连接工具栏的反向圆角。
+.native-browser-panel--window {
+  .nb-tabbar {
+    padding-bottom: 0;
+    background: var(--chrome-bar-bg);
+  }
+  .nb-tab {
+    margin-block: 6px;
+    border-radius: 8px;
+  }
+  .nb-tab:not(.active):hover,
+  .nb-tabbar > .nb-button:hover {
+    background: var(--chrome-bar-hover);
+  }
+  .nb-tab:not(.active)::after {
+    content: '';
+    position: absolute;
+    right: -4px;
+    top: 9px;
+    height: 16px;
+    width: 1px;
+    background: var(--border-default);
+  }
+  .nb-tab.active {
+    height: 40px;
+    margin-bottom: 0;
+    border-radius: 8px 8px 0 0;
+    padding-bottom: 6px;
+    background: var(--surface-base);
+  }
+  .nb-tab.active::before,
+  .nb-tab.active::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    width: 8px;
+    height: 8px;
+    pointer-events: none;
+  }
+  .nb-tab.active::before {
+    left: -8px;
+    background: radial-gradient(circle at 0 0, transparent 8px, var(--surface-base) 8.5px);
+  }
+  .nb-tab.active::after {
+    right: -8px;
+    background: radial-gradient(circle at 100% 0, transparent 8px, var(--surface-base) 8.5px);
+  }
 }
 .nb-tab > .nb-icon {
   width: 15px;
@@ -118,7 +138,7 @@
   min-width: 0;
 }
 .nb-tabbar > .nb-button:hover {
-  background: var(--chrome-bar-hover);
+  background: var(--hover-bg);
 }
 /* 标签栏图标按钮统一 28×28 正方热区，不做宽窄不一的长条 */
 .nb-tabbar > .nb-button {
