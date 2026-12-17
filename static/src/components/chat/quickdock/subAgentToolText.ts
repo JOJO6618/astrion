@@ -16,6 +16,7 @@ export interface SubAgentToolParts {
   label: string;
   /** 关键参数（可为空串），如命令、路径、URL */
   detail: string;
+  filePath?: string;
 }
 
 const str = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
@@ -40,18 +41,19 @@ export function summarizeEditStats(args: Record<string, any>): { added: number; 
   return { added, removed };
 }
 
-function readFileDetail(args: Record<string, any>): { label: string; detail: string } {
+function readFileDetail(args: Record<string, any>): SubAgentToolParts {
   const path = str(args.path) || str(args.file_path);
   const mode = str(args.type) || 'read';
   if (mode === 'search') {
     const query = str(args.query);
     return {
       label: t('quickdock.toolSearchFile'),
+      filePath: path,
       detail: [path, query ? `"${query}"` : ''].filter(Boolean).join(' ')
     };
   }
   if (mode === 'extract') {
-    return { label: t('quickdock.toolExtractFile'), detail: path };
+    return { label: t('quickdock.toolExtractFile'), filePath: path, detail: path };
   }
   const start = Number(args.start_line);
   const end = Number(args.end_line);
@@ -59,7 +61,11 @@ function readFileDetail(args: Record<string, any>): { label: string; detail: str
   if (Number.isFinite(start) && start > 0) {
     range = Number.isFinite(end) && end >= start ? `L${start}-${end}` : `L${start}`;
   }
-  return { label: t('quickdock.toolReadFile'), detail: [path, range].filter(Boolean).join(' ') };
+  return {
+    label: t('quickdock.toolReadFile'),
+    filePath: path,
+    detail: [path, range].filter(Boolean).join(' ')
+  };
 }
 
 export function buildSubAgentToolParts(entry: SubAgentToolEntry): SubAgentToolParts {
@@ -68,17 +74,21 @@ export function buildSubAgentToolParts(entry: SubAgentToolEntry): SubAgentToolPa
   switch (tool) {
     case 'read_file':
       return readFileDetail(args);
-    case 'write_file':
+    case 'write_file': {
+      const path = str(args.file_path) || str(args.path);
       return {
         label: args.append ? t('quickdock.toolAppendFile') : t('quickdock.toolWriteFile'),
-        detail: str(args.file_path) || str(args.path)
+        filePath: path,
+        detail: path
       };
+    }
     case 'edit_file': {
       const { added, removed } = summarizeEditStats(args);
       const path = str(args.file_path) || str(args.path);
       const stats = added || removed ? `+${added} -${removed}` : '';
       return {
         label: t('quickdock.toolEditFile'),
+        filePath: path,
         detail: [path, stats].filter(Boolean).join(' ')
       };
     }
@@ -97,8 +107,11 @@ export function buildSubAgentToolParts(entry: SubAgentToolEntry): SubAgentToolPa
       return { label: t('quickdock.toolExtract'), detail: str(args.url) };
     case 'save_webpage':
       return { label: t('quickdock.toolSaveWebpage'), detail: str(args.url) };
-    case 'read_mediafile':
-      return { label: t('quickdock.toolReadMedia'), detail: str(args.path) || str(args.file_path) };
+    case 'view_image':
+    case 'read_mediafile': {
+      const path = str(args.path) || str(args.file_path);
+      return { label: t('quickdock.toolReadMedia'), detail: path, filePath: path };
+    }
     case 'read_skill':
       return { label: t('quickdock.toolReadSkill'), detail: str(args.skill_name) };
     case 'search_skills':

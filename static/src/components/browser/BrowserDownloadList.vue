@@ -8,7 +8,7 @@
   >
     <BrowserIcon name="file" />
     <div class="nb-download-main">
-      <span>{{ row.name }}</span>
+      <UiFileName :name="row.name" />
       <small v-if="row.state === 'completed'">{{ formatBytes(row.received) }}</small>
       <small v-else>{{ downloadProgress(row) }}</small>
       <small v-if="row.bytesPerSecond || row.estimatedCompletionAt">{{
@@ -38,6 +38,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed } from 'vue';
 import { isWindowsDesktopShell } from '@/utils/desktopPlatform';
 import { formatBytes } from '@/utils/formatters';
@@ -85,13 +86,13 @@ const rows = computed(() => (store.snapshot?.downloads || []).slice(0, props.lim
   flex-direction: column;
   gap: 2px;
 }
-.nb-download-main span,
+.nb-download-main > span,
 .nb-download-main small {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.nb-download-main span {
+.nb-download-main > span {
   font-size: 13px;
   line-height: 20px;
 }

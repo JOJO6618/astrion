@@ -7,7 +7,7 @@
     @change="selectedFile"
   />
   <UiDialog :open="visible" :title="heading" :busy="busy" @close="close">
-    <p v-if="file" class="ui-dialog-text transfer-file-name">{{ file.name }}</p>
+    <p v-if="file" class="ui-dialog-text transfer-file-name"><UiFileName :name="file.name" /></p>
     <div v-if="mode === 'migrate'" class="ui-dialog-field">
       <span class="ui-dialog-label">{{
         isProject ? $t('sidebar.transferTargetProject') : $t('sidebar.transferTarget')
@@ -47,6 +47,7 @@
   </UiDialog>
 </template>
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useUiStore } from '@/stores/ui';

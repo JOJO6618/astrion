@@ -7,6 +7,7 @@
  * chip 内容并接管交互（悬停延迟开 / 移出延迟关 / 点击固定 / 滚动收起）。
  */
 import { reactive } from 'vue';
+import { fileNameParts } from '@/utils/fileNameParts';
 import { nodeFileReference } from '@/utils/fileOrigin';
 import { faviconFallbackHtml, upgradeCitationFavicons } from './citationFavicon';
 
@@ -203,10 +204,17 @@ function shortDomain(domain?: string): string {
   return (domain || '').replace(/^www\./, '');
 }
 
-function chipLabel(ann: CitationAnnotation): string {
-  return ann.type === 'file_citation'
-    ? ann.file_name || ann.file_path || ''
-    : shortDomain(ann.domain);
+function chipLabelHtml(ann: CitationAnnotation): string {
+  if (ann.type !== 'file_citation') {
+    return `<span class="chip-label">${escapeText(shortDomain(ann.domain))}</span>`;
+  }
+  const { head, tail, extension } = fileNameParts(ann.file_name || ann.file_path || '');
+  return (
+    '<span class="chip-label ui-file-name"><span class="ui-file-stem">' +
+    `<span class="ui-file-head">${escapeText(head)}</span>` +
+    `<span class="ui-file-tail">${escapeText(tail)}</span></span>` +
+    `<span class="ui-file-extension">${escapeText(extension)}</span></span>`
+  );
 }
 
 const FILE_ICON_SVG =
@@ -290,9 +298,7 @@ export function enhanceCitationChips(
     const more =
       annotations.length > 1 ? `<span class="chip-count">+${annotations.length - 1}</span>` : '';
     chip.innerHTML =
-      `<span class="chip-icons">${icons}</span>` +
-      `<span class="chip-label">${escapeText(chipLabel(annotations[0]))}</span>` +
-      more;
+      `<span class="chip-icons">${icons}</span>` + chipLabelHtml(annotations[0]) + more;
     chip.classList.remove('is-pending');
     chip.classList.add(annotations[0].type === 'file_citation' ? 'is-file' : 'is-url');
     chip.dataset.citeEnhanced = '1';

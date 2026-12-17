@@ -20,7 +20,7 @@
         ></span>
       </div>
       <span class="status-text">{{ getToolStatusText(action.tool) }}</span>
-      <span class="tool-desc">{{ getToolDescription(action.tool) }}</span>
+      <ToolDescription :tool="action.tool" :text="getToolDescription(action.tool)" />
     </div>
     <div
       class="collapsible-content"
@@ -42,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import ToolDescription from '@/components/chat/actions/ToolDescription.vue';
 defineOptions({ name: 'ToolAction' });
 
 const props = defineProps<{

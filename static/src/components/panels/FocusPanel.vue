@@ -20,7 +20,7 @@
       <div v-else class="file-tabs">
         <div v-for="(file, path) in focusedFileMap" :key="path" class="file-tab">
           <div class="tab-header">
-            <span class="file-name">{{ path.split('/').pop() }}</span>
+            <UiFileName class="file-name" :name="path.split('/').pop() || path" :full-path="path" />
             <span class="file-size">{{ formatSize(file.size) }}</span>
           </div>
           <div class="file-content">
@@ -33,6 +33,7 @@
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useFocusStore } from '@/stores/focus';

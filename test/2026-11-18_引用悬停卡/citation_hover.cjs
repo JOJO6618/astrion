@@ -40,6 +40,7 @@ function load() {
     'static/src/components/chat/citationChips.ts',
     {
       vue: { reactive: (o) => o },
+      '@/utils/fileNameParts': compile('static/src/utils/fileNameParts.ts', {}),
       '@/utils/fileOrigin': compile('static/src/utils/fileOrigin.ts', {}),
       './citationFavicon': { faviconFallbackHtml: () => '', upgradeCitationFavicons: () => {} }
     },

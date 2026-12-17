@@ -63,7 +63,7 @@
         </svg>
       </span>
       <span class="file-chip-meta">
-        <span class="file-chip-name">{{ file.name }}</span>
+        <UiFileName class="file-chip-name" :name="file.name" />
         <span class="file-chip-type">{{ $t(file.labelKey) }}</span>
       </span>
       <button
@@ -88,6 +88,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { useQuickDockStore } from '@/stores/quickDock';
 import { useUiStore } from '@/stores/ui';
 import { isHostFileAttachment } from '@/utils/hostFileAttachments';

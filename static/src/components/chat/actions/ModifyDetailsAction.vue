@@ -6,7 +6,8 @@
         <span class="icon icon-sm" :style="iconStyle('hammer')" aria-hidden="true"></span>
       </div>
       <span class="status-text">{{ $t('chatActions.modifyRecord') }}</span>
-      <span class="modify-path">{{ action.modify?.path || $t('chat.targetFile') }}</span>
+      <UiFileName v-if="action.modify?.path" class="modify-path" :name="action.modify.path" />
+      <span v-else class="modify-path">{{ $t('chat.targetFile') }}</span>
     </div>
     <div class="collapsible-content">
       <div class="modify-details">
@@ -38,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 defineOptions({ name: 'ModifyDetailsAction' });
 
 defineProps<{

@@ -86,18 +86,19 @@
       </transition>
       <transition name="floating-status-motion">
         <div v-if="floatingStatusVisible" class="floating-status-row" @click.stop>
-          <div class="floating-project-status" @click.stop>
+          <div v-status-layout class="floating-project-status" @click.stop>
             <span v-if="projectGitSummaryForRender || remoteTarget" class="floating-project-status__left">
-              <span class="floating-project-status__menu-wrap">
+              <span class="floating-project-status__menu-wrap" data-status="other">
                 <button
                   type="button"
+                  v-overflow-tip
                   class="floating-project-status__button floating-project-status__button--project"
                   :class="{
                     'floating-project-status__button--active': projectGitMenuOpen === 'project'
                   }"
                   @click.stop="toggleProjectGitMenu('project')"
                 >
-                  {{ remoteTarget ? `${remoteTarget.device} · ${remoteTarget.workspace}` : projectGitSummaryForRender?.projectName }}
+                  <span class="floating-project-status__label">{{ remoteTarget ? `${remoteTarget.device} · ${remoteTarget.workspace}` : projectGitSummaryForRender?.projectName }}</span>
                 </button>
                 <transition name="composer-pop-down">
                   <div
@@ -118,16 +119,23 @@
                   </div>
                 </transition>
               </span>
-              <span v-if="projectGitSummaryForRender" class="floating-project-status__menu-wrap">
+              <span
+                v-if="projectGitSummaryForRender"
+                class="floating-project-status__menu-wrap"
+                data-status="branch"
+              >
                 <button
                   type="button"
+                  v-overflow-tip
                   class="floating-project-status__button floating-project-status__button--branch"
                   :class="{
                     'floating-project-status__button--active': projectGitMenuOpen === 'branch'
                   }"
                   @click.stop="toggleProjectGitMenu('branch')"
                 >
-                  {{ projectGitSummaryForRender.branch }}
+                  <span class="floating-project-status__label">{{
+                    projectGitSummaryForRender.branch
+                  }}</span>
                 </button>
                 <transition name="composer-pop-down">
                   <div
@@ -148,66 +156,100 @@
               </span>
             </span>
             <span v-else-if="statusWorkspaceLabel" class="floating-project-status__left">
-              <span class="floating-project-status__workspace">{{ statusWorkspaceLabel }}</span>
+              <span v-overflow-tip class="floating-project-status__workspace" data-status="other">
+                <span class="floating-project-status__label">{{ statusWorkspaceLabel }}</span>
+              </span>
             </span>
             <span class="floating-project-status__right">
-              <span v-if="goalRunning" class="floating-project-status__notice">{{
-                $t('input.goalModeRunning')
-              }}</span>
+              <span
+                v-if="goalRunning"
+                v-overflow-tip
+                class="floating-project-status__notice"
+                data-status="other"
+              >
+                <span class="floating-project-status__label">{{
+                  $t('input.goalModeRunning')
+                }}</span>
+              </span>
 
               <button
-                v-if="pendingUserQuestionCount > 0"
+                v-if="(pendingUserQuestionCount || 0) > 0"
+                v-overflow-tip
+                data-status="other"
                 type="button"
                 class="floating-project-status__notice floating-project-status__notice--button"
                 @click.stop="$emit('restore-user-question')"
               >
-                {{ $t('input.waitingForQuestion') }}
+                <span class="floating-project-status__label">{{
+                  $t('input.waitingForQuestion')
+                }}</span>
               </button>
               <button
                 v-if="planApprovalMinimized && (pendingPlanApprovalCount || 0) > 0"
+                v-overflow-tip
+                data-status="approval"
                 type="button"
                 class="floating-project-status__notice floating-project-status__notice--button"
                 @click.stop="$emit('restore-plan-approval')"
               >
-                {{ $t('input.planApprovalPending') }}
+                <span class="floating-project-status__label">{{
+                  $t('input.planApprovalPending')
+                }}</span>
               </button>
               <button
                 v-if="(subAgentCount || 0) > 0"
+                v-overflow-tip
+                data-status="other"
                 type="button"
                 class="floating-project-status__notice floating-project-status__notice--button"
                 @click.stop="$emit('show-sub-agents')"
               >
-                {{ $t('input.subAgentCount', { n: subAgentCount }) }}
+                <span class="floating-project-status__label">{{
+                  $t('input.subAgentCount', { n: subAgentCount })
+                }}</span>
               </button>
               <button
-                v-if="terminalCount > 0"
+                v-if="(terminalCount || 0) > 0"
+                v-overflow-tip
+                data-status="other"
                 type="button"
                 class="floating-project-status__terminal"
                 @click.stop="$emit('realtime-terminal')"
               >
-                {{ $t('input.terminalsRunning', { n: terminalCount }) }}
+                <span class="floating-project-status__label">{{
+                  $t('input.terminalsRunning', { n: terminalCount })
+                }}</span>
               </button>
               <button
                 v-if="approvalRestoreVisible"
+                v-overflow-tip
+                data-status="approval"
                 type="button"
                 class="floating-project-status__notice floating-project-status__notice--button"
                 :aria-label="$t('shell.restoreApprovalPanel')"
                 @click.stop="$emit('restore-tool-approval')"
               >
-                {{ $t('shell.pendingApproval') }}
+                <span class="floating-project-status__label">{{
+                  $t('shell.pendingApproval')
+                }}</span>
               </button>
               <button
                 v-if="projectGitSummaryForRender && !props.projectGitSummary?.binding_error"
                 type="button"
+                v-overflow-tip
+                :aria-label="`+${projectGitSummaryForRender.additions} −${projectGitSummaryForRender.deletions}`"
+                data-status="stats"
                 class="floating-project-status__stats"
                 @click.stop="$emit('open-git-changes-panel')"
               >
-                <span class="floating-project-status__add"
-                  >+<RollingNumber :value="projectGitSummaryForRender.additions"
-                /></span>
-                <span class="floating-project-status__del"
-                  >-<RollingNumber :value="projectGitSummaryForRender.deletions"
-                /></span>
+                <span class="floating-project-status__label">
+                  <span class="floating-project-status__add"
+                    >+<RollingNumber :value="projectGitSummaryForRender.additions"
+                  /></span>
+                  <span class="floating-project-status__del"
+                    >-<RollingNumber :value="projectGitSummaryForRender.deletions"
+                  /></span>
+                </span>
               </button>
             </span>
           </div>
@@ -742,6 +784,9 @@
 </template>
 
 <script setup lang="ts">
+import { vOverflowTip } from '@/components/ui/overflowTip';
+import { vStatusLayout } from './statusLayout';
+import { fileNameParts } from '@/utils/fileNameParts';
 import { onMounted, onBeforeUnmount, ref, watch, nextTick, computed } from 'vue';
 import { browserLocation } from '@/utils/browserLocation';
 import VoiceControls from './voice/VoiceControls.vue';
@@ -2583,19 +2628,33 @@ const editor = useEditor({
         const attrs = HTMLAttributes || {};
         const id = String(node.attrs.id || '');
         const isFile = id.startsWith('file://');
-        const className = isFile
-          ? `${attrs.class || ''} file-md-link`.trim()
-          : `${attrs.class || ''} skill-md-link`.trim();
-        const dataAttr = isFile ? 'data-file-path' : 'data-skill-path';
-        const dataValue = isFile ? id.slice(7) : node.attrs.path || node.attrs.id || '';
+        const label = String(node.attrs.label || node.attrs.id || '');
+        if (isFile) {
+          const { head, tail, extension } = fileNameParts(label);
+          return [
+            'span',
+            {
+              ...attrs,
+              class: `${attrs.class || ''} file-md-link ui-file-name`.trim(),
+              'data-file-path': id.slice(7)
+            },
+            [
+              'span',
+              { class: 'ui-file-stem' },
+              ['span', { class: 'ui-file-head' }, head],
+              ['span', { class: 'ui-file-tail' }, tail]
+            ],
+            ['span', { class: 'ui-file-extension' }, extension]
+          ];
+        }
         return [
           'span',
           {
             ...attrs,
-            class: className,
-            [dataAttr]: dataValue
+            class: `${attrs.class || ''} skill-md-link`.trim(),
+            'data-skill-path': node.attrs.path || id
           },
-          String(node.attrs.label || node.attrs.id || '')
+          label
         ];
       },
       suggestion: {
@@ -3556,8 +3615,8 @@ onBeforeUnmount(() => {
   height: 34px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  --status-gap: 6px;
+  gap: calc(2 * var(--status-gap));
   padding: 3px;
   border: 1px solid var(--border-default);
   border-radius: 14px;
@@ -3620,29 +3679,27 @@ onBeforeUnmount(() => {
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--status-gap);
+  flex: 0 1 auto;
 }
 
-.floating-project-status__left {
-  flex: 1 1 auto;
+.floating-project-status__right:empty {
+  display: none;
 }
 
 .floating-project-status__right {
-  flex: 0 0 auto;
   margin-left: auto;
 }
 
 /* 无 git：左侧只显示工作区名，不可点击、不加悬浮底色。 */
 .floating-project-status__workspace {
+  display: flex;
   min-width: 0;
-  max-width: min(260px, 36vw);
-  padding: 0 9px;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.2;
   color: var(--text-primary);
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -3661,6 +3718,10 @@ onBeforeUnmount(() => {
   height: var(--status-control-height);
   display: inline-flex;
   align-items: center;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  justify-content: flex-start;
   border: none;
   border-radius: var(--status-control-radius);
   background: transparent;
@@ -3674,9 +3735,28 @@ onBeforeUnmount(() => {
     color 140ms ease;
 }
 
-.floating-project-status__button {
-  min-width: 0;
+.floating-project-status__label {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: max-content;
+  padding: 0 8px;
+  box-sizing: border-box;
+}
+
+.floating-project-status__workspace .floating-project-status__label,
+.floating-project-status__button .floating-project-status__label {
   padding: 0 9px;
+}
+
+.floating-project-status__workspace .floating-project-status__label,
+.floating-project-status__button--project .floating-project-status__label {
+  max-width: min(260px, 36vw);
+  overflow: hidden;
+}
+
+.floating-project-status__button {
+  width: 100%;
   cursor: pointer;
 }
 
@@ -3689,10 +3769,7 @@ onBeforeUnmount(() => {
 }
 
 .floating-project-status__button--project {
-  max-width: min(260px, 36vw);
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .floating-project-status__button--branch {
@@ -3700,7 +3777,6 @@ onBeforeUnmount(() => {
 }
 
 .floating-project-status__notice {
-  padding: 0 8px;
   color: var(--text-secondary);
 }
 
@@ -3708,9 +3784,11 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.floating-project-status__stats {
+.floating-project-status__stats .floating-project-status__label {
   gap: 8px;
-  padding: 0 8px;
+}
+
+.floating-project-status__stats {
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -3728,7 +3806,6 @@ onBeforeUnmount(() => {
 }
 
 .floating-project-status__terminal {
-  padding: 0 8px;
   color: var(--text-secondary);
   cursor: pointer;
 }

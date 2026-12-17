@@ -502,7 +502,7 @@
                             <span>{{ group.action.append?.summary || $t('chat.appendDone') }}</span>
                           </div>
                           <div class="append-meta" v-if="group.action.append">
-                            <span>{{ group.action.append.path || $t('chat.targetFile') }}</span>
+                            <UiFileName :name="group.action.append.path || $t('chat.targetFile')" />
                             <span v-if="group.action.append.lines">{{
                               $t('chat.linesCount', { n: group.action.append.lines })
                             }}</span>
@@ -740,7 +740,7 @@
                             <span>{{ action.append?.summary || $t('chat.appendDone') }}</span>
                           </div>
                           <div class="append-meta" v-if="action.append">
-                            <span>{{ action.append.path || $t('chat.targetFile') }}</span>
+                            <UiFileName :name="action.append.path || $t('chat.targetFile')" />
                             <span v-if="action.append.lines">{{
                               $t('chat.linesCount', { n: action.append.lines })
                             }}</span>
@@ -901,6 +901,7 @@
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { Virtualizer } from 'virtua/vue';
 import { decideConversationScroll, conversationFollowTarget, conversationRelockTop, RELOCK_ANIMATION_MS } from '@/composables/conversationScrollFollow';

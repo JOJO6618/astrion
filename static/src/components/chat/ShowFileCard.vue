@@ -2,7 +2,7 @@
   <div class="show-file-card">
     <div class="sfc-header">
       <span class="sfc-file-icon" aria-hidden="true"></span>
-      <span class="sfc-name" :title="displayName">{{ displayName }}</span>
+      <UiFileName class="sfc-name" :name="displayName" />
       <div class="sfc-actions">
         <button
           v-if="isHtmlFile"
@@ -76,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { ref, computed, onMounted } from 'vue';
 import { highlightCode, prismLangForPath } from '@/utils/prismHighlight';
 import { renderMarkdown } from '../../composables/useMarkdownRenderer';

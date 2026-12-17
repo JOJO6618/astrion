@@ -22,7 +22,7 @@
             :alt="preview.name || $t('overlay.imagePreview')"
             draggable="false"
           />
-          <div v-if="preview.name" class="image-lightbox__caption">{{ preview.name }}</div>
+          <UiFileName v-if="preview.name" class="image-lightbox__caption" :name="preview.name" />
         </div>
       </div>
     </Transition>
@@ -30,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed, onBeforeUnmount, watch } from 'vue';
 import { useUiStore } from '@/stores/ui';
 import CloseButton from '@/components/common/CloseButton.vue';

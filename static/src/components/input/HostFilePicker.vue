@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { onBeforeUnmount, ref, watch } from 'vue';
 import UiDialog from '@/components/ui/UiDialog.vue';
 import UiDialogButton from '@/components/ui/UiDialogButton.vue';
@@ -138,7 +139,8 @@ onBeforeUnmount(() => request?.abort());
         @click="entry.directory ? browse(entry.path) : toggle(entry.path)"
       >
         <UiIcon :name="entry.directory ? 'folder-open' : 'file'" />
-        <span>{{ entry.name }}</span>
+        <span v-if="entry.directory">{{ entry.name }}</span>
+        <UiFileName v-else :name="entry.name" />
       </button>
     </div>
     <template #actions>
@@ -206,7 +208,7 @@ onBeforeUnmount(() => request?.abort());
 }
 
 .host-file-picker__directory,
-.host-file-picker__row span {
+.host-file-picker__row > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

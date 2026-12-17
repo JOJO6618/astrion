@@ -20,7 +20,6 @@
         class="qd-file-item"
         :class="{ 'is-active': previewPath === row.path, 'qd-row-enter': row.entering }"
         :style="row.pendingEnter ? { opacity: '0' } : undefined"
-        :title="displayFilePath(row.path)"
         @click="openRow(row)"
       >
         <button
@@ -34,13 +33,18 @@
             <circle cx="12.5" cy="8" r="1.3" fill="currentColor" />
           </svg>
         </button>
-        <span class="qd-file-name">{{ fileLabel(row.path) }}</span>
+        <UiFileName
+          class="qd-file-name"
+          v-bind="fileLabel(row.path)"
+          :full-path="displayFilePath(row.path)"
+        />
       </li>
     </ul>
   </section>
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { nextTick, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { displayFilePath, fileLabel } from '@/utils/fileOrigin';

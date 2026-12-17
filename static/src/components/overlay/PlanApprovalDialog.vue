@@ -21,7 +21,7 @@
         <header class="plan-approval-header">
           <div class="plan-approval-title-block">
             <p v-if="current.summary" class="plan-approval-summary">{{ current.summary }}</p>
-            <p class="plan-approval-file" :title="current.plan_file">
+            <p class="plan-approval-file">
               <svg
                 viewBox="0 0 24 24"
                 width="13"
@@ -36,7 +36,7 @@
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                 <path d="M14 2v6h6" />
               </svg>
-              <span>{{ current.plan_file }}</span>
+              <UiFileName :name="current.plan_file || ''" />
               <span v-if="current.plan_content_truncated" class="plan-approval-truncated">{{
                 $t('overlay.planTruncatedNote')
               }}</span>
@@ -88,6 +88,7 @@
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed, ref, watch } from 'vue';
 import MarkdownRenderer from '../chat/MarkdownRenderer.vue';
 import CloseButton from '@/components/common/CloseButton.vue';

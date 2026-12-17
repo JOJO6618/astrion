@@ -52,7 +52,14 @@
           >
             <template v-if="item.kind === 'tool'">
               <span class="tool-name">{{ item.label }}</span>
-              <span v-if="item.detail" class="tool-param" :title="item.detail">{{
+              <UiFileName
+                v-if="item.filePath"
+                class="tool-param"
+                :name="item.filePath"
+                :suffix="item.detail.slice(item.filePath.length)"
+                :full-path="item.detail"
+              />
+              <span v-else-if="item.detail" class="tool-param" :title="item.detail">{{
                 item.detail
               }}</span>
               <span
@@ -119,6 +126,7 @@
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { t, currentLocale } from '@/locales';
@@ -379,6 +387,7 @@ interface ToolTimelineItem {
   state: ReturnType<typeof normalizeSubAgentToolStatus>;
   label: string;
   detail: string;
+  filePath?: string;
 }
 
 interface OutputTimelineItem {

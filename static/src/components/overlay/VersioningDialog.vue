@@ -104,7 +104,7 @@
             >
               <span class="diff-status">{{ statusLabel(file.status) }}</span>
               <span class="checkpoint-file-location">
-                <span class="file-path">{{ file.path }}</span>
+                <UiFileName class="file-path" :name="file.path" />
                 <span v-if="file.worktree_root" class="file-root">{{ file.worktree_root }}</span>
               </span>
               <span class="stats">
@@ -195,6 +195,7 @@
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import UiDialog from '@/components/ui/UiDialog.vue';

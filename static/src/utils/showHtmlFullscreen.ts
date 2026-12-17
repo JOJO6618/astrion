@@ -5,6 +5,8 @@
  * - js="off" 卡片：用 sanitize 后的 HTML 现场构建 srcdoc，沙箱禁脚本（与卡片内语义一致）
  * - HTML 文件预览：与 js="on" 卡片同策略（注入 CSP/守卫，allow-scripts）
  */
+import { h, render } from 'vue';
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { EMPTY_SHOW_HTML_SRCDOC } from './showHtmlSandbox';
 import { t } from '@/locales';
 
@@ -158,7 +160,13 @@ export function openShowHtmlFullscreen(payload: ShowHtmlFullscreenPayload) {
   if (typeof document === 'undefined') return;
   const state = ensureShowHtmlFullscreenDom();
   state.payload = payload;
-  state.titleEl.textContent = payload.title || t('utils.fullscreenPreview');
+  if (payload.title) {
+    if (!state.titleEl.childElementCount) state.titleEl.textContent = '';
+    render(h(UiFileName, { name: payload.title }), state.titleEl);
+  } else {
+    render(null, state.titleEl);
+    state.titleEl.textContent = t('utils.fullscreenPreview');
+  }
   const noticeText = (payload.notice || '').trim();
   state.noticeEl.textContent = noticeText;
   state.noticeEl.style.display = noticeText ? '' : 'none';

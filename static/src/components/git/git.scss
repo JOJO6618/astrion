@@ -570,6 +570,8 @@
 }
 
 .git-file-bar__path {
+  display: flex;
+  gap: 4px;
   flex: 1;
   min-width: 0;
   overflow: hidden;
