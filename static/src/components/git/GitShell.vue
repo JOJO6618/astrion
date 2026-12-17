@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 /**
  * 项目 Git 页（DESIGN.md §7「项目 Git 页变体」，设计稿 _experiments/2026-11-16_设计统一demo/git-page.html）：
  * 左侧卡片 = 返回 + 标题 + 刷新 → 仓库下拉 → 变更文件；右侧卡片 = 比较范围与操作 → 提交摘要 → 当前文件 → diff。
@@ -330,10 +331,13 @@ async function copySha() {
         </div>
         <template v-else>
           <div class="git-file-bar">
-            <span class="git-file-bar__path"
-              ><template v-if="currentFile?.status === 'R'">{{ currentFile.old_path }} → </template
-              >{{ currentFile?.path || selectedFile }}</span
-            >
+            <div class="git-file-bar__path">
+              <template v-if="currentFile?.status === 'R' && currentFile.old_path">
+                <UiFileName :name="currentFile.old_path" />
+                <span>→</span>
+              </template>
+              <UiFileName :name="currentFile?.path || selectedFile || ''" />
+            </div>
             <template v-if="currentFile"
               ><span class="git-added">+{{ currentFile.additions }}</span
               ><span class="git-deleted">−{{ currentFile.deletions }}</span></template

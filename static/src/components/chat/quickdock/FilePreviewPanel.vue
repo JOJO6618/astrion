@@ -25,7 +25,11 @@
               stroke-linejoin="round"
             />
           </svg>
-          <span class="qd-preview__name" :title="displayFilePath(previewPath)">{{ fileName }}</span>
+          <UiFileName
+            class="qd-preview__name"
+            :name="fileName"
+            :full-path="displayFilePath(previewPath)"
+          />
           <span class="qd-preview__path" :title="displayFilePath(previewPath)">{{ dirName }}</span>
           <CloseButton :label="$t('common.close')" :title="$t('common.close')" @click="close" />
         </header>
@@ -61,6 +65,7 @@
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import CloseButton from '@/components/common/CloseButton.vue';

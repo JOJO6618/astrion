@@ -8,8 +8,18 @@
       ></div>
       <section class="qd-preview__panel">
         <header class="qd-preview__header">
-          <span class="qd-preview__name" :title="addressText">{{ activeTarget.label }}</span>
-          <span class="qd-preview__path" :title="addressText">{{ addressText }}</span>
+          <template v-if="activeTarget.type === 'file'">
+            <UiFileName
+              class="qd-preview__name"
+              :name="activeTarget.label"
+              :full-path="addressText"
+            />
+            <UiFileName class="qd-preview__path" :name="addressText" />
+          </template>
+          <template v-else>
+            <span class="qd-preview__name" :title="addressText">{{ activeTarget.label }}</span>
+            <span class="qd-preview__path" :title="addressText">{{ addressText }}</span>
+          </template>
           <button class="qd-preview__tool" :title="$t('quickdock.previewRefresh')" @click="refresh">
             <svg viewBox="0 0 16 16" fill="none">
               <path
@@ -53,6 +63,7 @@
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import CloseButton from '@/components/common/CloseButton.vue';

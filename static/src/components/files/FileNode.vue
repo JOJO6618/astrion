@@ -23,13 +23,14 @@
     </div>
     <div v-else class="file-node file-leaf" :style="filePadding">
       <span class="icon icon-sm file-icon" :style="iconStyle('file')" aria-hidden="true"></span>
-      <span class="file-name">{{ node.name }}</span>
+      <UiFileName class="file-name" :name="node.name" />
       <span v-if="node.annotation" class="annotation">{{ node.annotation }}</span>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed } from 'vue';
 import { useFileStore } from '@/stores/file';
 

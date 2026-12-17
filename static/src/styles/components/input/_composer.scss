@@ -771,6 +771,9 @@ body[data-theme='light'] {
 }
 
 .stadium-input-editor .file-md-link {
+  display: inline-flex;
+  max-width: 100%;
+  vertical-align: bottom;
   color: var(--state-info);
 }
 

@@ -19,7 +19,7 @@
         :key="keyOf(row)"
         class="qd-file-item"
         :class="{ 'is-active': activeKey === keyOf(row) }"
-        :title="row.type === 'server' ? row.url : displayFilePath(row.path || '')"
+        :title="row.type === 'server' ? row.url : undefined"
         @click="openRow(row)"
       >
         <button
@@ -58,15 +58,20 @@
             stroke-linejoin="round"
           />
         </svg>
-        <span class="qd-file-name">{{
-          row.type === 'file' && row.path ? fileLabel(row.path) : row.label
-        }}</span>
+        <UiFileName
+          v-if="row.type === 'file' && row.path"
+          class="qd-file-name"
+          v-bind="fileLabel(row.path)"
+          :full-path="displayFilePath(row.path)"
+        />
+        <span v-else class="qd-file-name">{{ row.label }}</span>
       </li>
     </ul>
   </section>
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { storeToRefs } from 'pinia';
 import { displayFilePath, fileLabel } from '@/utils/fileOrigin';
 import { usePreviewStore, previewTargetKey, type PreviewTarget } from '@/stores/preview';

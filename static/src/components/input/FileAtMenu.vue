@@ -38,8 +38,14 @@
           @mouseenter="$emit('hover', displayIndex(index))"
           @mousedown.prevent="$emit('select', displayIndex(index))"
         >
-          <span class="file-at-item__name">{{ item.name }}</span>
-          <span class="file-at-item__description">{{ item.path }}</span>
+          <template v-if="item.type === 'directory'">
+            <span class="file-at-item__name">{{ item.name }}</span>
+            <span class="file-at-item__description">{{ item.path }}</span>
+          </template>
+          <template v-else>
+            <UiFileName class="file-at-item__name" :name="item.name" />
+            <UiFileName class="file-at-item__description" :name="item.path" />
+          </template>
         </button>
         <div v-if="loading" class="file-at-empty">{{ $t('quickdock.atMenuSearching') }}</div>
       </div>
@@ -48,6 +54,7 @@
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { ref, computed, watch, nextTick } from 'vue';
 
 export interface FileAtItem {
@@ -193,6 +200,7 @@ defineExpose(publicApi);
   min-width: 0;
   color: var(--text-tertiary);
   font-size: 12px;
+  justify-content: flex-end;
   text-align: right;
   white-space: nowrap;
   overflow: hidden;

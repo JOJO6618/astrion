@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 /**
  * 变更文件导航（左侧卡片下半部）：标题行「变更文件 N 个 +a −d」→ 按目录分组的文件行（32 高、R8、行间 2）。
  */
@@ -55,8 +56,8 @@ function label(file: ChangedFile) {
           :aria-label="label(file)"
           @click="emit('select', file.path)"
         >
-          <span class="git-files__name">{{ name(file.path) }}</span
-          ><span class="git-files__status" :class="`git-files__status--${file.status}`">{{
+          <UiFileName class="git-files__name" :name="name(file.path)" :full-path="file.path" />
+          <span class="git-files__status" :class="`git-files__status--${file.status}`">{{
             file.status
           }}</span>
         </button>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 /**
  * 本次工作编辑摘要卡片（Edit Summary Card）
  *
@@ -315,7 +316,7 @@ function lineNumber(line: any): string {
         @click.stop="onRowClick(fileKey(file), $event)"
       >
         <span v-if="file.remote_source" class="es-source">{{ file.remote_source.device }} · {{ file.remote_source.workspace }}</span>
-        <span class="edit-summary-card__path" :title="file.path">{{ file.path }}</span>
+        <UiFileName class="edit-summary-card__path" :name="file.path" />
         <span class="edit-summary-card__delta">
           <span class="edit-summary-plus">+{{ file.added || 0 }}</span>
           <span class="edit-summary-minus">-{{ file.removed || 0 }}</span>
@@ -346,7 +347,7 @@ function lineNumber(line: any): string {
               :style="props.iconStyle('filePen')"
               aria-hidden="true"
             ></span>
-            <span class="es-modal__path" :title="activeFile.path">{{ activeFile.path }}</span>
+            <UiFileName class="es-modal__path" :name="activeFile.path" />
             <span class="es-modal__delta">
               <span class="edit-summary-plus">+{{ activeFile.added || 0 }}</span>
               <span class="edit-summary-minus">-{{ activeFile.removed || 0 }}</span>

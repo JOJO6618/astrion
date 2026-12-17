@@ -128,6 +128,12 @@ async function compileRunner() {
     '@/stores/subAgent': subAgentMod,
     '@/stores/backgroundCommand': backgroundMod,
     '@/stores/ui': uiMod,
+    '@/components/ui/UiFileName.vue': {
+      default: defineComponent({
+        props: ['name', 'suffix'],
+        setup: (props) => () => h('span', props.name + (props.suffix || ''))
+      })
+    },
     '@/components/common/CloseButton.vue': {
       default: defineComponent({ render: () => h('button') })
     },

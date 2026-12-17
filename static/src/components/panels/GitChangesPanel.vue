@@ -97,7 +97,7 @@
                 </div>
               </div>
             </span>
-            <span class="git-change-file__path">{{ file.path }}</span>
+            <UiFileName class="git-change-file__path" :name="file.path" />
             <button
               v-if="canResetContext(file.path)"
               type="button"
@@ -167,6 +167,7 @@
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed } from 'vue';
 import { ref } from 'vue';
 import { t, currentLocale } from '@/locales';

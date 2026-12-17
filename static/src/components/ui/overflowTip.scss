@@ -1,0 +1,14 @@
+.ui-overflow-tip {
+  position: fixed;
+  z-index: 10020;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(480px, 100vw - 16px);
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: var(--popover-shadow);
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  overflow-wrap: anywhere;
+}

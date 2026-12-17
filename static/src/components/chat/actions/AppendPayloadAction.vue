@@ -14,7 +14,7 @@
         </div>
       </template>
       <div class="append-meta" v-if="action.append">
-        <span v-if="action.append.path">{{ action.append.path }}</span>
+        <UiFileName v-if="action.append.path" :name="action.append.path" />
         <span v-if="action.append.lines !== null && action.append.lines !== undefined">{{
           $t('chat.linesCount', { n: action.append.lines })
         }}</span>
@@ -31,6 +31,7 @@
 </template>
 
 <script setup lang="ts">
+import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed } from 'vue';
 import { t, currentLocale } from '@/locales';
 

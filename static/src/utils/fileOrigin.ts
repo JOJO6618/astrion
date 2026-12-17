@@ -36,8 +36,8 @@ export function displayFilePath(path: string): string {
   return path.replace(/^@worktree\/main\//, '');
 }
 
-export function fileLabel(path: string): string {
+export function fileLabel(path: string) {
   const root = originDirectory(path).split('/').pop();
   const name = path.split('/').pop() || path;
-  return root ? `${name} · ${root}` : name;
+  return { name, context: root };
 }

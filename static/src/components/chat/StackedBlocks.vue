@@ -99,7 +99,7 @@
                 ></span>
               </div>
               <span class="status-text">{{ getToolStatusText(action.tool) }}</span>
-              <span class="tool-desc">{{ getToolDescription(action.tool) }}</span>
+              <ToolDescription :tool="action.tool" :text="getToolDescription(action.tool)" />
             </div>
             <div class="collapsible-content" :style="contentStyle(blockKey(action, idx))">
               <div class="content-inner">
@@ -115,6 +115,7 @@
 </template>
 
 <script setup lang="ts">
+import ToolDescription from '@/components/chat/actions/ToolDescription.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { t, currentLocale } from '@/locales';
 import { usePersonalizationStore } from '@/stores/personalization';
