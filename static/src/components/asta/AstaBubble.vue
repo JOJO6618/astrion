@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref } from 'vue';
+import { vMarkdownHtml } from '@/utils/markdownHtml';
 import { createStreamReveal } from '@/utils/streamReveal';
 import { ASTA_EASE_OUT, freshArrival, motionEnabled, vAstaEnter, type AstaArrival } from './astaMotion';
 
@@ -78,6 +79,6 @@ onBeforeUnmount(() => { resize?.cancel(); reveal.dispose(); });
 <template>
   <div ref="bubble" v-asta-enter="{ arrival, part: 'bubble' }" class="asta-bubble message-text" :data-phase="activity ? 'activity' : 'content'">
     <div v-if="activity" ref="status" class="asta-activity-text" role="status">{{ activity }}</div>
-    <div v-show="!activity" ref="content" class="asta-bubble-content" v-html="html" />
+    <div v-show="!activity" ref="content" class="asta-bubble-content" v-markdown-html="html" />
   </div>
 </template>

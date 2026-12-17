@@ -114,7 +114,7 @@ onBeforeUnmount(() => {
             snapshot.device?.name || $t('settings.remote.unpaired')
           }}</span>
           <span v-if="snapshot.device" class="stg-row-desc"
-            >{{ $t(snapshot.online ? 'settings.remote.online' : 'settings.remote.offline') }} ·
+            >{{ $t(snapshot.online ? 'settings.remote.online' : 'settings.remote.offline') }}
             {{ snapshot.device.relay }}</span
           >
         </span>

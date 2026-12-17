@@ -35,7 +35,7 @@ export default {
   customPlaceholder: 'Days',
   customApply: 'OK',
   customHint: '1–3650 days',
-  willRemove: 'Will remove {count} backups · about {size}',
+  willRemove: 'Delete {count} backups and free about {size}',
   nothingToRemove: 'Nothing older than that',
   cleanButton: 'Clean',
   cleanLogsButton: 'Clear all',

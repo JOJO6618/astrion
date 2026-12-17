@@ -139,7 +139,9 @@
                   'git-change-line--delete': line.kind === 'delete'
                 }"
               >
-                <span v-if="diff?.remote" class="git-change-line__source">{{ diff.remote.device }} · {{ diff.remote.workspace }}</span>
+                <span v-if="diff?.remote" class="git-change-line__source"
+                  >{{ diff.remote.device }} / {{ diff.remote.workspace }}</span
+                >
                 <span class="git-change-line__num">{{ formatLineNumber(line) }}</span>
                 <span class="git-change-line__marker">{{ lineMarker(line.kind) }}</span>
                 <span class="git-change-line__text">{{ line.text }}</span>

@@ -1,9 +1,16 @@
 <script setup lang="ts">
+import { iconSrcStyle } from '@/utils/icons';
 import { ref, type CSSProperties } from 'vue';
 
 defineProps<{
   label: string;
-  items: readonly { id: string; label: string; description: string; disabled?: boolean }[];
+  items: readonly {
+    id: string;
+    label: string;
+    description: string;
+    current?: boolean;
+    disabled?: boolean;
+  }[];
   empty: string;
   active: number;
   highlight: CSSProperties;
@@ -27,12 +34,19 @@ defineExpose({ list });
         }"
         role="option"
         :aria-selected="index === active"
+        :aria-current="item.current || undefined"
         :disabled="item.disabled"
         @mousedown.prevent="emit('select', index)"
         @click.prevent="$event.detail === 0 && emit('select', index)"
       >
         <span class="skill-slash-item__name">{{ item.label }}</span>
         <span class="skill-slash-item__description">{{ item.description }}</span>
+        <span
+          v-if="item.current"
+          class="icon icon-sm"
+          :style="iconSrcStyle('check')"
+          aria-hidden="true"
+        ></span>
       </button>
       <div v-if="!items.length" class="skill-slash-empty">{{ empty }}</div>
     </div>

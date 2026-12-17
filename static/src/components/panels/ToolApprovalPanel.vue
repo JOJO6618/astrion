@@ -187,7 +187,7 @@ const filePath = computed(() => {
 });
 const remoteSource = computed(() => {
   const source = current.value?.preview?.remote_source;
-  return source?.device && source?.workspace ? `${source.device} · ${source.workspace}` : '';
+  return source?.device && source?.workspace ? `${source.device} / ${source.workspace}` : '';
 });
 const editLines = computed(() => {
   const context = current.value?.preview?.edit_context;

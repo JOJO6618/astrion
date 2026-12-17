@@ -160,8 +160,7 @@ const updatedText = computed(() =>
           <span class="stg-row-title">{{ $t('usageStats.updatedTitle') }}</span>
           <span class="stg-row-desc">
             <template v-if="report"
-              >{{ updatedText }} ·
-              {{ $t('usageStats.timezone', { tz: report.timezone }) }}</template
+              >{{ updatedText }} {{ $t('usageStats.timezone', { tz: report.timezone }) }}</template
             >
           </span>
         </span>

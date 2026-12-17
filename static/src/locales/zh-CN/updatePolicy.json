@@ -11,7 +11,7 @@
   "downloading": "正在下载更新…",
   "installing": "正在安装，应用将自动重启…",
   "failed": "更新未完成，请重新检查后再试。",
-  "versionLine": "当前版本 {current} · 目标版本 {latest}",
+  "versionLine": "从 {current} 更新至 {latest}",
   "cached": "暂时无法连接更新服务器，正在执行已保存的有效更新要求。",
   "requestFailed": "操作未完成，请稍后重试。"
 }

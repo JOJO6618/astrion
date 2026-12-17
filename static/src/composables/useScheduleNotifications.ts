@@ -19,7 +19,7 @@ export function useScheduleNotifications() {
         >('/notifications/claim', {});
         if (stopped) return;
         for (const run of runs) {
-          const title = `${run.name} · ${t(`schedules.${run.state}`)}`;
+          const title = `${run.name} ${t(`schedules.${run.state}`)}`;
           ui.pushToast({
             title: t('schedules.source'),
             message: title,

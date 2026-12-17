@@ -42,7 +42,7 @@ export default {
   uploadSourceNote: '来自隔离区日志',
   emptyRecords: '暂无记录',
   unnamedFile: '未命名文件',
-  uploadMeta: '用户 {username} · {size} · {source}',
+  uploadMeta: '用户 {username} {size} {source}',
   accepted: '通过',
   blocked: '阻断',
   usernameRequired: '请输入账号名',

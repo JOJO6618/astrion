@@ -104,10 +104,10 @@ export default {
   selectAgentSkill: 'Select an AgentSkill',
   selectAgentSkillDesc: 'Insert an AgentSkill reference (// shortcut)',
   workflows: 'Workflows',
-  workflowRunningDesc: 'Running: {name} · view or exit',
+  workflowRunningDesc: 'Running {name}',
   workflowActivateDesc: 'Activate a workflow to drive the agent through a process',
   conversationType: 'Conversation Type',
-  conversationTypeDesc: 'agent / multi-agent · single / multi agent (switchable for new chats)',
+  conversationTypeDesc: 'Single / multi-agent (new chats only)',
   switchWorkMode: 'Switch Work Mode',
   switchWorkModeDesc: 'plan / ask / execute',
   switchTheme: 'Switch Theme',
@@ -153,7 +153,6 @@ export default {
   permissionLockedReadonlyDesc: 'In plan mode, permission is locked to read-only',
   executionLockedSandboxDesc: 'In plan mode, the execution environment is locked to sandbox',
   currentMark: 'Current',
-  optionWithCurrent: 'Current · {desc}',
   conversationTypeLockedDesc:
     'The conversation type is fixed after creation; switch only for new chats',
 
@@ -191,10 +190,10 @@ export default {
   exitWorkflowFailed: 'Failed to exit workflow',
   workflowExited: 'Exited workflow "{name}"',
   exitCurrentWorkflow: 'Exit Current Workflow',
-  workflowRunningExitDesc: 'Running: {name} · exit without interrupting current work',
+  workflowRunningExitDesc: 'Exit {name} without interrupting current work',
   workflowCurrentActive: 'Currently active',
   workflowNoDesc: '(No description)',
-  workflowBuiltinSuffix: ' · Built-in',
+  workflowBuiltinSuffix: ' (Built-in)',
   workflowItemDesc: '{desc}{builtinSuffix}',
 
   // ── Input placeholder / voice ──

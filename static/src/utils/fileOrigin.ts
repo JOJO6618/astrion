@@ -37,7 +37,5 @@ export function displayFilePath(path: string): string {
 }
 
 export function fileLabel(path: string) {
-  const root = originDirectory(path).split('/').pop();
-  const name = path.split('/').pop() || path;
-  return { name, context: root };
+  return path.split('/').pop() || path;
 }

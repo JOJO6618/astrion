@@ -1716,6 +1716,13 @@ body[data-theme='dark'] .collapsible-header:hover {
   }
 }
 
+.append-meta,
+.modify-meta {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+
 .status-text {
   font-size: calc(14px * var(--conversation-font-scale, 1));
   color: var(--text-primary);

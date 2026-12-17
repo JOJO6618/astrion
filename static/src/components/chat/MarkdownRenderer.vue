@@ -7,14 +7,14 @@
   >
     <template v-for="segment in segments" :key="segment.key">
       <!-- 文本段按顶层块分片渲染：流式期间只有末尾块字符串变化，
-           已完成的前缀块 v-html 字符串不变、DOM 不被重设，
+           已完成的前缀块直接复用，同段追加也保留已增强的子节点，
            保护 show_file 卡片/表格/KaTeX/图片等已增强内容不被反复重建 -->
       <div v-if="segment.type === 'text'" class="markdown-text-segment">
         <div
           v-for="chunk in chunksForSegment(segment)"
           :key="chunk.key"
           class="md-html-chunk"
-          v-html="chunk.html"
+          v-markdown-html="chunk.html"
         ></div>
       </div>
       <InlineUiRenderer
@@ -44,10 +44,11 @@ import {
   renderMathBlocks,
   type MarkdownSegment
 } from '@/composables/useMarkdownRenderer';
+import { vMarkdownHtml } from '@/utils/markdownHtml';
 import { chunkRenderedHtml, type HtmlChunk } from '@/utils/htmlChunks';
 import { conversationFontFamily, conversationFontSize } from '@/utils/conversationFontSize';
 import { createStreamReveal } from '@/utils/streamReveal';
-import { classifyMarkdownTables, observeMarkdownTables } from '@/utils/tableLayout';
+import { classifyMarkdownTables, createTableObserver } from '@/utils/tableLayout';
 import { enhanceCitationChips, type CitationAnnotation } from './citationChips';
 
 defineOptions({ name: 'MarkdownRenderer' });
@@ -95,7 +96,9 @@ onBeforeUnmount(reveal.dispose);
 // 已完成分段重复做 HTML 解析/分块；内容变化时才重新分块。
 const segmentChunkCache = new Map<string, { content: string; chunks: HtmlChunk[] }>();
 const SEGMENT_CHUNK_CACHE_LIMIT = 40;
-watch(enableCards, () => segmentChunkCache.clear());
+watch([enableCards, () => props.enableCitations, () => props.isStreaming], () =>
+  segmentChunkCache.clear()
+);
 
 function chunksForSegment(segment: MarkdownSegment): HtmlChunk[] {
   const cached = segmentChunkCache.get(segment.key);
@@ -143,20 +146,13 @@ onUpdated(enhanceCitations);
 watch(() => [props.citations, props.citationsFinal], enhanceCitations);
 
 // 表格布局模式（换行/横向滚动）：渲染后按内容自然宽度判定，并监听容器宽度变化重判
-let stopTableObserver: (() => void) | null = null;
-
-function classifyTables() {
-  nextTick(() => {
-    const el = containerRef.value;
-    if (!el) return;
-    classifyMarkdownTables(el);
-    stopTableObserver?.();
-    stopTableObserver = observeMarkdownTables(el);
-  });
+const tables = createTableObserver();
+function syncTables() {
+  if (containerRef.value) tables.sync(containerRef.value);
 }
-
-onMounted(classifyTables);
-onUpdated(classifyTables);
+onMounted(syncTables);
+onUpdated(syncTables);
+onBeforeUnmount(tables.dispose);
 watch(
   [conversationFontSize, conversationFontFamily],
   () => {
@@ -164,11 +160,6 @@ watch(
   },
   { flush: 'post' }
 );
-watch(() => props.content, classifyTables);
-onBeforeUnmount(() => {
-  stopTableObserver?.();
-  stopTableObserver = null;
-});
 </script>
 
 <style scoped>
@@ -199,7 +190,7 @@ onBeforeUnmount(() => {
   margin-bottom: 0;
 }
 
-/* 分块容器只作 v-html 载体，不产生任何布局盒，
+/* 分块容器只作 HTML 载体，不产生任何布局盒，
    保证分块不改变原有排版（内外边距/相邻选择器表现与单 v-html 一致） */
 .md-html-chunk {
   display: contents;

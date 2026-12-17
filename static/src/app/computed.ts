@@ -146,7 +146,7 @@ export const computed = {
     const effort = String(this.reasoningEffort || 'default')
       .trim()
       .toLowerCase();
-    return mode ? `${effort} · ${mode}` : effort;
+    return mode ? `${effort} ${mode}` : effort;
   },
   currentModelLabel() {
     const modelStore = useModelStore();

@@ -7,6 +7,7 @@ import type { ProviderCatalogEntry } from '@/stores/providers';
 import { useUiStore } from '@/stores/ui';
 import ProviderIcon from './providers/ProviderIcon.vue';
 import UiIconButton from '@/components/ui/UiIconButton.vue';
+import UiDialog from '@/components/ui/UiDialog.vue';
 import UiMenu from '@/components/ui/UiMenu.vue';
 import type { UiMenuItem } from '@/components/ui/UiMenu.vue';
 import ConnectDialog from './providers/ConnectDialog.vue';
@@ -30,6 +31,7 @@ const uiStore = useUiStore();
 const connectTarget = ref<ProviderCatalogEntry | null>(null);
 const codexTarget = ref<ProviderCatalogEntry | null>(null);
 const customDialogOpen = ref(false);
+const details = ref<ProviderCatalogEntry | null>(null);
 
 // ── protocol_note 提示标记（hover/点击显示说明，自定义 tooltip） ──
 const noteOpenFor = ref<string>('');
@@ -146,7 +148,7 @@ const connectedDesc = (entry: ProviderCatalogEntry): string => {
   else if (typeof entry.models_count === 'number')
     status = t('settings.providerModelsCount', { count: entry.models_count });
   else status = t('settings.providerConnected');
-  return entry.base_url ? `${status} · ${entry.base_url}` : status;
+  return status;
 };
 
 // ── 已连接提供商的「⋯」操作菜单（刷新模型 / 断开）：每行右侧只保留一个按钮 ──
@@ -174,6 +176,9 @@ const menuItems = computed<UiMenuItem[]>(() => {
   const busy = !!busyOf.value[entry.id];
   const missing = isCredentialMissing(entry);
   return [
+    ...(entry.base_url
+      ? [{ value: 'details', label: t('settings.providerDetails'), icon: 'info' }]
+      : []),
     {
       value: 'refresh',
       label: t('settings.providerRefresh'),
@@ -200,7 +205,8 @@ const menuItems = computed<UiMenuItem[]>(() => {
 const onMenuSelect = (value: string) => {
   const entry = menuEntry.value;
   if (!entry) return;
-  if (value === 'refresh') void refresh(entry);
+  if (value === 'details') details.value = entry;
+  else if (value === 'refresh') void refresh(entry);
   else if (value === 'reconnect') codexTarget.value = entry;
   else if (value === 'disconnect') void disconnect(entry);
 };
@@ -363,6 +369,12 @@ onMounted(() => {
     />
 
     <!-- 弹窗 -->
+    <UiDialog :open="!!details" :title="details?.name || ''" @close="details = null">
+      <div class="ui-dialog-field">
+        <span class="ui-dialog-label">{{ $t('settings.fieldBaseUrl') }}</span>
+        <pre class="ui-dialog-code">{{ details?.base_url }}</pre>
+      </div>
+    </UiDialog>
     <ConnectDialog v-if="connectTarget" :entry="connectTarget" @close="connectTarget = null" />
     <CodexConnectDialog v-if="codexTarget" :entry="codexTarget" @close="codexTarget = null" />
     <CustomProviderDialog v-if="customDialogOpen" @close="customDialogOpen = false" />

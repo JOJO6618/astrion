@@ -41,9 +41,8 @@ onMounted(load);
             >{{ $t('storageStats.totalUsed')
             }}<template v-if="data?.available"> {{ totalText }}</template></span
           >
-          <span class="stg-row-desc">{{
-            data?.root ? `${data.root} · ${scannedText}` : scannedText
-          }}</span>
+          <span v-if="data?.root" class="stg-row-desc">{{ data.root }}</span>
+          <span class="stg-row-desc">{{ scannedText }}</span>
         </span>
         <button type="button" class="stg-secondary-button" :disabled="busy" @click="load">
           {{ busy ? $t('storageStats.scanning') : $t('storageStats.refresh') }}

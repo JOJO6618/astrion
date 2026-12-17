@@ -231,6 +231,7 @@ export default {
   localBadge: '本地',
   providerConnected: '已连接',
   providerModelsCount: '{count} 个模型可用',
+  providerDetails: '查看详情',
   providerRefresh: '刷新模型',
   providerReconnect: '重新连接',
   providerDisconnect: '断开',

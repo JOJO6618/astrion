@@ -215,7 +215,7 @@ export default {
   tabStripPageSettings: '设置',
   tabStripPageWorkflows: '工作流',
   tabStripPageGit: 'Git',
-  tabStripPageGitWorkspace: 'Git · {workspace}',
+  tabStripPageGitWorkspace: 'Git / {workspace}',
   tabStripPageSchedules: '定时任务',
   tabStripSettingsHint: '设置',
   tabStripSyncFailed: '同步失败，重试',

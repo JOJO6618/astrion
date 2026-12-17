@@ -19,10 +19,10 @@ export default {
   // —— Modify details / modify summary ——
   modifyRecord: 'Modification record',
   entryTitle: 'Modification {n}',
-  modifyTotal: '· {n} total',
-  modifyCompleted: '· {n} completed',
-  modifyDone: '· {n} done',
-  modifyRemaining: '· {n} remaining',
+  modifyTotal: '{n} total',
+  modifyCompleted: '{n} completed',
+  modifyDone: '{n} done',
+  modifyRemaining: '{n} remaining',
   modifyProcessed: 'Processed {path}',
   modifyWarning: 'No closing marker detected; handled automatically.',
 

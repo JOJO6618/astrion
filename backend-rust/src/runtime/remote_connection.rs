@@ -91,7 +91,7 @@ impl Runtime {
             .map_err(|e| e.to_string())?;
         let consent = if let Some(id) = &candidate.pending {
             let request=ToolRequest{tool_call_id:call_id.into(),tool_name:CONNECT.into(),arguments:fields.clone(),
-                preview:json!({"summary":format!("{} · {}",candidate.target.device_name,candidate.target.name),"request":id}).as_object().unwrap().clone(),approval_type:ApprovalType::RemoteWorkspace,browser_site:None};
+                preview:json!({"summary":format!("{} / {}",candidate.target.device_name,candidate.target.name),"request":id}).as_object().unwrap().clone(),approval_type:ApprovalType::RemoteWorkspace,browser_site:None};
             let item = {
                 let mut store = self.store().map_err(|e| e.message)?;
                 let (scope, _) = task_scope(&store, task_id)?;
@@ -197,14 +197,14 @@ impl Runtime {
                     (
                         "remote_workspace_revoked",
                         format!(
-                            "远程工作区 {name} · {label} 的连接许可已撤销。该绑定的项目操作已停用，请明确切换目标。"
+                            "远程工作区 {name} / {label} 的连接许可已撤销。该绑定的项目操作已停用，请明确切换目标。"
                         ),
                     )
                 } else {
                     (
                         "remote_workspace_disconnect",
                         format!(
-                            "用户已断开远程工作区 {name} · {label}。后续项目操作使用当前对话的本地工作区。"
+                            "用户已断开远程工作区 {name} / {label}。后续项目操作使用当前对话的本地工作区。"
                         ),
                     )
                 };
@@ -292,7 +292,7 @@ impl Runtime {
         };
         data["remote"] = json!({"id":binding.id,"device":binding.target.device_name,"workspace":binding.target.name});
         data["project_name"] = json!(format!(
-            "{} · {}",
+            "{} / {}",
             binding.target.device_name, binding.target.name
         ));
         Ok(Some(data))

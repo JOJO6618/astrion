@@ -6,7 +6,7 @@
   >
     <div class="permission-switcher__group-title">{{ $t('input.remoteEnvironment') }}</div>
     <template v-if="binding">
-      <div class="remote-environment__target">{{ binding.device }} · {{ binding.workspace }}</div>
+      <div class="remote-environment__target">{{ binding.device }} / {{ binding.workspace }}</div>
       <div
         v-for="group in groups"
         :key="group.field"

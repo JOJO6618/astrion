@@ -19,10 +19,10 @@ export default {
   // —— 修改详情 / 修改摘要（ModifyDetailsAction / ModifySummaryAction） ——
   modifyRecord: '修改记录',
   entryTitle: '修改 {n}',
-  modifyTotal: '· 共 {n} 处',
-  modifyCompleted: '· 已完成 {n} 处',
-  modifyDone: '· 完成 {n} 处',
-  modifyRemaining: '· 未完成 {n} 处',
+  modifyTotal: '共 {n} 处',
+  modifyCompleted: '已完成 {n} 处',
+  modifyDone: '完成 {n} 处',
+  modifyRemaining: '未完成 {n} 处',
   modifyProcessed: '已处理 {path}',
   modifyWarning: '未检测到结束标记，系统已自动处理。',
 

@@ -108,6 +108,11 @@ const displayModelId = (model: ModelOption): string => {
 };
 
 // ── 分组 ──
+function customModelSubtitle(entry: CustomModelEntry) {
+  const host = urlHost(entry.url);
+  return host && entry.model_id ? `${entry.model_id} (${host})` : entry.model_id || host;
+}
+
 const groups = computed<ModelGroup[]>(() => {
   const out: ModelGroup[] = [];
   const providerGroups = new Map<string, ModelGroup>();
@@ -144,7 +149,7 @@ const groups = computed<ModelGroup[]>(() => {
     const rows: ModelRow[] = customModels.value.map((entry) => ({
       key: entry.model_name,
       name: entry.display_name || entry.model_name,
-      sub: [entry.model_id, urlHost(entry.url)].filter(Boolean).join(' · '),
+      sub: customModelSubtitle(entry),
       caps: customCaps(entry),
       custom: entry
     }));
@@ -180,9 +185,9 @@ const toggleVisibility = (key: string) => {
   personalization.setHiddenModels([...current]);
 };
 
-// 模型名下方的标签信息（思考 · 图片 · 上下文长度）；没有能力标签时退回原副标题
+// 模型名下方的标签信息（思考、图片、上下文长度）；没有能力标签时退回原副标题
 const rowTags = (row: { caps: string[]; sub: string }): string =>
-  row.caps.length ? row.caps.join(' · ') : row.sub;
+  row.caps.length ? row.caps.join('\u2002') : row.sub;
 
 // ── 分组折叠 ──
 const isCollapsed = (id: string): boolean => collapsedGroups.value.includes(id);

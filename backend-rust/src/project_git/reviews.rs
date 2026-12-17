@@ -131,7 +131,7 @@ pub(super) fn launch(
         .unwrap_or_default()
         .to_string_lossy();
     let title: String = format!(
-        "Review · {name} · {} · {}",
+        "Review {name} ({}) {}",
         &compare.head_sha[..8],
         compare.review_label()
     )

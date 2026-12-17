@@ -32,11 +32,9 @@
           </div>
           <div class="wf-row__meta">
             <span>{{ $t('workflow.nodeCountLabel', { n: wf.nodeCount }) }}</span>
-            <span class="wf-row__meta-sep">·</span>
             <span>{{
               wf.source === 'builtin' ? $t('workflow.badgeBuiltin') : $t('workflow.badgeUser')
             }}</span>
-            <span class="wf-row__meta-sep">·</span>
             <span>{{ wf.updatedAt }}</span>
           </div>
           <div class="wf-row__actions" @click.stop>
@@ -254,10 +252,6 @@ function onConfirmDelete(name: string) {
     font-size: 12px;
     color: var(--text-tertiary);
     flex-shrink: 0;
-  }
-
-  &__meta-sep {
-    color: var(--text-muted);
   }
 
   &__actions {

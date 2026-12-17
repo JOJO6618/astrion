@@ -76,7 +76,7 @@ const statusLine = computed(() => {
     );
   }
   if (expiresText.value) parts.push(expiresText.value);
-  return parts.join(' · ');
+  return parts.join(' ');
 });
 
 const modelsLine = computed(() => {
@@ -91,8 +91,7 @@ const modelsLine = computed(() => {
         : source === 'stale'
           ? 'personalization.codexSourceStale'
           : 'personalization.codexSourceEmpty';
-  const fetched = info.fetched_at ? String(info.fetched_at).slice(0, 16).replace('T', ' ') : '-';
-  return `${t(sourceKey)} · ${t('personalization.codexModelsTotal', { count })} · ${fetched}`;
+  return `${t(sourceKey)} ${t('personalization.codexModelsTotal', { count })}`;
 });
 
 const fetchAccounts = async () => {
@@ -470,6 +469,9 @@ onMounted(async () => {
               {{ $t('personalization.codexModelsRowTitle') }}
             </span>
             <span class="stg-row-desc">{{ modelsLine }}</span>
+            <span v-if="modelsInfo.fetched_at" class="stg-row-desc">{{
+              String(modelsInfo.fetched_at).slice(0, 16).replace('T', ' ')
+            }}</span>
           </span>
         </div>
       </div>
@@ -507,7 +509,7 @@ onMounted(async () => {
               <div class="codex-usage-window__head">
                 <span>{{ w.label }}</span>
                 <span
-                  >{{ w.percent }}% ·
+                  >{{ w.percent }}%
                   {{ $t('personalization.codexUsageResetIn', { time: w.resetText }) }}</span
                 >
               </div>
@@ -557,7 +559,7 @@ onMounted(async () => {
                     })
                   }}
                   <template v-if="c.redeemed_at">
-                    ·
+                    {{ ' ' }}
                     {{
                       $t('personalization.codexResetRedeemedAt', {
                         time: formatCreditDate(c.redeemed_at)
@@ -565,7 +567,7 @@ onMounted(async () => {
                     }}
                   </template>
                   <template v-else>
-                    ·
+                    {{ ' ' }}
                     {{
                       $t('personalization.codexResetExpiresAt', {
                         time: formatCreditDate(c.expires_at)

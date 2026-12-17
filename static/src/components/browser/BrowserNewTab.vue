@@ -23,7 +23,7 @@
       >
         <button
           class="nb-shortcut-open"
-          :aria-label="`${tile.title} · ${tile.url}`"
+          :aria-label="`${tile.title}, ${tile.url}`"
           @click="store.navigate(tile.url)"
         >
           <span class="nb-shortcut-icon"

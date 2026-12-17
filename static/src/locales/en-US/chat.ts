@@ -54,8 +54,8 @@ export default {
   appendFailed: 'Failed to write to {path}; content captured for later fixes.',
   appendWarning: 'No closing marker detected. Continue adding content as prompted.',
   appendWarningFollow: 'No closing marker detected. Continue adding content as prompted.',
-  linesCount: '· {n} lines',
-  bytesCount: '· {n} bytes',
+  linesCount: '{n} lines',
+  bytesCount: '{n} bytes',
 
   // —— System message / quick nav ——
   systemMessage: 'System message (role: {role})',

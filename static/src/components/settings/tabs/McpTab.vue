@@ -204,7 +204,7 @@ async function selectAction(action: string) {
           <span class="stg-row-copy">
             <span class="stg-row-title">{{ server.name }}</span>
             <span class="stg-row-desc">
-              {{ $t(server.transport === 'stdio' ? 'settings.mcp.stdio' : 'settings.mcp.http') }} ·
+              {{ $t(server.transport === 'stdio' ? 'settings.mcp.stdio' : 'settings.mcp.http') }}
               {{
                 !server.enabled
                   ? $t('settings.mcp.globallyDisabled')

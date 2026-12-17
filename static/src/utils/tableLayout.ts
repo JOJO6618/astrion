@@ -62,26 +62,42 @@ export function classifyMarkdownTables(root: ParentNode): void {
   root.querySelectorAll<HTMLElement>(TABLE_SCROLLER_SELECTOR).forEach(classifyOne);
 }
 
-/**
- * 监听 root 下所有表格滚动容器的宽度变化（窗口缩放 / 侧栏开合），宽度变化时自动重判。
- * 返回停止函数。仅宽度变化触发，折行引起的高度变化不会重复测量。
- */
-export function observeMarkdownTables(root: ParentNode): () => void {
-  if (typeof ResizeObserver === 'undefined') return () => {};
-  const scrollers = Array.from(root.querySelectorAll<HTMLElement>(TABLE_SCROLLER_SELECTOR));
-  if (!scrollers.length) return () => {};
-  const lastWidths = new WeakMap<HTMLElement, number>();
-  const observer = new ResizeObserver((entries) => {
-    for (const entry of entries) {
-      const el = entry.target as HTMLElement;
-      const width = entry.contentRect.width;
-      const last = lastWidths.get(el);
-      if (last === undefined || Math.abs(width - last) > 1) {
-        lastWidths.set(el, width);
-        classifyOne(el);
-      }
+/** Keep observers attached to completed tables. A new tail must not force
+ * the existing cells back into measurement mode or reset horizontal scroll. */
+export function createTableObserver() {
+  const observed = new Map<HTMLElement, { width: number; table: Element | null }>();
+  let observer: ResizeObserver | undefined;
+  function sync(root: ParentNode) {
+    const current = new Set(root.querySelectorAll<HTMLElement>(TABLE_SCROLLER_SELECTOR));
+    for (const el of observed.keys()) {
+      if (current.has(el)) continue;
+      observer?.unobserve(el);
+      observed.delete(el);
     }
-  });
-  scrollers.forEach((el) => observer.observe(el));
-  return () => observer.disconnect();
+    if (current.size && !observer && typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const el = entry.target as HTMLElement;
+          const last = observed.get(el);
+          if (!last || Math.abs(el.clientWidth - last.width) <= 1) continue;
+          last.width = el.clientWidth;
+          classifyOne(el);
+        }
+      });
+    }
+    for (const el of current) {
+      const table = el.querySelector('table');
+      if (observed.get(el)?.table === table) continue;
+      observed.set(el, { width: el.clientWidth, table });
+      classifyOne(el);
+      observer?.observe(el);
+    }
+  }
+  return {
+    sync,
+    dispose() {
+      observer?.disconnect();
+      observed.clear();
+    }
+  };
 }

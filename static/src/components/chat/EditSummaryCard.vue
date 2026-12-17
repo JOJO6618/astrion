@@ -315,7 +315,9 @@ function lineNumber(line: any): string {
         @mouseleave="onRowMouseLeave"
         @click.stop="onRowClick(fileKey(file), $event)"
       >
-        <span v-if="file.remote_source" class="es-source">{{ file.remote_source.device }} · {{ file.remote_source.workspace }}</span>
+        <span v-if="file.remote_source" class="es-source"
+          >{{ file.remote_source.device }} / {{ file.remote_source.workspace }}</span
+        >
         <UiFileName class="edit-summary-card__path" :name="file.path" />
         <span class="edit-summary-card__delta">
           <span class="edit-summary-plus">+{{ file.added || 0 }}</span>

@@ -98,7 +98,11 @@
                   }"
                   @click.stop="toggleProjectGitMenu('project')"
                 >
-                  <span class="floating-project-status__label">{{ remoteTarget ? `${remoteTarget.device} · ${remoteTarget.workspace}` : projectGitSummaryForRender?.projectName }}</span>
+                  <span class="floating-project-status__label">{{
+                    remoteTarget
+                      ? `${remoteTarget.device} / ${remoteTarget.workspace}`
+                      : projectGitSummaryForRender?.projectName
+                  }}</span>
                 </button>
                 <transition name="composer-pop-down">
                   <div
@@ -1078,6 +1082,7 @@ type SlashMenuMode =
   | 'work-mode'
   | 'workspace';
 type SlashMenuItem = {
+  current?: boolean;
   id: string;
   label: string;
   description: string;
@@ -1955,11 +1960,8 @@ const permissionSlashMenuItems = computed<SlashMenuItem[]>(() => {
   return options.map((opt) => ({
     id: `perm:${opt.value}`,
     label: t(opt.labelKey),
-    description: lockedByPlan
-      ? t('input.permissionLockedReadonlyDesc')
-      : opt.value === current
-        ? t('input.optionWithCurrent', { desc: t(opt.descriptionKey) })
-        : t(opt.descriptionKey),
+    description: lockedByPlan ? t('input.permissionLockedReadonlyDesc') : t(opt.descriptionKey),
+    current: opt.value === current,
     disabled: lockedByPlan,
     action: () => emit('change-permission-mode', opt.value)
   }));
@@ -1973,11 +1975,8 @@ const executionSlashMenuItems = computed<SlashMenuItem[]>(() => {
   return options.map((opt) => ({
     id: `exec:${opt.value}`,
     label: t(opt.labelKey),
-    description: lockedByPlan
-      ? t('input.executionLockedSandboxDesc')
-      : opt.value === current
-        ? t('input.optionWithCurrent', { desc: t(opt.descriptionKey) })
-        : t(opt.descriptionKey),
+    description: lockedByPlan ? t('input.executionLockedSandboxDesc') : t(opt.descriptionKey),
+    current: opt.value === current,
     disabled: lockedByPlan,
     action: () => emit('change-execution-mode', opt.value)
   }));
@@ -1990,10 +1989,8 @@ const modelSlashMenuItems = computed<SlashMenuItem[]>(() => {
   return list.map((model) => ({
     id: `model:${model.key}`,
     label: model.label,
-    description:
-      model.key === current
-        ? t('input.optionWithCurrent', { desc: model.description || '' })
-        : model.description || '',
+    current: model.key === current,
+    description: model.description || '',
     disabled: !!model.disabled,
     action: () => emit('select-model', model.key)
   }));
@@ -2021,10 +2018,8 @@ const networkSlashMenuItems = computed<SlashMenuItem[]>(() => {
   return options.map((opt) => ({
     id: `network:${opt.value}`,
     label: t(opt.labelKey),
-    description:
-      opt.value === current
-        ? t('input.optionWithCurrent', { desc: t(opt.descriptionKey) })
-        : t(opt.descriptionKey),
+    current: opt.value === current,
+    description: t(opt.descriptionKey),
     action: () => emit('change-network-permission', opt.value)
   }));
 });
@@ -2036,10 +2031,8 @@ const workModeSlashMenuItems = computed<SlashMenuItem[]>(() => {
   return options.map((opt) => ({
     id: `workmode:${opt.value}`,
     label: t(opt.labelKey),
-    description:
-      opt.value === current
-        ? t('input.optionWithCurrent', { desc: t(opt.descriptionKey) })
-        : t(opt.descriptionKey),
+    current: opt.value === current,
+    description: t(opt.descriptionKey),
     action: () => emit('change-work-mode', opt.value)
   }));
 });
@@ -2052,10 +2045,8 @@ const workspaceSlashMenuItems = computed<SlashMenuItem[]>(() => {
   return list.map((ws) => ({
     id: `workspace:${ws.workspace_id}`,
     label: ws.label,
-    description:
-      ws.workspace_id === current
-        ? t('input.optionWithCurrent', { desc: ws.path || '' })
-        : ws.path || '',
+    current: ws.workspace_id === current,
+    description: ws.path || '',
     disabled: switching || ws.workspace_id === current,
     action: () => emit('switch-host-workspace', ws.workspace_id)
   }));

@@ -214,7 +214,7 @@ function accessibleTabTitle(tab: ConversationTab): string {
   if (tab.awaitingHumanApproval) states.push(t('appUi.tabStripAwaitingApproval'));
   if (tab.awaitingUserAnswer) states.push(t('appUi.tabStripAwaitingAnswer'));
   if (!states.length && tab.error) states.push(t('appUi.tabStripLoadFailed'));
-  return [titleOf(tab), ...states].join(' · ');
+  return [titleOf(tab), ...states].join(', ');
 }
 function retrySync() {
   tabsStore.commandError = '';
