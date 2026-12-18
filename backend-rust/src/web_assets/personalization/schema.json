@@ -83,6 +83,7 @@
     "agents_skills_scan_enabled": true,
     "default_hide_workspace": false,
     "hide_quick_dock": false,
+    "auto_open_terminal_panel": true,
     "quick_dock_auto_expand": true,
     "preview_auto_open": false,
     "browser_tools_default": false,
