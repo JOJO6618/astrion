@@ -30,6 +30,9 @@
   --mac-close-border: #e0443e;
   /* 媒体上的文字可读性阴影（主题无关，需固定强暗影压住任意底图） */
   --text-shadow-legible: rgba(0, 0, 0, 0.8);
+  /* 电脑操作指针轮廓（主题无关，在任意应用图像上统一指针轮廓） */
+  --cu-pointer-fill: #41474c;
+  --cu-pointer-edge: #fafbfc;
   /* 彩蛋装饰色（主题无关，固定festive色） */
   --decorative-gold: #ffd700;
   --decorative-pink: #ff69b4;

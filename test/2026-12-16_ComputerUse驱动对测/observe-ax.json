@@ -1,0 +1,398 @@
+{
+  "macOS": "15.6.1",
+  "arch": "arm64",
+  "time": "2026-12-16 21:34:44 +0800",
+  "drivers": {
+    "cua": {
+      "version": {
+        "name": "cua-driver",
+        "version": "0.76.3"
+      },
+      "handshake_ms": 30.14,
+      "tool_count": 63,
+      "permissions": [
+        "✅ Accessibility: granted.",
+        "✅ Screen Recording: granted."
+      ],
+      "found_target": true,
+      "tree": {
+        "calls": [
+          {
+            "ms": 29.16,
+            "error": false,
+            "degraded": false,
+            "elements": 7,
+            "valid": true
+          },
+          {
+            "ms": 20.79,
+            "error": false,
+            "degraded": false,
+            "elements": 7,
+            "valid": true
+          },
+          {
+            "ms": 6.61,
+            "error": false,
+            "degraded": false,
+            "elements": 7,
+            "valid": true
+          },
+          {
+            "ms": 24.53,
+            "error": false,
+            "degraded": false,
+            "elements": 7,
+            "valid": true
+          },
+          {
+            "ms": 22.94,
+            "error": false,
+            "degraded": false,
+            "elements": 7,
+            "valid": true
+          },
+          {
+            "ms": 16.4,
+            "error": false,
+            "degraded": false,
+            "elements": 7,
+            "valid": true
+          },
+          {
+            "ms": 14.62,
+            "error": false,
+            "degraded": false,
+            "elements": 7,
+            "valid": true
+          }
+        ],
+        "valid": 7,
+        "warm_success": {
+          "median_ms": 18.59,
+          "ms": [
+            20.79,
+            6.61,
+            24.53,
+            22.94,
+            16.4,
+            14.62
+          ]
+        }
+      },
+      "screen": {
+        "calls": [
+          {
+            "ms": 243.2,
+            "error": false,
+            "degraded": false,
+            "width": 720,
+            "height": 436,
+            "patch": "blue",
+            "valid": true
+          },
+          {
+            "ms": 85.22,
+            "error": false,
+            "degraded": false,
+            "patch": "red",
+            "height": 436,
+            "width": 720,
+            "valid": true
+          },
+          {
+            "ms": 81.09,
+            "error": false,
+            "degraded": false,
+            "height": 436,
+            "patch": "blue",
+            "width": 720,
+            "valid": true
+          },
+          {
+            "ms": 96.84,
+            "error": false,
+            "degraded": false,
+            "width": 720,
+            "height": 436,
+            "patch": "red",
+            "valid": true
+          },
+          {
+            "ms": 85.92,
+            "error": false,
+            "degraded": false,
+            "height": 436,
+            "patch": "blue",
+            "width": 720,
+            "valid": true
+          },
+          {
+            "ms": 87.75,
+            "error": false,
+            "degraded": false,
+            "width": 720,
+            "height": 436,
+            "patch": "red",
+            "valid": true
+          },
+          {
+            "ms": 99.57,
+            "error": false,
+            "degraded": false,
+            "patch": "blue",
+            "height": 436,
+            "width": 720,
+            "valid": true
+          }
+        ],
+        "valid": 7,
+        "warm_success": {
+          "median_ms": 86.84,
+          "ms": [
+            85.22,
+            81.09,
+            96.84,
+            85.92,
+            87.75,
+            99.57
+          ]
+        }
+      },
+      "target_after": {
+        "button": "Increment",
+        "keyEvents": 0,
+        "key": false,
+        "active": false,
+        "frontUnchanged": true,
+        "activations": 0,
+        "window": 872,
+        "empty": true,
+        "pid": 68004,
+        "visible": true,
+        "enabled": true,
+        "textMatches": false,
+        "checked": false,
+        "count": 6
+      }
+    },
+    "ocu": {
+      "version": {
+        "version": "1.1.7",
+        "name": "open-computer-use"
+      },
+      "handshake_ms": 16.2,
+      "tool_count": 12,
+      "permissions": {
+        "accessibilityTrusted": true,
+        "allGranted": true,
+        "missingPermissions": [],
+        "platform": "macos",
+        "screenCaptureGranted": true
+      },
+      "found_target": true,
+      "tree": {
+        "calls": [
+          {
+            "ms": 91.34,
+            "error": false,
+            "degraded": false,
+            "elements": null,
+            "valid": true
+          },
+          {
+            "ms": 69.72,
+            "error": false,
+            "degraded": false,
+            "elements": null,
+            "valid": true
+          },
+          {
+            "ms": 29.11,
+            "error": false,
+            "degraded": false,
+            "elements": null,
+            "valid": true
+          },
+          {
+            "ms": 29.03,
+            "error": false,
+            "degraded": false,
+            "elements": null,
+            "valid": true
+          },
+          {
+            "ms": 39.71,
+            "error": false,
+            "degraded": false,
+            "elements": null,
+            "valid": true
+          },
+          {
+            "ms": 52.81,
+            "error": false,
+            "degraded": false,
+            "elements": null,
+            "valid": true
+          },
+          {
+            "ms": 35.84,
+            "error": false,
+            "degraded": false,
+            "elements": null,
+            "valid": true
+          }
+        ],
+        "valid": 7,
+        "warm_success": {
+          "median_ms": 37.78,
+          "ms": [
+            69.72,
+            29.11,
+            29.03,
+            39.71,
+            52.81,
+            35.84
+          ]
+        }
+      },
+      "screen": {
+        "calls": [
+          {
+            "ms": 91.73,
+            "error": false,
+            "degraded": false,
+            "patch": "blue",
+            "width": 720,
+            "height": 436,
+            "valid": true
+          },
+          {
+            "ms": 50.41,
+            "error": false,
+            "degraded": false,
+            "patch": "red",
+            "width": 720,
+            "height": 436,
+            "valid": true
+          },
+          {
+            "ms": 51.91,
+            "error": false,
+            "degraded": false,
+            "width": 720,
+            "patch": "blue",
+            "height": 436,
+            "valid": true
+          },
+          {
+            "ms": 45.93,
+            "error": false,
+            "degraded": false,
+            "height": 436,
+            "width": 720,
+            "patch": "red",
+            "valid": true
+          },
+          {
+            "ms": 42.53,
+            "error": false,
+            "degraded": false,
+            "patch": "blue",
+            "width": 720,
+            "height": 436,
+            "valid": true
+          },
+          {
+            "ms": 49.74,
+            "error": false,
+            "degraded": false,
+            "patch": "red",
+            "width": 720,
+            "height": 436,
+            "valid": true
+          },
+          {
+            "ms": 56.05,
+            "error": false,
+            "degraded": false,
+            "height": 436,
+            "patch": "blue",
+            "width": 720,
+            "valid": true
+          }
+        ],
+        "valid": 7,
+        "warm_success": {
+          "median_ms": 50.08,
+          "ms": [
+            50.41,
+            51.91,
+            45.93,
+            42.53,
+            49.74,
+            56.05
+          ]
+        }
+      },
+      "target_after": {
+        "keyEvents": 0,
+        "frontUnchanged": true,
+        "count": 6,
+        "pid": 68004,
+        "enabled": true,
+        "checked": false,
+        "visible": true,
+        "activations": 0,
+        "empty": true,
+        "button": "Increment",
+        "textMatches": false,
+        "window": 872,
+        "key": false,
+        "active": false
+      }
+    }
+  },
+  "stream": [
+    {
+      "fps_limit": 15,
+      "first_frame_ms": 265.3,
+      "changes": 12,
+      "median_ms": 40.12,
+      "ms": [
+        28.77,
+        43.43,
+        38.02,
+        40.31,
+        39.53,
+        39.22,
+        39.92,
+        42.33,
+        41.26,
+        43.29,
+        37.73,
+        41.24
+      ]
+    },
+    {
+      "fps_limit": 30,
+      "first_frame_ms": 268.95,
+      "changes": 12,
+      "median_ms": 41.38,
+      "ms": [
+        33.56,
+        43.49,
+        39.81,
+        42.37,
+        39.16,
+        42.89,
+        14.33,
+        40.75,
+        39.56,
+        42.91,
+        42.0,
+        48.03
+      ]
+    }
+  ]
+}

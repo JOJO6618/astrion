@@ -13,6 +13,7 @@ const app = new EventEmitter();
 const calls = [];
 Object.assign(app, {
   requestSingleInstanceLock: () => true,
+  setName: name => calls.push(['name', name]),
   whenReady: () => ready.promise,
   setActivationPolicy: policy => calls.push(['activation', policy]),
   quit() {}, exit() {}, getPath: () => '/test', setPath() {}
@@ -22,12 +23,15 @@ const mocks = {
   electron: 'export const app = globalThis.__desktopStartup.app; export const protocol = {registerSchemesAsPrivileged() {}};',
   './lifecycle.js': 'export const startBackendAndCreateWindow = async () => { globalThis.__desktopStartup.calls.push(["backend-start"]); await globalThis.__desktopStartup.backend.promise; }; export const shutdownBackend = () => {};',
   './menu.js': 'export const installAppMenu = () => {};',
+  './notification-permissions.js': 'export const setWindowsNotificationIdentity = () => {};',
+  './update-policy-window.js': 'export const focusUpdatePolicyWindow = () => false; export const updatePolicyTransitioning = () => false;',
+  './rust-backend.js': 'export const resolveDesktopBackend = () => ({ experimental: false });',
   './window.js': 'export const focusMainWindow = () => globalThis.__desktopStartup.calls.push(["focus-intent"]);',
   './quick/controller.js': 'export const quickEnabled = () => true; export const showQuickEntry = () => {}; export const startQuickEntry = async () => {};'
 };
 const bundled = await build({ entryPoints: ['desktop-electron/src/main.js'], bundle: true, write: false, format: 'esm', platform: 'node',
   plugins: [{ name: 'isolated-startup', setup(builder) {
-    builder.onResolve({ filter: /^electron$|^\.\/(lifecycle|menu|window)\.js$|^\.\/quick\/controller\.js$/ }, args => ({ path: args.path, namespace: 'mock' }));
+    builder.onResolve({ filter: /.*/ }, args => Object.hasOwn(mocks, args.path) ? { path: args.path, namespace: 'mock' } : undefined);
     builder.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents: mocks[args.path] }));
   } }]
 });
@@ -54,6 +58,7 @@ test('a second launch requests the main window while the backend is starting', (
 });
 
 test('normal macOS startup keeps a regular application identity', () => {
+  assert.deepEqual(calls.filter(item => item[0] === 'name'), [['name', 'Astrion']]);
   if (process.platform === 'darwin') assert.ok(calls.some(item => item[0] === 'activation' && item[1] === 'regular'));
   backend.resolve();
 });

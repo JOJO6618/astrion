@@ -52,15 +52,25 @@ pub(super) fn freeze(
     runtime: &Runtime, store: &Store, workspace_id: &str, document: &mut Value,
     model: &ModelConfig, tools: ToolContext<'_>,
 ) -> Result<(), RuntimeError> {
-    let created_at = document["created_at"].as_str().unwrap_or_default().to_owned();
+    let created = document["created_at"].clone();
+    let created_at = created.as_str().unwrap_or_default().to_owned();
     let conversation_id = document["id"].as_str().unwrap_or_default().to_owned();
     let metadata = document["metadata"].as_object_mut()
         .ok_or_else(|| RuntimeError::bad_request("Invalid conversation metadata"))?;
     let prefix = model.subscription.as_ref().map_or("", |request| request.instructions.as_str());
     freeze_metadata(metadata, prefix, |metadata| {
-        if metadata.get("asta")==Some(&Value::Bool(true)) {
+        let asta = metadata.get("asta") == Some(&Value::Bool(true));
+        let computer = if tools.workflow && (tools.approval.is_some() || asta) {
+            super::computer_use::state::initial(runtime, store, workspace_id, &conversation_id, &created, metadata)
+        } else { None };
+        if asta {
             let service=runtime.asta_service().ok_or_else(||RuntimeError::storage("Asta service is unavailable"))?;
-            return super::asta::prompt::build(&service,metadata,model,&created_at);
+            let mut prompt = super::asta::prompt::build(&service,metadata,model,&created_at)?;
+            if let Some(state) = computer {
+                prompt.push_str("\n\n");
+                prompt.push_str(&state);
+            }
+            return Ok(prompt);
         }
         let root = &store.workspaces[workspace_id];
         let knowledge = Knowledge::open(root, &store.data_dir).map_err(RuntimeError::storage)?;
@@ -111,9 +121,14 @@ pub(super) fn freeze(
             || std::env::var_os("ASTRION_DESKTOP_VERSION").is_some_and(|version| !version.is_empty());
         let browser_tools = (store.native_browser.is_some() && can_write)
             .then(|| settings["browser_tools_enabled"] == true);
+        let mut features = feature_prompt(desktop, browser_tools);
+        if let Some(state) = computer {
+            features.push_str("\n\n");
+            features.push_str(&state);
+        }
         let input = Inputs {
             root, project_name, created_at: &created_at, knowledge: &knowledge, preferences: &preferences, model,
-            modes, recent, features: feature_prompt(desktop, browser_tools), catalog, disabled, history_dir,
+            modes, recent, features, catalog, disabled, history_dir,
         };
         build(metadata, input)
     })

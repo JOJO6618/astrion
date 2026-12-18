@@ -8,13 +8,15 @@
       <ComposerApprovalDock
         v-if="!chatMode"
         :visible="approvalDockVisible"
-        :collapsed="!!approvalPanelCollapsed"
+        :collapsed="dockCollapsed"
+        :application="application"
         :approvals="toolApprovals || []"
         :deciding-approval-ids="decidingApprovalIds"
         :review-records="approvalReviewRecords"
         @layout-change="emitComposerHeight"
         @transitioning="approvalPanelTransitioning = $event"
-        @collapse="$emit('collapse-tool-approval')"
+        @collapse="application ? appPermission.collapse() : $emit('collapse-tool-approval')"
+        @decide-application="appPermission.decide"
         @approve="(id, remember) => $emit('approve-tool-approval', id, remember)"
         @reject="$emit('reject-tool-approval', $event)"
       />
@@ -231,7 +233,7 @@
                 type="button"
                 class="floating-project-status__notice floating-project-status__notice--button"
                 :aria-label="$t('shell.restoreApprovalPanel')"
-                @click.stop="$emit('restore-tool-approval')"
+                @click.stop="application ? appPermission.restore() : $emit('restore-tool-approval')"
               >
                 <span class="floating-project-status__label">{{
                   $t('shell.pendingApproval')
@@ -495,7 +497,7 @@
         @realtime-terminal="$emit('realtime-terminal')"
         @toggle-token-panel="(val) => $emit('toggle-token-panel', val)"
         @compress-conversation="$emit('compress-conversation')"
-        @toggle-approval-panel="$emit('toggle-approval-panel')"
+        @toggle-approval-panel="toggleApprovalPanel"
         @open-review="$emit('open-review')"
         @open-path-authorization="$emit('open-path-authorization')"
         @open-command-blocking="$emit('open-command-blocking')"
@@ -806,6 +808,7 @@ import QuickMenu from '@/components/input/QuickMenu.vue';
 import SlashMenuList from './SlashMenuList.vue';
 import { slashToken } from './slashToken';
 import ComposerApprovalDock from '@/components/input/ComposerApprovalDock.vue';
+import { useComputerApproval } from '@/components/computer-use/useComputerApproval';
 import WorktreeMenu from '@/components/input/WorktreeMenu.vue';
 import WorktreeDialog from '@/components/input/WorktreeDialog.vue';
 import HostFilePicker from '@/components/input/HostFilePicker.vue';
@@ -1291,6 +1294,23 @@ const projectGitSummaryForRender = computed(() => {
   return result;
 });
 
+// Keep an open manual tool decision in place. An application prompt takes
+// precedence over read-only history and automatically reviewed requests.
+const appPermission = useComputerApproval(() => {
+  if (props.chatMode || props.projectGitSummary?.remote) return null;
+  if (!props.approvalPanelCollapsed && props.toolApprovals?.some(needsHumanDecision)) return null;
+  return { workspace: props.currentHostWorkspaceId, conversation: props.currentConversationId };
+});
+const { application } = appPermission;
+const dockCollapsed = computed(() =>
+  application.value ? appPermission.collapsed.value : !!props.approvalPanelCollapsed
+);
+function toggleApprovalPanel() {
+  if (!application.value) emit('toggle-approval-panel');
+  else if (dockCollapsed.value) appPermission.restore();
+  else appPermission.collapse();
+}
+
 // Typed / and @ menus temporarily own the composer slot. Requests remain pending.
 const approvalPanelTransitioning = ref(false);
 const approvalDockVisible = computed(
@@ -1299,16 +1319,16 @@ const approvalDockVisible = computed(
     !skillSlashMenuOpen.value &&
     !fileAtOpen.value &&
     !props.quickMenuOpen &&
-    (!props.approvalPanelCollapsed || !!props.toolApprovals?.length)
+    (!!application.value || !props.approvalPanelCollapsed || !!props.toolApprovals?.length)
 );
-const approvalExpanded = computed(() => approvalDockVisible.value && !props.approvalPanelCollapsed);
+const approvalExpanded = computed(() => approvalDockVisible.value && !dockCollapsed.value);
 // 审批面板收起且仍有待人工决定的请求：按钮内嵌在状态栏里，状态栏因此单独出现（无 git 时也一样）。
 // AI 审核中、人工已批准等待自动审核、自动单闸等无需人工的条目不再常驻入口。
 const approvalRestoreVisible = computed(
   () =>
     !props.chatMode &&
-    !!props.approvalPanelCollapsed &&
-    (props.toolApprovals || []).some((item) => needsHumanDecision(item))
+    dockCollapsed.value &&
+    (!!application.value || (props.toolApprovals || []).some(needsHumanDecision))
 );
 
 // 无 git 时状态栏左侧只显示当前工作区名。
@@ -1909,7 +1929,7 @@ const rootSlashMenuItems = computed<SlashMenuItem[]>(() => {
       label: t('input.approvalPanel'),
       description: t('input.approvalPanelDesc'),
       disabled: !props.isConnected,
-      action: () => emit('toggle-approval-panel')
+      action: toggleApprovalPanel
     }
   ];
   const query = skillSlashQuery.value.trim().toLowerCase();
@@ -2848,7 +2868,7 @@ const collectComposerVisualHeight = () => {
     if (node.classList.contains('composer-avatar') && !showComposerAvatar.value) return;
     if (
       node.classList.contains('composer-approval-restore-dock') &&
-      (!approvalDockVisible.value || !props.approvalPanelCollapsed)
+      (!approvalDockVisible.value || !dockCollapsed.value)
     )
       return;
     top = Math.min(top, node.offsetTop);

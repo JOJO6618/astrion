@@ -41,6 +41,7 @@ pub(crate) mod remote_child;
 pub(crate) mod remote_browser;
 mod mcp;
 pub(crate) mod native_browser;
+mod computer_use;
 pub(crate) mod native_browser_files;
 pub use native_browser::DesktopBrowser;
 pub mod process_resources;

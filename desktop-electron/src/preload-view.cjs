@@ -4,6 +4,14 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 if (process.platform === 'darwin' && process.isMainFrame) {
+  if (process.arch === 'arm64') contextBridge.exposeInMainWorld('astrionComputer', {
+    manage: (op, args) => ipcRenderer.invoke('computer:manage', op, args),
+    listen(callback) {
+      const listener = (_, packet) => callback(packet);
+      ipcRenderer.on('computer:event', listener);
+      return () => ipcRenderer.removeListener('computer:event', listener);
+    }
+  });
   contextBridge.exposeInMainWorld('astrionSpeech', {
     request: (type, value) => ipcRenderer.invoke('speech:request', type, value),
     listen(callback) {

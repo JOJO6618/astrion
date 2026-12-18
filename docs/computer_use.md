@@ -1,0 +1,149 @@
+# Astrion Computer Use（macOS）
+
+本页记录本机 Apple Silicon 桌面版的使用方法、权限边界和实现决定。产品验收见[集成报告](../test/2026-12-17_ComputerUse集成/README.md)，模型调用参数见[内置技能](../agentskills/computer-use/SKILL.md)。[设计评审稿](../test/2026-12-16_ComputerUse驱动对测/computer-use-full-design.md)保留方案形成时的状态与上游接口映射。
+
+## 从哪里开始
+
+**测试版和正式版共用桌面数据，请用 `⌘Q` 退出当前版本后再打开另一版。** `Astrion Computer Use.app` 的 macOS 应用标识仍为 `com.astrion.computeruse`，与正式版 `com.astrion.desktop` 分开管理系统权限。最新本机测试包见[独立签名测试版](#独立签名测试版)，资料范围见[共用桌面数据验收](../test/2026-12-17_电脑操作共用桌面数据/README.md)。
+
+1. 退出正式版和正在运行的旧测试版，打开此次构建的 `Astrion Computer Use.app`。已有桌面对话、工作区和模型配置会直接复用，改动也会写回同一份数据。旧测试版单独保存的资料不自动合并。无需替换正式版。
+2. 在测试版打开 **设置 → 电脑操作 → 系统权限**。辅助功能用于读取控件和操作窗口，屏幕录制用于截图和预览。对每项「未授权」点 **打开授权**，把独立小窗里的应用图标或名称拖进 macOS 系统设置的对应列表，打开 `Astrion Computer Use` 旁边的开关。若列表中已有该应用，直接检查开关即可。若系统提示重新打开，只需重启测试版。回到「电脑操作」确认两项都显示「已授权」。
+3. 普通 Agent 在输入栏点 **＋ → 电脑操作**，Asta 点 **＋ → 开启电脑操作**。当前对话用一个开关管理全部 30 项动作，出厂默认关闭。设置里的「新对话默认开启」只决定后续新会话的初始值。即使关闭，模型也会收到完整工具定义。当前开关决定能否执行，切换后模型会在下次请求收到状态通知。
+4. 仅观察时不申请应用控制权限。首次控制符合范围的窗口时，普通 Agent 和 Asta 都会从输入栏上方展开审批面板。核对应用名称、标识和完整路径后，选择「不允许」「本对话允许」或「以后都允许」。收起面板会保留待处理请求。普通对话在状态栏点「待审批操作」恢复，Asta 在输入栏上方点同名入口。可在「设置 → 电脑操作 → 应用授权」撤销许可。即使长期授权，受限模式也只允许控制本对话有创建证据的窗口。
+5. 仅开启电脑操作不会展开右侧快捷窗口。当前对话有可预览的目标窗口或虚拟屏时才显示「电脑操作」卡片，遵循快捷窗口的自动展开偏好和空间限制。手动隐藏悬浮窗后，只要目标仍然有效，就能从卡片重新打开。没有卡片时，可从输入栏「＋」创建首块虚拟屏。创建时可选分辨率和 HiDPI，已有屏幕仅显示逻辑分辨率。每块屏幕的更多菜单列出可移回或接管的窗口。Asta 保留手动管理入口。
+
+首次试用可以让智能体只检查权限，再新开一个计算器实例，计算 2 加 3 并读回结果。受限模式下已有同名实例或目标不明确时，先核对窗口清单。不要让测试任务关闭正在编辑的文档。
+
+### 看画面、拿回窗口与停止任务
+
+| 操作 | 实际效果 |
+| --- | --- |
+| 显示操作悬浮窗 | 平时只看应用画面。悬停时外框向四周展开，顶部在画面上方露出标题、接管和关闭按钮。拖动画面或标题可移动，单击画面切换大小，直接拖右下角等比缩放。显隐按对话记忆。软件指针仅画在这里。 |
+| 在独立窗口中打开 | 固定观看选中的整块虚拟屏。重复打开会前置已有窗口并检查采集。关闭悬浮窗不停止独立预览，关闭独立预览也保留虚拟屏及悬浮窗。 |
+| 移回桌面 | 从虚拟屏的更多菜单选择具体窗口。移动后保留虚拟屏和原来的控制归属。智能体下次操作需重新核对窗口。 |
+| 接管操作 | 先阻止智能体继续输入，再尝试移回物理屏并激活。用户在真实应用中操作。移回或激活失败时仍保留接管。 |
+| 交还给智能体 | 从悬浮窗顶栏或卡片标题旁的菜单交还。没有卡片但仍有待交还窗口时，可用普通对话输入栏「＋」内的交还菜单。旧输入不重放，后续操作依据新的观察结果。 |
+| 停止任务或关闭工具 | 中止相关操作，不自动退出目标应用。关闭工具后仍能管理未归还的窗口和显示器。 |
+| 移除虚拟屏 | 逐窗移回并复查。仍有窗口时保留屏幕。已删除会话若留下屏幕，进入设置里的「已删除对话保留的虚拟屏」，确认后点「移回窗口并移除屏幕」。 |
+
+两种预览能同时显示、分别关闭。画面都只读，不转发点击、键盘、滚轮、粘贴或文件拖放。接管后同样如此。预览只在本机传输，不录制、不自动附给模型。主动截图及其后续回放另走下文的媒体通道。
+
+## 谁能观察，谁能操作
+
+- 仅普通 Agent 和 Asta 的本机主任务使用该工具。Chat、Quick Chat、子智能体和远程工作区目前均不接入。远程绑定变化时拒绝旧调用。定时触发仍取执行时目标对话的有效配置，计划本身不赋予电脑权限。
+- 工具开关、Astrion 的只读限制、窗口控制范围、应用许可、投递方式和用户接管分别判断。只读或计划模式下，写操作被拒绝。macOS 授权仍须有效。
+- **完全**为默认范围。应用获准且目标身份可信时，可操作用户或其他对话打开的窗口。**受限**只允许操作本对话有创建证据的窗口。两档观察能力一样，都可以列出、连接、读控件、查找、观察窗口或屏幕。受限模式不会隐藏用户窗口内容。
+- 选择窗口、截图、取得长期许可、移入虚拟屏均不产生窗口所有权。已经接管的窗口对所有对话保持受保护状态。窗口关闭、调整、移动、正常退出和强退受同一策略约束。退出与强退要检查整应用的受影响窗口，全应用菜单和组合键也需检查。强退无额外开关或第二层审批，可能丢失未保存内容，需明确强退意图。
+- 两档均支持共享剪贴板和本对话虚拟屏，无额外专属开关或审批。粘贴还要有目标窗口的控制权。读剪贴板默认只取类型和变更计数，需要正文才传 `include_text`。写入会覆盖共享内容，无法保证恢复延迟提供的数据。移除虚拟屏只允许本对话创建的屏，涉及移窗时继续检查窗口权限。
+- 屏幕是同一登录会话中的扩展显示器。应用进程、剪贴板和部分焦点仍共享。将窗口移入虚拟屏不隐藏应用，也不保证点击 Dock 图标就能移回窗口。
+
+## 模型工具协议
+
+支持的本机主对话在开关两种状态下都声明同一份 `computer_use`。开关关闭时连 `status` 也返回 `computer_disabled`。先读取初始状态和最新一条电脑操作通知。状态尚未确认时等待确认。工具定义不会授予操作许可。
+
+唯一工具 `computer_use` 要求 `action` 和对象形式的 `arguments`，可选 `intent` 和 `delivery`。模型应省略 `delivery` 或填 `background`。只有用户明确允许前台或当前操作确实必须在前台完成时才可指定 `foreground`。后台失败应重新观察，虚拟屏同样共享焦点。`run_steps` 和 `run_script` 整批沿用外层投递方式，确需前台的步骤单独调用，之后恢复后台。此规则写入工具和技能说明，执行层仍默认后台，不自动升级或延续。已有网页操作走原有 `browser_*` 工具。
+
+```json
+{"action":"list","arguments":{"app":"TextEdit"},"intent":"定位文本编辑窗口"}
+```
+
+| 用途 | 动作 |
+| --- | --- |
+| 诊断、选择 | `status`、`list`、`connect` |
+| 应用 | `launch_app`、`quit_app`、`force_quit_app` |
+| 窗口、显示器 | `control_window`、`set_window_frame`、`list_displays`、`virtual_display` |
+| 观察 | `snapshot`、`find`、`take_screenshot`、`wait_for` |
+| 指针 | `get_cursor_position`、`move_pointer`、`click`、`drag`、`scroll` |
+| 输入、选区 | `type`、`press_key`、`select_text`、`paste` |
+| 控件与菜单 | `set_value`、`perform_action`、`invoke_menu` |
+| 共享剪贴板 | `clipboard_read`、`clipboard_write` |
+| 连续执行 | `run_steps`、`run_script` |
+
+通常按 `list → connect → snapshot → 操作 → 回读` 执行。连接只选目标，系统前台单独报告。快照中的 `elements` 可提供控件引用，`observations` 还包含计算结果等只读静态文字。注意 `truncated` 和 `degraded`，空树无法证明界面为空。`find` 也能对最近的截图进行 Vision 文字或矩形识别。矩形只表示候选位置。窗口标记 `delivered` 与 `continue` 不改变控制权。
+
+### 如何理解回执
+
+| 返回值 | 解释与处理 |
+| --- | --- |
+| `verified` | 读取已返回或动作取得对应证据。仍按所需业务结果检查字段，例如 `exited`、`display_verified` 或 `condition`。 |
+| `dispatched_unverified` | 已进入派发阶段，实际效果仍不确定。先读回计数、选区、值、窗口位置等，再决定下一步，避免重复输入。 |
+| `reobserve_required` | `click` 或经点击执行的 `perform_action` 遇到 `target_occluded`、`tool_invocation_failed` 时保留失败，标记 `menu_may_be_open` 和 `dispatched_unverified`。该窗口旧控件、截图引用和快照失效。先取新快照，不重发原动作。 |
+| `not_dispatched` | 本步未派发。包括菜单预检拒绝及 `user_busy`。先处理用户活动、权限、取消、身份变化或参数问题。批次之前的步骤可能已生效。 |
+| `window_changed`、`stale_element`、`expired_capture`、`stale_or_invalid_capture` | 重新列窗、连接、获取快照或截图。不要沿用旧坐标。 |
+| `user_in_control`、`window_out_of_scope` | 停止对目标写入。接管须由用户明确交还，受限窗口不能靠重连或反复申请越权。 |
+| `clipboard_write_unverified`、`clipboard_changed` | 新内容没有可核实的变更，或在粘贴前又发生变化。停止派发粘贴快捷键。计数变化只能说明剪贴板发生过写入，无法证明所有并发写入者的身份。 |
+
+`run_steps` 最多 64 步、60 秒，支持前置 `wait_for`、每步最多 4 个 `expect` 和最后的 `observe`。等待条件区分 `satisfied`、`not_satisfied`、`unknown`。批次失败返回 `completed`、`remaining`，不会撤销已发生的动作。`run_script` 每次新建独立 JavaScriptCore 进程，经 `desktop(action, arguments)` 逐步回调同一分派器。默认 30 秒、100 次调用，上限 120 秒、500 次，脚本最多 65,536 个 UTF-8 字节。监测进程内存，不注入 Node、网络、环境变量、文件或 Cocoa 绑定。无共享 REPL、`js_reset` 或录制入口。两类连续执行都不能嵌套批次或在子步骤改变投递方式。
+
+## 实现决定与依据
+
+### 测试版身份和 macOS 系统权限
+
+- [产品入口](../desktop-electron/src/desktop-product.js)识别包内 `astrionComputerPreview` 标记。常规启动沿用[正式桌面数据设置](../desktop-electron/src/rundata.js)，优先采用 `ASTRION_DESKTOP_DATA_ROOT`，其次读取 `~/.astrion/rundata_settings.json`，默认根为 `~/.astrion/astrion-desktop`。Electron 沿用 `astrion-desktop-electron` 资料和单实例锁，快捷对话使用原有配置。测试版不通过正式更新安装器覆盖正式版。仅自动化显式指定 `ASTRION_COMPUTER_PREVIEW_ROOT` 绝对路径时启用[独立测试资料](../desktop-electron/src/computer-use/preview-profile.js)。
+- [设置外壳](../static/src/components/settings/SettingsShell.vue)提前挂载支持电脑操作的分区，用 `v-show` 切换。偏好和系统权限分别查询。分区可见时才检查辅助功能和屏幕录制，切回应用后复查。等待结果时保留原卡片和已有状态，丢弃过期响应。预检返回布尔值时分别显示「已授权」或「未授权」，检测失败显示「尚未确认」。
+- [主进程](../desktop-electron/src/computer-use/permissions.js)仅接受受管设置页发起的两种授权请求。[原生浮窗](../desktop-electron/native/computer-use/PermissionPanel.swift)从父进程读取应用包路径并核对可执行文件，主进程再与自己的真实路径比对。校验通过才打开对应系统设置页。拖动图标或名称会提供当前 `.app` 的文件 URL，普通剪贴板不受影响。用户在 macOS 中决定是否授权。切换权限、关闭所属视图或复查确认该项获准时收起对应小窗，旧请求不能关掉新开的窗口。
+
+### 任务身份和应用许可
+
+1. **按执行位置划分职责。** [Rust 适配器](../backend-rust/src/runtime/computer_use.rs)核对运行中主任务、工作区、执行根、对话、只读状态、架构及远程绑定。[状态同步](../backend-rust/src/runtime/computer_use/state.rs)在首次冻结或压缩重建时读取初态。每轮请求前比较已通知状态，整批工具结果回填完再插入紧凑的 `user` 通知。通知和基线同事务保存。旧冻结对话缺少基线时补一次，普通切换不重写 system。派发和后续步骤都核对真实开关，取消会通知桌面侧。
+2. **沿用桌面凭据桥。** [本机端点](../desktop-electron/src/browser/ai/endpoint.js)先校验 `x-astrion-browser-token`，再分发 `POST /browser/computer/{probe,call,cancel,release}`。网页浏览器原有操作保留。模型不能指定原生 PID、窗口号、宿主会话或调用用户管理命令。
+3. **真实身份由 Electron 主进程持有。** [入口](../desktop-electron/src/computer-use/index.js)和[策略](../desktop-electron/src/computer-use/policy.js)管理本机 `userData/computer-use.json`，以 0600 临时文件原子替换。用工作区和对话的二元组标识会话。默认值按创建时刻取历史记录，新对话页的临时选择用工作区绑定的一次性随机票据 `computer_use_draft` 传递。授权与开关可持久化，窗口归属和显示器实例保存在本轮桌面进程中。
+4. **授权绑定实际应用。** 以 bundle ID 与应用包路径共同判断。「本对话允许」跨消息、任务、压缩和重开同一对话保留。「以后都允许」在同一用户资料下跨对话及工作区保留。撤销和控制范围变更中断待执行操作。输入栏面板等待决定时仍可接管。`computer:manage` 和 `computer:event` 供受管视图使用。授权决定核对当前可见视图、会话和随机请求 ID。全局配置、系统权限入口与遗留屏幕恢复还须来自设置页。
+5. **窗口身份独立于应用许可。** 用 PID、启动时间、应用路径和窗口号区分进程重启与窗口复用。直接启动的夹具可能缺少稳定的 LaunchServices 时间，优先用 `sysctl` 读取进程启动时间。仅在新实例、唯一真实 AX 窗口、对应文档均可验证时认领。应用恢复多份文档、复用已有窗口或缺少证据时保留观察能力。仅在 AX 核对后排除无标题、不可见的辅助表面。隐藏的菜单栏副本还要匹配屏幕顶边、全宽和不超过 40 点的高度。
+
+### 为什么分别处理输入、显示器和预览
+
+- **驱动。** [驱动对测](../test/2026-12-16_ComputerUse驱动对测/README.md)中，Cua Driver 0.76.3 在首次后台中文输入和应用重启后原连接定位上分别通过 3/3、2/2。每对话启动独立 `cua-driver mcp --direct --embedded`，禁用遥测，空闲 15 分钟清理。首次握手核对 `0.76.3`、`serverInfo.astrionMenuFocus = 1` 和 `serverInfo.astrionClick = 1`，不匹配即报 `driver_version`，每次响应另核对请求编号。受限脚本、批次、剪贴板和原生动作都经 [Controller](../desktop-electron/src/computer-use/controller.js) 逐步复核。
+- **虚拟屏。** [实机记录](../test/2026-12-17_ComputerUse实机/README.md)中，上游同进程的另一个命名会话可以移除别人的屏，1440 × 900 请求也两次落成了 1280 × 800，且没有满足需求的 HiDPI 开关。产品改由 [Display.m](../desktop-electron/native/computer-use/Display.m) 每屏独立进程持有。以进程、所属会话、屏幕 ID、随机序列号和 UUID 核对身份。回读在线、非镜像、逻辑尺寸、缩放和像素信息，模式不匹配时回收。UI 提供 1280 × 800、1440 × 900、1920 × 1080，均有 1× 与 2×。动作默认 1920 × 1080、2×，逻辑宽 800–3840、高 600–2160，总像素不超过 1700 万。
+- **双向移窗。** [窗口管理](../desktop-electron/src/computer-use/windows.js)按交叠面积选主要屏幕，并列出所有相交屏幕。无交集保留 `unknown`。`control_window` 的 `move_to_display` 接受 `physical`、`virtual` 或具体 `display_ref`。只有本会话恰有一块虚拟屏时才可按 `virtual` 自动选择。自动移回先找原物理屏，再找主物理屏及其余物理屏。显式指定的屏失效时报告失败。首次从物理屏移出记住位置、尺寸及最小化状态，目标落点限制在可用工作区，移动后重新读取边界和实际显示状态。到达目标屏和精确匹配几何位置分别报告。全屏窗口可能要先退出全屏。
+- **坐标。** 桌面和 AX 以逻辑点表示，允许负原点。单窗截图以实际 PNG 像素表示。先加裁剪偏移，再除以原图宽高得到归一化坐标，映射到窗口逻辑边界。小窗只按预览比例绘制。主屏和虚拟屏都为 2× 时，同一个 360 × 218 点的窗口可能分别返回 720 × 436 和 360 × 218 的截图。[两次点击](../test/2026-12-17_ComputerUse实机/retina.json)都通过独立计数回读。整屏截图只用于观察。换窗、重新观察及布局变化后分别核对控件、截图与几何版本。
+- **移除前核对。** macOS 建屏时可能把原本在所有屏幕外、不可见、无标题且没有操作或归属记录的表面移入新屏范围。只在这块屏的管理清单中排除它们，显示、重新出现、接管或取得控制记录后失效。其他隐藏的无标题候选按应用实例查询 AX 窗口编号，不读取文档内容。编号不完整或查询失败时保留候选。快捷菜单、移除和遗留屏计数共用此判断。全局几何清单和输入检查独立保留。
+- **并行预览。** [Screen.swift](../desktop-electron/native/computer-use/Screen.swift)从 ScreenCaptureKit 接收 BGRA 完整帧。单窗用透明 PNG 保留原生轮廓，整屏用 JPEG。[每路订阅](../desktop-electron/src/computer-use/capture-stream.js)独立持有辅助进程、心跳与重试计时器。首帧依次建立，避免并发启动触发 `-3805`。停止时先关闭标准输入，留给原生程序 1.5 秒正常停流。系统中断如 `-3821` 退避重连，权限拒绝、用户终止或目标变化不自动重试。独立窗使用隔离 preload 和 CSP。
+- **画面连续性。** [悬浮预览](../desktop-electron/src/computer-use/floating-preview.js)只按窗口身份、尺寸与该屏缩放判断采集来源。新建无关屏幕不重启流。相同窗口重新建流时保留最后画面，切换来源、会话或明确停用时清空。每个订阅最多保留一张待解码图和一张最新候选图，旧确认不能放行新来源。输入坐标仍按完整桌面布局校验。
+- **预览交互。** [悬浮窗](../static/src/components/computer-use/ComputerSurface.vue)为外框预留顶部 38 px、其余三侧各 6 px。展开与收回期间保持画面原位，标题区始终位于画面之外。缩放角仅保留透明热区和系统光标。状态层不参与内容尺寸计算。[动画](../static/src/components/computer-use/usePreview.ts)按序号取最新位置，重新可见时按经过的时间续播或直接显示终点，尊重减少动画设置。
+- **软件指针与拖动。** 默认不等待动画。启用等待且目标小窗可见时，先等指定视图报告指针到达，超时或中断不继续派发，实际输入前复查窗口与权限。Cua 的 embedded 模式无法提供原生 overlay。后台悬停用带窗口号的定向事件，实际系统指针移动需显式前台和目标命中。后台单窗拖动用已实测有效的 Cua 24 段路径，指针按派发起点和同一时长同步，无逐个系统事件的时间戳。取消或断线时尝试定向抬键。前台跨窗拖动由 [Drag.swift](../desktop-electron/native/computer-use/Drag.swift) 分段处理并配对抬键。
+- **点击特效。** 在桌面端「设置 → 电脑操作 → 点击特效」中可选短线或圆环，默认短线。偏好保存在本机，普通 Agent 与 Asta 共用。原生驱动每次发出目标鼠标按下或控件按压时[通知悬浮窗](../desktop-electron/native/computer-use/cua/README.md#点击信号)。真实输入无需等待特效结束，悬浮窗也无需等待最终回执。[指针和扩散](../static/src/components/computer-use/pointerFeedback.ts)按该次按下的时间戳抵扣传输延迟。连击按请求号和按下序号去重，每次扩散留在各自落点独立播完。按下前拒绝不触发特效，按下后回读失败保留反馈，操作结果以实际回执为准。切换窗口、隐藏或特效过期后不补播，系统启用减少动态效果时不播放。
+- **数据通道。** 主动 `take_screenshot` 或 `include_screenshot` 返回的 PNG 由 Rust 在当前执行根内落盘，排除结果自报的媒体路径和引用。可信引用经[媒体回放](../backend-rust/src/tools/media.rs)交给支持图像的模型，当前轮避免重复附图。主动截图和工具结果可能随请求发给所选模型，注意先限定目标和区域。
+- **会话清理。** [存储删除](../backend-rust/src/runtime/store.rs)成功后异步通知 [release.js](../desktop-electron/src/computer-use/release.js)，数据库锁不等待桌面 I/O。删除本会话许可、停止订阅和驱动，保留长期许可。自动移窗只处理本会话有依据的窗口，检查时及派发前均尊重接管。无法确认归属、出现新窗口或归还失败时保留屏幕给用户处理。设置页显式恢复会重新核对屏幕身份。退出桌面壳时结束持屏辅助进程，屏幕资源不跨进程持久化。
+
+## 开发和验证
+
+[应用授权](../static/src/components/computer-use/useComputerApproval.ts)按工作区、对话和请求 ID 管理收起和提交状态。[输入栏审批容器](../static/src/components/input/ComposerApprovalDock.vue)与[审批面板](../static/src/components/panels/ToolApprovalPanel.vue)复用原有进退场和滚动行为。已展开的人工工具审批优先，应用请求优先于自动审核进度和只读历史。应用授权只向桌面提交请求 ID 与选择，不进入普通工具审批队列。菜单暂时占用输入栏时不丢弃请求。
+
+[设置页](../static/src/components/settings/tabs/ComputerTab.vue)在桌面标签重新可见时重读应用授权。应用名称和范围并排，应用标识和工作区归属分行。工具摘要使用中英文动作名，参数区保留协议原值。遵循[界面规范](../DESIGN.md)保留应用名、路径和外部错误的原文。
+
+其他入口包括 [Vue 状态](../static/src/stores/computerUse.ts)、[悬浮窗](../static/src/components/computer-use/ComputerSurface.vue)、[快捷窗口](../static/src/components/computer-use/ComputerPanel.vue)、[输入](../desktop-electron/src/computer-use/input.js)、[观察](../desktop-electron/src/computer-use/observe.js)、[用户管理](../desktop-electron/src/computer-use/management.js)、[原生宿主](../desktop-electron/native/computer-use/Host.swift)和[脚本进程](../desktop-electron/native/computer-use/Script.swift)。
+
+从仓库根目录构建，环境准备见[构建命令](agents_details/commands.md)。[构建脚本](../desktop-electron/scripts/build_computer_use.mjs)校验 Cua 官方归档和原始程序的 SHA-256，保留应用资源、辅助程序、MIT `LICENSE` 和 `THIRD_PARTY_NOTICES.md`。[驱动构建](../desktop-electron/scripts/cua_driver.mjs)另行校验固定提交的源码，应用[产品补丁](../desktop-electron/native/computer-use/cua/README.md)，用 `cargo +stable build --release --locked` 生成实际程序，核验 arm64 和临时签名，写入 `cua-build.json`。桌面打包时再按应用签名流程处理。
+
+开发壳单独构建可运行 `node desktop-electron/scripts/build_computer_use.mjs`。首次默认获取固定版本，`ASTRION_CUA_ARCHIVE` 可指向已有发行压缩包，`ASTRION_CUA_SOURCE` 可指向含 `libs/` 的干净源码根。默认源码缓存为 `desktop-electron/.cache/cua-source/<提交号>/`。离线编译还需已备齐依赖的 `CARGO_HOME` 和 `CARGO_NET_OFFLINE=true`。正式运行无需 Python、Rust 或实验目录。
+
+### 独立签名测试版
+
+在 macOS arm64 上把 `ASTRION_COMPUTER_SIGN_IDENTITY` 设为本机可用的 Apple 开发签名证书 SHA-1。下列步骤会先准备前端、Rust 后端和原生组件，再由[独立打包脚本](../desktop-electron/scripts/build_computer_preview.mjs)生成应用。
+
+```bash
+npm run build --silent
+cargo build --locked --release --manifest-path backend-rust/Cargo.toml
+npm --prefix desktop-electron run build:quick-native
+ASTRION_RUST_BACKEND_BIN="$PWD/backend-rust/target/release/astrion-headless" \
+ASTRION_RUST_STATIC_ROOT="$PWD/static" \
+npm --prefix desktop-electron run prepare-rust-backend
+node desktop-electron/scripts/build_computer_preview.mjs
+```
+
+每次构建使用新的 `desktop-electron/dist-test-computer-*/mac-arm64/Astrion Computer Use.app`，不清理旧包。本机测试包使用 Apple Development 签名，未公证或发布。最新包见[按下同步验收](../test/2026-12-18_电脑操作按下同步/README.md)。历史验证见[点击特效验收](../test/2026-12-18_电脑操作点击特效/README.md)、[快捷窗口验收](../test/2026-12-18_电脑操作快捷窗口/README.md)、[输入栏审批验收](../test/2026-12-18_应用控制输入栏审批/README.md)、[预览与开关验收](../test/2026-12-18_电脑操作预览与状态/README.md)、[菜单焦点接入](../test/2026-12-18_菜单焦点接入/README.md)、[共用桌面数据](../test/2026-12-17_电脑操作共用桌面数据/README.md)和[授权验收报告](../test/2026-12-17_电脑操作授权/README.md)。
+
+### 普通目录包与平台范围
+
+`npm --prefix desktop-electron run build:rust:app` 仍构建 `desktop-electron/dist-rust/mac-arm64/Astrion.app`。该入口会清空 `dist-rust/`，保留旧包时先另存。普通目录包使用正式版标识、默认资料和 ad-hoc 签名，不适合与正式版并行验收授权。
+
+本轮实测环境为 macOS 15.6.1 arm64。ScreenCaptureKit 采集路径要求 macOS 14 或更高版本，虚拟屏和窗口编号使用私有 CoreGraphics 类及 `_AXUIElementGetWindow`，系统升级后需复测。第三方应用的后台输入、悬停、菜单和焦点行为取决于其实现。未来 Windows 可复用工具、引用、授权策略、回执和视图逻辑，窗口、捕获、后台投递和显示器由对应平台另行实现与验证。
+
+### 后台菜单与用户输入
+
+[菜单并发实验](../test/2026-12-18_后台菜单并发/README.md)分别检查了前台应用、系统键盘归属、指针位置、点击送达与菜单是否保留。用户只要求结果时，优先选择明确的按钮、支持回读的直接赋值或完整菜单路径。菜单展开后，即使键盘归属已经恢复，前台点击仍可能关闭菜单。驱动回报遮挡或调用失败时，先核对实际界面，避免重发。用户指定操作路径时保留该要求，详见 [Computer Use 技能](../agentskills/computer-use/SKILL.md)。
+
+第五版实验中的坐标右键重复保护修正、坐标命中原生 `AXPress` 的保护和提前归还键盘已进入产品驱动。每次后台输入前，[桌面适配器](../desktop-electron/src/computer-use/menu-focus.js)核对应用许可、接管状态、目标窗口和本对话虚拟屏进程。仅为符合条件的调用写入私有 `params._meta["astrion/menu-focus-v1"]`。驱动复查会话、进程、窗口、屏幕序列号和 UUID、窗口隔离及输入状态。当前台和键盘归属与预期一致且保护唯一时，可以在菜单完成绘制前归还键盘。操作结束后该次绑定失效。多屏和换屏都无需重启驱动。
+
+缺少隔离证据时沿用原有保护。原生菜单预检拒绝保持有效，不启用实验夹具放行、不自动切前台。快速归还没有固定时延上限，真人实体鼠标与键盘并发仍待验收。详见[签名包实测和复算入口](../test/2026-12-18_菜单焦点接入/README.md)。

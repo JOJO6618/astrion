@@ -1,0 +1,412 @@
+.cu-panel,
+.cu-pip,
+.cu-asta {
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+  color: var(--text-primary);
+  strong {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: 500;
+  }
+  small {
+    color: var(--text-tertiary);
+    font-size: 12px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.cu-row,
+.cu-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  justify-content: space-between;
+}
+.cu-panel.qd-window {
+  display: block;
+  max-height: min(420px, 65dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px 12px;
+}
+.cu-panel .qd-window__header {
+  gap: 8px;
+  padding: 0;
+  display: flex;
+  height: 32px;
+  align-items: center;
+}
+.cu-entry {
+  padding: 5px 0;
+  strong {
+    flex: 1;
+  }
+}
+.cu-create {
+  padding: 2px 0 6px;
+}
+.cu-actions {
+  justify-content: flex-start;
+  flex-shrink: 0;
+  gap: 2px;
+}
+.cu-actions button,
+.cu-create button:not(.ui-switch, .quick-menu__item) {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: 500;
+  border-radius: 8px;
+  cursor: pointer;
+  height: 30px;
+  padding: 0 7px;
+  white-space: nowrap;
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--text-secondary);
+    outline-offset: 2px;
+  }
+  &:not(.cu-primary, [aria-pressed='true']):hover:not(:disabled) {
+    background: var(--hover-bg);
+    color: var(--text-primary);
+  }
+  &[aria-pressed='true'],
+  &.cu-primary {
+    background: var(--text-primary);
+    color: var(--surface-base);
+    &:hover:not(:disabled) {
+      background: var(--text-secondary);
+      color: var(--surface-base);
+    }
+  }
+}
+.cu-settings .stg-secondary-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.cu-settings .cu-grant,
+.cu-settings .cu-summary-line {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cu-settings .cu-summary-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+}
+.cu-create .cu-actions {
+  height: auto;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.cu-error {
+  max-height: 76px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--state-danger);
+  font-size: 12px;
+}
+.cu-asta {
+  position: absolute;
+  top: 56px;
+  right: 16px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.cu-asta .cu-panel {
+  border-radius: 12px;
+  background: var(--surface-sidebar);
+  box-shadow: var(--popover-shadow);
+  width: min(285px, 85vw);
+  max-height: min(480px, 65dvh);
+}
+
+// The content plane never scales or moves on hover. Only the material behind it expands.
+.cu-pip {
+  position: fixed;
+  z-index: 150;
+  overflow: visible;
+  max-width: calc(100vw - 16px - 2 * var(--cu-rim));
+  user-select: none;
+  touch-action: none;
+  &.cu-loading {
+    visibility: hidden;
+  }
+  button {
+    appearance: none;
+    font: inherit;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--text-primary);
+    cursor: pointer;
+    &:focus-visible {
+      outline: 2px solid var(--text-secondary);
+      outline-offset: -2px;
+    }
+  }
+  .cu-picture,
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    border-radius: 0;
+    object-fit: contain;
+  }
+  .cu-picture {
+    z-index: 1;
+    overflow: hidden;
+    cursor: zoom-in;
+    &:active {
+      cursor: grabbing;
+    }
+  }
+  img {
+    pointer-events: none;
+  }
+  .cu-stopped {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    background: var(--surface-soft);
+    color: var(--text-secondary);
+  }
+  // The whole reveal is a single hover target. Keep the hit area stationary
+  // as the edge follows the cursor up to the title bar.
+  .cu-surround {
+    position: absolute;
+    inset: calc(-1 * var(--cu-title)) calc(-1 * var(--cu-rim)) calc(-1 * var(--cu-rim));
+    cursor: grab;
+    pointer-events: none;
+    border-radius: 14px;
+    &:active {
+      cursor: grabbing;
+    }
+    &::before {
+      content: '';
+      position: absolute;
+      inset: var(--cu-title) var(--cu-rim) var(--cu-rim);
+      border-radius: 8px;
+      border: 1px solid var(--popover-border);
+      background: var(--popover-surface);
+      box-shadow: var(--popover-shadow);
+      opacity: 0;
+      transition:
+        inset 180ms cubic-bezier(0.42, 0, 0.74, 1),
+        border-radius 180ms ease-in,
+        opacity 90ms ease-in 90ms;
+    }
+  }
+  .cu-controls {
+    position: relative;
+    height: var(--cu-title);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 4px 0 15px;
+    overflow: hidden;
+    opacity: 0;
+    clip-path: inset(100% 0 0);
+    transition:
+      clip-path 155ms cubic-bezier(0.42, 0, 0.74, 1),
+      opacity 85ms ease-in;
+    > * {
+      transform: translateY(8px);
+      transition: transform 155ms cubic-bezier(0.42, 0, 0.74, 1);
+    }
+    strong {
+      flex: 1;
+      height: 20px;
+      line-height: 20px;
+      font-weight: 600;
+    }
+  }
+  .cu-take {
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 7px;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    &:hover:not(:disabled) {
+      color: var(--text-primary);
+      background: var(--hover-bg);
+    }
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+  }
+  .cu-close {
+    display: grid;
+    place-items: center;
+    flex: 0 0 32px;
+    height: 32px;
+    border-radius: 8px;
+    &::before,
+    .ui-icon {
+      grid-area: 1 / 1;
+    }
+    &::before {
+      content: '';
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--state-danger);
+    }
+    .ui-icon {
+      width: 10px;
+      height: 10px;
+      color: var(--surface-base);
+      opacity: 0;
+    }
+    &:hover .ui-icon,
+    &:focus-visible .ui-icon {
+      opacity: 1;
+    }
+  }
+  // The resize affordance is the system cursor, with no graphic over the image.
+  .cu-grip {
+    position: absolute;
+    z-index: 2;
+    right: 0;
+    bottom: 0;
+    width: 24px;
+    height: 24px;
+    cursor: nwse-resize;
+    &:focus-visible {
+      border-radius: 0 0 14px;
+      outline: none;
+      border-right: 2px solid var(--text-secondary);
+      border-bottom: 2px solid var(--text-secondary);
+    }
+  }
+  &:hover,
+  &:has(:focus-visible, :active) {
+    .cu-surround {
+      pointer-events: auto;
+      &::before {
+        inset: 0;
+        opacity: 1;
+        border-radius: inherit;
+        transition:
+          inset 290ms cubic-bezier(0.2, 0.85, 0.24, 1),
+          border-radius 260ms ease-out,
+          opacity 95ms ease-out;
+      }
+    }
+    .cu-controls {
+      clip-path: inset(0);
+      opacity: 1;
+      transition:
+        clip-path 270ms cubic-bezier(0.2, 0.85, 0.24, 1),
+        opacity 140ms ease-out 55ms;
+      > * {
+        transform: translateY(0);
+        transition: transform 245ms cubic-bezier(0.2, 0.85, 0.24, 1) 35ms;
+      }
+    }
+    .cu-grip {
+      right: calc(-1 * var(--cu-rim));
+      bottom: calc(-1 * var(--cu-rim));
+      width: calc(24px + var(--cu-rim));
+      height: calc(24px + var(--cu-rim));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &:hover,
+    &:has(:focus-visible, :active) {
+      .cu-surround::before,
+      .cu-controls,
+      .cu-controls > * {
+        transition: none;
+      }
+    }
+  }
+}
+.cu-pointer,
+.cu-click {
+  position: absolute;
+  pointer-events: none;
+  font-size: 21px;
+  width: 1em;
+  height: 1em;
+}
+.cu-pointer {
+  visibility: hidden;
+  // A fixed, small gradient travels with the tip. No animated blur or idle loop.
+  &::before {
+    content: '';
+    position: absolute;
+    top: -1.12em;
+    left: -1.12em;
+    width: 3.05em;
+    height: 3.05em;
+    opacity: 0.34;
+    background: radial-gradient(
+      closest-side,
+      var(--cu-pointer-edge),
+      color-mix(in srgb, var(--cu-pointer-edge) 54%, transparent) 32%,
+      color-mix(in srgb, var(--cu-pointer-edge) 18%, transparent) 60%,
+      transparent 100%
+    );
+  }
+  svg {
+    position: absolute;
+    top: -5.2%;
+    left: -5.2%;
+    width: 100%;
+    height: 100%;
+    transform-origin: 5.2% 5.2%;
+    fill: var(--cu-pointer-fill);
+    stroke: var(--cu-pointer-edge);
+    stroke-width: 1.85;
+    stroke-linejoin: round;
+  }
+}
+.cu-click-ray,
+.cu-click-ring {
+  position: absolute;
+  opacity: 0;
+  border-radius: 1em;
+  // Keep a fine dark edge on light application images, independent of app theme.
+  box-shadow: 0 0 0 0.7px color-mix(in srgb, var(--cu-pointer-fill) 46%, transparent);
+}
+.cu-click-ray {
+  top: -0.047em;
+  left: 0;
+  width: 0.325em;
+  height: 0.094em;
+  transform-origin: 0 50%;
+  background: var(--cu-pointer-edge);
+}
+.cu-click-ring {
+  top: -1.12em;
+  left: -1.12em;
+  width: 2.24em;
+  height: 2.24em;
+  box-sizing: border-box;
+  border: 0.079em solid var(--cu-pointer-edge);
+  border-radius: 50%;
+}

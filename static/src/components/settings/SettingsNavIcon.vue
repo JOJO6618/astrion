@@ -31,6 +31,7 @@ const ICON_FILES: Record<string, string> = {
   context: 'notebook',
   files: 'file',
   voice: 'mic',
+  computer: 'computer-use',
   browser: 'browser',
   'sub-agents': 'bot',
   'review-agents': 'eye-check',
