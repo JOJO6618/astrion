@@ -28,9 +28,8 @@ function evaluate(source, dependencies, globals = {}) {
 }
 const source = (path) => readFileSync(resolve(root, path), 'utf8');
 const model = evaluate(source('static/src/components/input/approvalModel.ts'), {});
-const { toolMethods } = evaluate(source('static/src/app/methods/taskPolling/tool.ts'), {
-  '../common': { debugLog() {} },
-  '../../../stores/personalization': { usePersonalizationStore: () => ({ form: {} }) },
+const { approvalMethods } = evaluate(source('static/src/app/methods/taskPolling/approvals.ts'), {
+  '../auxiliaryOwnership': { invalidateAuxiliaryRequest() {} },
   '@/locales': { t: (key) => key },
   '@/components/input/approvalModel': model,
 });
@@ -41,7 +40,7 @@ const approval = {
 };
 function state() {
   return {
-    ...toolMethods, currentConversationId: 'c', pendingToolApprovals: [{ ...approval }],
+    ...approvalMethods, currentConversationId: 'c', pendingToolApprovals: [{ ...approval }],
     approvalSnapshotVersion: 0, resolvedToolApprovalIds: [],
     approvalReviewRecords: [{ id: 'review', kind: 'auto', approval_id: 'a', progress: [] }],
     approvalPanelCollapsed: false, $forceUpdate() {},
@@ -50,21 +49,27 @@ function state() {
 function dock() {
   const props = vue.reactive({
     visible: true, collapsed: false, statusVisible: false,
+    get toolApprovals() { return this.approvals; },
     approvals: [{ ...approval }], reviewRecords: [],
   });
   const events = [];
   class Element {}
   class HTMLElement extends Element { inert = false; }
   const script = parse(source('static/src/components/input/ComposerApprovalDock.vue')).descriptor.scriptSetup.content;
+  // The restore entry now lives in InputComposer's status row.
+  const composer = parse(source('static/src/components/input/InputComposer.vue')).descriptor.scriptSetup.content;
+  const restore = composer.match(/const approvalRestoreVisible = computed\([\s\S]*?\n\);/)[0];
   const scope = vue.effectScope();
-  const api = scope.run(() => evaluate(script + `\nmodule.exports = {
-    panelVisible, restoreVisible, displayApprovals, startPanelTransition, finishPanelTransition
+  const api = scope.run(() => evaluate(script + `\n${restore}\nmodule.exports = {
+    panelVisible, restoreVisible: approvalRestoreVisible, displayApprovals, startPanelTransition, finishPanelTransition
   };`, {
     vue: { ...vue, onBeforeUnmount() {} },
     '@/components/panels/ToolApprovalPanel.vue': {},
     './ApprovalChevron.vue': {},
   }, {
     defineProps: () => props,
+    application: vue.ref(null), dockCollapsed: vue.toRef(props, 'collapsed'),
+    computed: vue.computed, needsHumanDecision: model.needsHumanDecision,
     defineEmits: () => (...args) => events.push(args),
     Element, HTMLElement,
   }));

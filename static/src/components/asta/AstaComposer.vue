@@ -8,6 +8,10 @@ import UiIcon from '@/components/ui/UiIcon.vue';
 import AstaSlashMenu from './AstaSlashMenu.vue';
 import UiMenu from '@/components/ui/UiMenu.vue';
 import FileChips from '@/components/chat/FileChips.vue';
+import ComposerApprovalDock from '@/components/input/ComposerApprovalDock.vue';
+import ApprovalChevron from '@/components/input/ApprovalChevron.vue';
+import { useComputerApproval } from '@/components/computer-use/useComputerApproval';
+import { useComputerStore } from '@/stores/computerUse';
 import { useAstaStore } from '@/stores/asta';
 import { useUiStore } from '@/stores/ui';
 import { usePersonalizationStore } from '@/stores/personalization';
@@ -77,7 +81,23 @@ function onCaret(event: KeyboardEvent) {
   if (!event.isComposing && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key))
     slash.value?.refresh();
 }
+const computer = useComputerStore();
+const appPermission = useComputerApproval(() => ({
+  workspace: asta.snapshot?.workspace_id,
+  conversation: asta.snapshot?.conversation_id
+}));
+const { application, collapsed } = appPermission;
+const approvalVisible = computed(() => !!application.value && !menu.value && !slash.value?.open);
 const menuItems = computed(() => [
+  ...(computer.available
+    ? [
+        {
+          value: 'computer',
+          label: t(computer.info.enabled ? 'computer.disable' : 'computer.enable'),
+          icon: 'computer-use'
+        }
+      ]
+    : []),
   { value: 'images', label: t('asta.sendImage'), icon: 'camera' },
   { value: 'files', label: t('asta.chooseFiles'), icon: 'file' }
 ]);
@@ -104,6 +124,10 @@ function removeMedia(id: string) { asta.draft.media = asta.draft.media.filter(ro
 function removeFile(path: string) { asta.draft.files = asta.draft.files.filter(row => row !== path); edited(); }
 function choose(value: string) {
   menu.value = false;
+  if (value === 'computer') {
+    void computer.toggle();
+    return;
+  }
   if (value === 'images') images.value?.click();
   else if (value === 'videos') videos.value?.click();
   else documents.value?.click();
@@ -136,6 +160,28 @@ onBeforeUnmount(() => { disposed = true; observer?.disconnect(); });
 </script>
 <template>
   <div ref="root" class="asta-compose stadium-input-wrapper" :class="{ 'is-multiline': multiline }">
+    <ComposerApprovalDock
+      :visible="approvalVisible"
+      :collapsed="collapsed"
+      :application="application"
+      :approvals="[]"
+      @collapse="appPermission.collapse"
+      @decide-application="appPermission.decide"
+      @layout-change="emit('resize')"
+    />
+    <Transition name="asta-approval-restore">
+      <button
+        v-if="approvalVisible && collapsed"
+        type="button"
+        class="asta-approval-restore"
+        :aria-label="$t('shell.restoreApprovalPanel')"
+        @mousedown.prevent
+        @click.stop="appPermission.restore"
+      >
+        {{ $t('shell.pendingApproval') }}
+        <ApprovalChevron up />
+      </button>
+    </Transition>
     <AstaSlashMenu
       ref="slash"
       :editor="editor"

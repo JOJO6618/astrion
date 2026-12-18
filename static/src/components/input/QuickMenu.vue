@@ -81,6 +81,51 @@
             }}</span>
           </button>
           <button
+            v-if="computer.available"
+            type="button"
+            class="quick-menu__item"
+            :aria-pressed="computer.info.enabled"
+            :disabled="!isConnected || (computer.busy && !computer.info.enabled)"
+            @click="computer.toggle()"
+          >
+            <span
+              class="icon quick-menu__icon"
+              :style="getIconStyle('computerUse')"
+              aria-hidden="true"
+            ></span>
+            <span class="quick-menu__label">{{ $t('computer.title') }}</span>
+            <span
+              class="quick-menu__switch"
+              :class="{ 'is-on': computer.info.enabled }"
+              aria-hidden="true"
+            ></span>
+          </button>
+          <template v-if="computer.showPanel && !computer.showDockCard">
+            <DisplayCreator
+              v-if="computer.info.enabled"
+              :key="computer.epoch"
+              v-slot="{ choosing, toggle }"
+            >
+              <button
+                type="button"
+                class="quick-menu__item"
+                :aria-expanded="choosing"
+                @click="toggle"
+              >
+                <span
+                  class="icon quick-menu__icon"
+                  :style="getIconStyle('plus')"
+                  aria-hidden="true"
+                ></span>
+                <span class="quick-menu__label">{{ $t('computer.create') }}</span>
+              </button>
+            </DisplayCreator>
+            <div v-if="computer.info.windows.some((w) => w.taken)" class="cu-row quick-menu__held">
+              <span>{{ $t('computer.give') }}</span>
+              <WindowActions />
+            </div>
+          </template>
+          <button
             v-if="browserTools.supported"
             type="button"
             class="quick-menu__item"
@@ -334,6 +379,9 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useComputerStore } from '@/stores/computerUse';
+import DisplayCreator from '@/components/computer-use/DisplayCreator.vue';
+import WindowActions from '@/components/computer-use/WindowActions.vue';
 import { useBrowserToolsStore } from '@/stores/browserTools';
 import { useUiStore } from '@/stores/ui';
 
@@ -386,6 +434,7 @@ const emit = defineEmits<{
   (event: 'toggle-goal-mode'): void;
 }>();
 
+const computer = useComputerStore();
 const browserTools = useBrowserToolsStore();
 const browserEffective = computed(() =>
   props.currentConversationId ? browserTools.effective : browserTools.draft
@@ -585,6 +634,21 @@ onBeforeUnmount(() => {
 }
 
 /* ===== 行 ===== */
+.quick-menu__view .cu-create {
+  padding: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.quick-menu__held,
+.quick-menu__view :deep(.cu-create .cu-row) {
+  padding: 0 8px;
+  font-size: 13px;
+}
+.quick-menu__view :deep(.cu-create .cu-actions) {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
 .quick-menu__item {
   display: flex;
   align-items: center;

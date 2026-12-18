@@ -115,7 +115,7 @@ pub(crate) fn model_messages<'a>(
         .flat_map(|row| row["tool_calls"].as_array().into_iter().flatten())
         .filter(|call| {
             crate::runtime::tool_loading::target_name(call).as_deref().is_some_and(|name| {
-                matches!(name, IMAGE | VIDEO | READ | "browser_take_screenshot") || name.starts_with("mcp__")
+                matches!(name, IMAGE | VIDEO | READ | "browser_take_screenshot" | "computer_use") || name.starts_with("mcp__")
             })
         })
         .filter_map(|call| call["id"].as_str())

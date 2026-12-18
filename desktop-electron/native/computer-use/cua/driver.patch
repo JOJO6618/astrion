@@ -1,0 +1,456 @@
+--- a/cua-driver-core/src/lib.rs
++++ b/cua-driver-core/src/lib.rs
+@@ -124,6 +124,8 @@
+ #[cfg(feature = "script")]
+ pub mod script_tool;
+ pub mod security_prompt;
++pub mod astrion_click;
++pub mod astrion_focus;
+ pub mod server;
+ pub mod session;
+ pub mod session_authorization;
+--- a/cua-driver-core/src/protocol.rs
++++ b/cua-driver-core/src/protocol.rs
+@@ -347,7 +347,7 @@
+     serde_json::json!({
+         "protocolVersion": "2025-06-18",
+         "capabilities": crate::mcp_wire::server_capabilities(),
+-        "serverInfo": { "name": "cua-driver", "version": env!("CARGO_PKG_VERSION") },
++        "serverInfo": { "name": "cua-driver", "version": env!("CARGO_PKG_VERSION"), "astrionMenuFocus": 1, "astrionClick": 1 },
+         "instructions": agent_instructions()
+     })
+ }
+--- a/cua-driver-core/src/server.rs
++++ b/cua-driver-core/src/server.rs
+@@ -1061,11 +1061,25 @@
+                 // Both arms answer through the shared boundary, so a tool
+                 // payload and an invocation failure are held to the same
+                 // advertised `outputSchema`.
+-                let result = match provider.invoke_tool(&call.name, call.args).await {
++                use crate::astrion_focus::{Binding, RequestScope, CURRENT, KEY};
++                let scope = RequestScope(req.params.as_ref().and_then(|params| {
++                    Binding::parse(&call.name, &call.args, params)
++                }));
++                let invocation = provider.invoke_tool(&call.name, call.args);
++                let result = match CURRENT.scope(scope.0.clone(), invocation).await {
+                     Ok(result) => result,
+                     Err(error) => tool_error_result(error, serde_json::json!({"exit_code": 1})),
+                 };
+-                Response::ok(id, conforming_tool_result(&call.name, result))
++                let mut result = conforming_tool_result(&call.name, result);
++                if let Some(binding) = &scope.0 {
++                    if let Some(obj) = result.as_object_mut() {
++                        let meta = obj.entry("_meta").or_insert_with(|| serde_json::json!({}));
++                        if let Some(map) = meta.as_object_mut() {
++                            map.insert(KEY.into(), binding.status().into());
++                        }
++                    }
++                }
++                Response::ok(id, result)
+             }
+         },
+ 
+--- a/platform-macos/src/focus_guard.rs
++++ b/platform-macos/src/focus_guard.rs
+@@ -114,7 +114,8 @@
+     // (popup, select, context menu) while it is in the background.
+     let _key_focus = match target_pid {
+         Some(tp) if prior_frontmost != Some(tp) => {
+-            tokio::task::spawn_blocking(move || crate::key_focus_guard::protect(tp))
++            let binding = cua_driver_core::astrion_focus::Binding::current(tp);
++            tokio::task::spawn_blocking(move || crate::key_focus_guard::protect_scoped(tp, binding))
+                 .await
+                 .ok()
+                 .flatten()
+--- a/platform-macos/src/key_focus_guard.rs
++++ b/platform-macos/src/key_focus_guard.rs
+@@ -49,6 +49,102 @@
+ 
+ use crate::focus_arbiter::{Decision, Epoch, UndoWatch};
+ use crate::input::skylight;
++
++mod dedicated;
++use cua_driver_core::astrion_focus::Binding;
++
++/// A routed pixel action may enter with_focus_suppressed, which already
++/// protects its target. Never count that as two independent actions.
++pub(crate) fn protect_pixel(
++    binding: Option<Binding>,
++    pid: i32,
++    window: Option<u32>,
++    inner_arms: bool,
++) -> Option<Lease> {
++    let binding = binding.filter(|b| Some(b.window) == window && b.pid == pid);
++    if inner_arms && binding.as_ref().is_some_and(dedicated::allowed) {
++        return None;
++    }
++    protect_scoped(pid, binding)
++}
++
++/// The native hit-test AXPress returns before the routed pixel guard starts.
++/// Keep a single guard alive through that press, including delayed AppKit work.
++pub(crate) fn with_hit_guard<R>(
++    binding: Option<Binding>,
++    pid: i32,
++    wid: u32,
++    press: impl FnOnce() -> R,
++) -> R {
++    let binding = binding.filter(|b| b.pid == pid && b.window == wid && dedicated::allowed(b));
++    let lease = binding.clone().and_then(|b| protect_scoped(pid, Some(b)));
++    let result = press();
++    if let (Some(lease), Some(binding)) = (lease, binding) {
++        // take_early removes the marker before the worker checks the lease.
++        // Wait for this request's actual release, never a map entry that
++        // could disappear during handoff or belong to a subsequent action.
++        let deadline = Instant::now() + Duration::from_millis(50);
++        while Instant::now() < deadline
++            && lease.undo.is_armed()
++            && binding.awaiting_release()
++        {
++            std::thread::sleep(Duration::from_millis(2));
++        }
++        // Hold the lease throughout the bounded wait, including the worker handoff.
++        drop(lease);
++    }
++    result
++}
++
++fn eligible_release(
++    leases: usize,
++    epoch: Epoch,
++    front: i32,
++    current: i32,
++    target: i32,
++    holder: i32,
++) -> bool {
++    leases == 1
++        && epoch.is_current()
++        && front > 0
++        && target > 0
++        && front != target
++        && current == front
++        && holder == target
++}
++
++// Consume the marker on this notification, before spawning the worker. A
++// delayed worker must never take the next operation's marker for the same PID.
++fn take_early(pid: i32) -> Option<(i32, Epoch, Binding)> {
++    let mut st = lock();
++    let marker = st.fast.remove(&pid)?;
++    let (front, epoch, _) = &marker;
++    let &(count, _, active) = st.guarded.get(&pid)?;
++    (count == 1
++        && active == *epoch
++        && st.tap.as_ref().map(|tap| tap.pid) == Some(*front)
++        && st.target_taps.contains_key(&pid))
++    .then_some(marker)
++}
++
++fn still_eligible(front: i32, epoch: Epoch, binding: &Binding) -> bool {
++    if !dedicated::present(binding) || crate::focus_arbiter::user_activity().button_held {
++        return false;
++    }
++    let count = lock()
++        .guarded
++        .get(&binding.pid)
++        .filter(|(_, _, active)| *active == epoch)
++        .map_or(0, |v| v.0);
++    eligible_release(
++        count,
++        epoch,
++        front,
++        skylight::front_process_pid().unwrap_or(0),
++        binding.pid,
++        skylight::key_focus_pid().unwrap_or(0),
++    ) && binding.active()
++}
+ 
+ /// How long a guarded target's tap hides the driver's own theft after an id
+ /// lookup starts. Outside that window the notice passes: the target may be the
+@@ -435,6 +531,7 @@
+     /// Guarded pid -> (live leases, end of the tail after the last lease,
+     /// epoch when last armed).
+     guarded: HashMap<i32, (usize, Instant, Epoch)>,
++    fast: HashMap<i32, (i32, Epoch, Binding)>,
+     /// End of the window in which target taps drop the driver's own theft
+     /// notice (see [`release_target_theft`]).
+     lookup_until: Option<Instant>,
+@@ -479,6 +576,7 @@
+ 
+ impl Drop for Lease {
+     fn drop(&mut self) {
++        lock().fast.remove(&self.pid);
+         revert_self_activation(self.pid, self.front, &self.undo);
+         if !self.above_before && self.undo.epoch().is_current() {
+             restore_front_if_raised(self.pid, self.front);
+@@ -499,6 +597,10 @@
+ /// when there is no other frontmost app, or when the SPIs or the event tap are
+ /// unavailable; the action then runs exactly as before.
+ pub fn protect(target_pid: i32) -> Option<Lease> {
++    protect_scoped(target_pid, None)
++}
++
++pub(crate) fn protect_scoped(target_pid: i32, binding: Option<Binding>) -> Option<Lease> {
+     if std::env::var_os("CUA_DRIVER_DISABLE_KEY_FOCUS_GUARD").is_some() {
+         return None;
+     }
+@@ -528,6 +630,7 @@
+         entry.0 += 1;
+         entry.1 = Instant::now() + TAIL;
+         entry.2 = epoch;
++        st.fast.remove(&target_pid);
+     }
+     let lease = Lease {
+         pid: target_pid,
+@@ -545,6 +648,22 @@
+     // driver's id lookup would close the target's menu.
+     if !ensure_target_tap(target_pid) {
+         tracing::warn!(target_pid, "key-focus guard: target event tap unavailable");
++    } else if let Some(binding) = binding.filter(|b| {
++        b.pid == target_pid
++            && lease.undo.is_armed()
++            && dedicated::allowed(b)
++            && crate::apps::frontmost_pid() == Some(front)
++    }) {
++        let mut st = lock();
++        let epoch = lease.undo.epoch();
++        if st
++            .guarded
++            .get(&target_pid)
++            .is_some_and(|&(n, _, armed)| n == 1 && epoch == armed)
++        {
++            binding.armed();
++            st.fast.insert(target_pid, (front, epoch, binding));
++        }
+     }
+     Some(lease)
+ }
+@@ -654,20 +773,26 @@
+         NoticeAction::Pass => event,
+         NoticeAction::DropOwn => std::ptr::null_mut(),
+         NoticeAction::ReleaseAndDrop => {
+-            // Swallow the notice now, so the user's window never resigns key,
+-            // but release the theft only once the menu window is on screen.
+-            // Released earlier, AppKit orders the menu's window group to the
+-            // front, which raises the target's window over the user's.
++            // Return focus before waiting for menu rendering only when the
++            // target is isolated. Retain the original window-order check.
+             let thief_pid = thief as i32;
++            let marker = take_early(thief_pid);
+             let spawned = std::thread::Builder::new()
+                 .name("cua-key-focus-release".into())
+                 .spawn(move || {
++                    let early = marker.as_ref().is_some_and(|(front, epoch, binding)| {
++                        still_eligible(*front, *epoch, binding)
++                    });
++                    let released = early && release_target_theft();
++                    if let (true, Some((_, _, binding))) = (released, marker) {
++                        binding.released();
++                    }
+                     wait_for_menu_window(thief_pid, MENU_WAIT);
+                     let front = lock().tap.as_ref().map(|tap| tap.pid);
+                     if let Some(front) = front {
+                         restore_front_if_raised(thief_pid, front);
+                     }
+-                    if release_target_theft() {
++                    if released || (!early && release_target_theft()) {
+                         RELEASED.fetch_add(1, Ordering::Relaxed);
+                         tracing::debug!(thief_pid, "released a background key-focus theft");
+                     } else {
+@@ -856,6 +981,17 @@
+     fn a_guarded_target_theft_is_released_and_swallowed() {
+         let action = classify_notice(21, 0x4000, 42, OWN, |pid| pid == 42);
+         assert_eq!(action, NoticeAction::ReleaseAndDrop);
++    }
++
++    #[test]
++    fn early_release_requires_one_current_guard_and_stable_owners() {
++        let now = Epoch::now();
++        assert!(eligible_release(1, now, 7, 7, 9, 9));
++        assert!(!eligible_release(0, now, 7, 7, 9, 9));
++        assert!(!eligible_release(2, now, 7, 7, 9, 9));
++        assert!(!eligible_release(1, now, 7, 8, 9, 9));
++        assert!(!eligible_release(1, now, 7, 7, 9, 8));
++        assert!(!eligible_release(1, now, 7, 7, 7, 7));
+     }
+ 
+     fn win(pid: i32, layer: i32, z_index: usize) -> crate::windows::WindowInfo {
+--- a/cua-driver/src/proxy.rs
++++ b/cua-driver/src/proxy.rs
+@@ -140,11 +140,12 @@
+                 );
+                 let id = request.id.clone().unwrap_or(serde_json::Value::Null);
+-                let mut response = cua_driver_core::server::handle_request_with_transport_session(
++                let clicks = cua_driver_core::astrion_click::request_id(&request);
++                let call = cua_driver_core::server::handle_request_with_transport_session(
+                     request,
+                     id,
+                     sdk.as_ref(),
+                     &transport_session,
+-                )
+-                .await;
++                );
++                let mut response = cua_driver_core::astrion_click::forward(clicks, call, &mut writer).await?;
+                 if text_only {
+                     cua_driver_core::text_only::strip_images(&mut response);
+--- a/platform-macos/src/tools/click.rs
++++ b/platform-macos/src/tools/click.rs
+@@ -858,5 +858,5 @@
+             let desktop_modifiers: Vec<String> = args.str_array("modifier");
+             let prompt = PromptInput::from_args(&args);
+-            let result = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
++            let result = cua_driver_core::astrion_click::spawn_blocking(move || -> anyhow::Result<()> {
+                 // Desktop scope is explicitly foreground and vision-driven: post
+                 // at the global HID tap so WindowServer delivers to the window
+@@ -1155,5 +1155,5 @@
+                 let middle_guard = element_guard.clone();
+                 let prompt = PromptInput::from_args(&args);
+-                let result = tokio::task::spawn_blocking(move || {
++                let result = cua_driver_core::astrion_click::spawn_blocking(move || {
+                     let m: Vec<&str> = mods_owned.iter().map(String::as_str).collect();
+                     // AppKit hit-tests the window-local stamp, so an unrouted
+@@ -1389,5 +1389,5 @@
+                 "click.AXPress",
+                 || async move {
+-                    tokio::task::spawn_blocking(move || {
++                    cua_driver_core::astrion_click::spawn_blocking(move || {
+                         let element_ptr = element_guard.as_ptr();
+                         if foreground {
+@@ -1785,6 +1785,7 @@
+             }) {
+                 let focus_only = action == "focus";
+                 let watch_page = watches_page_after_press();
+-                let ax_result = tokio::task::spawn_blocking(move || unsafe {
++                let binding = cua_driver_core::astrion_focus::Binding::current(pid);
++                let ax_result = cua_driver_core::astrion_click::spawn_blocking(move || unsafe {
+                     let Some(element) = element_at_screen_position(pid, screen_x, screen_y) else {
+                         return Ok::<HitTestPress, anyhow::Error>(HitTestPress::Missed);
+@@ -1815,4 +1816,5 @@
+                         let press = core_foundation::string::CFString::new("AXPress");
+                         let pressed_at = std::time::Instant::now();
++                        cua_driver_core::astrion_click::down(1);
+                         if AXUIElementPerformAction(item, press.as_concrete_TypeRef())
+                             != kAXErrorSuccess
+@@ -1846,8 +1848,11 @@
+                         crate::input::ax_actions::focus_element(element as usize).is_ok()
+                     } else {
+                         let press = core_foundation::string::CFString::new("AXPress");
+-                        AXUIElementPerformAction(element, press.as_concrete_TypeRef())
+-                            == kAXErrorSuccess
++                        crate::key_focus_guard::with_hit_guard(binding, pid, hit_test_wid, || {
++                            cua_driver_core::astrion_click::down(1);
++                            AXUIElementPerformAction(element, press.as_concrete_TypeRef())
++                                == kAXErrorSuccess
++                        })
+                     };
+                     CFRelease(element as _);
+                     Ok(if delivered {
+@@ -1971,10 +1976,15 @@
+             let _key_focus = if fg {
+                 None
+             } else {
+-                tokio::task::spawn_blocking(move || crate::key_focus_guard::protect(pid))
+-                    .await
+-                    .ok()
+-                    .flatten()
++                let inner_arms = activation_policy == PixelActivationPolicy::SuppressTarget
++                    && prior_front != Some(pid);
++                let binding = cua_driver_core::astrion_focus::Binding::current(pid);
++                tokio::task::spawn_blocking(move || {
++                    crate::key_focus_guard::protect_pixel(binding, pid, window_id, inner_arms)
++                })
++                .await
++                .ok()
++                .flatten()
+             };
+ 
+             // The user's key window, read before the click, so the restore
+@@ -2055,5 +2065,5 @@
+                 "click.pixel",
+                 || async move {
+-                    tokio::task::spawn_blocking(move || {
++                    cua_driver_core::astrion_click::spawn_blocking(move || {
+                         let do_click = move || -> anyhow::Result<()> {
+                             let m: Vec<&str> = mods_owned.iter().map(String::as_str).collect();
+@@ -2800,4 +2810,5 @@
+         !window_closed(crate::windows::describe_window(window_id).as_ref());
+     let pressed_at = std::time::Instant::now();
++    cua_driver_core::astrion_click::down(1);
+     let err = unsafe { crate::ax::bindings::perform_action(element, ax_action) };
+     if err != crate::ax::bindings::kAXErrorSuccess {
+--- a/platform-macos/src/input/ax_actions.rs
++++ b/platform-macos/src/input/ax_actions.rs
+@@ -37,4 +37,5 @@
+             && unsafe { copy_bool_attr(current, "AXSelected") }.is_some()
+         {
++            cua_driver_core::astrion_click::down(1);
+             let err = unsafe { set_bool_attr_true(current, "AXSelected") };
+             if err == kAXErrorSuccess
+@@ -295,4 +296,5 @@
+ /// Set AXFocused=true on an element (for pre-focusing before key press).
+ pub fn focus_element(element_ptr: usize) -> anyhow::Result<()> {
++    cua_driver_core::astrion_click::down(1);
+     let err = unsafe { set_bool_attr_true(element_ptr as AXUIElementRef, "AXFocused") };
+     if err == kAXErrorSuccess {
+--- a/platform-macos/src/input/appkit_activation.rs
++++ b/platform-macos/src/input/appkit_activation.rs
+@@ -425,4 +425,7 @@
+             CGEventSetIntegerValueField(cg, WINDOW_UNDER_POINTER, window_id as i64);
+             CGEventSetIntegerValueField(cg, WINDOW_UNDER_POINTER_THAT_CAN_HANDLE, window_id as i64);
++            if event.kind == MouseKind::LeftDown {
++                cua_driver_core::astrion_click::down(event.click_count);
++            }
+             CGEventPostToPid(pid, cg);
+             true
+--- a/platform-macos/src/input/mouse.rs
++++ b/platform-macos/src/input/mouse.rs
+@@ -263,4 +263,5 @@
+                 (pair_index + 1) as i64,
+             );
++            cua_driver_core::astrion_click::down((pair_index + 1) as i64);
+             dispatch_mouse_event(PostRoute::Hid, 0, &down);
+             std::thread::sleep(cua_driver_core::input_pacing::click_gap());
+@@ -550,3 +551,4 @@
+-            post_mouse_event_with_mode(
++            cua_driver_core::astrion_click::down(click_state);
++            post_mouse_event_with_mode(
+                 pid,
+                 &down,
+@@ -970,4 +972,7 @@
+         .map_err(|_| anyhow::anyhow!("{error_label} event creation failed"))?;
+         stamp(&event, &step);
++        if step.kind == ChromiumClickEventKind::Down && step.phase == 3 {
++            cua_driver_core::astrion_click::down(step.click_state);
++        }
+         post(&event, &step);
+         if step.delay_after_ms > 0 {
+@@ -1795,4 +1800,5 @@
+         .map_err(|_| anyhow::anyhow!("mouse down failed"))?;
+     set_explicit_flags(&down, flags);
++    cua_driver_core::astrion_click::down(1);
+     post_mouse_event_with_mode(
+         pid,
+--- a/platform-macos/src/tools/invoke_menu.rs
++++ b/platform-macos/src/tools/invoke_menu.rs
+@@ -1175,8 +1175,9 @@
+         .as_deref()
+         .and_then(crate::apple_events::modified_time);
+     let press_path = path.clone();
++    let binding = cua_driver_core::astrion_focus::Binding::current(pid).filter(|b| b.window == window_id);
+     let outcome = run_admitted(mutation.clone(), move |admission| {
+-        let _key_focus = crate::key_focus_guard::protect(pid);
++        let _key_focus = crate::key_focus_guard::protect_scoped(pid, binding);
+         let mut menu_left_open = false;
+         let scope = if make_key {
+             match make_menu_window_key(pid, window_id, admission) {
+--- a/platform-macos/src/tools/set_window_frame/parking.rs
++++ b/platform-macos/src/tools/set_window_frame/parking.rs
+@@ -24,7 +24,7 @@
+     fn CGDisplayCreateUUIDFromDisplayID(id: u32) -> CFUUIDRef;
+ }
+ 
+-fn uuid(id: u32) -> Option<String> {
++pub(crate) fn uuid(id: u32) -> Option<String> {
+     unsafe {
+         let raw = CGDisplayCreateUUIDFromDisplayID(id);
+         if raw.is_null() {

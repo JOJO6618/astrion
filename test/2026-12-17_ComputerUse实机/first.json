@@ -1,0 +1,352 @@
+{
+  "before": {
+    "running": {
+      "com.apple.calculator": [],
+      "com.apple.TextEdit": [],
+      "org.astrion.test.DriverComparison": []
+    },
+    "screens": [
+      1
+    ]
+  },
+  "error.set_agent_cursor_enabled": "macOS agent cursor overlay is unavailable: this runtime owner has no certified AppKit main-thread host adapter or no Window Server graphic-session access; use a GUI private worker or standalone service for cursor-overlay controls",
+  "status": [
+    true,
+    true
+  ],
+  "list_displays": {
+    "height": 956,
+    "scale_factor": 2.0,
+    "width": 1470
+  },
+  "connect": {
+    "pid": 81222,
+    "window_id": 2602
+  },
+  "snapshot": [
+    7,
+    57111
+  ],
+  "find": true,
+  "wait_for": "{'elapsed_ms': 119, 'predicates': [{'index': 0, 'observed_json': '{\"bounds\":{\"height\":218.0,\"width\":360.0,\"x\":40.0,\"y\":615.0},\"exists\":true}', 'status': 'satisfied', 'unknown_reason': None}]",
+  "cursor_before": {
+    "x": 990,
+    "y": 851
+  },
+  "display_a": {
+    "display_id": 4,
+    "height": 800.0,
+    "width": 1280.0,
+    "x": -1280.0,
+    "y": 0.0
+  },
+  "on_virtual": {
+    "height": 218.0,
+    "width": 360.0,
+    "x": -1200.0,
+    "y": 70.0
+  },
+  "virtual_screenshot": 11172,
+  "dual_stream": [
+    {
+      "changes": 23,
+      "frames": 35
+    },
+    {
+      "changes": 12,
+      "frames": 14
+    }
+  ],
+  "click_count": 13,
+  "perform_action": true,
+  "set_value": true,
+  "error.move_cursor": "macOS agent cursor overlay is unavailable: this runtime owner has no certified AppKit main-thread host adapter or no Window Server graphic-session access; use a GUI private worker or standalone service for cursor-overlay controls",
+  "move_pointer": {},
+  "cursor_after": {
+    "x": 990,
+    "y": 851
+  },
+  "drag": {
+    "delivery": {
+      "mode": "background"
+    },
+    "effect": "unverifiable",
+    "hint": "The drag was posted but no drop was confirmed. Read what changed before repeating. If nothing moved, start the press inside the item (pixels of the latest screenshot) or use a Move control or menu instead. Send known next actions in one run_steps call with observe:{} (no separate read): it runs them in order, stops at the first failure and returns what changed. Ready: run_steps({pid:81222,window_id:2602,steps:[{click:{role,name}},{type_text:{text}}],observe:{}})",
+    "next_call": {
+      "arguments": {
+        "pid": 81222,
+        "session": "astrion-test-81218",
+        "since": "latest",
+        "window_id": 2602
+      },
+      "tool": "get_window_state"
+    },
+    "route": "synthetic_events",
+    "summary": "Sent, effect not verified: Posted drag to pid 81222 window 2602 from window-pixel (30, 119) → (64, 119), screen (-1170, 189) → (-1136, 189) in 150ms / 20 steps (background: routed to the window's pid, pointer not moved, window not raised; not driver-verified — confirm via screenshot). The gesture started a macOS drag-and-drop session; the driver held the drop point until the session ended there.\n\n⏭️ Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result."
+  },
+  "steps": [
+    true,
+    16,
+    "{'executed': 3, 'failed_step': None, 'ok': True, 'steps': [{'index': 0, 'message': 'Sent, effect not verified: Performed AXPress on [2] AXButton \"Increment\".', "
+  ],
+  "script": [
+    18,
+    "{'calls': [{'call': 1, 'detail': 'window 2602 of pid 81222', 'line': 1, 'ms': 14, 'ok': True, 'op': 'get_app'}, {'call': 2, 'detail': 'on [2] AXButton \"Increment\"', 'line': 1, 'ms'"
+  ],
+  "fg_click": {
+    "delivery": {
+      "mode": "foreground"
+    },
+    "effect": "unverifiable",
+    "hint": "The click was sent but nothing confirmed it. Read what changed before clicking again; a repeat can toggle or double-fire.",
+    "next_call": {
+      "arguments": {
+        "pid": 81222,
+        "session": "astrion-test-81218",
+        "since": "latest",
+        "window_id": 2602
+      },
+      "tool": "get_window_state"
+    },
+    "route": "accessibility",
+    "summary": "Sent, effect not verified: Performed AXPress on [2] AXButton \"Increment\".\n\n⏭️ Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result."
+  },
+  "fixture_final": {
+    "activations": 9,
+    "key": false,
+    "workspaceActivations": 1,
+    "empty": false,
+    "enabled": true,
+    "window": 2602,
+    "button": "Increment",
+    "samples": 920,
+    "count": 19,
+    "visible": true,
+    "keyEvents": 1,
+    "frontUnchanged": true,
+    "active": false,
+    "textMatches": false,
+    "frontSamples": 20,
+    "checked": true,
+    "isFront": false,
+    "pid": 81222
+  },
+  "display_b": {
+    "display_id": 5,
+    "height": 768.0,
+    "width": 1024.0,
+    "x": -1024.0,
+    "y": 0.0
+  },
+  "two_screens": [
+    1,
+    4,
+    5
+  ],
+  "parked": "{'displays': [{'display_id': 4, 'height': 800.0, 'width': 1280.0, 'x': -1280.0, 'y': 0.0}]}",
+  "auto_return": [
+    {
+      "height": 218.0,
+      "width": 360.0,
+      "x": 40.0,
+      "y": 615.0
+    },
+    {
+      "height": 218.0,
+      "width": 360.0,
+      "x": 40.0,
+      "y": 615.0
+    },
+    true
+  ],
+  "launch.com.apple.TextEdit": {
+    "bundle_id": "com.apple.TextEdit",
+    "pid": 81233
+  },
+  "editor_initial": {
+    "active": false,
+    "dock": true,
+    "hasPaste": false,
+    "hasType": false,
+    "length": 3332,
+    "menu": [
+      "Apple",
+      "文本编辑",
+      "文件",
+      "编辑",
+      "格式",
+      "显示",
+      "窗口",
+      "帮助"
+    ],
+    "minimized": false
+  },
+  "editor_tree": {
+    "AXWindow": 1,
+    "AXTextArea": 1,
+    "AXButton": 7,
+    "AXMenuButton": 1,
+    "AXMenuBar": 1,
+    "AXMenuBarItem": 8
+  },
+  "editor_shot": 181095,
+  "text_display": {
+    "display_id": 6,
+    "height": 1080.0,
+    "width": 1920.0,
+    "x": 1470.0,
+    "y": 0.0
+  },
+  "editor_virtual": {
+    "height": 480.0,
+    "width": 720.0,
+    "x": 1590.0,
+    "y": 70.0
+  },
+  "editor_dock_policy": true,
+  "select_text": {
+    "ok": true,
+    "selected": true
+  },
+  "editor_type": {
+    "active": false,
+    "dock": true,
+    "hasPaste": false,
+    "hasType": true,
+    "length": 3336,
+    "menu": [
+      "Apple",
+      "文本编辑",
+      "文件",
+      "编辑",
+      "格式",
+      "显示",
+      "窗口",
+      "帮助"
+    ],
+    "minimized": false
+  },
+  "editor_scroll": {
+    "delivery": {
+      "mode": "background"
+    },
+    "effect": "unverifiable",
+    "hint": "The scroll was sent but not confirmed. Check that the content moved before scrolling more. Send known next actions in one run_steps call with observe:{} (no separate read): it runs them in order, stops at the first failure and returns what changed. Ready: run_steps({pid:81233,window_id:2789,steps:[{click:{role,name}},{type_text:{text}}],observe:{}})",
+    "next_call": {
+      "arguments": {
+        "pid": 81233,
+        "session": "astrion-test-81218",
+        "since": "latest",
+        "window_id": 2789
+      },
+      "tool": "get_window_state"
+    },
+    "route": "synthetic_events",
+    "summary": "Sent, effect not verified: Sent down scroll by page × 4 via keystroke (background; not driver-verified — confirm via screenshot)."
+  },
+  "editor_drag": {
+    "delivery": {
+      "mode": "background"
+    },
+    "effect": "unverifiable",
+    "hint": "The drag was posted but no drop was confirmed. Read what changed before repeating. If nothing moved, start the press inside the item (pixels of the latest screenshot) or use a Move control or menu instead.",
+    "next_call": {
+      "arguments": {
+        "pid": 81233,
+        "session": "astrion-test-81218",
+        "since": "latest",
+        "window_id": 2789
+      },
+      "tool": "get_window_state"
+    },
+    "route": "synthetic_events",
+    "summary": "Sent, effect not verified: Posted drag to pid 81233 window 2789 from window-pixel (30, 53) → (180, 53), screen (1620, 123) → (1770, 123) in 250ms / 20 steps (background: routed to the window's pid, pointer not moved, window not raised; not driver-verified — confirm via screenshot)."
+  },
+  "editor_menu": {
+    "delivery": {
+      "mode": "background"
+    },
+    "effect": "unverifiable",
+    "hint": "The menu item was invoked but its effect is not confirmed. Read the window for a new dialog or change before invoking it again.",
+    "next_call": {
+      "arguments": {
+        "pid": 81233,
+        "session": "astrion-test-81218",
+        "since": "latest",
+        "window_id": 2789
+      },
+      "tool": "get_window_state"
+    },
+    "route": "accessibility",
+    "summary": "Invoked 编辑 > 全选 through accessibility with the app in the background (not activated); verify the command's semantic effect from fresh state."
+  },
+  "editor_min": {
+    "ok": true
+  },
+  "editor_mini": true,
+  "editor_restore": {
+    "ok": true
+  },
+  "manual_return": true,
+  "return_after_remove": true,
+  "saved_to_synthetic_file": true,
+  "quit_app": {
+    "terminated": true
+  },
+  "quit_verified": true,
+  "launch.com.apple.calculator": {
+    "bundle_id": "com.apple.calculator",
+    "pid": 81287
+  },
+  "calc_tree": {
+    "AXWindow": 1,
+    "AXButton": 22,
+    "AXMenuButton": 1,
+    "AXToolbar": 1,
+    "AXMenuBar": 1,
+    "AXMenuBarItem": 6
+  },
+  "calc_buttons": [
+    "全部清除",
+    "更改正负号",
+    "百分比",
+    "除",
+    "7",
+    "8",
+    "9",
+    "乘",
+    "4",
+    "5",
+    "6",
+    "减",
+    "1",
+    "2",
+    "3",
+    "加",
+    "0",
+    "点",
+    "等于",
+    "",
+    "",
+    ""
+  ],
+  "calc_result_5": false,
+  "calc_quit": true,
+  "error.kill_app": "standard mode may terminate only a process proven to have been launched by this Cua runtime with this call's session label, or with none when this call has none\nNext: If you launched it, retry kill_app with the session label launch_app used",
+  "foreign_kill_denied": true,
+  "force_quit_own_fixture": true,
+  "end": {
+    "active": false,
+    "session": "astrion-test-81218"
+  },
+  "after": {
+    "running": {
+      "com.apple.calculator": [],
+      "com.apple.TextEdit": [],
+      "org.astrion.test.DriverComparison": []
+    },
+    "screens": [
+      1
+    ]
+  }
+}

@@ -34,6 +34,12 @@
     <WorkflowDemoShell v-else-if="workflowDemoRoute" :route-path="workflowDemoRoute" />
 
     <template v-else-if="!isConversationIndependentRoute()">
+      <ComputerSurface
+        v-if="desktopShell"
+        :workspace="currentHostWorkspaceId"
+        :conversation="currentConversationId"
+        :remote="!!projectGitSummary?.remote"
+      />
       <div
         class="main-container"
         :class="{ 'main-container--opening': conversationOpeningVisible }"
@@ -742,6 +748,7 @@ import ConversationMigrationRequired from './components/chat/ConversationMigrati
 import ConversationOpening from './components/chat/ConversationOpening.vue';
 import { useConversationStorageMigrationStore } from './stores/conversationStorageMigration';
 import QuickDock from './components/chat/quickdock/QuickDock.vue';
+import ComputerSurface from './components/computer-use/ComputerSurface.vue';
 import FilePreviewPanel from './components/chat/quickdock/FilePreviewPanel.vue';
 import PreviewPanel from './components/chat/quickdock/PreviewPanel.vue';
 import CitationPopover from './components/chat/CitationPopover.vue';

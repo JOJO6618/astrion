@@ -60,6 +60,12 @@ if (!suppliedStatic) {
   });
 }
 
+// Keep the native toolchain on the caller's TMPDIR. On macOS swift-driver
+// can trap when given the nested Rust staging directory in a worktree.
+execFileSync(process.execPath, [path.join(desktop, 'scripts/build_computer_use.mjs')], {
+  cwd: repo,
+  stdio: 'inherit'
+});
 stageRustBackend({
   binary: suppliedBinary || path.join(cargoTarget, 'release', executable),
   staticRoot: suppliedStatic || path.join(repo, 'static'),

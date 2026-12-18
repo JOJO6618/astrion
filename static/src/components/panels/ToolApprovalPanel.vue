@@ -12,8 +12,32 @@
         <ApprovalChevron />
       </button>
     </header>
+    <div v-if="application" class="approval-columns approval-application">
+      <div class="approval-tool-column">
+        <div class="approval-tool-content" aria-live="polite">
+          <strong class="approval-application-name">
+            {{ $t('computer.ask', { app: application.name || application.bundle }) }}
+          </strong>
+          <div class="approval-path" dir="auto">{{ application.bundle }}</div>
+          <div class="approval-path" dir="auto">{{ application.path }}</div>
+        </div>
+        <div class="approval-actions">
+          <button
+            v-for="{ label, choice } in applicationChoices"
+            :key="choice"
+            type="button"
+            class="approval-btn"
+            :class="{ 'approval-btn--allow': label === 'session' }"
+            :disabled="application.deciding"
+            @click="$emit('decide-application', { id: application.id, choice })"
+          >
+            {{ $t(`computer.${label}`) }}
+          </button>
+        </div>
+      </div>
+    </div>
     <div
-      v-if="current"
+      v-else-if="current"
       class="approval-columns"
       :class="{ 'approval-columns--automatic': automatic }"
     >
@@ -123,6 +147,7 @@
 import { computed } from 'vue';
 import { t, currentLocale } from '@/locales';
 import ApprovalChevron from '@/components/input/ApprovalChevron.vue';
+import type { ApplicationDecision, ApplicationPrompt } from '../computer-use/useComputerApproval';
 import type {
   ToolApproval,
   ApprovalReviewRecord,
@@ -130,8 +155,14 @@ import type {
 } from '@/components/input/approvalModel';
 import { isFullAccessApproval, renderApprovalProgress } from '@/components/input/approvalModel';
 
+const applicationChoices = [
+  { label: 'deny', choice: 0 },
+  { label: 'session', choice: 1 },
+  { label: 'always', choice: 2 }
+] as const;
 const props = withDefaults(
   defineProps<{
+    application?: ApplicationPrompt | null;
     approvals: ToolApproval[];
     decidingApprovalIds?: string[];
     reviewRecords?: ApprovalReviewRecord[];
@@ -139,6 +170,7 @@ const props = withDefaults(
   { decidingApprovalIds: () => [], reviewRecords: () => [] }
 );
 defineEmits<{
+  (event: 'decide-application', decision: ApplicationDecision): void;
   (event: 'approve', approvalId: string, rememberSite?: boolean): void;
   (event: 'reject', approvalId: string): void;
   (event: 'close'): void;
@@ -172,6 +204,7 @@ const busy = computed(
 );
 const panelTitle = computed(() => {
   void currentLocale.value;
+  if (props.application) return t('computer.grants');
   return t(
     historical.value
       ? 'shell.reviewRecords'
@@ -366,6 +399,22 @@ const reviewLines = computed(() => {
 .approval-tool-heading code {
   font-size: 12px;
   font-weight: 600;
+}
+.approval-application-name {
+  display: block;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.approval-application .approval-actions {
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.approval-application .approval-btn {
+  flex: none;
 }
 .approval-path {
   margin-top: 8px;

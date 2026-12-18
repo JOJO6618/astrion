@@ -11,6 +11,7 @@ import AstaResetDialog from './AstaResetDialog.vue';
 import UiDialogButton from '@/components/ui/UiDialogButton.vue';
 import UiIconButton from '@/components/ui/UiIconButton.vue';
 import UiMenu from '@/components/ui/UiMenu.vue';
+import ComputerSurface from '@/components/computer-use/ComputerSurface.vue';
 import { useAstaStore, astaApi, astaPokeSettingsKey } from '@/stores/asta';
 import { useConversationTabsStore } from '@/stores/conversationTabs';
 import { usePersonalizationStore } from '@/stores/personalization';
@@ -293,6 +294,12 @@ onBeforeUnmount(() => {
     }"
     :data-follow-state="pinned ? 'locked' : 'escaped'"
   >
+    <ComputerSurface
+      v-if="asta.snapshot && !welcoming"
+      asta
+      :workspace="asta.snapshot.workspace_id"
+      :conversation="asta.snapshot.conversation_id"
+    />
     <div ref="scroller" class="asta-scroll messages-area" :inert="welcoming" @scroll.passive="scroll" tabindex="0">
       <div ref="flow" class="asta-flow">
         <div ref="historyHead" class="asta-history-head"><button v-if="asta.more" type="button" :disabled="asta.loadingHistory" @click="older">{{ asta.loadingHistory ? $t('asta.loading') : $t('asta.older') }}</button></div>

@@ -32,6 +32,9 @@ extraResources:
     to: notification-permission.node
   - from: .cache/speech.node
     to: speech.node
+  - from: .cache/computer-use
+    to: computer-use
+    filter: ["host", "display", "CuaDriver.app/**/*", "cua-build.json", "LICENSE", "THIRD_PARTY_NOTICES.md"]
 
 mac:
   extendInfo:
