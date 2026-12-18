@@ -71,6 +71,7 @@ export function useSubscriptionQuota(
   const opencodeLoading = ref(false);
   const opencodeError = ref('');
   let opencodeTimer: ReturnType<typeof setInterval> | undefined;
+  let opencodeGeneration = 0;
   let opencodePending: Promise<void> | null = null;
 
   // 固定选 OpenCode Go 而当前模型不属该家时不传 provider_id，由后端取首个可用连接。
@@ -95,7 +96,7 @@ export function useSubscriptionQuota(
     if (!active() || source.value !== 'opencode') return Promise.resolve();
     if (opencodePending) return opencodePending;
     opencodeLoading.value = true;
-    opencodeError.value = '';
+    const owner = ++opencodeGeneration;
     const query = new URLSearchParams();
     if (opencodeProviderId.value) query.set('provider_id', opencodeProviderId.value);
     if (force) query.set('refresh', '1');
@@ -106,26 +107,44 @@ export function useSubscriptionQuota(
           cache: 'no-store'
         });
         const data = await response.json().catch(() => null);
+        if (owner !== opencodeGeneration) return;
+        if ([401, 403, 404].includes(response.status)) opencodeWindows.value = [];
         if (!response.ok || !data?.success) {
           throw new Error(String(data?.error || 'unavailable'));
         }
+        opencodeError.value = '';
         opencodeLabel.value = String(data.label || '');
         opencodeWindows.value = Array.isArray(data.windows) ? data.windows : [];
       } catch {
-        // 查询失败不保留上一次数字：额度是时效性数据，旧值会被误读成当前额度。
-        opencodeWindows.value = [];
+        if (owner !== opencodeGeneration) return;
+        // Do not carry an expired window or an unidentified default connection.
+        opencodeWindows.value = opencodeProviderId.value
+          ? opencodeWindows.value.filter(
+              (item) => item.reset_at && Date.parse(item.reset_at) > Date.now()
+            )
+          : [];
         opencodeError.value = t('sidebar.subscriptionQuotaUnavailable');
       } finally {
-        opencodeLoading.value = false;
-        opencodePending = null;
+        if (owner === opencodeGeneration) {
+          opencodeLoading.value = false;
+          opencodePending = null;
+        }
       }
     })();
     return opencodePending;
   }
 
   watch(
-    [source, () => active()],
-    ([current, visible]) => {
+    [source, () => active(), opencodeProviderId],
+    ([current, visible, id], previous) => {
+      if (id !== previous?.[2] || current !== previous?.[0]) {
+        opencodeGeneration++;
+        opencodePending = null;
+        opencodeLoading.value = false;
+        opencodeWindows.value = [];
+        opencodeLabel.value = '';
+        opencodeError.value = '';
+      }
       if (opencodeTimer) {
         clearInterval(opencodeTimer);
         opencodeTimer = undefined;
@@ -134,10 +153,11 @@ export function useSubscriptionQuota(
       void loadOpencode(false);
       opencodeTimer = setInterval(() => void loadOpencode(false), REFRESH_MS);
     },
-    { immediate: true }
+    { immediate: true, flush: 'sync' }
   );
 
   onBeforeUnmount(() => {
+    opencodeGeneration++;
     if (opencodeTimer) clearInterval(opencodeTimer);
     opencodeTimer = undefined;
   });

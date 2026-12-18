@@ -10,6 +10,7 @@
               })
             }}
           </div>
+          <UiErrorIndicator :message="activityError" />
           <CloseButton :label="$t('common.close')" @click="close" />
         </div>
         <div class="subagent-activity-meta">
@@ -29,7 +30,7 @@
           >
             {{ stopLoading ? $t('overlay.stopInProgress') : $t('overlay.stopManually') }}
           </button>
-          <span v-if="stopError" class="subagent-activity-error">{{ stopError }}</span>
+          <UiNotice :message="stopError" />
         </div>
         <div
           ref="bodyRef"
@@ -39,7 +40,6 @@
           @touchstart.passive="activityScroll.onTouchStart"
           @touchend.passive="activityScroll.onTouchEnd"
         >
-          <div v-if="activityError" class="subagent-activity-error">{{ activityError }}</div>
           <div v-if="!activityError && !timelineItems.length" class="subagent-activity-empty">
             {{ activityLoading ? $t('overlay.readingActivity') : $t('overlay.noActivity') }}
           </div>
@@ -72,6 +72,8 @@
 </template>
 
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { t, currentLocale } from '@/locales';

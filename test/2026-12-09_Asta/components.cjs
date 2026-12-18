@@ -95,6 +95,8 @@ test('composer ignores polling and running changes, measures only real drafts', 
     '@/stores/asta': { useAstaStore: () => store, astaApi: async () => ({}), uploadAstaMedia: async () => ({}) },
     '@/stores/ui': { useUiStore: () => ({}) },
     '@/stores/personalization': { usePersonalizationStore: () => ({ form: { send_shortcut: 'enter' } }) },
+    '@/composables/useVoiceInput': { useVoiceInput: () => ({ active: false }) },
+    '@/composables/speechBridge': { textareaTarget: () => null },
     '@/utils/sendShortcut': { resolveEnterIntent: () => 'send' },
     '@/locales': { t: key => key }
   }, { document: { createElement: () => probe, body: { append() {} } }, getComputedStyle: () => ({ font: '14px sans-serif', lineHeight: '24px' }) });

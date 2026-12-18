@@ -429,7 +429,7 @@ async fn provider_catalog(State(app): State<Arc<Providers>>) -> Response {
             let registry = Registry::load(&app.config.repo_config, &app.config.data_dir);
             json!({
                 "success": true,
-                "catalog": catalog::rows(&data, &entries, &accounts, &registry),
+                "catalog": catalog::rows(&data, &entries, &accounts, &app.config.data_dir, &registry),
             })
         }
     })

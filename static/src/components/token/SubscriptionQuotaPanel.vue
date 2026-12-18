@@ -1,7 +1,14 @@
 <template>
   <div class="usage-cell subscription-quota panel-card">
     <div class="usage-title">
-      <span>{{ title }}</span>
+      <span
+        >{{ title
+        }}<UiErrorIndicator
+          v-if="windows.length"
+          :message="error"
+          :label="$t('common.lastKnown')"
+          silent
+      /></span>
       <span v-if="accountLabel" class="subscription-quota__account">{{ accountLabel }}</span>
     </div>
     <!-- 窗口数量决定列数：OpenCode Go 三窗口一行，ChatGPT 两窗口两列；窄屏由样式回落自适应 -->
@@ -37,6 +44,7 @@
 </template>
 
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 /**
  * 宿主机模式用量抽屉的订阅额度块（纯展示）。
  *

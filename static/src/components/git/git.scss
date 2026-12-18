@@ -182,25 +182,6 @@
   line-height: 18px;
 }
 
-.git-alert {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 12px 16px 0;
-  padding: 6px 6px 6px 12px;
-  border-radius: 8px;
-  background: var(--group-card-control);
-  color: var(--state-danger);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-
-  span {
-    flex: 1;
-    min-width: 0;
-  }
-}
-
 /* ---------- 左侧：返回 + 标题 + 刷新 → 仓库 → 变更文件 ---------- */
 .git-side {
   padding: 16px 0 8px;
@@ -598,11 +579,6 @@
   overflow: hidden;
   border-radius: 8px;
   background: var(--surface-soft);
-
-  .git-alert {
-    margin: 8px 8px 0;
-    background: var(--group-card-bg);
-  }
 }
 
 /* ---------- 提交面板（UiPopover 内容，宽 380） ---------- */

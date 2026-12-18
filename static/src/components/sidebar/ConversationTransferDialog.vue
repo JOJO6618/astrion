@@ -33,7 +33,7 @@
         :extra-options="[{ key: '', label: $t('sidebar.transferKeepModel') }]"
       />
     </div>
-    <p v-if="error" class="ui-dialog-error transfer-error" role="alert">{{ error }}</p>
+    <template #status><UiErrorIndicator :message="error" /></template>
     <template #actions>
       <UiDialogButton :disabled="busy" @click="close">{{ $t('common.cancel') }}</UiDialogButton>
       <UiDialogButton
@@ -47,6 +47,7 @@
   </UiDialog>
 </template>
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';

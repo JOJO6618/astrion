@@ -587,7 +587,20 @@ pub(super) async fn refresh_account(config: &CodexConfig, account_id: &str) -> O
     }
     let lock = account_lock(&config.data_dir, account_id);
     let _guard = lock.lock().await;
-    refresh_account_locked(config, account_id).await
+    let outcome = refresh_account_locked(config, account_id).await;
+    // Manual, automatic and post-login refreshes share this account lock with logout.
+    // Persist only the fallback kind. Never cache remote error bodies or tokens.
+    let path = codex::sync_status_path(&config.data_dir, account_id);
+    if let Some(kind @ ("cache" | "bootstrap" | "empty")) =
+        outcome.result.get("fallback").and_then(Value::as_str)
+    {
+        if codex::credential_path_for(&config.data_dir, account_id).is_file() {
+            let _ = write_private_json(&path, &json!({ "fallback": kind })).await;
+        }
+    } else if outcome.error().is_none() && outcome.count.is_some() {
+        let _ = tokio::fs::remove_file(path).await;
+    }
+    outcome
 }
 
 pub(super) fn account_lock(data_dir: &Path, account_id: &str) -> Arc<tokio::sync::Mutex<()>> {

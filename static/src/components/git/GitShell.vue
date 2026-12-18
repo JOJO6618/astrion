@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import UiFileName from '@/components/ui/UiFileName.vue';
 /**
  * 项目 Git 页（DESIGN.md §7「项目 Git 页变体」，设计稿 _experiments/2026-11-16_设计统一demo/git-page.html）：
@@ -44,6 +45,7 @@ const {
   reviewing,
   error,
   diffError,
+  retryError,
   scan,
   selectRepository,
   loadHistory,
@@ -163,7 +165,14 @@ async function copySha() {
       <header class="git-side__head">
         <div class="git-side__title">
           <UiIconButton icon="arrow-left" :label="$t('common.back')" @click="emit('close')" />
-          <h1>{{ $t('git.title') }}</h1>
+          <h1>
+            {{ $t('git.title')
+            }}<UiErrorIndicator
+              :message="error"
+              :retry="retryError"
+              :busy="scanning || loading || comparing"
+            />
+          </h1>
         </div>
         <UiIconButton
           icon="refresh-cw"
@@ -281,16 +290,6 @@ async function copySha() {
         @history="loadHistory($event)"
         @compare="pickComparison"
       />
-      <div v-if="error" class="git-alert" role="alert">
-        <span>{{ error }}</span>
-        <button
-          type="button"
-          class="git-button git-button--quiet"
-          @click="repository ? loadHistory() : scan(true)"
-        >
-          {{ $t('common.retry') }}
-        </button>
-      </div>
       <div v-if="!compare" class="git-empty git-main__empty">{{ emptyText }}</div>
       <template v-else>
         <div class="git-summary">
@@ -337,6 +336,10 @@ async function copySha() {
                 <span>→</span>
               </template>
               <UiFileName :name="currentFile?.path || selectedFile || ''" />
+              <UiErrorIndicator
+                :message="diffError"
+                :retry="() => selectFile(selectedFile, !!diff?.next_offset)"
+              />
             </div>
             <template v-if="currentFile"
               ><span class="git-added">+{{ currentFile.additions }}</span
@@ -358,16 +361,6 @@ async function copySha() {
             </div>
           </div>
           <div class="git-diff">
-            <div v-if="diffError" class="git-alert" role="alert">
-              <span>{{ diffError }}</span>
-              <button
-                type="button"
-                class="git-button git-button--quiet"
-                @click="selectFile(selectedFile)"
-              >
-                {{ $t('common.retry') }}
-              </button>
-            </div>
             <div v-if="loadingDiff && !diff" class="git-empty">{{ $t('common.loading') }}</div>
             <GitDiff
               v-if="diff"

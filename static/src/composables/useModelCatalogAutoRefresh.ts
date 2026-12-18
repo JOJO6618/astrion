@@ -9,6 +9,7 @@
  * 那边刷新过的结果）。已连接订阅的同步失败会显示一次提示。
  */
 import { useModelStore } from '@/stores/model';
+import { useProvidersStore } from '@/stores/providers';
 import { useUiStore } from '@/stores/ui';
 import { codexSyncWarning } from '@/utils/codexModelSync';
 
@@ -24,8 +25,36 @@ let retryTimer: number | null = null;
 let running = false;
 let catalogChannel: BroadcastChannel | null = null;
 
-export function notifyModelCatalogChanged(): void {
-  catalogChannel?.postMessage('changed');
+export function notifyModelCatalogChanged(results: RefreshResult[] = []): void {
+  // Never distribute provider error bodies through the cross-view channel.
+  catalogChannel?.postMessage({
+    results: results.map(({ id, kind, success, fallback, error }) => ({
+      id,
+      kind,
+      success: success && !error,
+      fallback
+    }))
+  });
+}
+
+type RefreshResult = {
+  id: string;
+  kind: string;
+  success: boolean;
+  error?: string;
+  fallback?: string;
+};
+
+async function syncDirectory(results: RefreshResult[] = []) {
+  const store = useProvidersStore();
+  for (const row of results) {
+    if (store.busyMap[row.id]) continue;
+    // For ordinary connections the server directory carries the original detail.
+    if (!row.success && row.kind !== 'codex' && !row.error) continue;
+    const error = row.kind === 'codex' && !row.success ? codexSyncWarning(row.fallback) : row.error;
+    store.recordRefresh(row.id, error);
+  }
+  if (store.loaded || store.loading || store.loadError) await store.fetchCatalog(true);
 }
 
 const pullModels = () =>
@@ -40,18 +69,26 @@ async function refreshOnce(): Promise<void> {
     const resp = await fetch('/api/providers/refresh-all', { method: 'POST' }).catch(() => null);
     const data = resp ? await resp.json().catch(() => null) : null;
     if (Array.isArray(data?.results)) {
-      const failures = data.results.filter(
-        (row: { kind: string; success: boolean }) => row.kind === 'codex' && !row.success
+      const results: RefreshResult[] = data.results;
+      const providers = useProvidersStore();
+      const failures = results.filter(
+        (row) => row.kind === 'codex' && !row.success && !providers.refreshErrors[row.id]
       );
-      if (failures.length) {
-        const reason = failures.length === 1 ? failures[0].fallback : undefined;
-        useUiStore().pushToast({ message: codexSyncWarning(reason), type: 'warning' });
+      // The view showing provider rows owns its notifications.
+      if (failures.length && !providers.loaded) {
+        useUiStore().pushToast({
+          message: codexSyncWarning(failures.length === 1 ? failures[0].fallback : undefined),
+          type: 'warning'
+        });
       }
+      notifyModelCatalogChanged(results);
+      await syncDirectory(results);
     }
     if (data && data.reason === 'in_progress' && retryTimer === null) {
       // 别的视图正在刷新：等它完成后再同步一次注册表
       retryTimer = window.setTimeout(() => {
         retryTimer = null;
+        void syncDirectory();
         void pullModels();
       }, RETRY_AFTER_IN_PROGRESS_MS);
     }
@@ -67,7 +104,10 @@ export function startModelCatalogAutoRefresh(): void {
   if (intervalTimer !== null) return;
   if (typeof BroadcastChannel !== 'undefined') {
     catalogChannel = new BroadcastChannel('astrion-model-catalog');
-    catalogChannel.onmessage = () => void pullModels();
+    catalogChannel.onmessage = ({ data }) => {
+      void syncDirectory(Array.isArray(data?.results) ? data.results : []);
+      void pullModels();
+    };
   }
   initialTimer = window.setTimeout(() => {
     initialTimer = null;

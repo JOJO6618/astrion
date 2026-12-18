@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { browserLocation } from '@/utils/browserLocation';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { t } from '@/locales';
@@ -71,7 +72,9 @@ async function disable() {
 
 <template>
   <div v-if="applicable" class="stg-section-divider">
-    <span class="stg-section-divider__label">{{ $t('settings.hostPasswordTitle') }}</span>
+    <span class="stg-section-divider__label"
+      >{{ $t('settings.hostPasswordTitle') }}<UiErrorIndicator :message="error"
+    /></span>
   </div>
   <div v-if="applicable" class="stg-card host-password-settings">
     <div class="stg-action-row">
@@ -111,7 +114,6 @@ async function disable() {
         </button>
       </div>
     </form>
-    <p v-if="error" class="host-password-error" role="alert">{{ error }}</p>
   </div>
   <p v-else-if="error" class="host-password-error" role="alert">{{ error }}</p>
 </template>

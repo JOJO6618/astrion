@@ -3,7 +3,7 @@
     <p v-if="!fileMode" class="nb-credential-note">
       {{ $t(historyOnly ? 'browser.chromeHistoryImportHint' : 'browser.chromeImportHint') }}
     </p>
-    <p v-if="error" class="nb-credential-error" role="alert">{{ error }}</p>
+    <UiNotice :message="error" />
     <div v-if="fileSupported && !preview && !report" class="nb-choice-options">
       <button role="radio" :aria-checked="fileMode" :disabled="busy" @click="fileMode = true">
         <FancyCheck :checked="fileMode" :size="16" />{{ $t('browser.importExportedFile') }}
@@ -43,7 +43,7 @@
         </button>
       </template>
     </template>
-    <p v-if="busy" class="nb-credential-note" role="status">{{ $t(stageLabel) }}</p>
+    <UiNotice type="info" :message="busy ? $t(stageLabel) : ''" />
     <template v-if="preview || report">
       <table class="nb-import-stats">
         <thead>
@@ -162,6 +162,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useNativeBrowserStore } from '@/stores/nativeBrowser';
 import UiSelect from '@/components/ui/UiSelect.vue';

@@ -85,6 +85,7 @@ export interface SetupProgress {
 interface SandboxSetupState {
   status: SandboxStatus | null;
   checking: boolean;
+  checkError: string;
   dialogVisible: boolean;
   progress: SetupProgress | null;
   starting: boolean;
@@ -96,6 +97,7 @@ export const useSandboxSetupStore = defineStore('sandboxSetup', {
   state: (): SandboxSetupState => ({
     status: null,
     checking: false,
+    checkError: '',
     dialogVisible: false,
     progress: null,
     starting: false,
@@ -147,9 +149,12 @@ export const useSandboxSetupStore = defineStore('sandboxSetup', {
         const data = await resp.json().catch(() => ({}));
         if (resp.ok && data?.success) {
           this.status = data.data as SandboxStatus;
+          this.checkError = '';
+        } else {
+          this.checkError = data?.error || `HTTP ${resp.status}`;
         }
-      } catch {
-        // 检测失败保持沉默（不打扰正常使用）
+      } catch (failure) {
+        this.checkError = (failure as Error).message;
       } finally {
         this.checking = false;
       }

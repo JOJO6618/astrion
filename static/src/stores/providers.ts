@@ -55,6 +55,7 @@ export interface ProviderCatalogEntry {
   models_count?: number;
   models_fetched_at?: string | null;
   models_error?: string | null;
+  models_sync_fallback?: 'cache' | 'bootstrap' | 'empty' | null;
   unsupported_protocol_count?: number; // 多协议网关中协议暂不支持调用的模型数
 }
 
@@ -90,6 +91,8 @@ interface ProvidersState {
   loading: boolean;
   loaded: boolean;
   loadError: string;
+  catalogRequest: number;
+  refreshErrors: Record<string, string>;
   /** 行级忙碌态：provider id → 正在执行的动作名（connect/refresh/disconnect） */
   busyMap: Record<string, string>;
   customModels: CustomModelEntry[];
@@ -114,6 +117,8 @@ export const useProvidersStore = defineStore('providers', {
     loading: false,
     loaded: false,
     loadError: '',
+    catalogRequest: 0,
+    refreshErrors: {},
     busyMap: {},
     customModels: [],
     customModelsLoaded: false,
@@ -150,20 +155,34 @@ export const useProvidersStore = defineStore('providers', {
       if (this.loaded && !force) {
         return;
       }
+      const request = ++this.catalogRequest;
       this.loading = true;
-      this.loadError = '';
       try {
         const resp = await fetch('/api/providers/catalog', { cache: 'no-store' });
         const data = await parseJson(resp);
         if (!resp.ok || !data?.success || !Array.isArray(data.catalog)) {
           throw new Error(data?.error || t('common.loadFailed'));
         }
-        this.catalog = data.catalog;
+        if (request !== this.catalogRequest) return;
+        this.loadError = '';
+        this.catalog = data.catalog.map((entry: ProviderCatalogEntry) =>
+          entry.auth === 'codex_oauth' && entry.models_sync_fallback
+            ? { ...entry, models_error: codexSyncWarning(entry.models_sync_fallback) }
+            : entry
+        );
+        // Once persisted, use the directory as the single source for this error.
+        const localOnly = new Set(
+          this.connectedEntries.filter((row) => !row.models_error).map((row) => row.id)
+        );
+        for (const id of Object.keys(this.refreshErrors)) {
+          if (!localOnly.has(id)) delete this.refreshErrors[id];
+        }
         this.loaded = true;
       } catch (error: any) {
+        if (request !== this.catalogRequest) return;
         this.loadError = error?.message || t('common.loadFailed');
       } finally {
-        this.loading = false;
+        if (request === this.catalogRequest) this.loading = false;
       }
     },
     /** 变更后统一善后：刷新目录 + 刷新模型注册表 */
@@ -236,6 +255,11 @@ export const useProvidersStore = defineStore('providers', {
         this._clearBusy(id || '__custom__');
       }
     },
+    // Keep transport failures until an actual refresh confirms recovery.
+    recordRefresh(id: string, error?: string) {
+      if (error) this.refreshErrors[id] = error;
+      else delete this.refreshErrors[id];
+    },
     /** 刷新模型列表；codex_oauth 连接映射到指定账号的 Codex 模型刷新端点 */
     async refreshProvider(entry: ProviderCatalogEntry): Promise<ProviderActionResult> {
       this._setBusy(entry.id, 'refresh');
@@ -247,19 +271,26 @@ export const useProvidersStore = defineStore('providers', {
         const resp = await fetch(url, { method: 'POST' });
         const data = await parseJson(resp);
         if (!resp.ok || !data?.success) {
-          return { ok: false, error: data?.error || data?.models_error || `http_${resp.status}` };
+          const error = data?.error || data?.models_error || `http_${resp.status}`;
+          this.recordRefresh(entry.id, error);
+          await this.fetchCatalog(true);
+          return { ok: false, error };
         }
+        const modelsError =
+          entry.auth === 'codex_oauth' && (data.error || data.refreshed === false)
+            ? codexSyncWarning(data.fallback)
+            : data.models_error || '';
+        this.recordRefresh(entry.id, modelsError);
         await this._afterMutation();
         return {
           ok: true,
           modelsCount: typeof data.models_count === 'number' ? data.models_count : undefined,
-          modelsError:
-            entry.auth === 'codex_oauth' && (data.error || data.refreshed === false)
-              ? codexSyncWarning(data.fallback)
-              : data.models_error || ''
+          modelsError
         };
       } catch (error: any) {
-        return { ok: false, error: String(error?.message || error) };
+        const message = String(error?.message || error);
+        this.recordRefresh(entry.id, message);
+        return { ok: false, error: message };
       } finally {
         this._clearBusy(entry.id);
       }

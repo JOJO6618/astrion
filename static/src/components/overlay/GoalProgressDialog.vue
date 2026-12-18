@@ -40,7 +40,6 @@
           />
         </div>
       </template>
-      <p v-if="validation" class="ui-dialog-error" role="alert">{{ validation }}</p>
     </form>
     <p v-if="reason" class="ui-dialog-note">{{ reason }}</p>
     <p v-if="!isNew && (progress?.final_summary || progress?.last_message)" class="ui-dialog-text">
@@ -49,6 +48,7 @@
     <p v-if="retryTime" class="ui-dialog-note">
       {{ $t('goal.retryAt', { time: retryTime }) }}
     </p>
+    <template #status><UiErrorIndicator :message="validation" /></template>
     <template #actions>
       <UiDialogButton
         v-if="!isNew && !terminal"
@@ -94,6 +94,7 @@
 </template>
 
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import { t } from '@/locales';
 import UiDialog from '@/components/ui/UiDialog.vue';

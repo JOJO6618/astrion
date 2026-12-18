@@ -6,6 +6,7 @@
           <div class="subagent-activity-title">
             {{ $t('overlay.bgCommandTitle', { id: activeCommand.command_id }) }}
           </div>
+          <UiErrorIndicator :message="detailError" />
           <CloseButton :label="$t('common.close')" @click="close" />
         </div>
         <div class="subagent-activity-meta">
@@ -31,11 +32,10 @@
           >
             {{ stopLoading ? $t('overlay.stopInProgress') : $t('overlay.stopManually') }}
           </button>
-          <span v-if="stopError" class="subagent-activity-error">{{ stopError }}</span>
+          <UiNotice :message="stopError" />
         </div>
         <div class="subagent-activity-body">
-          <div v-if="detailError" class="subagent-activity-error">{{ detailError }}</div>
-          <div v-else-if="detailLoading && !displayOutput" class="subagent-activity-empty">
+          <div v-if="detailLoading && !displayOutput" class="subagent-activity-empty">
             {{ $t('overlay.bgCommandReadingOutput') }}
           </div>
           <pre v-else class="bg-command-output">{{ displayOutput || '[no_output]' }}</pre>
@@ -46,6 +46,8 @@
 </template>
 
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { t } from '@/locales';

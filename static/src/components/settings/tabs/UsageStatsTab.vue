@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed } from 'vue';
 import UiSelect from '@/components/ui/UiSelect.vue';
 import { t } from '@/locales';
@@ -22,6 +23,7 @@ defineOptions({ name: 'UsageStatsTab' });
 
 const {
   report,
+  sources,
   loading,
   error,
   updatedAt,
@@ -58,7 +60,7 @@ const MODEL_GROUPS: { id: UsageModelGroup; key: string }[] = [
 
 /** 下拉只显示名称：单行模板不塞次文字（工作区名 + 类型两行会挤压行高） */
 const sourceItems = computed(() => {
-  const list = report.value?.sources || [];
+  const list = sources.value;
   return [
     { value: 'all', label: t('usageStats.allSources') },
     ...list.map((item) => ({ value: item.id, label: sourceLabel(item) }))
@@ -157,20 +159,29 @@ const updatedText = computed(() =>
       </div>
       <div class="stg-action-row">
         <span class="stg-row-copy">
-          <span class="stg-row-title">{{ $t('usageStats.updatedTitle') }}</span>
+          <span class="stg-row-title"
+            >{{ $t('usageStats.updatedTitle')
+            }}<UiErrorIndicator :message="report ? error : ''" :retry="load" :busy="loading"
+          /></span>
           <span class="stg-row-desc">
             <template v-if="report"
               >{{ updatedText }} {{ $t('usageStats.timezone', { tz: report.timezone }) }}</template
             >
           </span>
         </span>
-        <button type="button" class="stg-secondary-button" :disabled="loading" @click="load">
-          {{ loading ? $t('usageStats.refreshing') : $t('usageStats.refresh') }}
+        <button
+          type="button"
+          class="stg-secondary-button"
+          :disabled="loading"
+          :aria-busy="loading"
+          @click="load"
+        >
+          {{ $t('usageStats.refresh') }}
         </button>
       </div>
     </div>
 
-    <p v-if="error" class="usage-error">{{ error }}</p>
+    <p v-if="error && !report" class="usage-error">{{ error }}</p>
     <p v-if="!report && loading" class="usage-placeholder">{{ $t('usageStats.loading') }}</p>
 
     <template v-if="report">

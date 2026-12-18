@@ -5,7 +5,9 @@ import { storeToRefs } from 'pinia';
 import { useProvidersStore } from '@/stores/providers';
 import type { ProviderCatalogEntry } from '@/stores/providers';
 import { useUiStore } from '@/stores/ui';
+import { notifyModelCatalogChanged } from '@/composables/useModelCatalogAutoRefresh';
 import ProviderIcon from './providers/ProviderIcon.vue';
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import UiIconButton from '@/components/ui/UiIconButton.vue';
 import UiDialog from '@/components/ui/UiDialog.vue';
 import UiMenu from '@/components/ui/UiMenu.vue';
@@ -19,11 +21,11 @@ defineOptions({ name: 'ProvidersTab' });
 /**
  * 设置页「提供商」分区（仅管理员可见，导航层已挡）。
  * 已连接分区 + 目录分区（含自定义提供商入口行），行式列表对齐设计稿：
- * 图标 + 名称/徽标 + 第二行小字 Base URL + 右侧状态区/按钮。
+ * 图标、名称、模型数量与异常标识、行尾操作。
  */
 
 const providersStore = useProvidersStore();
-const { catalog, loading, loadError, busyMap, connectedEntries, catalogEntries } =
+const { loading, loadError, busyMap, connectedEntries, catalogEntries } =
   storeToRefs(providersStore);
 const uiStore = useUiStore();
 
@@ -94,12 +96,18 @@ const addLabel = (entry: ProviderCatalogEntry): string => {
 
 // ── 刷新 / 断开 ──
 const refresh = async (entry: ProviderCatalogEntry) => {
+  if (busyOf.value[entry.id] || isCredentialMissing(entry)) return;
   const result = await providersStore.refreshProvider(entry);
-  if (!result.ok) {
+  notifyModelCatalogChanged([
+    {
+      id: entry.id,
+      kind: entry.auth === 'codex_oauth' ? 'codex' : 'provider',
+      success: result.ok && !result.modelsError
+    }
+  ]);
+  if (!result.ok && !providersStore.connectedEntries.some((row) => row.id === entry.id)) {
     uiStore.pushToast({ message: errorText(result.error), type: 'error' });
-  } else if (result.modelsError) {
-    uiStore.pushToast({ message: result.modelsError, type: 'warning' });
-  } else {
+  } else if (result.ok && !result.modelsError) {
     uiStore.pushToast({
       message: t('settings.refreshSuccess', { count: result.modelsCount ?? 0 }),
       type: 'success'
@@ -140,11 +148,8 @@ const isCredentialMissing = (entry: ProviderCatalogEntry): boolean =>
   entry.connected === false;
 
 const connectedDesc = (entry: ProviderCatalogEntry): string => {
-  const busy = busyOf.value[entry.id];
   let status: string;
-  if (busy === 'refresh') status = t('common.refreshing');
-  else if (busy === 'disconnect') status = t('settings.providerDisconnecting');
-  else if (isCredentialMissing(entry)) status = t('settings.providerCredentialMissing');
+  if (isCredentialMissing(entry)) status = t('settings.providerCredentialMissing');
   else if (typeof entry.models_count === 'number')
     status = t('settings.providerModelsCount', { count: entry.models_count });
   else status = t('settings.providerConnected');
@@ -212,23 +217,34 @@ const onMenuSelect = (value: string) => {
 };
 
 onMounted(() => {
-  void providersStore.fetchCatalog();
+  void providersStore.fetchCatalog(true);
 });
 </script>
 
 <template>
   <section class="stg-page">
-    <div v-if="loading && !catalog.length" class="providers-state">{{ $t('common.loading') }}</div>
-    <div v-else-if="loadError" class="providers-state providers-state--error">
+    <div v-if="loading && !providersStore.loaded" class="providers-state">
+      {{ $t('common.loading') }}
+    </div>
+    <div
+      v-else-if="loadError && !providersStore.loaded"
+      class="providers-state providers-state--error"
+    >
       <span>{{ loadError }}</span>
       <button type="button" class="providers-btn" @click="providersStore.fetchCatalog(true)">
         {{ $t('common.retry') }}
       </button>
     </div>
     <template v-else>
-      <!-- 已连接 -->
+      <!-- Retain the last successful directory during failed revalidation. -->
       <div v-if="connectedEntries.length" class="providers-section">
-        <div class="providers-section-title">{{ $t('settings.providersConnectedSection') }}</div>
+        <div class="providers-section-title">
+          {{ $t('settings.providersConnectedSection')
+          }}<UiErrorIndicator
+            :message="loadError"
+            :retry="() => providersStore.fetchCatalog(true)"
+          />
+        </div>
         <div class="stg-card providers-list">
           <div v-for="entry in connectedEntries" :key="entry.id" class="providers-row">
             <ProviderIcon :name="entry.name" :icon-url="entry.icon_url" :mono="!!entry.icon_mono" />
@@ -269,14 +285,19 @@ onMounted(() => {
                 class="providers-row__desc"
                 :class="{ 'is-warning': isCredentialMissing(entry) }"
               >
-                {{ connectedDesc(entry) }}
-              </div>
-              <div v-if="entry.models_error" class="providers-row__error">
-                {{ entry.models_error }}
+                <span>{{ connectedDesc(entry) }}</span>
+                <UiErrorIndicator
+                  :message="providersStore.refreshErrors[entry.id] || entry.models_error"
+                  :label="entry.name"
+                  :silent="codexTarget?.id === entry.id"
+                  :busy="!!busyOf[entry.id]"
+                  :retry="isCredentialMissing(entry) ? undefined : () => refresh(entry)"
+                />
               </div>
             </div>
             <UiIconButton
               icon="ellipsis"
+              :aria-busy="!!busyOf[entry.id]"
               :label="$t('settings.providerActions', { name: entry.name })"
               :aria-expanded="menuEntry?.id === entry.id"
               aria-haspopup="menu"
@@ -289,7 +310,14 @@ onMounted(() => {
       <!-- 添加提供商（目录 + 自定义入口行） -->
       <div class="providers-section">
         <div class="providers-section-title">{{ $t('settings.providersCatalogSection') }}</div>
-        <div class="providers-section-desc">{{ $t('settings.providersCatalogDesc') }}</div>
+        <div class="providers-section-desc">
+          {{ $t('settings.providersCatalogDesc')
+          }}<UiErrorIndicator
+            v-if="!connectedEntries.length"
+            :message="loadError"
+            :retry="() => providersStore.fetchCatalog(true)"
+          />
+        </div>
         <div class="stg-card providers-list">
           <div v-for="entry in catalogEntries" :key="entry.id" class="providers-row">
             <ProviderIcon :name="entry.name" :icon-url="entry.icon_url" :mono="!!entry.icon_mono" />
@@ -422,12 +450,14 @@ onMounted(() => {
    卡片左右内边距 6 + 行内边距 10 = 文字距卡片边 16 */
 .providers-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   margin-top: 8px;
   padding: 4px 6px;
 }
 
 .providers-row {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -475,13 +505,18 @@ onMounted(() => {
   font-size: 12px;
 }
 
-.providers-row__error {
-  font-size: 12px;
-  color: var(--state-warning);
-  margin-top: 2px;
-  white-space: nowrap;
+.providers-row__desc:not(.mono-url) {
+  display: flex;
+  align-items: center;
+  height: 20px;
+}
+.providers-row__desc > span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.providers-row [aria-busy='true'] {
+  opacity: 0.55;
 }
 
 .providers-badge {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Virtualizer } from 'virtua/vue';
 import { createConversationScrollFollow, type ConversationScrollFollow } from '@/composables/conversationScrollFollow';
@@ -21,6 +22,8 @@ import { t } from '@/locales';
 import { useAstaActivity } from './useAstaActivity';
 import { useAstaTimeline } from './useAstaTimeline';
 import { animateWelcomeHop, WELCOME_SPIN_MS } from './welcomeMotion';
+import { useUiStore } from '@/stores/ui';
+import { taskErrorToast } from '@/utils/taskErrorToast';
 import './asta.scss';
 import './welcome.scss';
 const emit = defineEmits<{ navigate: [target: { route?: string; workspaceId?: string; conversationId?: string }] }>();
@@ -38,9 +41,28 @@ watch(browserOpen, () => dock?.update(), { flush: 'post' });
 const listStartMargin = ref(0);
 const editing = ref(false); const shift = ref(false); const mounted = ref(false); const pinned = ref(true);
 const moreAnchor = ref<HTMLElement>(); const moreMenu = ref(false); const clearing = ref(false);
+const ui = useUiStore();
+// Snapshot errors persist across polls. Notify on a new failure, not on each revision.
+watch(
+  () => asta.snapshot?.error,
+  (message) => {
+    if (message) ui.pushToast(taskErrorToast({ message }));
+  },
+  { immediate: true }
+);
 const menuItems = computed(() => {
   const disabled = asta.saving || asta.resetBusy;
   const items = [{ value: 'clear', label: t('asta.clearContext'), disabled }];
+  const snapshot = asta.snapshot;
+  if (
+    (snapshot?.error || asta.error) &&
+    snapshot?.settings.enabled &&
+    !snapshot.welcomed &&
+    !snapshot.context_reset_at &&
+    !snapshot.running
+  ) {
+    items.push({ value: 'retry-welcome', label: t('asta.retryWelcome'), disabled });
+  }
   if (asta.snapshot?.settings.enabled) items.push({ value: 'disable', label: t('asta.disable'), disabled });
   return items;
 });
@@ -52,7 +74,13 @@ function composerPanel(name: 'appearance' | 'context' | 'clear') {
 function selectAction(value: string) {
   moreMenu.value = false;
   if (value === 'clear') clearing.value = true;
-  else void asta.configure({ enabled: false });
+  else if (value === 'retry-welcome') {
+    void astaApi('/welcome/retry', { method: 'POST' })
+      .then(() => asta.load())
+      .catch((error) => {
+        asta.error = error.message;
+      });
+  } else if (value === 'disable') void asta.configure({ enabled: false });
 }
 // Context usage rides along with the snapshot poll, so the menu footer is current when opened.
 // The bar is the context itself: filled up to the hard compression ceiling, with a tick where
@@ -208,6 +236,7 @@ function scroll() {
   const element = scroller.value; if (!element) return;
   if (!pinned.value && element.scrollTop < 110) void older();
 }
+const timelineError = ref('');
 async function poll() {
   if (disposed) return;
   try {
@@ -215,11 +244,18 @@ async function poll() {
     if (!disposed && !shift.value) {
       const revision = asta.revision;
       await timeline.refresh();
+      if (!disposed) timelineError.value = '';
       if (!disposed && asta.revision !== revision) follow();
     }
+  } catch (error) {
+    if (!disposed) timelineError.value = (error as Error).message;
+  } finally {
+    if (!disposed)
+      timer = setTimeout(
+        poll,
+        document.hidden || asta.snapshot?.settings.enabled === false ? 5000 : 700
+      );
   }
-  catch (error) { if (!disposed) asta.error = (error as Error).message; }
-  finally { if (!disposed) timer = setTimeout(poll, document.hidden || asta.snapshot?.settings.enabled === false ? 5000 : 700); }
 }
 async function navigate(target: { route?: string; workspaceId?: string; conversationId?: string }) {
   if (tabs.enabled) {
@@ -322,7 +358,7 @@ onBeforeUnmount(() => {
       <button type="button" class="asta-name" hidden @click="editing = true">{{ asta.snapshot?.name || 'Asta' }}</button>
     </div>
     <AstaWelcome v-if="showWelcome" :ready="welcomeReady" :leaving="welcomePhase === 'leaving'"
-      :busy="welcomePhase !== 'idle' || asta.saving || asta.resetBusy" :error="asta.error || asta.snapshot?.error || ''"
+      :busy="welcomePhase !== 'idle' || asta.saving || asta.resetBusy"
       @ready="deckReady = true" @enable="enableFromWelcome" @pose="welcomePose = $event" />
     <header class="asta-header" :inert="welcoming">
       <span v-if="asta.snapshot?.settings.enabled || asta.messages.length" ref="moreAnchor" class="asta-header-action">
@@ -341,8 +377,9 @@ onBeforeUnmount(() => {
       </template>
     </UiMenu>
     <AstaResetDialog :open="clearing" kind="context" @close="clearing = false" />
+    <UiNotice :message="timelineError" />
+    <UiNotice :message="!editing && asta.error !== asta.snapshot?.error ? asta.error : ''" />
     <footer ref="footer" class="asta-footer" :inert="welcoming">
-      <div v-if="!welcoming && (asta.error || asta.snapshot?.error)" class="asta-error" role="alert">{{ asta.error || asta.snapshot?.error }}<button v-if="!asta.snapshot?.welcomed && !asta.snapshot?.context_reset_at && asta.snapshot?.settings.enabled && !asta.snapshot?.running" type="button" @click="astaApi('/welcome/retry', { method: 'POST' }).then(() => asta.load()).catch(error => asta.error = error.message)">{{ $t('asta.retryWelcome') }}</button></div>
       <div v-if="asta.snapshot && !asta.snapshot.settings.enabled && !welcoming" class="asta-enable"><UiDialogButton variant="primary" :disabled="asta.saving || asta.resetBusy" @click="asta.configure({ enabled: true })">{{ $t('asta.enable') }}</UiDialogButton></div>
       <AstaComposer
         v-else-if="asta.snapshot?.settings.enabled"

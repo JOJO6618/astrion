@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import UiSelect from '@/components/ui/UiSelect.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
@@ -135,7 +136,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="stg-page" :aria-busy="saving">
-    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="error && !info" role="alert">{{ error }}</p>
     <template v-if="info && prefs">
       <div class="stg-card">
         <button
@@ -213,7 +214,9 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="stg-section-divider">
-        <span class="stg-section-divider__label">{{ t('speech.permissions') }}</span>
+        <span class="stg-section-divider__label"
+          >{{ t('speech.permissions') }}<UiErrorIndicator :message="error"
+        /></span>
       </div>
       <p v-if="!info.declared" role="alert">{{ t('speech.errors.usage') }}</p>
       <div class="stg-card">

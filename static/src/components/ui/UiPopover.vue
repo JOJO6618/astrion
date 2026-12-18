@@ -11,7 +11,7 @@ const stack: PopoverEntry[] = [];
 <script setup lang="ts">
 /**
  * 弹层基座（DESIGN.md §6.3 / §6.10）：挂到 body、fixed 定位，距触发器 5px，空间不足自动上翻；
- * 定位与进出动画共享同一个上下方向结果。外框只裁切不滚动，滚动交给内容里的 .ui-popover-scroll。
+ * 定位与进出动画共享同一个方位结果。外框只裁切不滚动，滚动交给内容里的 .ui-popover-scroll。
  * 由定时任务页 SchedulePopover 提取而来，数值按规范统一（内边距 4、位移 4px）。
  */
 import { onBeforeUnmount, ref, watch } from 'vue';
@@ -22,6 +22,8 @@ const props = withDefaults(
     anchor?: HTMLElement | null;
     /** 贴在指定容器上方，触发按钮仍决定宽度、动画原点与外部点击。 */
     above?: HTMLElement | null;
+    /** Hover cards prefer the side facing away from the anchor. */
+    lateral?: boolean;
     role?: 'menu' | 'listbox' | 'dialog';
     label?: string;
     /** 宽度下限：选项菜单 205，操作菜单 165；不足时取触发器宽度。 */
@@ -65,6 +67,24 @@ function place(element: HTMLElement) {
     : Math.max(trigger.width, props.minWidth);
   const width = Math.min(desiredWidth, window.innerWidth - 24);
   element.style.width = `${width}px`;
+  if (props.lateral) {
+    const right = trigger.right + gap;
+    const left = trigger.left - gap - width;
+    const fitsRight = right + width <= window.innerWidth - 12;
+    if (fitsRight || left >= 12) {
+      const mid = trigger.top + trigger.height / 2;
+      element.style.maxHeight = `${Math.min(props.maxHeight, window.innerHeight * 0.65)}px`;
+      const height = element.offsetHeight;
+      const top = Math.max(12, Math.min(mid - height / 2, window.innerHeight - height - 12));
+      element.style.left = `${fitsRight ? right : left}px`;
+      element.style.top = `${top}px`;
+      element.style.setProperty('--ui-popover-x', fitsRight ? '-6px' : '6px');
+      element.style.setProperty('--ui-popover-offset', '0px');
+      element.style.transformOrigin = `${fitsRight ? 'left' : 'right'} ${mid - top}px`;
+      return;
+    }
+  }
+  element.style.setProperty('--ui-popover-x', '0px');
   const desired = props.alignEnd ? rect.right - width : rect.left;
   const left = Math.min(Math.max(12, desired), window.innerWidth - width - 12);
   element.style.left = `${left}px`;
@@ -87,6 +107,12 @@ let placementObserver: ResizeObserver | undefined;
 function onEnter(element: Element) {
   const el = element as HTMLElement;
   place(el);
+  if (props.lateral) {
+    placementObserver = new ResizeObserver(() => place(el));
+    placementObserver.observe(el);
+    if (props.anchor) placementObserver.observe(props.anchor);
+    return;
+  }
   if (props.above) {
     placementObserver = new ResizeObserver(() => place(el));
     placementObserver.observe(props.above);
@@ -115,7 +141,13 @@ function onKeydown(event: KeyboardEvent) {
           ? items.length - 1
           : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
     items[next]?.focus();
-  } else if (event.key === 'Tab') {
+  } else if (
+    event.key === 'Tab' &&
+    (!props.lateral ||
+      event.shiftKey ||
+      !el.querySelector('button:enabled') ||
+      event.target instanceof HTMLButtonElement)
+  ) {
     requestClose(false);
   }
 }
@@ -256,24 +288,24 @@ onBeforeUnmount(() => {
 @keyframes ui-popover-in {
   from {
     opacity: 0;
-    transform: translateY(var(--ui-popover-offset)) scale(0.98);
+    transform: translate(var(--ui-popover-x, 0px), var(--ui-popover-offset)) scale(0.98);
   }
 
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate(0, 0) scale(1);
   }
 }
 
 @keyframes ui-popover-out {
   from {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate(0, 0) scale(1);
   }
 
   to {
     opacity: 0;
-    transform: translateY(var(--ui-popover-offset)) scale(0.98);
+    transform: translate(var(--ui-popover-x, 0px), var(--ui-popover-offset)) scale(0.98);
   }
 }
 

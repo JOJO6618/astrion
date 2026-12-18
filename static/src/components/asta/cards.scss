@@ -52,9 +52,8 @@ body[data-theme='dark'] .asta-card {
   &:not(:disabled):hover { background:var(--asta-inset-hover); }
   &:not(:disabled):active { background:var(--asta-inset-active); }
 }
-.asta-card-error { padding:0 5px; font-size:12px; line-height:18px; color:var(--state-danger);
-  button { border:0; padding:0; margin-left:8px; background:none; color:inherit; font-size:12px; text-decoration:underline; text-underline-offset:3px; }
-}
+.asta-card-title.has-feedback { display:flex; align-items:center; }
+.asta-card-title.has-feedback > span { overflow:hidden; text-overflow:ellipsis; }
 .asta-card-skeleton { display:block; height:10px; width:46%; border-radius:5px; background:var(--asta-inset); + .asta-card-skeleton { margin-top:8px; width:68%; } }
 @media(prefers-reduced-motion:no-preference) { .asta-card-skeleton,.asta-card-tile.is-loading { animation:asta-card-pulse 1.4s ease-in-out infinite; } }
 @keyframes asta-card-pulse { 50% { opacity:.55; } }

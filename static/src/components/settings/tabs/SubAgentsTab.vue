@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, inject } from 'vue';
 import UiModelSelect from '@/components/ui/UiModelSelect.vue';
 import { t } from '@/locales';
@@ -65,7 +66,10 @@ const intelligenceLevels = ['high', 'medium', 'low'] as const;
     <div class="stg-card">
       <div class="stg-input-row">
         <label class="stg-row-copy" for="sub-agent-max-instances">
-          <span class="stg-row-title">{{ $t('personalization.subAgentMaxInstancesTitle') }}</span>
+          <span class="stg-row-title"
+            >{{ $t('personalization.subAgentMaxInstancesTitle')
+            }}<UiErrorIndicator :message="subAgentSettingsError"
+          /></span>
           <span class="stg-row-desc">{{ $t('personalization.subAgentMaxInstancesDesc') }}</span>
         </label>
         <input
@@ -96,18 +100,5 @@ const intelligenceLevels = ['high', 'medium', 'low'] as const;
         />
       </div>
     </div>
-    <p v-if="subAgentSettingsError" class="sub-agent-settings-error" role="alert">
-      {{ subAgentSettingsError }}
-    </p>
   </section>
 </template>
-
-<style scoped>
-.sub-agent-settings-error {
-  margin: 8px 0;
-  max-height: 60px;
-  overflow: auto;
-  color: var(--state-danger);
-  font-size: 12px;
-}
-</style>

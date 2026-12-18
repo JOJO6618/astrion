@@ -63,7 +63,7 @@
         </label>
       </div>
     </template>
-    <p v-if="error" class="chat-settings-error" role="alert">{{ error }}</p>
+    <p v-if="error && !settings" role="alert">{{ error }}</p>
   </section>
 </template>
 <script setup lang="ts">
@@ -80,7 +80,7 @@ import { t } from '@/locales';
 const ctx = inject<Record<string, any>>('personalizationContext')!;
 const settings = ref<ChatDefaults | null>(null);
 const models = ref<ModelGroupOption[]>([]);
-const busy = ref(false);
+const emit = defineEmits<{ sectionError: [message: string] }>();
 const error = ref('');
 const efforts = computed(() => unref(ctx.reasoningEffortOptions));
 const effortItems = computed(() =>
@@ -98,18 +98,15 @@ function updateEffort(value: string) {
 const saveQueue = createSaveQueue<void>({
   run: async ({ keepalive }) => {
     if (!settings.value) return;
-    busy.value = true;
-    error.value = '';
     try {
       await chatApi('/settings', {
         method: 'PATCH',
         keepalive,
         body: JSON.stringify({ ...settings.value })
       });
+      emit('sectionError', '');
     } catch (cause) {
-      error.value = String((cause as Error).message || cause);
-    } finally {
-      busy.value = false;
+      emit('sectionError', String((cause as Error).message || cause));
     }
   }
 });
@@ -154,11 +151,3 @@ onMounted(async () => {
   }
 });
 </script>
-
-<style scoped>
-.chat-settings-error {
-  margin: 8px 0 0;
-  color: var(--state-danger);
-  font-size: 12px;
-}
-</style>

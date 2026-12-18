@@ -111,7 +111,7 @@ export const useDesktopUpdateStore = defineStore('desktopUpdate', {
     async checkUpdate(opts: { silent?: boolean; force?: boolean } = {}) {
       if (!this.isDesktop || this.checking) return;
       this.checking = true;
-      if (!opts.silent) this.checkError = '';
+      if (!opts.silent && !this.result) this.checkError = '';
       try {
         const url = `/api/desktop/update/check${opts.force ? '?force=1' : ''}`;
         const resp = await fetch(url, { credentials: 'same-origin' });

@@ -123,6 +123,7 @@ const submit = async () => {
 
 <template>
   <SettingsModal
+    :error="errorText"
     :title="
       mode === 'edit' ? $t('settings.customModelEditTitle') : $t('settings.customModelAddTitle')
     "
@@ -284,8 +285,6 @@ const submit = async () => {
         inputmode="numeric"
       />
     </div>
-
-    <div v-if="errorText" class="provider-form-error">{{ errorText }}</div>
 
     <div class="provider-form-actions">
       <button

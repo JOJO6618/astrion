@@ -4,6 +4,8 @@ import { t } from '@/locales';
 
 export interface ChatgptQuotaEntry {
   usage: Record<string, any> | null;
+  // Historical display only. Live consumers continue to see null on failure.
+  previousUsage?: Record<string, any>;
   accountHash: string;
   loading: boolean;
   error: string;
@@ -77,11 +79,10 @@ export const useChatgptQuotaStore = defineStore('chatgptQuota', () => {
       };
     }
     const entry = entries.value[accountId];
-    if (!force && entry.updatedAt && Date.now() - entry.updatedAt < ttl) {
+    if (!force && entry.usage && entry.updatedAt && Date.now() - entry.updatedAt < ttl) {
       return Promise.resolve();
     }
     entry.loading = true;
-    entry.error = '';
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30_000);
     const task = (async () => {
@@ -93,6 +94,17 @@ export const useChatgptQuotaStore = defineStore('chatgptQuota', () => {
           signal: controller.signal
         });
         const data = await response.json();
+        if (
+          response.status === 401 ||
+          response.status === 403 ||
+          response.status === 404 ||
+          (data?.account_id && data.account_id !== accountId)
+        ) {
+          entry.usage = null;
+          entry.previousUsage = undefined;
+          entry.accountHash = '';
+          entry.updatedAt = 0;
+        }
         if (!response.ok || !data?.success || data.account_id !== accountId) {
           throw new Error(data?.error || t('sidebar.chatgptQuotaUnavailable'));
         }
@@ -100,12 +112,14 @@ export const useChatgptQuotaStore = defineStore('chatgptQuota', () => {
           throw new Error(t('sidebar.chatgptQuotaUnavailable'));
         }
         entry.usage = data.usage;
+        entry.previousUsage = undefined;
+        entry.error = '';
         entry.accountHash = String(data.account_hash || '');
         entry.updatedAt = Date.now();
       } catch (error: any) {
         // Do not present an earlier snapshot as a successful fresh query.
+        if (entry.usage) entry.previousUsage = entry.usage;
         entry.usage = null;
-        entry.updatedAt = 0;
         entry.error =
           error?.name === 'AbortError'
             ? t('sidebar.chatgptQuotaUnavailable')

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, inject, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import UiSelect from '@/components/ui/UiSelect.vue';
@@ -17,7 +18,8 @@ onMounted(() => {
 
 const sandboxStatusText = computed(() => {
   const s = sandboxSetup.status;
-  if (!s || sandboxSetup.checking) return t('sandbox.sectionChecking');
+  if (!s && sandboxSetup.checkError) return t('common.unknownError');
+  if (!s) return t('sandbox.sectionChecking');
   if (!s.applicable) return t('sandbox.sectionUnavailable');
   return s.state === 'ready' ? t('sandbox.sectionReady') : t('sandbox.sectionMissing');
 });
@@ -98,9 +100,13 @@ const workModeItems = computed(() =>
       <div class="stg-action-row">
         <span class="stg-row-copy">
           <span class="stg-row-title">{{ $t('sandbox.sectionTitle') }}</span>
-          <span class="stg-row-desc" :class="{ 'is-warning': sandboxShowWizard }">{{
-            sandboxStatusText
-          }}</span>
+          <span class="stg-row-desc" :class="{ 'is-warning': sandboxShowWizard }"
+            >{{ sandboxStatusText
+            }}<UiErrorIndicator
+              :message="sandboxSetup.checkError"
+              :retry="() => sandboxSetup.recheck()"
+              :busy="sandboxSetup.checking"
+          /></span>
         </span>
         <button
           v-if="sandboxShowWizard"
@@ -117,7 +123,7 @@ const workModeItems = computed(() =>
           :disabled="sandboxSetup.checking"
           @click="sandboxSetup.recheck()"
         >
-          {{ sandboxSetup.checking ? $t('common.refreshing') : $t('sandbox.recheck') }}
+          {{ $t('sandbox.recheck') }}
         </button>
       </div>
       <div v-if="sandboxSetup.neverAsk" class="stg-action-row">

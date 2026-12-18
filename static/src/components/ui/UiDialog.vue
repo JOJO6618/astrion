@@ -367,7 +367,10 @@ html.ui-dialog-open {
   padding: var(--e);
 }
 
-/* 底部左侧的状态文字（如「已选 2 张」），不放控件 */
+/* A renderless error indicator must not add a gap in the action row. */
+.ui-dialog-status:empty {
+  display: none;
+}
 .ui-dialog-status {
   min-width: 0;
   margin-right: auto;

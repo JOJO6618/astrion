@@ -101,9 +101,7 @@
             @input="editing.invalid = false"
           />
         </label>
-        <small v-if="editing.invalid" class="nb-shortcut-error">{{
-          $t('browser.shortcutInvalidUrl')
-        }}</small>
+        <UiNotice :message="editing.invalid ? $t('browser.shortcutInvalidUrl') : ''" />
         <footer>
           <button type="button" class="nb-text-button" @click="editing = null">
             {{ $t('browser.cancel') }}</button
@@ -116,6 +114,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { t } from '@/locales';
 import { useNativeBrowserStore } from '@/stores/nativeBrowser';

@@ -28,6 +28,11 @@ export function useGitHistory(workspaceSource: () => string) {
   const reviewing = ref(false);
   const error = ref('');
   const diffError = ref('');
+  let retry: () => Promise<void> = () => scan(true);
+  function failed(exc: unknown, action: () => Promise<void>) {
+    retry = action;
+    error.value = message(exc);
+  }
   let live = true;
   let scanOwner = 0;
   let repoOwner = 0;
@@ -61,7 +66,6 @@ export function useGitHistory(workspaceSource: () => string) {
     if (!workspaceId.value) return;
     const owner = ++scanOwner;
     scanning.value = true;
-    error.value = '';
     try {
       const result = await gitRequest<Discovery>(
         'repositories',
@@ -69,14 +73,16 @@ export function useGitHistory(workspaceSource: () => string) {
       );
       if (!live || owner !== scanOwner) return;
       discovery.value = result;
+      if (!repository.value) error.value = '';
       if (repository.value) {
         const selected = result.repositories.find(
           (r) =>
             r.id === repository.value?.id &&
             r.workspaces.some((w) => w.workspace_id === workspaceId.value)
         );
-        if (selected) await selectRepository(selected, workspaceId.value);
+        if (selected) await selectRepository(selected, workspaceId.value, true);
         else {
+          error.value = diffError.value = '';
           repository.value = null;
           commits.value = [];
           compare.value = null;
@@ -99,13 +105,13 @@ export function useGitHistory(workspaceSource: () => string) {
         if (first) await selectRepository(first, workspaceId.value);
       }
     } catch (exc) {
-      if (live && owner === scanOwner) error.value = message(exc);
+      if (live && owner === scanOwner) failed(exc, () => scan(true));
     } finally {
       if (live && owner === scanOwner) scanning.value = false;
     }
   }
 
-  async function selectRepository(repo: Repository, ws: string) {
+  async function selectRepository(repo: Repository, ws: string, preserve = false) {
     if (ws !== workspaceId.value || !repo.workspaces.some((w) => w.workspace_id === ws)) return;
     const owner = ++repoOwner;
     ++historyOwner;
@@ -113,22 +119,24 @@ export function useGitHistory(workspaceSource: () => string) {
     ++diffOwner;
     repository.value = repo;
     workspaceId.value = ws;
-    branches.value = [];
-    currentBranch.value = '';
-    commits.value = [];
-    compare.value = null;
-    diff.value = null;
-    reviews.value = [];
-    selectedFile.value = '';
-    branch.value = '';
-    search.value = '';
-    baseBranch.value = '';
-    headBranch.value = 'HEAD';
-    error.value = '';
-    hasMore.value = false;
     comparing.value = false;
     loadingDiff.value = false;
-    diffError.value = '';
+    if (!preserve) {
+      branches.value = [];
+      currentBranch.value = '';
+      commits.value = [];
+      compare.value = null;
+      diff.value = null;
+      reviews.value = [];
+      selectedFile.value = '';
+      branch.value = '';
+      search.value = '';
+      baseBranch.value = '';
+      headBranch.value = 'HEAD';
+      error.value = '';
+      hasMore.value = false;
+      diffError.value = '';
+    }
     loading.value = true;
     const query = scoped();
     try {
@@ -141,25 +149,26 @@ export function useGitHistory(workspaceSource: () => string) {
       currentBranch.value = branchData.current_branch;
       reviews.value = reviewData;
       baseBranch.value =
+        (preserve && baseBranch.value) ||
         branchData.branches.find((b) => b.name === 'main')?.ref ||
         branchData.branches.find((b) => b.name === 'master')?.ref ||
         branchData.branches[0]?.ref ||
         '';
-      await loadHistory();
+      await loadHistory(false, preserve);
     } catch (exc) {
-      if (live && owner === repoOwner) error.value = message(exc);
+      if (live && owner === repoOwner) failed(exc, () => selectRepository(repo, ws, true));
     } finally {
       if (live && owner === repoOwner) loading.value = false;
     }
   }
 
-  async function loadHistory(append = false) {
+  async function loadHistory(append = false, preserve = false) {
     if (!repository.value) return;
     const owner = ++historyOwner;
     const scope = repoOwner;
     loading.value = true;
-    error.value = '';
-    if (!append) {
+    if (!append && !preserve) {
+      error.value = '';
       ++compareOwner;
       ++diffOwner;
       commits.value = [];
@@ -177,11 +186,14 @@ export function useGitHistory(workspaceSource: () => string) {
         scoped({ ref: branch.value, search: search.value, offset: String(offset) })
       );
       if (!live || owner !== historyOwner || scope !== repoOwner) return;
+      error.value = '';
       commits.value = append ? [...commits.value, ...result.commits] : result.commits;
       hasMore.value = result.has_more;
-      if (!append && result.commits[0]) await selectCommit(result.commits[0]);
+      if (!append && (!preserve || !compare.value) && result.commits[0])
+        await selectCommit(result.commits[0]);
     } catch (exc) {
-      if (live && owner === historyOwner && scope === repoOwner) error.value = message(exc);
+      if (live && owner === historyOwner && scope === repoOwner)
+        failed(exc, () => loadHistory(append, true));
     } finally {
       if (live && owner === historyOwner && scope === repoOwner) loading.value = false;
     }
@@ -198,17 +210,18 @@ export function useGitHistory(workspaceSource: () => string) {
     compare.value = null;
     comparing.value = true;
     loadingDiff.value = false;
-    error.value = '';
     try {
       const result = await gitRequest<Comparison>(
         `${repository.value.id}/comparison`,
         scoped(query)
       );
       if (!live || owner !== compareOwner || scope !== repoOwner) return;
+      error.value = '';
       compare.value = result;
       if (result.files[0]) await selectFile(result.files[0].path);
     } catch (exc) {
-      if (live && owner === compareOwner && scope === repoOwner) error.value = message(exc);
+      if (live && owner === compareOwner && scope === repoOwner)
+        failed(exc, () => loadComparison(query));
     } finally {
       if (live && owner === compareOwner && scope === repoOwner) comparing.value = false;
     }
@@ -226,16 +239,19 @@ export function useGitHistory(workspaceSource: () => string) {
     const owner = ++diffOwner;
     const scope = compareOwner;
     const offset = append ? diff.value?.next_offset || 0 : 0;
+    if (path !== selectedFile.value) {
+      diff.value = null;
+      diffError.value = '';
+    }
     selectedFile.value = path;
     loadingDiff.value = true;
-    diffError.value = '';
-    if (!append) diff.value = null;
     try {
       const result = await gitRequest<Diff>(
         `${repository.value.id}/diff`,
         scoped({ ...comparisonQuery(compare.value), path, offset: String(offset) })
       );
       if (!live || owner !== diffOwner || scope !== compareOwner) return;
+      diffError.value = '';
       diff.value =
         append && diff.value
           ? { ...result, lines: [...diff.value.lines, ...result.lines] }
@@ -304,6 +320,7 @@ export function useGitHistory(workspaceSource: () => string) {
     reviewing,
     error,
     diffError,
+    retryError: () => retry(),
     scan,
     selectRepository,
     loadHistory,

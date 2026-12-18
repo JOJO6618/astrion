@@ -70,6 +70,7 @@ async function main() {
   const composable = compile('static/src/components/token/useChatgptQuota.ts', {
     vue: { ...vue, onBeforeUnmount: callback => cleanup.push(callback) },
     '@/locales': locale, '@/stores/settings': { useSettingsStore: () => settings },
+    './quotaWindow': compile('static/src/components/token/quotaWindow.ts', { '@/locales': locale }),
     '@/stores/chatgptQuota': f.module
   }, {
     setInterval: callback => { const key = ++intervalId; intervals.set(key, callback); return key; },

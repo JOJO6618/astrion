@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, ref } from 'vue';
 import UiSelect from '@/components/ui/UiSelect.vue';
 import { t } from '@/locales';
@@ -185,7 +186,9 @@ async function runCleanLogs() {
     <div class="stg-card">
       <div class="stg-select-row">
         <span class="stg-row-copy">
-          <span class="stg-row-title">{{ $t('storageStats.keepRowTitle') }}</span>
+          <span class="stg-row-title"
+            >{{ $t('storageStats.keepRowTitle') }}<UiErrorIndicator :message="customError"
+          /></span>
           <span class="stg-row-desc">{{ $t('storageStats.keepRowDesc') }}</span>
         </span>
         <input
@@ -208,7 +211,6 @@ async function runCleanLogs() {
           @update:model-value="pickKeep"
         />
       </div>
-      <p v-if="customError" class="storage-custom-error">{{ customError }}</p>
 
       <div class="stg-action-row">
         <span class="stg-row-copy">

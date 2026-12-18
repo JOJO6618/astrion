@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, onMounted } from 'vue';
 import { t } from '@/locales';
 import StorageBar from './storage/StorageBar.vue';
@@ -42,15 +43,24 @@ onMounted(load);
             }}<template v-if="data?.available"> {{ totalText }}</template></span
           >
           <span v-if="data?.root" class="stg-row-desc">{{ data.root }}</span>
-          <span class="stg-row-desc">{{ scannedText }}</span>
+          <span class="stg-row-desc"
+            >{{ scannedText
+            }}<UiErrorIndicator :message="data ? error : ''" :retry="load" :busy="busy"
+          /></span>
         </span>
-        <button type="button" class="stg-secondary-button" :disabled="busy" @click="load">
-          {{ busy ? $t('storageStats.scanning') : $t('storageStats.refresh') }}
+        <button
+          type="button"
+          class="stg-secondary-button"
+          :disabled="busy"
+          :aria-busy="busy"
+          @click="load"
+        >
+          {{ $t('storageStats.refresh') }}
         </button>
       </div>
     </div>
 
-    <p v-if="error" class="storage-error">
+    <p v-if="error && !data" class="storage-error">
       {{ $t('storageStats.loadFailed', { error }) }}
     </p>
     <p v-else-if="unsupported" class="storage-placeholder">

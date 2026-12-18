@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import CloseButton from '@/components/common/CloseButton.vue';
 
@@ -68,11 +69,13 @@ const submit = () => {
             />
             <span class="compress-limit-unit">tokens</span>
           </label>
-          <div class="compress-limit-hint">{{ $t('input.compressLimitRange') }}</div>
-          <div v-if="invalid && draft" class="compress-limit-error">
-            {{ $t('input.compressLimitInvalid') }}
+          <div class="compress-limit-hint">
+            {{ $t('input.compressLimitRange')
+            }}<UiErrorIndicator
+              :silent="!!(invalid && draft)"
+              :message="invalid && draft ? $t('input.compressLimitInvalid') : error"
+            />
           </div>
-          <div v-else-if="error" class="compress-limit-error">{{ error }}</div>
         </div>
         <div class="compress-limit-actions">
           <button

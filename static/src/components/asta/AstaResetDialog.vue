@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
 import { computed, ref, watch } from 'vue';
 import UiDialog from '@/components/ui/UiDialog.vue';
 import UiDialogButton from '@/components/ui/UiDialogButton.vue';
@@ -26,7 +27,7 @@ async function confirm() {
 <template>
   <UiDialog :open="open" :title="$t(title)" :busy="asta.resetting" @close="emit('close')">
     <p class="ui-dialog-text">{{ $t(description) }}</p>
-    <p v-if="error" class="ui-dialog-error" role="alert">{{ error }}</p>
+    <UiNotice :message="error" />
     <template #actions>
       <UiDialogButton :disabled="asta.resetting" @click="emit('close')">{{ $t('asta.cancel') }}</UiDialogButton>
       <UiDialogButton variant="danger" :disabled="asta.saving || asta.resetBusy" @click="confirm">

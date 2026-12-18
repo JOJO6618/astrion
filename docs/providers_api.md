@@ -152,6 +152,8 @@ ChatGPT 订阅连接行额外带 `account_hash`，`auth="codex_oauth"`。
 >
 > npm 版本发现和同版本目录 GET 遇到暂时性网络错误、408、429 或 5xx 时各最多重试两次。同步失败后保留该账号上次成功写入的目录及时间戳，返回 `refreshed=false, fallback=cache`。无目录的账号才尝试备用版本。备用目录写入成功时返回 `refreshed=true, fallback=bootstrap`，仍带最新目录同步的 `error`。两种情形均提示「无法同步最新模型」。无可用目录时返回 `fallback=empty`。
 >
+> 订阅连接在目录中通过 `models_sync_fallback` 返回最近一次未恢复的同步状态（`cache`、`bootstrap`、`empty`，正常时为 `null`）。该状态随账号保存于模型缓存同目录的同名 `.sync.json` 文件，只存回退类型。失败不改写上次有效的模型缓存。手动、自动及登录后同步共用账号锁，正常同步（含 304）或退出账号时清除该状态，跳过刷新时保留。
+>
 > 随版本发布核对 npm 的 `@openai/codex/latest`，用该版本实测订阅模型接口后更新 `DEFAULT_CLIENT_VERSION`。首次同步采用的备用版本至少为此值。
 
 ### POST /api/providers/refresh-all

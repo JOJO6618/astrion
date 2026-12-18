@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { ref, watch } from 'vue';
 import { useCommandBlockingStore } from '@/stores/commandBlocking';
 import UiDialog from '@/components/ui/UiDialog.vue';
@@ -74,10 +75,11 @@ function applyRecommended() {
       {{ $t('commandBlocking.loadFailedHint') }}
       <template v-if="store.error">{{ store.error }}</template>
     </p>
-    <p v-else-if="store.error" class="ui-dialog-error" role="alert">
-      {{ $t('commandBlocking.saveFailed') }} {{ store.error }}
-    </p>
-
+    <template #status
+      ><UiErrorIndicator
+        :message="store.loadFailed ? '' : store.error"
+        :label="$t('commandBlocking.saveFailed')"
+    /></template>
     <template #actions>
       <UiDialogButton :disabled="store.saving" @click="store.closeDialog()">
         {{ $t('common.cancel') }}
