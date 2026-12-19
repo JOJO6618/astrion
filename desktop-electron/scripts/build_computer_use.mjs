@@ -4,17 +4,22 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildCuaDriver } from './cua_driver.mjs';
+import { macTarget, verifyMacBinary } from './mac_target.mjs';
 
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const cache = path.join(desktop, '.cache');
-const destination = path.join(cache, 'computer-use');
+const target = macTarget();
+const destination = path.join(desktop, target.stage, 'computer-use');
+// This archive provides the bundle and universal theme helper. Its original
+// executable is verified, then replaced by a source build for the target CPU.
 const packageName = 'cua-driver-rs-0.76.3-darwin-arm64.tar.gz';
 const sha = (f) => createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const run = (bin, ...args) => execFileSync(bin, args, { cwd: desktop, stdio: 'inherit' });
 if (process.platform !== 'darwin') throw Error('Requires macOS');
 fs.mkdirSync(destination, { recursive: true });
-const arch = process.env.ASTRION_MAC_ARCH || process.arch;
-if (arch === 'arm64') {
+install();
+
+function install() {
   const stage = fs.mkdtempSync(path.join(cache, 'computer-use-stage-'));
   const undo = [];
   const move = (from, to) => {
@@ -87,13 +92,14 @@ function prepare(output) {
   if (sha(entry) !== '7267c9a5bf2c5698dc9cbc30c1941e6e2b7272b175834c52c2b08ee4fe97021c')
     throw Error('Unexpected Cua binary');
   for (const file of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) fs.accessSync(path.join(output, file));
-  buildCuaDriver(output);
+  buildCuaDriver(output, target);
   const src = 'native/computer-use/';
   run(
     'clang',
     '-O2',
     '-arch',
-    'arm64',
+    target.cpu,
+    '-mmacosx-version-min=13.0',
     '-fobjc-arc',
     '-framework',
     'Cocoa',
@@ -108,7 +114,7 @@ function prepare(output) {
     '-parse-as-library',
     '-O',
     '-target',
-    'arm64-apple-macos13.0',
+    `${target.cpu}-apple-macos13.0`,
     '-swift-version',
     '5',
     '-module-cache-path',
@@ -119,4 +125,6 @@ function prepare(output) {
     '-o',
     path.join(output, 'host')
   );
+  verifyMacBinary(path.join(output, 'host'), target);
+  verifyMacBinary(path.join(output, 'display'), target);
 }

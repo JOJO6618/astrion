@@ -332,7 +332,7 @@ impl Store {
             return Err(RuntimeError::session_not_found());
         }
         // Dispatch after deletion, without holding the store lock across desktop I/O.
-        if cfg!(all(target_os = "macos", target_arch = "aarch64"))
+        if super::computer_use::PLATFORM_SUPPORTED
             && let Some(bridge) = self.native_browser.clone()
             && let Ok(handle) = tokio::runtime::Handle::try_current() {
             let identity = json!({"workspace":workspace,"conversation":id});

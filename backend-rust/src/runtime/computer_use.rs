@@ -7,6 +7,12 @@ use std::{path::PathBuf, time::Duration};
 
 pub(super) mod state;
 pub(super) const NAME: &str = "computer_use";
+// Tool declaration, initial state and session cleanup must use the same target.
+pub(super) const PLATFORM_SUPPORTED: bool = cfg!(all(
+    target_os = "macos",
+    any(target_arch = "aarch64", target_arch = "x86_64")
+));
+
 const ACTIONS: [&str; 30] = [
     "status",
     "list",
@@ -77,9 +83,7 @@ impl Drop for Pending {
 }
 impl Runtime {
     fn computer_context(&self, task: &str) -> Option<Context> {
-        if !cfg!(all(target_os = "macos", target_arch = "aarch64"))
-            || self.remote_binding(task).ok()?.is_some()
-        {
+        if !PLATFORM_SUPPORTED || self.remote_binding(task).ok()?.is_some() {
             return None;
         }
         let store = self.store().ok()?;

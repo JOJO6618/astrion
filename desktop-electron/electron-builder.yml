@@ -22,17 +22,18 @@ extraResources:
     to: update-policy-locales/zh-CN.json
   - from: ../static/src/locales/en-US/updatePolicy.json
     to: update-policy-locales/en-US.json
-  - from: .cache/rust-app/build/runtime
+  # Native builds keep the development paths. Cross builds use their own staging directory.
+  - from: ${env.ASTRION_MAC_STAGE}/rust-app/build/runtime
     to: runtime/rust
-  - from: .cache/quick-entry-listener
+  - from: ${env.ASTRION_MAC_STAGE}/quick-entry-listener
     to: quick-entry-listener
-  - from: .cache/quick-entry-capture
+  - from: ${env.ASTRION_MAC_STAGE}/quick-entry-capture
     to: quick-entry-capture
-  - from: .cache/notification-permission.node
+  - from: ${env.ASTRION_MAC_STAGE}/notification-permission.node
     to: notification-permission.node
   - from: .cache/speech.node
     to: speech.node
-  - from: .cache/computer-use
+  - from: ${env.ASTRION_MAC_STAGE}/computer-use
     to: computer-use
     filter: ["host", "display", "CuaDriver.app/**/*", "cua-build.json", "LICENSE", "THIRD_PARTY_NOTICES.md"]
 

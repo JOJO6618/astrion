@@ -7,36 +7,34 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { previewBundle, previewName } from '../src/computer-use/preview-profile.js';
 import { signLocalMacApp } from './local_mac_sign.mjs';
+import {
+  localElectronConfig,
+  macTarget,
+  prepareMacPackage,
+  verifyMacBinary
+} from './mac_target.mjs';
 
 const identity = process.env.ASTRION_COMPUTER_SIGN_IDENTITY?.trim();
-if (process.platform !== 'darwin' || process.arch !== 'arm64')
-  throw Error('Requires an Apple Silicon Mac');
+if (process.platform !== 'darwin') throw Error('Requires macOS');
+const target = macTarget();
 if (!/^[a-fA-F0-9]{40}$/.test(identity ?? ''))
   throw Error('Set ASTRION_COMPUTER_SIGN_IDENTITY to a local code signing certificate SHA-1');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(import.meta.url);
 const buildId = require('../build/build-id.cjs');
 const electronDist = path.dirname(require.resolve('electron/package.json')) + '/dist';
-for (const file of [
-  'quick-entry-capture',
-  'quick-entry-listener',
-  'computer-use/host',
-  'computer-use/display',
-  'rust-app/build/runtime/astrion-headless'
-]) {
-  fs.accessSync(path.join(root, '.cache', file), fs.constants.X_OK);
-}
+prepareMacPackage(root, target);
 process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
 const { Arch, Platform, build } = require('electron-builder');
 const output = fs.mkdtempSync(path.join(root, 'dist-test-computer-'));
 await build({
   projectDir: root,
-  targets: Platform.MAC.createTarget('dir', Arch.arm64),
+  targets: Platform.MAC.createTarget('dir', Arch[target.arch]),
   publish: 'never',
   config: {
     appId: previewBundle,
     productName: previewName,
-    electronDist,
+    ...localElectronConfig(electronDist, target),
     npmRebuild: false,
     forceCodeSigning: false,
     directories: { output },
@@ -49,7 +47,8 @@ await build({
     mac: { identity: null, notarize: false }
   }
 });
-const app = path.join(output, 'mac-arm64', `${previewName}.app`);
+const app = path.join(output, target.appDir, `${previewName}.app`);
+verifyMacBinary(path.join(app, 'Contents/MacOS', previewName), target);
 const plist = path.join(app, 'Contents/Info.plist');
 const read = (key) =>
   execFileSync('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, plist], {

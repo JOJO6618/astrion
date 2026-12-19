@@ -1,6 +1,6 @@
 # Astrion Computer Use（macOS）
 
-本页记录本机 Apple Silicon 桌面版的使用方法、权限边界和实现决定。产品验收见[集成报告](../test/2026-12-17_ComputerUse集成/README.md)，模型调用参数见[内置技能](../agentskills/computer-use/SKILL.md)。[设计评审稿](../test/2026-12-16_ComputerUse驱动对测/computer-use-full-design.md)保留方案形成时的状态与上游接口映射。
+本页记录本机 macOS 桌面版（Apple Silicon 和 Intel）的使用方法、权限边界和实现决定。产品验收见[集成报告](../test/2026-12-17_ComputerUse集成/README.md)，模型调用参数见[内置技能](../agentskills/computer-use/SKILL.md)。[设计评审稿](../test/2026-12-16_ComputerUse驱动对测/computer-use-full-design.md)保留方案形成时的状态与上游接口映射。
 
 ## 从哪里开始
 
@@ -127,31 +127,40 @@ Computer Use 可以知道发起操作的 Astrion 实例正在运行，但不能�
 
 其他入口包括 [Vue 状态](../static/src/stores/computerUse.ts)、[悬浮窗](../static/src/components/computer-use/ComputerSurface.vue)、[快捷窗口](../static/src/components/computer-use/ComputerPanel.vue)、[输入](../desktop-electron/src/computer-use/input.js)、[自身保护](../desktop-electron/src/computer-use/self-protection.js)、[观察](../desktop-electron/src/computer-use/observe.js)、[用户管理](../desktop-electron/src/computer-use/management.js)、[原生宿主](../desktop-electron/native/computer-use/Host.swift)和[脚本进程](../desktop-electron/native/computer-use/Script.swift)。
 
-从仓库根目录构建，环境准备见[构建命令](agents_details/commands.md)。[构建脚本](../desktop-electron/scripts/build_computer_use.mjs)校验 Cua 官方归档和原始程序的 SHA-256，保留应用资源、辅助程序、MIT `LICENSE` 和 `THIRD_PARTY_NOTICES.md`。[驱动构建](../desktop-electron/scripts/cua_driver.mjs)另行校验固定提交的源码，应用[产品补丁](../desktop-electron/native/computer-use/cua/README.md)，用 `cargo +stable build --release --locked` 生成实际程序，核验 arm64 和临时签名，写入 `cua-build.json`。桌面打包时再按应用签名流程处理。
+Rust 的工具声明、开关探测、执行和会话删除后释放资源共用[同一平台判断](../backend-rust/src/runtime/computer_use.rs)。Electron 主进程和主框架预加载脚本在两种 CPU 上均提供管理入口。调用仍需本机桌面桥和有效任务作用域，远程绑定、Chat、Quick Chat 不开放此工具。
+
+从仓库根目录构建，环境准备见[构建命令](agents_details/commands.md)。[构建脚本](../desktop-electron/scripts/build_computer_use.mjs)校验 Cua 官方归档和原始程序的 SHA-256，保留应用资源、双架构辅助程序、MIT `LICENSE` 和 `THIRD_PARTY_NOTICES.md`。[驱动构建](../desktop-electron/scripts/cua_driver.mjs)另行校验固定提交的源码，应用[产品补丁](../desktop-electron/native/computer-use/cua/README.md)，用 `cargo +stable build --release --locked` 按目标架构重新编译主程序，校验临时签名并写入 `cua-build.json`。桌面打包时再按应用签名流程处理。
+
+| Mac | Electron / `ASTRION_MAC_ARCH` | Rust Host 和 Cua | clang / Swift CPU | 包目录 |
+|---|---|---|---|---|
+| Apple Silicon | `arm64` | `aarch64-apple-darwin` | `arm64` | `mac-arm64` |
+| Intel | `x64` | `x86_64-apple-darwin` | `x86_64` | `mac` |
+
+[目标选择](../desktop-electron/scripts/mac_target.mjs)默认跟随 Node 进程架构。本机构建保留 `.cache/`，交叉构建的单架构文件放入 `.cache/mac-<目标架构>/`。打包前逐项检查 Rust、原生宿主、显示器程序、驱动、主题助手、快捷组件及通知和语音模块。交叉构建由 electron-builder 解析对应架构的 Electron 发行包。
 
 开发壳单独构建可运行 `node desktop-electron/scripts/build_computer_use.mjs`。首次默认获取固定版本，`ASTRION_CUA_ARCHIVE` 可指向已有发行压缩包，`ASTRION_CUA_SOURCE` 可指向含 `libs/` 的干净源码根。默认源码缓存为 `desktop-electron/.cache/cua-source/<提交号>/`。离线编译还需已备齐依赖的 `CARGO_HOME` 和 `CARGO_NET_OFFLINE=true`。正式运行无需 Python、Rust 或实验目录。
 
 ### 独立签名测试版
 
-在 macOS arm64 上把 `ASTRION_COMPUTER_SIGN_IDENTITY` 设为本机可用的 Apple 开发签名证书 SHA-1。下列步骤会先准备前端、Rust 后端和原生组件，再由[独立打包脚本](../desktop-electron/scripts/build_computer_preview.mjs)生成应用。
+在 macOS 上把 `ASTRION_COMPUTER_SIGN_IDENTITY` 设为本机可用的 Apple 开发签名证书 SHA-1。交叉构建 Intel 包时先安装 `x86_64-apple-darwin` Rust 目标，再在同一终端执行 `export ASTRION_MAC_ARCH=x64`。本机原生构建无需设置此变量。各步骤保持同一目标架构。
 
 ```bash
-npm run build --silent
-cargo build --locked --release --manifest-path backend-rust/Cargo.toml
 npm --prefix desktop-electron run build:quick-native
-ASTRION_RUST_BACKEND_BIN="$PWD/backend-rust/target/release/astrion-headless" \
-ASTRION_RUST_STATIC_ROOT="$PWD/static" \
 npm --prefix desktop-electron run prepare-rust-backend
 node desktop-electron/scripts/build_computer_preview.mjs
 ```
 
-每次构建使用新的 `desktop-electron/dist-test-computer-*/mac-arm64/Astrion Computer Use.app`，不清理旧包。本机测试包使用 Apple Development 签名，未公证或发布。最新包见[实例隔离验收](../test/2026-12-19_实例隔离/README.md)。历史验证见[首版自身保护验收](../test/2026-12-18_电脑操作自身保护/README.md)、[按下同步验收](../test/2026-12-18_电脑操作按下同步/README.md)、[点击特效验收](../test/2026-12-18_电脑操作点击特效/README.md)、[快捷窗口验收](../test/2026-12-18_电脑操作快捷窗口/README.md)、[输入栏审批验收](../test/2026-12-18_应用控制输入栏审批/README.md)、[预览与开关验收](../test/2026-12-18_电脑操作预览与状态/README.md)、[菜单焦点接入](../test/2026-12-18_菜单焦点接入/README.md)、[共用桌面数据](../test/2026-12-17_电脑操作共用桌面数据/README.md)和[授权验收报告](../test/2026-12-17_电脑操作授权/README.md)。
+`prepare-rust-backend` 默认构建 Rust、前端和电脑操作组件。可用 `ASTRION_RUST_BACKEND_BIN` 与 `ASTRION_RUST_STATIC_ROOT` 分别复用已有后端和前端。提供的后端必须包含目标 CPU 架构。
+
+[独立打包脚本](../desktop-electron/scripts/build_computer_preview.mjs)每次创建新的 `desktop-electron/dist-test-computer-*/` 目录，按上表将 `Astrion Computer Use.app` 放入对应子目录。本机测试包使用 Apple Development 签名，未公证或发布。分别见 [Intel 构建与验证](../test/2026-12-19_电脑操作Intel/README.md)和 [ARM 版 LQWItw 实例隔离验收](../test/2026-12-19_实例隔离/README.md)。
+
+历史验证见[首版自身保护验收](../test/2026-12-18_电脑操作自身保护/README.md)、[按下同步验收](../test/2026-12-18_电脑操作按下同步/README.md)、[点击特效验收](../test/2026-12-18_电脑操作点击特效/README.md)、[快捷窗口验收](../test/2026-12-18_电脑操作快捷窗口/README.md)、[输入栏审批验收](../test/2026-12-18_应用控制输入栏审批/README.md)、[预览与开关验收](../test/2026-12-18_电脑操作预览与状态/README.md)、[菜单焦点接入](../test/2026-12-18_菜单焦点接入/README.md)、[共用桌面数据](../test/2026-12-17_电脑操作共用桌面数据/README.md)和[授权验收报告](../test/2026-12-17_电脑操作授权/README.md)。
 
 ### 普通目录包与平台范围
 
-`npm --prefix desktop-electron run build:rust:app` 仍构建 `desktop-electron/dist-rust/mac-arm64/Astrion.app`。该入口会清空 `dist-rust/`，保留旧包时先另存。普通目录包使用正式版标识、默认资料和 ad-hoc 签名，不适合与正式版并行验收授权。
+`npm --prefix desktop-electron run build:rust:app` 将 `Astrion.app` 写入 `desktop-electron/dist-rust/` 下对应架构的包目录。该入口会清空 `dist-rust/`，保留旧包时先另存。普通目录包使用正式版标识、默认资料和 ad-hoc 签名，不适合与正式版并行验收授权。
 
-本轮实测环境为 macOS 15.6.1 arm64。ScreenCaptureKit 采集路径要求 macOS 14 或更高版本，虚拟屏和窗口编号使用私有 CoreGraphics 类及 `_AXUIElementGetWindow`，系统升级后需复测。第三方应用的后台输入、悬停、菜单和焦点行为取决于其实现。未来 Windows 可复用工具、引用、授权策略、回执和视图逻辑，窗口、捕获、后台投递和显示器由对应平台另行实现与验证。
+实测主机为 macOS 15.6.1 arm64。Intel 版本在该机交叉构建，Rosetta 可验证后端和驱动协议，真实桌面交互待 Intel Mac 验收。ScreenCaptureKit 采集路径要求 macOS 14 或更高版本，虚拟屏和窗口编号使用私有 CoreGraphics 类及 `_AXUIElementGetWindow`，系统升级后需复测。第三方应用的后台输入、悬停、菜单和焦点行为取决于其实现。未来 Windows 可复用工具、引用、授权策略、回执和视图逻辑，窗口、捕获、后台投递和显示器由对应平台另行实现与验证。
 
 ### 后台菜单与用户输入
 
