@@ -318,9 +318,17 @@ impl Asta {
         self.recover_main(&saved)?;
         let directory=self.0.root.join("inbox");
         if !directory.is_dir(){return Ok(());}
-        let mut items=std::fs::read_dir(directory).map_err(|e|e.to_string())?.filter_map(Result::ok)
-            .filter(|entry|entry.path().extension().is_some_and(|s|s=="json"))
-            .map(|entry|state::load::<Value>(&entry.path())).collect::<Result<Vec<_>,_>>()?;
+        // The durable inbox is keyed by event ID. Skip settled entries before
+        // decoding their payloads or checking the timeline for crash recovery.
+        let mut items = Vec::new();
+        for entry in std::fs::read_dir(directory).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path.extension().is_none_or(|ext| ext != "json") { continue; }
+            if let Some(id) = path.file_stem().and_then(|s| s.to_str())
+                && (saved.consumed.contains(id) || saved.canceled.contains(id))
+            { continue; }
+            items.push(state::load::<Value>(&path)?);
+        }
         items.sort_by(|a,b|a["created_at"].as_f64().unwrap_or_default().total_cmp(&b["created_at"].as_f64().unwrap_or_default()).then_with(||a["id"].as_str().cmp(&b["id"].as_str())));
         for item in items {
             let id=item["id"].as_str().ok_or("Missing Asta event identity")?;
@@ -328,12 +336,12 @@ impl Asta {
             let origin=item["batch_created_at"].as_f64().unwrap_or(created);
             if (saved.full_reset_at>0.0 && origin<saved.full_reset_at)
                 || (saved.context_reset_at>0.0 && created<=saved.context_reset_at) {continue;}
+            {let state=self.state()?;if state.consumed.contains(id)||state.canceled.contains(id){continue;}}
             if item["source"].is_null() && self.0.timeline.get(id)?.is_none() {
                 let payload=&item["payload"];
                 self.0.timeline.put(id,json!({"role":"user","type":"text","text":payload["message"],"payload":payload,
                     "images":payload["images"],"videos":payload["videos"],"files":payload["files"],"created_at":item["created_at"],"status":"accepted"}))?;
             }
-            {let state=self.state()?;if state.consumed.contains(id)||state.canceled.contains(id){continue;}}
             let model=self.model_for(&self.state()?.settings)?;
             match self.0.runtime.deliver_asta(&workspace,&saved,&item,model){
                 Ok(true)=>{let mut state=self.state()?;state.consumed.insert(id.into());self.persist(&state)?;},
@@ -415,3 +423,7 @@ mod tests;
 #[cfg(test)]
 #[path="../../../../test/2026-12-10_Asta同步死锁/snapshot.rs"]
 mod snapshot_tests;
+
+#[cfg(test)]
+#[path = "../../../../test/2026-12-20_Asta空闲数据库/asta.rs"]
+mod idle_sqlite;

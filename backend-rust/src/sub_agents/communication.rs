@@ -101,7 +101,7 @@ impl SubAgents {
 
     pub(crate) fn pending_notices(&self, parent: &Parent) -> Result<Vec<String>, String> {
         let _live = self.lock()?;
-        let doc = self.registry.document().map_err(storage)?;
+        let doc = self.registry.parent_document(&parent.conversation_id).map_err(storage)?;
         let Some(queue) = notice_queue(&doc, parent) else { return Ok(Vec::new()); };
         Ok(queue.iter().filter_map(Value::as_str).map(str::to_owned).collect())
     }
@@ -111,7 +111,7 @@ impl SubAgents {
     pub(crate) fn ack_notices(&self, parent: &Parent, notices: &[String]) -> Result<(), String> {
         if notices.is_empty() { return Ok(()); }
         let _live = self.lock()?;
-        let mut doc = self.registry.document().map_err(storage)?;
+        let mut doc = self.registry.parent_document(&parent.conversation_id).map_err(storage)?;
         if notice_queue(&doc, parent).is_none() { return Err("子智能体消息队列不可用。".into()); }
         let queue = doc["states"][&parent.conversation_id]["pending_master_messages"].as_array_mut()
             .ok_or("子智能体消息队列不可用。")?;

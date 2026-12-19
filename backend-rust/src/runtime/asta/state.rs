@@ -1,5 +1,6 @@
 //! Account-owned assistant configuration and the independently ordered visible timeline.
-use std::{collections::BTreeSet, path::{Path, PathBuf}};
+use std::{collections::BTreeSet, path::{Path, PathBuf}, sync::Arc};
+use crate::sqlite_cache::{ConnectionCache, Lease};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -109,11 +110,14 @@ pub(super) fn save<T:Serialize>(path:&Path,value:&T)->Result<(),String> {
 }
 
 #[derive(Clone)]
-pub(super) struct Timeline { path:PathBuf }
+pub(super) struct Timeline {
+    path: PathBuf,
+    connections: Arc<ConnectionCache<()>>,
+}
 impl Timeline {
     pub fn open(root:&Path)->Result<Self,String> {
         std::fs::create_dir_all(root).map_err(|e|e.to_string())?;
-        let timeline=Self { path:root.join("messages.sqlite3") };
+        let timeline=Self { path:root.join("messages.sqlite3"), connections: Arc::default() };
         timeline.connect()?.execute_batch("CREATE TABLE IF NOT EXISTS messages(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT UNIQUE NOT NULL,created_at REAL NOT NULL,body TEXT NOT NULL);CREATE INDEX IF NOT EXISTS messages_time ON messages(created_at,seq);CREATE TABLE IF NOT EXISTS notifications(message_id TEXT PRIMARY KEY,delivered INTEGER NOT NULL DEFAULT 0,lease_token TEXT,lease_until REAL NOT NULL DEFAULT 0,error TEXT);").map_err(|e|e.to_string())?;
         let connection=timeline.connect()?;
         let columns=connection.prepare("PRAGMA table_info(messages)").map_err(|e|e.to_string())?
@@ -123,11 +127,13 @@ impl Timeline {
         connection.execute_batch("CREATE TABLE IF NOT EXISTS clock(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);INSERT OR IGNORE INTO clock VALUES(1,0);CREATE INDEX IF NOT EXISTS messages_revision ON messages(revision);").map_err(|e|e.to_string())?;
         Ok(timeline)
     }
-    pub(super) fn connect(&self)->Result<Connection,String> {
-        let connection=Connection::open(&self.path).map_err(|e|e.to_string())?;
-        connection.busy_timeout(std::time::Duration::from_secs(15)).map_err(|e|e.to_string())?;
-        connection.execute_batch("PRAGMA journal_mode=WAL;PRAGMA synchronous=FULL;").map_err(|e|e.to_string())?;
-        Ok(connection)
+    pub(super) fn connect(&self) -> Result<Lease<()>, String> {
+        self.connections.checkout((), || {
+            let db = Connection::open(&self.path).map_err(|e| e.to_string())?;
+            db.busy_timeout(std::time::Duration::from_secs(15)).map_err(|e| e.to_string())?;
+            db.execute_batch("PRAGMA journal_mode=WAL;PRAGMA synchronous=FULL;").map_err(|e| e.to_string())?;
+            Ok(db)
+        })
     }
     pub fn get(&self,id:&str)->Result<Option<Value>,String> {
         let raw:Option<(i64,String)>=self.connect()?.query_row("SELECT seq,body FROM messages WHERE id=?1",[id],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(|e|e.to_string())?;
@@ -195,6 +201,8 @@ impl Timeline {
         let connection=self.connect()?;
         let mut statement=connection.prepare("SELECT id,body FROM messages WHERE json_extract(body,'$.status')='streaming'").map_err(|e|e.to_string())?;
         let rows=statement.query_map([],|row|Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?))).map_err(|e|e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())?;
+        drop(statement);
+        drop(connection);
         for (id,raw) in rows {let mut row:Value=serde_json::from_str(&raw).map_err(|e|e.to_string())?;if task.is_none_or(|task|row["task_id"]==task){row["status"]=json!("interrupted");self.put(&id,row)?;}}
         Ok(())
     }

@@ -3,9 +3,11 @@ use std::{
     fs::{self, OpenOptions},
     io::{self, ErrorKind},
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
+
+use crate::sqlite_cache::{ConnectionCache, Lease};
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Map, Value, json};
@@ -37,20 +39,47 @@ pub(super) type Record = Map<String, Value>;
 pub(super) type Records = BTreeMap<String, Record>;
 type ByConversation = HashMap<String, Records>;
 
+#[derive(PartialEq, Eq)]
+pub(super) struct DatabaseId {
+    path: PathBuf,
+    #[cfg(unix)]
+    inode: (u64, u64),
+    #[cfg(windows)]
+    created: u64,
+}
+
+impl DatabaseId {
+    fn new(path: &Path, metadata: &fs::Metadata) -> Self {
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        #[cfg(windows)]
+        use std::os::windows::fs::MetadataExt;
+        Self {
+            path: path.to_owned(),
+            #[cfg(unix)]
+            inode: (metadata.dev(), metadata.ino()),
+            #[cfg(windows)]
+            created: metadata.creation_time(),
+        }
+    }
+}
+
 pub(super) struct Registry {
     data_dir: PathBuf,
+    readers: Arc<ConnectionCache<DatabaseId>>,
+    writers: Arc<ConnectionCache<DatabaseId>>,
 }
 
 impl Registry {
     pub fn new(data_dir: PathBuf) -> Self {
-        Self { data_dir }
+        Self { data_dir, readers: Arc::default(), writers: Arc::default() }
     }
 
     pub(super) fn data_dir(&self) -> &Path {
         &self.data_dir
     }
 
-    pub(super) fn connect(&self, write: bool) -> io::Result<Option<Connection>> {
+    pub(super) fn connect(&self, write: bool) -> io::Result<Option<Lease<DatabaseId>>> {
         let root = match self.data_dir.canonicalize() {
             Ok(root) => root,
             Err(error) if error.kind() == ErrorKind::NotFound && !write => return Ok(None),
@@ -71,20 +100,26 @@ impl Registry {
                 Err(error) => return Err(error),
             }
         }
-        match fs::symlink_metadata(&path) {
-            Ok(metadata) if metadata.is_file() => (),
+        let identity = match fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.is_file() => DatabaseId::new(&path, &metadata),
             Ok(_) => return Err(ErrorKind::PermissionDenied.into()),
             Err(error) if error.kind() == ErrorKind::NotFound && !write => return Ok(None),
             Err(error) => return Err(error),
-        }
-        let access = if write {
-            OpenFlags::SQLITE_OPEN_READ_WRITE
-        } else {
-            OpenFlags::SQLITE_OPEN_READ_ONLY
         };
-        let mut db = Connection::open_with_flags(path, access | OpenFlags::SQLITE_OPEN_NOFOLLOW)
-            .map_err(sql)?;
-        db.busy_timeout(Duration::from_secs(15)).map_err(sql)?;
+        let (cache, access) = if write {
+            (&self.writers, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        } else {
+            (&self.readers, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        };
+        let mut db = cache.checkout(identity, || -> io::Result<Connection> {
+            let db = Connection::open_with_flags(path, access | OpenFlags::SQLITE_OPEN_NOFOLLOW)
+                .map_err(sql)?;
+            db.busy_timeout(Duration::from_secs(15)).map_err(sql)?;
+            if write {
+                db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;").map_err(sql)?;
+            }
+            Ok(db)
+        })?;
         let version = db
             .query_row("PRAGMA user_version", [], |row| row.get::<_, u64>(0))
             .map_err(sql)?;
@@ -113,10 +148,6 @@ impl Registry {
                 ErrorKind::InvalidData,
                 format!("Unsupported child database version {version}"),
             ));
-        }
-        if write {
-            db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")
-                .map_err(sql)?;
         }
         Ok(Some(db))
     }

@@ -486,7 +486,7 @@ impl SubAgents {
     pub fn activate(&self, workspace: &RegisteredWorkspace, parent: &str) -> io::Result<()> {
         let parent = self.verified_parent(workspace, parent).map_err(io::Error::other)?;
         let mut live = self.lock().map_err(io::Error::other)?;
-        let mut doc = self.registry.document()?;
+        let mut doc = self.registry.parent_document(&parent.conversation_id)?;
         for (id, record) in matching(&doc, &parent) {
             if live.workers.contains_key(&id) || string(&record, "status") == Some("terminated") { continue; }
             if let Err(error) = self.launch_locked(&mut live, &mut doc, &parent, &id) {

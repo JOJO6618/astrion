@@ -136,7 +136,7 @@ pub(crate) fn discover_legacy(data: &Path) -> (ChildMigration,Vec<Issue>) {
     for (parent,records) in groups {
         let mut unimported = Vec::new();
         for id in records {
-            match imported(database.as_ref(),&id) {
+            match imported(database.as_deref(),&id) {
                 Ok(false) => unimported.push(id),
                 Ok(true) => (),
                 Err(error) => issues.push(Issue::new(1,&format!("子智能体 {id}"),error)),

@@ -34,6 +34,7 @@ pub mod web_auth;
 pub mod web_status;
 pub mod instance_lock;
 pub mod schedules;
+mod sqlite_cache;
 pub mod storage_stats;
 pub mod sub_agent_settings;
 pub mod sub_agents;

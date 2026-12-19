@@ -292,3 +292,7 @@ fn safe_id(id: &str) -> bool {
 #[cfg(test)]
 #[path = "../../../test/2026-11-24_Rust后端/sub_agents_contract.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-20_Asta空闲数据库/registry.rs"]
+mod idle_sqlite;
