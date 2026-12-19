@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import UiDialog from '@/components/ui/UiDialog.vue';
 import UiDialogButton from '@/components/ui/UiDialogButton.vue';
@@ -87,11 +89,22 @@ onBeforeUnmount(() => { disposed = true; clearInterval(timer); });
     <div v-if="settings" class="stg-card">
       <div class="stg-toggle-row">
         <span class="stg-row-copy">
-          <span class="stg-row-title">{{ $t('dream.enabled') }}</span>
+          <span class="stg-row-title"
+            >{{ $t('dream.enabled') }}<UiErrorIndicator :message="progress?.error"
+          /></span>
           <span class="stg-row-desc">{{ $t('dream.enabledDesc') }}</span>
-          <span class="stg-row-desc">{{ $t('dream.progress', { days: progress?.completed_days || 0 }) }}</span>
-          <span v-if="progress?.running" class="stg-row-desc" aria-live="polite">{{ $t('dream.running', { completed: progress.groups_completed || 0, total: progress.groups_total || 0 }) }}</span>
-          <span v-else-if="progress?.retry_batches" class="stg-row-desc">{{ $t('dream.pending', { count: progress.retry_batches }) }}</span>
+          <span class="stg-row-desc dream-progress" aria-live="polite">
+            <span>{{ $t('dream.progress', { days: progress?.completed_days || 0 }) }}</span>
+            <span v-if="progress?.running">{{
+              $t('dream.running', {
+                completed: progress.groups_completed || 0,
+                total: progress.groups_total || 0
+              })
+            }}</span>
+            <span v-else-if="progress?.retry_batches">{{
+              $t('dream.pending', { count: progress.retry_batches })
+            }}</span>
+          </span>
         </span>
         <UiSwitch :checked="settings.enabled" :disabled="dream.saving" :label="$t('dream.enabled')" @toggle="toggle" />
       </div>
@@ -120,14 +133,13 @@ onBeforeUnmount(() => { disposed = true; clearInterval(timer); });
         </div>
       </div>
     </template>
-    <p v-if="validation || dream.error || progress?.error" class="dream-error" role="alert">{{ validation || dream.error || progress?.error }}</p>
+    <UiNotice :message="validation || dream.error" />
     <UiDialog :open="firstUse" :title="$t('dream.firstTitle')" :busy="dream.saving" @close="firstUse = false">
       <p>{{ $t('dream.firstPrompt') }}</p>
       <label class="dream-lookback" for="dream-lookback-days">
         <span>{{ $t('dream.lookback') }}</span>
         <input id="dream-lookback-days" v-model.number="days" class="stg-number-input" type="number" min="1" max="36500" step="1" />
       </label>
-      <p v-if="validation || dream.error" class="dream-error" role="alert">{{ validation || dream.error }}</p>
       <template #actions>
         <UiDialogButton :disabled="dream.saving" @click="enable(0)">{{ $t('dream.skip') }}</UiDialogButton>
         <UiDialogButton variant="primary" :disabled="dream.saving || !Number.isInteger(days) || days < 1" @click="enable(days)">{{ $t('dream.start') }}</UiDialogButton>
@@ -137,7 +149,16 @@ onBeforeUnmount(() => { disposed = true; clearInterval(timer); });
 </template>
 
 <style scoped>
+.dream-progress {
+  display: flex;
+  gap: 10px;
+  white-space: nowrap;
+}
+.dream-progress > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .dream-time { width: 80px; }
 .dream-lookback { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 20px; }
-.dream-error { color: var(--state-danger); font-size: 13px; }
 </style>

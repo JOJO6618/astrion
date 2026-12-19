@@ -820,6 +820,9 @@ async fn browser_auth_and_personalization_persist_language_and_split_settings() 
     );
 }
 
+#[path = "../2026-12-18_终端自动展开设置/panels.rs"]
+mod panels;
+
 async fn sign_in(server: &Server) -> (String, String) {
     let csrf = server.get("/api/csrf-token", false).await;
     let cookie = response_cookie(&csrf);

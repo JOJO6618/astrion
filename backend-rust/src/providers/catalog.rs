@@ -55,6 +55,7 @@ pub(super) fn rows(
     data: &Data,
     entries: &[Value],
     accounts: &[codex::Account],
+    data_dir: &Path,
     registry: &Registry,
 ) -> Vec<Value> {
     let records = data.records();
@@ -270,6 +271,12 @@ pub(super) fn rows(
                 .unwrap_or(Value::Null),
         );
         item.insert("models_error".into(), Value::Null);
+        if account.connected {
+            item.insert(
+                "models_sync_fallback".into(),
+                json!(codex::sync_fallback(data_dir, &account.id)),
+            );
+        }
         output.push(Value::Object(item));
     }
     output

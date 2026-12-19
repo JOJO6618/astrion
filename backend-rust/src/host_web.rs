@@ -183,6 +183,7 @@ pub fn routes(
         .merge(browser)
         .merge(scoped.layer(axum::Extension(preview)))
         .merge(storage_stats::router(data.to_owned(), paths.logs.clone()))
+        .merge(astrion_headless::runtime::host_policy::data_access_router(runtime.clone()))
         .merge(usage::host_router(data, &paths.workspace_config));
     Ok(auth
         .router_with_login(assets.login())

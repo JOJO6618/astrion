@@ -1,6 +1,6 @@
 <template>
   <div class="nb-credentials">
-    <p v-if="error" class="nb-credential-error" role="alert">{{ error }}</p>
+    <UiNotice :message="error" />
     <div class="nb-credential-settings">
       <button
         class="nb-setting"
@@ -100,6 +100,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useNativeBrowserStore } from '@/stores/nativeBrowser';
 import UiSwitch from '@/components/ui/UiSwitch.vue';

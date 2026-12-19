@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
+import UiNotice from '@/components/ui/UiNotice.vue';
 import UiSelect from '@/components/ui/UiSelect.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
 import { isViewVisible, onViewVisibilityChange } from '@/app/methods/ui/viewVisibility';
@@ -36,6 +38,8 @@ const permissionState = ref<PermissionState>({});
 const checking = ref(false);
 const opening = ref(false);
 const saving = ref(false);
+const loading = ref(false);
+const operationError = ref('');
 const error = ref('');
 const permissionError = ref('');
 let revision = 0;
@@ -48,15 +52,23 @@ async function load(op = 'settings', args: Record<string, unknown> = {}) {
   if (disposed || (op === 'settings' && saving.value)) return;
   const current = ++revision;
   saving.value = op !== 'settings';
+  loading.value = true;
+  if (saving.value) operationError.value = '';
   try {
     const result = await computerRequest<Config>(op, args);
     if (current !== revision) return;
     config.value = result;
     error.value = '';
   } catch (e) {
-    if (current === revision) error.value = String(e);
+    if (current !== revision) return;
+    const message = e instanceof Error ? e.message : String(e);
+    if (op === 'settings') error.value = message;
+    else operationError.value = message;
   } finally {
-    if (current === revision) saving.value = false;
+    if (current === revision) {
+      saving.value = false;
+      loading.value = false;
+    }
   }
 }
 const saves = createSaveQueue({
@@ -85,9 +97,15 @@ function grantSource(owner: string): string {
 }
 function permissionLabel(field: Permission['field']) {
   const value = permissionState.value[field];
-  if (typeof value === 'boolean')
-    return t(value ? 'quickEntry.permissionGranted' : 'quickEntry.permissionDenied');
-  return t(checking.value ? 'quickEntry.permissionChecking' : 'quickEntry.permissionUnknown');
+  if (typeof value === 'boolean') {
+    const status = t(value ? 'quickEntry.permissionGranted' : 'quickEntry.permissionDenied');
+    return permissionError.value ? t('computer.lastPermission', { status }) : status;
+  }
+  return t(
+    checking.value && !permissionError.value
+      ? 'quickEntry.permissionChecking'
+      : 'quickEntry.permissionUnknown'
+  );
 }
 async function checkPermissions() {
   if (!props.active || !isViewVisible() || document.hidden || disposed) return;
@@ -96,12 +114,14 @@ async function checkPermissions() {
   try {
     const result = await computerRequest<PermissionState>('permissions');
     if (current !== checkRevision) return;
+    if (permissions.some(({ field }) => typeof result[field] !== 'boolean'))
+      throw new Error(t('computer.permissionError'));
     permissionState.value = result;
     permissionError.value = '';
-  } catch {
+  } catch (e) {
     if (current !== checkRevision) return;
-    permissionState.value = {};
-    permissionError.value = t('computer.permissionError');
+    permissionError.value =
+      e instanceof Error && e.message ? e.message : t('computer.permissionError');
   } finally {
     if (current === checkRevision) checking.value = false;
   }
@@ -109,7 +129,7 @@ async function checkPermissions() {
 async function authorize(item: Permission) {
   if (opening.value || !props.active || permissionState.value[item.field] !== false) return;
   opening.value = true;
-  permissionError.value = '';
+  operationError.value = '';
   const title = t(item.title);
   try {
     await computerRequest('privacy', {
@@ -119,7 +139,8 @@ async function authorize(item: Permission) {
       theme: document.documentElement.dataset.theme
     });
   } catch (e) {
-    if (!disposed && props.active) permissionError.value = String(e);
+    if (!disposed && props.active)
+      operationError.value = e instanceof Error ? e.message : String(e);
   } finally {
     opening.value = false;
   }
@@ -164,7 +185,16 @@ onBeforeUnmount(() => {
 <template>
   <section class="stg-page cu-settings">
     <div class="stg-section-divider">
-      <span class="stg-section-divider__label">{{ $t('computer.title') }}</span>
+      <span class="stg-section-divider__label cu-feedback-title">
+        <span>{{ $t('computer.title') }}</span>
+        <UiErrorIndicator
+          :message="error"
+          :silent="!active"
+          :label="$t('computer.title')"
+          :busy="loading"
+          :retry="() => load()"
+        />
+      </span>
     </div>
     <div class="stg-card">
       <div class="stg-toggle-row">
@@ -186,7 +216,7 @@ onBeforeUnmount(() => {
           <span class="stg-row-desc">{{
             config
               ? $t(config.scope === 'full' ? 'computer.fullDesc' : 'computer.limitedDesc')
-              : $t('common.loading')
+              : $t(error ? 'common.unknownError' : 'common.loading')
           }}</span>
         </span>
         <UiSelect
@@ -227,15 +257,17 @@ onBeforeUnmount(() => {
           @update:model-value="(clickEffect) => configure({ clickEffect })"
         />
       </div>
-      <div v-if="error" class="stg-action-row">
-        <span class="cu-error" role="alert">{{ error }}</span>
-        <button type="button" class="stg-secondary-button" @click="load()">
-          {{ $t('common.retry') }}
-        </button>
-      </div>
     </div>
     <div class="stg-section-divider">
-      <span class="stg-section-divider__label">{{ $t('computer.permission') }}</span>
+      <span class="stg-section-divider__label cu-feedback-title">
+        <span>{{ $t('computer.permission') }}</span>
+        <UiErrorIndicator
+          :message="permissionError"
+          :label="$t('computer.permission')"
+          :busy="checking"
+          :retry="checkPermissions"
+        />
+      </span>
     </div>
     <div class="stg-card">
       <div
@@ -251,26 +283,23 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="stg-secondary-button"
-          :disabled="checking || opening || permissionState[item.field] !== false"
+          :disabled="opening || permissionState[item.field] !== false"
           :aria-label="$t('computer.grantPermission', { permission: $t(item.title) })"
           @click="authorize(item)"
         >
           {{ $t('computer.grant') }}
         </button>
       </div>
-      <div v-if="permissionError" class="stg-action-row">
-        <span class="cu-error" role="alert">{{ permissionError }}</span>
-        <button type="button" class="stg-secondary-button" @click="checkPermissions">
-          {{ $t('common.retry') }}
-        </button>
-      </div>
     </div>
+    <UiNotice :message="operationError" />
     <div class="stg-section-divider">
       <span class="stg-section-divider__label">{{ $t('computer.grants') }}</span>
     </div>
     <div class="stg-card">
       <div v-if="!config?.grants.length" class="stg-toggle-row">
-        <span class="stg-row-desc">{{ config ? $t('computer.none') : $t('common.loading') }}</span>
+        <span class="stg-row-desc">{{
+          $t(config ? 'computer.none' : error ? 'common.unknownError' : 'common.loading')
+        }}</span>
       </div>
       <div v-for="g in config?.grants" :key="g.id" class="stg-action-row">
         <span class="stg-row-copy cu-grant">

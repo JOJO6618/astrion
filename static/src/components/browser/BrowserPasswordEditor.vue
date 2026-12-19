@@ -38,7 +38,7 @@
         {{ $t('browser.copy') }}
       </button>
     </div>
-    <p v-if="copied" class="nb-credential-note" role="status">{{ $t('browser.passwordCopied') }}</p>
+    <UiNotice type="success" :message="copied ? $t('browser.passwordCopied') : ''" />
     <div class="nb-credential-actions">
       <button class="nb-text-button" type="button" :disabled="busy" @click="$emit('close')">
         {{ $t('browser.cancel') }}
@@ -50,6 +50,7 @@
   </form>
 </template>
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
 interface Draft {
   id: string;
   origin: string;

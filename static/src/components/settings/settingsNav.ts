@@ -198,6 +198,7 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     `${P}defaultPermissionTitle`,
     `${P}defaultWorkModeTitle`,
     ['sandbox.sectionTitle', 'sandbox.sectionDesc'],
+    ['sandbox.dataAccess', 'sandbox.dataAccessDesc'],
     `${P}agentsMdInjectTitle`,
     `${P}claudeMdInjectTitle`,
     [`${P}agentsSkillsScanTitle`, `${P}agentsSkillsScanDesc`],

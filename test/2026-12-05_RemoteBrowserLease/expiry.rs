@@ -12,9 +12,9 @@ fn remote_file_url_uses_registered_root_and_preserves_file_boundaries() {
     std::fs::write(base.join("outside.html"), "outside").unwrap();
     let url = |path: PathBuf| reqwest::Url::from_file_path(path).unwrap().to_string();
     let allowed = url(path_spelling(&root).join("shared page.html")) + "#heading";
-    assert_eq!(browser_file(&root, &data, &allowed).unwrap(), allowed);
-    assert!(browser_file(&root, &data, &url(data.join("private.html"))).is_err());
-    assert!(browser_file(&root, &data, &url(base.join("outside.html"))).is_err());
+    assert_eq!(browser_file(&root, &data, &allowed, false).unwrap(), allowed);
+    assert!(browser_file(&root, &data, &url(data.join("private.html")), false).is_err());
+    assert!(browser_file(&root, &data, &url(base.join("outside.html")), false).is_err());
     std::fs::remove_dir_all(base).unwrap();
 }
 

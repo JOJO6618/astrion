@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
 import { check, fail } from './platform.js';
+import { isHostProcess, requireExternal } from './self-protection.js';
 import { identity, reads, request, layout } from './policy.js';
 import { Windows, nativeTarget, screenRow } from './windows.js';
 import { observe, snapshot } from './observe.js';
@@ -210,6 +211,9 @@ export class Controller extends Windows {
     };
   }
   checkApp(c, inv, app, approved = true) {
+    requireExternal(app);
+    const live = inv.apps.find((item) => item.instance === app.instance);
+    requireExternal(live);
     const affected = inv.windows.filter((w) => w.app.instance === app.instance);
     if (
       !affected.length &&
@@ -222,6 +226,7 @@ export class Controller extends Windows {
     return affected.map((w) => w.id);
   }
   connect(s, w) {
+    requireExternal(w.app);
     if (s.current !== w.ref) {
       s.elements.clear();
       s.tree = null;
@@ -235,6 +240,7 @@ export class Controller extends Windows {
     const { s, signal } = c;
     if (typeof a.bundle_id !== 'string' || !a.bundle_id) fail('bundle_id_required');
     const resolved = await this.platform.native('resolve', { bundle: a.bundle_id }, signal);
+    requireExternal(resolved);
     const files = (a.files ?? []).map((file) => localFile(c.root, file));
     const checkRunning = async () => {
       const inv = await this.inventory(s, signal);
@@ -261,6 +267,7 @@ export class Controller extends Windows {
         (t) => t.pid === data.pid && t.bundle === resolved.bundle && t.path === resolved.path
       );
       if (!app) continue;
+      requireExternal(app);
       const created = app.known && !before.apps.some((t) => t.instance === app.instance);
       const ax = await this.platform
         .native('window_ids', { pid: app.pid, instance: app.instance }, signal)
@@ -315,7 +322,7 @@ export class Controller extends Windows {
         ...(await this.platform.native('status', {}, signal)),
         scope: this.policy.data.scope,
         readonly: c.readonly,
-        connected: s.current
+        connected: isHostProcess(s.target?.app) ? null : s.current
       };
     if (action === 'clipboard_read' || action === 'clipboard_write')
       return clipboard(this, c, a, action === 'clipboard_write');

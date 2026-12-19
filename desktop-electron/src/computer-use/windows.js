@@ -1,9 +1,16 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { fail, check } from './platform.js';
 import { token, layout, fit, frameKey } from './policy.js';
+import { isHostProcess, requireExternal } from './self-protection.js';
 
-export const nativeTarget = (w) => ({ id: w.id, pid: w.pid, instance: w.app.instance });
-export const driverTarget = (w) => ({ window_id: w.id, pid: w.pid });
+export function nativeTarget(w) {
+  requireExternal(w.app);
+  return { id: w.id, pid: w.pid, instance: w.app.instance };
+}
+export function driverTarget(w) {
+  requireExternal(w.app);
+  return { window_id: w.id, pid: w.pid };
+}
 export const match = (s, q) =>
   !q ||
   String(s ?? '')
@@ -70,7 +77,7 @@ export class Windows {
     const membership = new Map();
     const result = [];
     for (const w of candidates) {
-      if (this.untrackedSurface(s, w)) {
+      if (!isHostProcess(w.app) && this.untrackedSurface(s, w)) {
         if (!membership.has(w.app.instance)) {
           const query = { pid: w.pid, instance: w.app.instance };
           const row = await this.platform
@@ -133,6 +140,21 @@ export class Windows {
       windows.push(w);
     }
     const live = new Set(windows.map((w) => w.key));
+    // Refreshes can discover a protected owner for a cached target. Drop its
+    // preview and OCR/input state before returning any observable result.
+    for (const w of windows) {
+      if (!isHostProcess(w.app)) continue;
+      for (const [id, capture] of s.captures ?? []) {
+        if (capture.window !== w.key) continue;
+        s.captures.delete(id);
+        if (s.capture?.capture_ref === id) s.capture = null;
+      }
+      if (s.current === w.ref || s.target?.key === w.key) {
+        s.current = s.target = s.capture = s.tree = null;
+        s.elements.clear();
+        this.view.update(s);
+      }
+    }
     for (const lease of this.virtual.values()) {
       if (!lease.parked?.size) continue;
       for (const key of lease.parked) if (!live.has(key)) lease.parked.delete(key);
@@ -149,9 +171,11 @@ export class Windows {
   window(s, inv, ref = s.current) {
     const w = inv.windows.find((t) => t.ref === ref);
     if (!w) fail('window_changed', '请重新 list 并连接目标窗口。');
+    requireExternal(w.app);
     return w;
   }
   row(s, w) {
+    requireExternal(w.app);
     return {
       window_ref: w.ref,
       app_ref: w.app.ref,
@@ -177,25 +201,33 @@ export class Windows {
   async list(s, inv, a, signal) {
     const apps = inv.apps
       .filter((app) => match(app.name + ' ' + app.bundle, a.app))
-      .map((app) => ({
-        app_ref: app.ref,
-        bundle_id: app.bundle,
-        name: app.name,
-        frontmost: app.front,
-        hidden: app.hidden,
-        windows: inv.windows
-          .filter(
-            (w) => w.app === app && match(w.title, a.title) && (!a.visible_only || w.onScreen)
-          )
-          .map((w) => this.row(s, w))
-      }));
+      .map((app) =>
+        isHostProcess(app)
+          ? {
+              name: app.name,
+              bundle_id: app.bundle,
+              windows: []
+            }
+          : {
+              app_ref: app.ref,
+              bundle_id: app.bundle,
+              name: app.name,
+              frontmost: app.front,
+              hidden: app.hidden,
+              windows: inv.windows
+                .filter(
+                  (w) => w.app === app && match(w.title, a.title) && (!a.visible_only || w.onScreen)
+                )
+                .map((w) => this.row(s, w))
+            }
+      );
     const extra = a.include_installed ? await this.platform.native('installed', {}, signal) : {};
     if (extra.installed)
       extra.installed = extra.installed.filter((i) => match(i.name + ' ' + i.bundle_id, a.app));
     return {
       apps,
       displays: inv.screens.map((d) => screenRow(d, s.key)),
-      connected: s.current,
+      connected: isHostProcess(s.target?.app) ? null : s.current,
       ...extra
     };
   }
@@ -220,6 +252,7 @@ export class Windows {
     return d;
   }
   async move(c, inv, w, a) {
+    requireExternal(w.app);
     const { s, signal } = c;
     const saved = this.original.get(w.key);
     let frame, d;
@@ -346,6 +379,9 @@ export class Windows {
     const lease = this.virtual.get(d.id);
     if (!lease || lease.uuid !== d.uuid || lease.owner !== s.key) fail('display_changed');
     const targets = await this.displayWindows(s, inv, d, signal);
+    // Protected windows still occupy the display. Never move them as a
+    // side effect of removing a screen or cleaning up an old session.
+    for (const w of targets) requireExternal(w.app);
     for (const w of targets) await c.authorize(w);
     for (const target of targets) {
       const fresh = await this.inventory(s, signal);
@@ -356,6 +392,7 @@ export class Windows {
         await this.move(c, fresh, w, { operation: 'move_to_display', target_display: 'physical' });
     }
     const left = await this.displayWindows(s, await this.inventory(s, signal), d, signal);
+    for (const w of left) requireExternal(w.app);
     if (left.length)
       fail('return_incomplete', '仍有窗口未归还，保留虚拟屏。', {
         windows: left.map((w) => w.ref)

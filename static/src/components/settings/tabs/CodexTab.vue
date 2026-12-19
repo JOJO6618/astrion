@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { t, currentLocale } from '@/locales';
 import { useSettingsStore } from '@/stores/settings';
@@ -141,11 +142,10 @@ const fetchUsage = async (force = false) => {
     usage.value = null;
     return;
   }
-  usageError.value = '';
   await quotaStore.fetchQuota(accountId, force);
   if (seq !== usageSeq || selectedAccountId.value !== accountId) return;
   const entry = quotaStore.entries[accountId];
-  usage.value = entry?.usage || null;
+  usage.value = entry?.usage ?? entry?.previousUsage ?? null;
   usageError.value = entry?.error || '';
 };
 
@@ -175,12 +175,22 @@ const usageWindows = computed<UsageWindowView[]>(() => {
   const push = (key: string) => {
     const w = rl[key];
     if (!w || typeof w.used_percent !== 'number') return;
+    const queriedAt = quotaStore.entries[selectedAccountId.value]?.updatedAt;
+    const resetAt =
+      typeof w.reset_at === 'number'
+        ? w.reset_at * 1000
+        : queriedAt && typeof w.reset_after_seconds === 'number'
+          ? queriedAt + w.reset_after_seconds * 1000
+          : NaN;
+    if (usageError.value && (!Number.isFinite(resetAt) || resetAt <= Date.now())) return;
     const percent = Math.min(100, Math.max(0, Math.round(w.used_percent)));
     out.push({
       key,
       label: quotaWindowLabel(w.limit_window_seconds),
       percent,
-      resetText: formatResetDuration(w.reset_after_seconds),
+      resetText: formatResetDuration(
+        Number.isFinite(resetAt) ? (resetAt - Date.now()) / 1000 : w.reset_after_seconds
+      ),
       level: percent >= 95 ? 'danger' : percent >= 80 ? 'warning' : 'normal'
     });
   };
@@ -486,12 +496,16 @@ onMounted(async () => {
         <div class="stg-card">
           <div class="stg-input-row">
             <span class="stg-row-copy">
-              <span class="stg-row-title">{{
-                usagePlanText || $t('personalization.codexUsageTitle')
-              }}</span>
+              <span class="stg-row-title"
+                >{{ usagePlanText || $t('personalization.codexUsageTitle')
+                }}<UiErrorIndicator
+                  :message="usageError"
+                  :label="usage ? $t('common.lastKnown') : undefined"
+              /></span>
               <span class="stg-row-desc">
-                <template v-if="usageError">{{ usageError }}</template>
-                <template v-else-if="!usage">{{ $t('personalization.usageSyncing') }}</template>
+                <template v-if="!usage && !usageError">{{
+                  $t('personalization.usageSyncing')
+                }}</template>
               </span>
             </span>
             <div class="stg-number-row">
@@ -534,11 +548,13 @@ onMounted(async () => {
           <div class="stg-input-row">
             <span class="stg-row-copy">
               <span class="stg-row-title">
-                {{ $t('personalization.codexResetsCount', { count: availableCredits.length }) }}
+                {{ $t('personalization.codexResetsCount', { count: availableCredits.length })
+                }}<UiErrorIndicator :message="creditsError" />
               </span>
               <span class="stg-row-desc">
-                <template v-if="creditsError">{{ creditsError }}</template>
-                <template v-else-if="!credits">{{ $t('personalization.usageSyncing') }}</template>
+                <template v-if="!credits && !creditsError">{{
+                  $t('personalization.usageSyncing')
+                }}</template>
                 <template v-else-if="nextExpiryText">
                   {{ $t('personalization.codexResetsEarliestExpiry', { time: nextExpiryText }) }}
                 </template>

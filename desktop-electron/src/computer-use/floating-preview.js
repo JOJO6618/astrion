@@ -1,5 +1,6 @@
 import { token } from './policy.js';
 import { nativeTarget } from './windows.js';
+import { isHostProcess } from './self-protection.js';
 import { fail, check } from './platform.js';
 
 // Capture identity is deliberately narrower than the input-coordinate version.
@@ -58,7 +59,10 @@ export class FloatingPreview {
   sync(sub) {
     const { s, visible } = sub;
     const pref = this.policy.state(s.key);
-    const source = pref.pip && pref.enabled && s.target?.pid !== process.pid ? s.target : null;
+    const source =
+      pref.pip && pref.enabled && !isHostProcess(s.target?.app) && s.target?.pid !== process.pid
+        ? s.target
+        : null;
     const next = visible && source ? captureKey(source) : null;
     const changed = sub.ref !== source?.ref;
     if (sub.capture === next && !changed) return;

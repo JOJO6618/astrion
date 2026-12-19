@@ -76,6 +76,8 @@ export const useComputerStore = defineStore('computerUse', {
     draft: '',
     info: empty(),
     hasSummary: false,
+    refreshing: false,
+    summaryError: '',
     busy: false,
     error: '',
     epoch: 0,
@@ -120,6 +122,8 @@ export const useComputerStore = defineStore('computerUse', {
       this.key = JSON.stringify([workspace, conversation]);
       this.info = empty();
       this.hasSummary = false;
+      this.refreshing = false;
+      this.summaryError = '';
       this.error = '';
       this.busy = false;
       this.draft = '';
@@ -145,14 +149,21 @@ export const useComputerStore = defineStore('computerUse', {
       if (!this.available || !this.conversation) return;
       const epoch = this.epoch,
         n = ++this.seq;
+      this.refreshing = true;
       try {
         const info = await computerRequest<Summary>('summary', this.args());
+        if (!Array.isArray(info.windows) || !Array.isArray(info.displays))
+          throw new Error(t('computer.error'));
         if (epoch === this.epoch && n === this.seq) {
           this.info = info;
           this.hasSummary = true;
+          this.summaryError = '';
         }
       } catch (e) {
-        if (epoch === this.epoch && n === this.seq) this.error = String(e);
+        if (epoch === this.epoch && n === this.seq)
+          this.summaryError = e instanceof Error ? e.message : String(e);
+      } finally {
+        if (epoch === this.epoch && n === this.seq) this.refreshing = false;
       }
     },
     async act(op: string, args: Params = {}) {

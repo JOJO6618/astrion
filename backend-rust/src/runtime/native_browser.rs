@@ -197,6 +197,7 @@ struct Context {
     workspace: PathBuf,
     data: PathBuf,
     permission: PermissionMode,
+    execution: crate::approval::ExecutionMode,
     epoch: u64,
     preferences: Value,
 }
@@ -570,6 +571,9 @@ impl Runtime {
             .expect("browser result")
             .shift_remove("image_base64");
         if let Some(image) = image.as_str().filter(|_| result["success"] != false) {
+            if let Err(error) = self.check_host_data_path(context.execution, &context.workspace.join(".astrion/browser_screenshots")) {
+                return Ok(failure("screenshot_save_failed", &error));
+            }
             match super::native_browser_files::screenshot(&context.workspace, image) {
                 Ok(path) => result["screenshot_path"] = json!(path),
                 Err(error) => return Ok(failure("screenshot_save_failed", &error)),
@@ -600,6 +604,7 @@ impl Runtime {
         Ok(Context {
             bridge,
             permission,
+            execution: scope.execution_mode(),
             workspace: scope.workspace_root().to_owned(),
             data: store.data_dir.clone(),
             identity: json!({"username":scope.principal().username(),"workspace_id":scope.principal().workspace_id(),
@@ -677,7 +682,8 @@ impl Runtime {
             .ok()?
             .join(configured.strip_prefix(ancestor).ok()?);
         let store = self.store().ok()?;
-        let (_, _) = task_scope(&store, task_id).ok()?;
+        let (scope, _) = task_scope(&store, task_id).ok()?;
+        host_policy::check_sandbox_data(&store, scope.execution_mode(), &canonical).ok()?;
         if let Some(deploy) = store.process_resources.deployment() {
             let policy = host_policy::load_paths(deploy).ok()?;
             if host_policy::forbidden_path(&canonical, &policy).ok()? {

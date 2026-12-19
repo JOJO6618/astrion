@@ -49,6 +49,8 @@ for (const [locale, labels] of [
       },
       '@/utils/saveQueue': execute(source('utils/saveQueue.ts')),
       '@/components/ui/UiSelect.vue': { default: { name: 'UiSelect' } },
+      '@/components/ui/UiErrorIndicator.vue': { default: { name: 'UiErrorIndicator' } },
+      '@/components/ui/UiNotice.vue': { default: { name: 'UiNotice' } },
       '@/components/ui/UiSwitch.vue': { default: { name: 'UiSwitch' } },
       vue: { ...vue, onMounted: (fn) => fn(), onBeforeUnmount() {} }
     };

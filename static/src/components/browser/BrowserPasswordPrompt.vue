@@ -56,10 +56,11 @@
         </button>
       </div>
     </template>
-    <p v-if="error" class="nb-credential-error" role="alert">{{ error }}</p>
+    <UiNotice :message="error" />
   </section>
 </template>
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
 import { computed, ref, watch } from 'vue';
 import { useNativeBrowserStore } from '@/stores/nativeBrowser';
 import BrowserButton from './BrowserButton.vue';

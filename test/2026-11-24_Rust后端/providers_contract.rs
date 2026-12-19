@@ -30,6 +30,8 @@ use crate::web_auth::BrowserSession;
 
 #[path = "../2026-11-30_模型目录同步/codex_catalog_sync.rs"]
 mod catalog_sync;
+#[path = "../2026-12-19_界面反馈稳定性/sync_status.rs"]
+mod sync_status;
 
 const SECRET: &str = "sk-fixture-provider-secret-0123456789";
 

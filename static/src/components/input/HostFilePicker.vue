@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import UiFileName from '@/components/ui/UiFileName.vue';
 import { onBeforeUnmount, ref, watch } from 'vue';
 import UiDialog from '@/components/ui/UiDialog.vue';
@@ -120,7 +121,6 @@ onBeforeUnmount(() => request?.abort());
         {{ $t('appUi.hostFileGo') }}
       </UiDialogButton>
     </form>
-    <p v-if="error" role="alert" class="host-file-picker__error">{{ error }}</p>
     <p v-if="!loading && !entries.length && !error" class="host-file-picker__empty">
       {{ $t('appUi.hostFileEmpty') }}
     </p>
@@ -143,6 +143,7 @@ onBeforeUnmount(() => request?.abort());
         <UiFileName v-else :name="entry.name" />
       </button>
     </div>
+    <template #status><UiErrorIndicator :message="error" /></template>
     <template #actions>
       <UiDialogButton
         variant="primary"

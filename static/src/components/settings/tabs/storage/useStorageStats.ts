@@ -72,7 +72,6 @@ export function useStorageStats() {
     if (busy.value) return;
     busy.value = true;
     loading.value = true;
-    error.value = '';
     try {
       const first = await getData();
       data.value = first;
@@ -82,6 +81,7 @@ export function useStorageStats() {
         return;
       }
       await triggerRefresh();
+      error.value = '';
       deadline = Date.now() + POLL_TIMEOUT_MS;
       schedulePoll();
     } catch (err: any) {

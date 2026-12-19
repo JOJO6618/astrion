@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, ref, watch } from 'vue';
 import UiDialog from '@/components/ui/UiDialog.vue';
 import UiDialogButton from '@/components/ui/UiDialogButton.vue';
@@ -240,10 +241,8 @@ function submit() {
           @toggle="draft.enabled = !draft.enabled"
         />
       </div>
-      <p v-if="validation || error" class="ui-dialog-error" role="alert">
-        {{ validation || error }}
-      </p>
     </form>
+    <template #status><UiErrorIndicator :message="validation || error" /></template>
     <template #actions>
       <UiDialogButton :disabled="busy" @click="emit('close')">{{
         $t('common.cancel')

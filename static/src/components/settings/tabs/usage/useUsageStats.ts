@@ -49,7 +49,8 @@ function readView(): ViewPrefs {
  */
 export function useUsageStats() {
   const personalization = usePersonalizationStore();
-  const report = ref<UsageReport | null>(null);
+  const snapshot = ref<UsageReport | null>(null);
+  const snapshotScope = ref('');
   const loading = ref(false);
   const error = ref('');
   const updatedAt = ref<Date | null>(null);
@@ -59,6 +60,11 @@ export function useUsageStats() {
   const metric = ref<UsageMetric>(view.metric);
   const range = ref<UsageRange>(view.range);
   const modelGroup = ref<UsageModelGroup>(view.modelGroup);
+  // Changing filters changes the identity of the report. Keep source choices
+  // available, but never label the previous totals with the new filters.
+  const scope = computed(() => JSON.stringify([source.value, modelGroup.value]));
+  const report = computed(() => (snapshotScope.value === scope.value ? snapshot.value : null));
+  const sources = computed(() => snapshot.value?.sources || []);
   let generation = 0;
 
   watch([granularity, metric, range, modelGroup], () => {
@@ -88,7 +94,6 @@ export function useUsageStats() {
   async function load() {
     const current = ++generation;
     loading.value = true;
-    error.value = '';
     try {
       const params = new URLSearchParams({
         source: source.value,
@@ -102,7 +107,9 @@ export function useUsageStats() {
       if (!response.ok || !payload?.success) {
         throw new Error(payload?.error || `HTTP ${response.status}`);
       }
-      report.value = payload.data as UsageReport;
+      snapshotScope.value = scope.value;
+      snapshot.value = payload.data as UsageReport;
+      error.value = '';
       updatedAt.value = new Date();
     } catch (err: any) {
       if (current !== generation) return;
@@ -112,8 +119,14 @@ export function useUsageStats() {
     }
   }
 
-  watch(source, () => void load());
-  watch(modelGroup, () => void load());
+  watch(
+    scope,
+    () => {
+      error.value = '';
+      void load();
+    },
+    { flush: 'sync' }
+  );
   onMounted(() => void load());
   onBeforeUnmount(() => {
     generation += 1;
@@ -121,6 +134,7 @@ export function useUsageStats() {
 
   return {
     report,
+    sources,
     loading,
     error,
     updatedAt,

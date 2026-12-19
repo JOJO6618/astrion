@@ -61,7 +61,11 @@ const submit = async () => {
 </script>
 
 <template>
-  <SettingsModal :title="$t('settings.customProviderTitle')" @close="emit('close')">
+  <SettingsModal
+    :error="errorText || modelsError"
+    :title="$t('settings.customProviderTitle')"
+    @close="emit('close')"
+  >
     <p class="provider-form-note">{{ $t('settings.customProviderNote') }}</p>
 
     <template v-if="successCount === null">
@@ -163,8 +167,6 @@ const submit = async () => {
         </button>
       </div>
 
-      <div v-if="errorText" class="provider-form-error">{{ errorText }}</div>
-
       <div class="provider-form-actions">
         <button
           type="button"
@@ -181,7 +183,6 @@ const submit = async () => {
       <div class="provider-form-success">
         {{ $t('settings.connectSuccess', { count: successCount }) }}
       </div>
-      <div v-if="modelsError" class="provider-form-warning">{{ modelsError }}</div>
       <div class="provider-form-actions">
         <button type="button" class="provider-form-btn primary" @click="emit('close')">
           {{ $t('common.ok') }}

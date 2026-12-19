@@ -94,6 +94,11 @@ for (const locale of ['zh-CN', 'en-US']) {
         scopes: [],
         clickEffects: [],
         error: '',
+        active: true,
+        operationError: '',
+        loading: false,
+        checkPermissions() {},
+        load() {},
         saving: false,
         opening: false,
         checking: false,
@@ -104,7 +109,7 @@ for (const locale of ['zh-CN', 'en-US']) {
       })
     });
     app.config.globalProperties.$t = t;
-    for (const component of ['UiSelect', 'UiSwitch'])
+    for (const component of ['UiSelect', 'UiSwitch', 'UiNotice', 'UiErrorIndicator'])
       app.component(component, { render: () => null });
     const html = await renderToString(app);
     assert(html.includes(computer.clickEffect) && html.includes(computer.clickEffectDesc));

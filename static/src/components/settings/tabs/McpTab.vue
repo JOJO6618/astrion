@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import UiIconButton from '@/components/ui/UiIconButton.vue';
 import UiMenu from '@/components/ui/UiMenu.vue';
 import UiSelect from '@/components/ui/UiSelect.vue';
@@ -131,9 +132,13 @@ async function sync(id?: string) {
   await runServerAction(async () => {
     try {
       await syncServers(id);
-    } finally {
+    } catch (failure) {
       await refreshServices();
+      if (!id || !settings.value?.servers.find((server) => server.id === id)?.last_error)
+        throw failure;
+      return;
     }
+    await refreshServices();
   });
 }
 
@@ -182,7 +187,10 @@ async function selectAction(action: string) {
       <div class="stg-card">
         <div class="stg-action-row">
           <span class="stg-row-copy">
-            <span class="stg-row-title">{{ $t('settings.mcp.services') }}</span>
+            <span class="stg-row-title"
+              >{{ $t('settings.mcp.services')
+              }}<UiErrorIndicator :message="accessError" :retry="retryAccess"
+            /></span>
             <span class="stg-row-desc">{{
               $t(
                 settings.bridge_enabled
@@ -203,21 +211,26 @@ async function selectAction(action: string) {
         <div v-for="server in settings.servers" :key="server.id" class="stg-action-row">
           <span class="stg-row-copy">
             <span class="stg-row-title">{{ server.name }}</span>
-            <span class="stg-row-desc">
-              {{ $t(server.transport === 'stdio' ? 'settings.mcp.stdio' : 'settings.mcp.http') }}
-              {{
-                !server.enabled
-                  ? $t('settings.mcp.globallyDisabled')
-                  : server.last_error
-                    ? $t('settings.mcp.syncFailed')
-                    : server.tools_cache_updated_at
+            <span class="stg-row-desc mcp-service-summary">
+              <span>
+                {{ $t(server.transport === 'stdio' ? 'settings.mcp.stdio' : 'settings.mcp.http') }}
+                {{
+                  !server.enabled
+                    ? $t('settings.mcp.globallyDisabled')
+                    : server.tools_cache_updated_at || server.tools_cache_count
                       ? $t('settings.mcp.toolCount', { count: server.tools_cache_count })
                       : $t('settings.mcp.notSynced')
-              }}
+                }}
+              </span>
+              <UiErrorIndicator
+                :message="server.last_error"
+                :label="server.name"
+                :busy="serverBusy"
+                :retry="
+                  server.enabled && settings.bridge_enabled ? () => sync(server.id) : undefined
+                "
+              />
             </span>
-            <span v-if="server.last_error" class="stg-row-desc mcp-service-error">{{
-              server.last_error
-            }}</span>
           </span>
           <UiIconButton
             icon="ellipsis"
@@ -287,15 +300,6 @@ async function selectAction(action: string) {
           />
         </div>
       </template>
-
-      <div v-if="accessError" class="stg-card">
-        <div class="stg-action-row" role="alert">
-          <span class="stg-row-title">{{ accessError }}</span>
-          <button type="button" class="stg-secondary-button" @click="retryAccess">
-            {{ $t('common.retry') }}
-          </button>
-        </div>
-      </div>
     </template>
 
     <UiMenu
@@ -319,7 +323,14 @@ async function selectAction(action: string) {
 </template>
 
 <style scoped>
-.mcp-service-error {
-  color: var(--state-danger);
+.mcp-service-summary {
+  display: flex;
+  align-items: center;
+  height: 18px;
+}
+.mcp-service-summary > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

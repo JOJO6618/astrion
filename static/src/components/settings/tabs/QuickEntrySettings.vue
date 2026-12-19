@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import UiModelSelect from '@/components/ui/UiModelSelect.vue';
 import UiSelect from '@/components/ui/UiSelect.vue';
@@ -85,7 +86,7 @@ const extraModels = computed(() => [
   { key: '', label: t('quickEntry.followGlobalValue', { value: inheritedModel.value }) }
 ]);
 function permissionLabel(status: PermissionStatus) {
-  if (windowsShell && !checkingPermissions.value) {
+  if (windowsShell && (!checkingPermissions.value || status !== 'unknown')) {
     return t(
       status === 'granted'
         ? 'quickEntry.capabilityReady'
@@ -95,7 +96,7 @@ function permissionLabel(status: PermissionStatus) {
     );
   }
   return t(
-    checkingPermissions.value
+    checkingPermissions.value && status === 'unknown'
       ? 'quickEntry.permissionChecking'
       : status === 'granted'
         ? 'quickEntry.permissionGranted'
@@ -109,7 +110,7 @@ async function refreshPermissions() {
   checkingPermissions.value = true;
   try {
     const result = await bridge.permissions();
-    permissions.value = result;
+    if (!result.error) permissions.value = result;
     permissionError.value = result.error || '';
   } catch (exception) {
     permissionError.value = String(exception);
@@ -188,7 +189,9 @@ onBeforeUnmount(() => {
     </p>
     <template v-if="loaded">
       <div class="stg-section-divider">
-        <span class="stg-section-divider__label">{{ t('settings.cardQuickBasics') }}</span>
+        <span class="stg-section-divider__label"
+          >{{ t('settings.cardQuickBasics') }}<UiErrorIndicator :message="error"
+        /></span>
       </div>
       <div class="stg-card">
         <button
@@ -254,7 +257,13 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="stg-section-divider">
-        <span class="stg-section-divider__label">{{ t('settings.cardQuickPermissions') }}</span>
+        <span class="stg-section-divider__label"
+          >{{ t('settings.cardQuickPermissions')
+          }}<UiErrorIndicator
+            :message="permissionError"
+            :retry="refreshPermissions"
+            :busy="checkingPermissions"
+        /></span>
       </div>
       <div class="stg-card">
         <div
@@ -292,9 +301,6 @@ onBeforeUnmount(() => {
             }}
           </button>
         </div>
-        <p v-if="permissionError" class="quick-settings-error" role="status">
-          {{ permissionError }}
-        </p>
       </div>
       <div class="stg-section-divider">
         <span class="stg-section-divider__label">{{ t('settings.cardQuickActions') }}</span>
@@ -316,7 +322,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </template>
-    <p v-if="error" class="quick-settings-error" role="status">{{ error }}</p>
+    <p v-if="!loaded && error" class="quick-settings-error" role="status">{{ error }}</p>
   </section>
 </template>
 

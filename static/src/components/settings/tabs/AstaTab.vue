@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { astaPokeSettingsKey, astaResetKey, useAstaStore, type AstaSettings } from '@/stores/asta';
 import { usePersonalizationStore } from '@/stores/personalization';
@@ -97,8 +99,10 @@ onMounted(async () => {
         <div v-if="desktop" class="stg-action-row">
           <span class="stg-row-copy">
             <span class="stg-row-title">{{ $t('asta.notificationPermission') }}</span>
-            <span class="stg-row-desc" role="status">{{ $t(`asta.notificationPermissionStatus.${permission?.status || 'loading'}`) }}</span>
-            <span v-if="permissionError" class="asta-error" role="alert">{{ permissionError }}</span>
+            <span class="stg-row-desc" role="status"
+              >{{ $t(`asta.notificationPermissionStatus.${permission?.status || 'loading'}`)
+              }}<UiErrorIndicator :message="permissionError"
+            /></span>
           </span>
           <button
             v-if="permission?.canOpenSettings && permission.status !== 'authorized'"
@@ -166,7 +170,7 @@ onMounted(async () => {
       </div>
     </template>
     <AstaResetDialog :open="resetting" kind="full" @close="resetting = false" />
-    <p v-if="validation || asta.error" class="asta-error" role="alert">{{ validation || asta.error }}</p>
+    <UiNotice :message="editing || resetting ? '' : validation || asta.error" />
     <AstaAppearanceEditor :open="editing" @close="editing = false" />
   </section>
 </template>

@@ -31,6 +31,7 @@ export default {
   grantPermission: 'Open settings for {permission}',
   dragApp: 'Drag the app above into the {permission} list and turn on its switch.',
   permissionError: 'Unable to check system permissions. Please try again.',
+  lastPermission: '{status} at last check',
   pip: 'Show floating preview',
   hide: 'Hide preview',
   create: 'Create display',

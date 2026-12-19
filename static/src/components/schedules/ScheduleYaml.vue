@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { t } from '@/locales';
 import ScheduleIcon from './ScheduleIcon.vue';
 
@@ -27,7 +28,7 @@ const emit = defineEmits<{
       >
         <ScheduleIcon name="arrow-left" />
       </button>
-      <h3>{{ t('schedules.yaml') }}</h3>
+      <h3>{{ t('schedules.yaml') }}<UiErrorIndicator :message="error" /></h3>
       <span v-if="revision">v{{ revision }}</span>
     </div>
     <div class="sch-inline-actions">
@@ -58,7 +59,6 @@ const emit = defineEmits<{
     spellcheck="false"
     @input="emit('input', ($event.target as HTMLTextAreaElement).value)"
   />
-  <div v-if="error" class="sch-yaml-error" role="alert">{{ error }}</div>
   <div class="sch-yaml-actions">
     <button
       type="button"

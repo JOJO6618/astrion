@@ -80,7 +80,6 @@ export function useMcpSettings() {
   const pending = new Map<string, { server_ids: string[]; inherit?: boolean }>();
   const saveQueue = createSaveQueue({
     async run({ keepalive }) {
-      accessError.value = '';
       const changes = [...pending];
       pending.clear();
       for (const [path, payload] of changes) {
@@ -91,6 +90,7 @@ export function useMcpSettings() {
           accessError.value = (error as Error).message;
         }
       }
+      if (changes.length && !pending.size) accessError.value = '';
     }
   });
 

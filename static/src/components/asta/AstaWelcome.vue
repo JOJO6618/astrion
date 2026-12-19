@@ -13,7 +13,7 @@ import todo from './assets/welcome/todo.webp';
 import write from './assets/welcome/write.webp';
 import { welcomeCardTransform, welcomeDeckLayout, WELCOME_DECK_EXIT_MS } from './welcomeMotion';
 
-const props = defineProps<{ ready: boolean; busy: boolean; leaving: boolean; error: string }>();
+const props = defineProps<{ ready: boolean; busy: boolean; leaving: boolean }>();
 const emit = defineEmits<{ ready: []; enable: []; pose: [state: string] }>();
 const features = [
   { state: 'conversations', tint: 'peach', image: conversations, ratio: 300 / 261 },
@@ -220,7 +220,6 @@ onBeforeUnmount(() => {
         @click="emit('enable')"
         >{{ $t('asta.enable') }}</UiDialogButton
       >
-      <p v-if="error" class="asta-welcome-error" role="alert">{{ error }}</p>
     </div>
     <div
       ref="ring"

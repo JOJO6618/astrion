@@ -11,6 +11,8 @@ export default {
   copyFailed: 'Copy failed',
   download: 'Download',
   downloadFailed: 'Download failed',
+  lastKnown: 'Last known values',
+  errorDetails: 'View error details',
   retry: 'Retry',
   retryLater: 'Please try again later',
   loading: 'Loading...',

@@ -80,26 +80,28 @@
               $t('quickdock.goalDone')
             }}</span>
           </button>
-          <button
-            v-if="computer.available"
-            type="button"
-            class="quick-menu__item"
-            :aria-pressed="computer.info.enabled"
-            :disabled="!isConnected || (computer.busy && !computer.info.enabled)"
-            @click="computer.toggle()"
-          >
-            <span
-              class="icon quick-menu__icon"
-              :style="getIconStyle('computerUse')"
-              aria-hidden="true"
-            ></span>
-            <span class="quick-menu__label">{{ $t('computer.title') }}</span>
-            <span
-              class="quick-menu__switch"
-              :class="{ 'is-on': computer.info.enabled }"
-              aria-hidden="true"
-            ></span>
-          </button>
+          <div v-if="computer.available" class="quick-menu__computer">
+            <button
+              :id="computerToggleId"
+              type="button"
+              class="quick-menu__item"
+              :aria-pressed="computer.info.enabled"
+              :disabled="!isConnected || (computer.busy && !computer.info.enabled)"
+              @click="computer.toggle()"
+            >
+              <span
+                class="icon quick-menu__icon"
+                :style="getIconStyle('computerUse')"
+                aria-hidden="true"
+              ></span>
+              <span class="quick-menu__label">{{ $t('computer.title') }}</span>
+            </button>
+            <ComputerStatusError v-if="!computer.showDockCard" />
+            <span v-if="showHandBack" class="quick-menu__held"><WindowActions /></span>
+            <label :for="computerToggleId" aria-hidden="true">
+              <span class="quick-menu__switch" :class="{ 'is-on': computer.info.enabled }"></span>
+            </label>
+          </div>
           <template v-if="computer.showPanel && !computer.showDockCard">
             <DisplayCreator
               v-if="computer.info.enabled"
@@ -120,10 +122,6 @@
                 <span class="quick-menu__label">{{ $t('computer.create') }}</span>
               </button>
             </DisplayCreator>
-            <div v-if="computer.info.windows.some((w) => w.taken)" class="cu-row quick-menu__held">
-              <span>{{ $t('computer.give') }}</span>
-              <WindowActions />
-            </div>
           </template>
           <button
             v-if="browserTools.supported"
@@ -378,9 +376,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { useComputerStore } from '@/stores/computerUse';
 import DisplayCreator from '@/components/computer-use/DisplayCreator.vue';
+import ComputerStatusError from '@/components/computer-use/ComputerStatusError.vue';
 import WindowActions from '@/components/computer-use/WindowActions.vue';
 import { useBrowserToolsStore } from '@/stores/browserTools';
 import { useUiStore } from '@/stores/ui';
@@ -435,6 +434,10 @@ const emit = defineEmits<{
 }>();
 
 const computer = useComputerStore();
+const computerToggleId = useId();
+const showHandBack = computed(
+  () => computer.showPanel && !computer.showDockCard && computer.info.windows.some((w) => w.taken)
+);
 const browserTools = useBrowserToolsStore();
 const browserEffective = computed(() =>
   props.currentConversationId ? browserTools.effective : browserTools.draft
@@ -639,7 +642,42 @@ onBeforeUnmount(() => {
   color: var(--text-primary);
   font-size: 13px;
 }
-.quick-menu__held,
+.quick-menu__computer {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border-radius: 8px;
+}
+.quick-menu__computer > .quick-menu__item {
+  flex: 1;
+  min-width: 0;
+}
+.quick-menu__held {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.quick-menu__computer > label {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  padding: 0 8px;
+  cursor: pointer;
+}
+.quick-menu__computer:has(> button:disabled) > label {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.quick-menu__computer:has(> button:enabled):has(
+    > label:hover,
+    > button:hover,
+    > button:focus-visible
+  ) {
+  background: var(--hover-bg);
+}
+.quick-menu__computer > .quick-menu__item:is(:hover, :focus-visible) {
+  background: transparent;
+}
 .quick-menu__view :deep(.cu-create .cu-row) {
   padding: 0 8px;
   font-size: 13px;

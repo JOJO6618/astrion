@@ -215,6 +215,17 @@ impl SubAgents {
         let (binding, execution_root, created) = if remote.is_some() { (None, None, None) }
             else { requested_tree.prepare(parent, metadata, execution_root, authorize_worktree)? };
         let result = (|| {
+            // Check before working_directory can create any component on disk.
+            if remote.is_none() && !matches!(fixed_access, Access::Full) {
+                let target = match args["working_dir"].as_str().filter(|s| !s.is_empty()) {
+                    Some(s) => working_base.as_deref().unwrap_or(&parent.root).join(s),
+                    None => parent.root.join(".astrion/sub_agent_work"),
+                };
+                if let Some(guard) = crate::process_runtime::data_guard::current() {
+                    guard.check(&target).map_err(storage)?;
+                    if let Some(root) = &execution_root { guard.check(root).map_err(storage)?; }
+                }
+            }
             let working = if remote.is_some() { parent.root.clone() }
                 else { working_directory(&parent.root, working_base.as_deref(), &args["working_dir"], agent_id).map_err(storage)? };
             let execution = execution_root.as_deref().unwrap_or(&working);

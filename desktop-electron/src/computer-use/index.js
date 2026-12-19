@@ -40,7 +40,7 @@ function get() {
     ? path.join(process.resourcesPath, 'computer-use')
     : fileURLToPath(new URL('../../.cache/computer-use/', import.meta.url));
   if (!fs.existsSync(path.join(dir, 'host'))) fail('computer_driver_missing');
-  const platform = new Platform(dir);
+  const platform = new Platform(dir, () => app.getAppMetrics().map(({ pid }) => pid));
   const policy = new Policy(path.join(app.getPath('userData'), 'computer-use.json'), consent);
   const view = new Previews(platform, policy);
   service = new Controller(platform, policy, view);

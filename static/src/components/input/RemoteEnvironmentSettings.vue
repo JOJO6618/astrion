@@ -4,7 +4,10 @@
     class="permission-switcher__group permission-switcher__remote"
     :aria-label="$t('input.remoteEnvironment')"
   >
-    <div class="permission-switcher__group-title">{{ $t('input.remoteEnvironment') }}</div>
+    <div class="permission-switcher__group-title">
+      {{ $t('input.remoteEnvironment')
+      }}<UiErrorIndicator :message="error" :retry="load" :busy="busy" />
+    </div>
     <template v-if="binding">
       <div class="remote-environment__target">{{ binding.device }} / {{ binding.workspace }}</div>
       <div
@@ -52,19 +55,10 @@
         </button>
       </div>
     </template>
-    <div v-if="error" role="status" class="remote-environment__target">{{ error }}</div>
-    <button
-      v-if="error"
-      type="button"
-      class="permission-switcher__item"
-      :disabled="busy"
-      @click="load"
-    >
-      {{ $t('input.remoteRetry') }}
-    </button>
   </section>
 </template>
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import UiIcon from '@/components/ui/UiIcon.vue';
 import { t } from '@/locales';
@@ -136,7 +130,6 @@ function start() {
   active?.abort();
   active = new AbortController();
   busy.value = true;
-  error.value = '';
   return active.signal;
 }
 async function load() {
@@ -152,6 +145,7 @@ async function load() {
       );
       if (!signal.aborted) binding.value = live;
     }
+    if (!signal.aborted) error.value = '';
   } catch (err) {
     if (!signal.aborted)
       error.value = err instanceof Error ? err.message : t('input.remoteUnavailable');
@@ -199,7 +193,10 @@ async function save(field: keyof Environment, value: string) {
         environment: { ...current.environment, [field]: value }
       })
     });
-    if (!signal.aborted) binding.value = updated;
+    if (!signal.aborted) {
+      binding.value = updated;
+      error.value = '';
+    }
   } catch (err) {
     if (!signal.aborted) {
       current.policy = null;

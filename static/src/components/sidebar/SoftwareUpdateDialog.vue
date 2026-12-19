@@ -28,7 +28,7 @@
 
           <!-- 检查中 -->
           <div
-            v-if="store.checking && !store.progress"
+            v-if="store.checking && !store.result && !store.progress"
             class="update-dialog-body update-dialog-body--center"
           >
             <span class="update-spinner" aria-hidden="true"></span>
@@ -70,6 +70,7 @@
                   v-if="!store.manualUpdateOnly"
                   type="button"
                   class="update-btn update-btn--primary"
+                  :disabled="store.checking"
                   @click="store.startInstall()"
                 >
                   {{ $t('common.retry') }}
@@ -101,7 +102,7 @@
           </div>
 
           <!-- 检查失败 -->
-          <div v-else-if="store.checkError" class="update-dialog-body">
+          <div v-else-if="store.checkError && !store.result" class="update-dialog-body">
             <div class="update-result-row update-result-row--error">
               <svg
                 viewBox="0 0 20 20"
@@ -130,6 +131,8 @@
               <button
                 type="button"
                 class="update-btn update-btn--primary"
+                :disabled="store.checking"
+                :aria-busy="store.checking"
                 @click="store.checkUpdate({ force: true })"
               >
                 {{ $t('common.retry') }}
@@ -159,7 +162,14 @@
               <div class="update-version-line">
                 <span class="update-version-item">
                   <span class="update-version-label">{{ $t('update.currentVersion') }}</span>
-                  <span class="update-version-value">v{{ store.result.current_version }}</span>
+                  <span class="update-version-value"
+                    >v{{ store.result.current_version
+                    }}<UiErrorIndicator
+                      :message="store.checkError"
+                      :label="$t('update.checkFailed')"
+                      :retry="() => store.checkUpdate({ force: true })"
+                      :busy="store.checking"
+                  /></span>
                 </span>
                 <span class="update-version-arrow" aria-hidden="true">→</span>
                 <span class="update-version-item">
@@ -193,13 +203,21 @@
                 >
                   {{ $t('update.later') }}
                 </button>
-                <button v-if="store.updateRequired || store.manualUpdateOnly" type="button" class="update-btn update-btn--ghost" @click="store.checkUpdate({ force: true })">
+                <button
+                  v-if="store.updateRequired || store.manualUpdateOnly"
+                  type="button"
+                  class="update-btn update-btn--ghost"
+                  :disabled="store.checking"
+                  :aria-busy="store.checking"
+                  @click="store.checkUpdate({ force: true })"
+                >
                   {{ $t('update.recheck') }}
                 </button>
                 <button
                   v-if="!store.manualUpdateOnly"
                   type="button"
                   class="update-btn update-btn--primary"
+                  :disabled="store.checking"
                   @click="store.startInstall()"
                 >
                   {{ $t('update.updateNow') }}
@@ -229,7 +247,14 @@
               <div class="update-version-line update-version-line--single">
                 <span class="update-version-item">
                   <span class="update-version-label">{{ $t('update.currentVersion') }}</span>
-                  <span class="update-version-value">v{{ store.result.current_version }}</span>
+                  <span class="update-version-value"
+                    >v{{ store.result.current_version
+                    }}<UiErrorIndicator
+                      :message="store.checkError"
+                      :label="$t('update.checkFailed')"
+                      :retry="() => store.checkUpdate({ force: true })"
+                      :busy="store.checking"
+                  /></span>
                 </span>
               </div>
               <div class="update-dialog-actions">
@@ -244,6 +269,8 @@
                 <button
                   type="button"
                   class="update-btn update-btn--primary"
+                  :disabled="store.checking"
+                  :aria-busy="store.checking"
                   @click="store.checkUpdate({ force: true })"
                 >
                   {{ $t('update.recheck') }}
@@ -258,6 +285,7 @@
 </template>
 
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useDesktopUpdateStore } from '@/stores/desktopUpdate';

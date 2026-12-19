@@ -45,7 +45,10 @@ const {
 } = useCodexLogin({
   reconnectId,
   onCompleted: async () => {
-    notifyModelCatalogChanged();
+    if (reconnectId) providersStore.recordRefresh(reconnectId, modelsSyncWarning.value);
+    notifyModelCatalogChanged(
+      reconnectId ? [{ id: reconnectId, kind: 'codex', success: !modelsSyncWarning.value }] : []
+    );
     await Promise.allSettled([providersStore.fetchCatalog(true), modelStore.fetchModels()]);
     completed.value = true;
   }
@@ -54,6 +57,7 @@ const {
 
 <template>
   <SettingsModal
+    :error="errorText || modelsSyncWarning"
     :title="
       reconnectId
         ? $t('settings.providerReconnect')
@@ -72,9 +76,6 @@ const {
 
     <template v-if="completed">
       <p class="provider-form-note">{{ $t('settings.codexConnectSuccess') }}</p>
-      <div v-if="modelsSyncWarning" class="provider-form-error">
-        {{ modelsSyncWarning }}
-      </div>
       <div class="provider-form-actions">
         <button type="button" class="provider-form-btn primary" @click="emit('close')">
           {{ $t('common.ok') }}
@@ -128,7 +129,6 @@ const {
           </svg>
         </button>
       </div>
-      <div v-if="errorText" class="provider-form-error">{{ errorText }}</div>
     </template>
 
     <template v-else>
@@ -166,7 +166,6 @@ const {
       </div>
       <p v-else class="provider-form-note">{{ $t('personalization.codexLoginPending') }}</p>
 
-      <div v-if="errorText" class="provider-form-error">{{ errorText }}</div>
       <div v-if="!refreshingModels" class="provider-form-actions">
         <button type="button" class="provider-form-btn" @click="cancelLogin">
           {{ $t('common.cancel') }}

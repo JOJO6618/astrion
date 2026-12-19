@@ -1,4 +1,5 @@
 @use '../styles/base/tokens';
+@use '../styles/base/icons';
 
 :root,
 body {
@@ -113,13 +114,6 @@ body {
   background: var(--surface-base);
   color: var(--accent-strong);
   cursor: pointer;
-}
-
-.auth-error {
-  min-height: 1.2em;
-  margin-top: 12px;
-  color: var(--state-danger);
-  font-size: 0.86rem;
 }
 
 .auth-link {

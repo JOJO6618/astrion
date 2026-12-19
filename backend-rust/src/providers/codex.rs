@@ -278,6 +278,20 @@ pub(super) fn credential_path_for(data_dir: &Path, id: &str) -> PathBuf {
     )
 }
 
+/// Keep the last sync outcome separate so a failed refresh never rewrites
+/// the last usable catalog, its timestamp, or legacy proxy settings.
+pub(super) fn sync_status_path(data_dir: &Path, id: &str) -> PathBuf {
+    models_path_for(data_dir, id).with_extension("sync.json")
+}
+
+pub(super) fn sync_fallback(data_dir: &Path, id: &str) -> Option<String> {
+    let status = read_object(&sync_status_path(data_dir, id));
+    match status["fallback"].as_str()? {
+        kind @ ("cache" | "bootstrap" | "empty") => Some(kind.to_owned()),
+        _ => None,
+    }
+}
+
 /// Model cache for one account (legacy keeps the global `codex_models.json`).
 pub(super) fn models_path_for(data_dir: &Path, id: &str) -> PathBuf {
     if id == LEGACY {

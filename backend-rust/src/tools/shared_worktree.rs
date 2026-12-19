@@ -40,6 +40,7 @@ pub(super) fn child_directory(root: &Path, request: &Value, create: bool) -> io:
     use std::path::Component;
     let base = execution_root(root, request)?;
     let raw = request["child_directory"].as_str().unwrap_or(".");
+    let mode = request["environment"]["execution_mode"].as_str().unwrap_or_default();
     if raw == "." { return Ok(base); }
     let path = Path::new(raw);
     if path.as_os_str().is_empty() || path.components().any(|part| !matches!(part, Component::Normal(_))) {
@@ -53,6 +54,7 @@ pub(super) fn child_directory(root: &Path, request: &Value, create: bool) -> io:
     if !internal && !super::shared_edit::editable_path(path) {
         return Err(io::Error::other("子智能体不能使用 Git 或 Astrion 内部目录。"));
     }
+    super::shared_read::check_data(&base, raw, mode)?;
     let mut directory = open_canonical_dir(&base)?;
     for part in path.components() {
         directory = if create {
