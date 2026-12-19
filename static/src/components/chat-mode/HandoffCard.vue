@@ -4,7 +4,9 @@
     class="handoff-card"
     :aria-label="$t('chatMode.switchAgent')"
   >
-    <div class="handoff-card__heading">{{ $t('chatMode.suggestedAgent') }}</div>
+    <div class="handoff-card__heading">
+      {{ $t('chatMode.suggestedAgent') }}<UiErrorIndicator :message="state.error" />
+    </div>
     <p v-if="state.reason">{{ state.reason }}</p>
     <div
       v-if="['pending', 'selecting', 'failed'].includes(state.status)"
@@ -18,11 +20,12 @@
       </button>
       <span v-if="counting">{{ $t('chatMode.expires', { seconds }) }}</span>
     </div>
-    <p v-if="state.error" role="status">{{ state.error }}</p>
+
     <p v-if="state.status === 'preparing'">{{ $t('chatMode.handoffBusy') }}</p>
   </section>
 </template>
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { browserLocation } from '@/utils/browserLocation';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { chatApi, command, operationId } from '@/chat/api';

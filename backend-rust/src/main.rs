@@ -58,6 +58,10 @@ async fn serve() -> io::Result<()> {
     let desktop_browser = if config.web { DesktopBrowser::from_parent()? } else { None };
     let paths = host_paths::HostPaths::resolve(&config.data, config.static_root.as_deref())?;
     let _writer = InstanceLock::acquire(&config.data)?;
+    let protected = paths.sandbox_data_paths(&config.data);
+    astrion_headless::process_runtime::data_guard::initialize(
+        &config.data, &paths.deploy, &protected.iter().map(|p| p.as_path()).collect::<Vec<_>>(),
+    )?;
     let logs = paths.logs.clone();
     let log_lock = std::sync::Mutex::new(());
     astrion_headless::providers::set_codex_network_log(move |event| {

@@ -133,8 +133,12 @@ fn dream_sandbox_plan_does_not_include_account_path_grants() {
     let command = policy.command(&root,&root,SandboxAccess{write:false,network:Network::None},ExecutionMode::Sandbox,Some("cat input.md"),None,false,&[],&[]).unwrap();
     let profile = command.get_args().nth(1).unwrap().to_str().unwrap();
     assert!(profile.contains(&format!("(subpath {})",serde_json::to_string(&root).unwrap())));
+    // The data root must be named by a deny rule, never by an inherited grant.
+    let private = serde_json::to_string(&fixture.data.canonicalize().unwrap()).unwrap();
+    assert!(profile.contains(&format!("(deny file-read* file-write* (subpath {private}))")));
     for denied in [&fixture.data,&fixture.project] {
-        assert!(!profile.contains(&format!("(subpath {})",serde_json::to_string(denied).unwrap())));
+        let subpath = format!("(subpath {})",serde_json::to_string(denied).unwrap());
+        assert!(!profile.lines().any(|line| line.starts_with("(allow ") && line.contains(&subpath)));
     }
     assert!(!profile.contains("allow network-outbound"));
     assert!(!profile.contains("allow file-write* (subpath"));

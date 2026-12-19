@@ -32,10 +32,22 @@
 
 - 仅普通 Agent 和 Asta 的本机主任务使用该工具。Chat、Quick Chat、子智能体和远程工作区目前均不接入。远程绑定变化时拒绝旧调用。定时触发仍取执行时目标对话的有效配置，计划本身不赋予电脑权限。
 - 工具开关、Astrion 的只读限制、窗口控制范围、应用许可、投递方式和用户接管分别判断。只读或计划模式下，写操作被拒绝。macOS 授权仍须有效。
-- **完全**为默认范围。应用获准且目标身份可信时，可操作用户或其他对话打开的窗口。**受限**只允许操作本对话有创建证据的窗口。两档观察能力一样，都可以列出、连接、读控件、查找、观察窗口或屏幕。受限模式不会隐藏用户窗口内容。
+- **完全**为默认范围。应用获准且目标身份可信时，可操作用户或其他对话打开的窗口。**受限**只允许操作本对话有创建证据的窗口。两档观察能力一样，都可以列出、连接、读控件、查找、观察窗口或屏幕。受限模式不会隐藏用户窗口内容。**例外：Astrion 自身始终受保护，见下节。**
 - 选择窗口、截图、取得长期许可、移入虚拟屏均不产生窗口所有权。已经接管的窗口对所有对话保持受保护状态。窗口关闭、调整、移动、正常退出和强退受同一策略约束。退出与强退要检查整应用的受影响窗口，全应用菜单和组合键也需检查。强退无额外开关或第二层审批，可能丢失未保存内容，需明确强退意图。
 - 两档均支持共享剪贴板和本对话虚拟屏，无额外专属开关或审批。粘贴还要有目标窗口的控制权。读剪贴板默认只取类型和变更计数，需要正文才传 `include_text`。写入会覆盖共享内容，无法保证恢复延迟提供的数据。移除虚拟屏只允许本对话创建的屏，涉及移窗时继续检查窗口权限。
 - 屏幕是同一登录会话中的扩展显示器。应用进程、剪贴板和部分焦点仍共享。将窗口移入虚拟屏不隐藏应用，也不保证点击 Dock 图标就能移回窗口。
+
+### Astrion 自身保护
+
+Computer Use 可以知道发起操作的 Astrion 实例正在运行，但不能观察或控制它及其从属窗口。此规则永久生效，应用长期授权、窗口范围和[沙箱数据目录开关](agents_details/permission_and_sandbox.md)均不能解除。独立运行的另一个 Astrion 即使同名、同 Bundle ID、同安装路径，也按普通应用的窗口范围和许可处理。`browser_*` 照常操作网页。
+
+- [桌面进程清单](../desktop-electron/src/computer-use/platform.js)在每次启动原生宿主前合并本实例主进程、`app.getAppMetrics()` 返回的进程和仍在运行的原生助手 PID。[原生宿主](../desktop-electron/native/computer-use/SelfProtection.swift)加入自身和直接父进程，结合真实父 PID 与包内可执行文件位置识别刚启动的助手。窗口操作复核进程启动身份。[桌面策略](../desktop-electron/src/computer-use/self-protection.js)使用主进程 PID 和原生归属标记。
+- `list` 对当前实例只保留名称、应用标识和空窗口列表。标题匹配先排除受保护窗口。对已有引用的观察和控制直接返回 `self_window`，不弹授权。重新核对时若发现目标受保护，清除当前连接、元素和画面缓存。步骤与脚本逐次执行相同检查。
+- 选择已运行的另一个实例时使用其实际窗口或应用引用。`launch_app` 只有应用标识，解析到本包或命中本实例时拒绝启动，避免单实例锁把焦点交回自身。
+- 保护范围包括连接、控件树、单窗截图、键鼠、菜单、拖放两端、启动、退出和窗口管理。虚拟屏上仍有受保护窗口时，移除与自动回收都会保留该屏，避免间接移动窗口。
+- [整屏采集](../desktop-electron/native/computer-use/Screen.swift)用 ScreenCaptureKit 按进程排除当前实例及其助手，保留其他实例。生成截图前后复核可见窗口归属，发现遗漏就丢弃画面。单窗预览只接受已核验的外部窗口。
+
+验证范围见[实例隔离验收](../test/2026-12-19_实例隔离/README.md)。
 
 ## 模型工具协议
 
@@ -79,8 +91,9 @@
 
 ### 测试版身份和 macOS 系统权限
 
-- [产品入口](../desktop-electron/src/desktop-product.js)识别包内 `astrionComputerPreview` 标记。常规启动沿用[正式桌面数据设置](../desktop-electron/src/rundata.js)，优先采用 `ASTRION_DESKTOP_DATA_ROOT`，其次读取 `~/.astrion/rundata_settings.json`，默认根为 `~/.astrion/astrion-desktop`。Electron 沿用 `astrion-desktop-electron` 资料和单实例锁，快捷对话使用原有配置。测试版不通过正式更新安装器覆盖正式版。仅自动化显式指定 `ASTRION_COMPUTER_PREVIEW_ROOT` 绝对路径时启用[独立测试资料](../desktop-electron/src/computer-use/preview-profile.js)。
-- [设置外壳](../static/src/components/settings/SettingsShell.vue)提前挂载支持电脑操作的分区，用 `v-show` 切换。偏好和系统权限分别查询。分区可见时才检查辅助功能和屏幕录制，切回应用后复查。等待结果时保留原卡片和已有状态，丢弃过期响应。预检返回布尔值时分别显示「已授权」或「未授权」，检测失败显示「尚未确认」。
+- [产品入口](../desktop-electron/src/desktop-product.js)识别包内 `astrionComputerPreview` 标记。常规启动沿用[正式桌面数据设置](../desktop-electron/src/rundata.js)，优先采用 `ASTRION_DESKTOP_DATA_ROOT`，其次读取 `~/.astrion/rundata_settings.json`，默认根为 `~/.astrion/astrion-desktop`。Electron 沿用 `astrion-desktop-electron` 资料和单实例锁，快捷对话使用原有配置。测试版不通过正式更新安装器覆盖正式版。并行测试时显式指定 `ASTRION_COMPUTER_PREVIEW_ROOT` 绝对路径可使用[独立测试资料](../desktop-electron/src/computer-use/preview-profile.js)，自动化必须使用隔离资料。
+- [设置外壳](../static/src/components/settings/SettingsShell.vue)提前挂载支持电脑操作的分区，用 `v-show` 切换。偏好和系统权限分别查询。分区可见时才检查辅助功能和屏幕录制，切回应用后复查。等待结果时保留原卡片和已有状态，丢弃过期响应。首次检查失败显示「尚未确认」，后续刷新失败标明上次结果，重新确认后才清除异常。授权面板打开失败单独通知。
+- 电脑操作的预览、菜单和设置遵循 [DESIGN.md](../DESIGN.md) §2.9、§3 第 19 条和 §6.11。接管和交还复用同一个标题栏按钮，停止提示只在当前画面内显示。无快捷卡片时，「＋」菜单中的交还入口与电脑操作开关同行。状态刷新失败保留上次目标，通知结束后在卡片或菜单原行提供详情与重试。见[隔离交互测试](../test/2026-12-19_电脑操作反馈稳定性/feedback.test.mjs)。
 - [主进程](../desktop-electron/src/computer-use/permissions.js)仅接受受管设置页发起的两种授权请求。[原生浮窗](../desktop-electron/native/computer-use/PermissionPanel.swift)从父进程读取应用包路径并核对可执行文件，主进程再与自己的真实路径比对。校验通过才打开对应系统设置页。拖动图标或名称会提供当前 `.app` 的文件 URL，普通剪贴板不受影响。用户在 macOS 中决定是否授权。切换权限、关闭所属视图或复查确认该项获准时收起对应小窗，旧请求不能关掉新开的窗口。
 
 ### 任务身份和应用许可
@@ -112,7 +125,7 @@
 
 [设置页](../static/src/components/settings/tabs/ComputerTab.vue)在桌面标签重新可见时重读应用授权。应用名称和范围并排，应用标识和工作区归属分行。工具摘要使用中英文动作名，参数区保留协议原值。遵循[界面规范](../DESIGN.md)保留应用名、路径和外部错误的原文。
 
-其他入口包括 [Vue 状态](../static/src/stores/computerUse.ts)、[悬浮窗](../static/src/components/computer-use/ComputerSurface.vue)、[快捷窗口](../static/src/components/computer-use/ComputerPanel.vue)、[输入](../desktop-electron/src/computer-use/input.js)、[观察](../desktop-electron/src/computer-use/observe.js)、[用户管理](../desktop-electron/src/computer-use/management.js)、[原生宿主](../desktop-electron/native/computer-use/Host.swift)和[脚本进程](../desktop-electron/native/computer-use/Script.swift)。
+其他入口包括 [Vue 状态](../static/src/stores/computerUse.ts)、[悬浮窗](../static/src/components/computer-use/ComputerSurface.vue)、[快捷窗口](../static/src/components/computer-use/ComputerPanel.vue)、[输入](../desktop-electron/src/computer-use/input.js)、[自身保护](../desktop-electron/src/computer-use/self-protection.js)、[观察](../desktop-electron/src/computer-use/observe.js)、[用户管理](../desktop-electron/src/computer-use/management.js)、[原生宿主](../desktop-electron/native/computer-use/Host.swift)和[脚本进程](../desktop-electron/native/computer-use/Script.swift)。
 
 从仓库根目录构建，环境准备见[构建命令](agents_details/commands.md)。[构建脚本](../desktop-electron/scripts/build_computer_use.mjs)校验 Cua 官方归档和原始程序的 SHA-256，保留应用资源、辅助程序、MIT `LICENSE` 和 `THIRD_PARTY_NOTICES.md`。[驱动构建](../desktop-electron/scripts/cua_driver.mjs)另行校验固定提交的源码，应用[产品补丁](../desktop-electron/native/computer-use/cua/README.md)，用 `cargo +stable build --release --locked` 生成实际程序，核验 arm64 和临时签名，写入 `cua-build.json`。桌面打包时再按应用签名流程处理。
 
@@ -132,7 +145,7 @@ npm --prefix desktop-electron run prepare-rust-backend
 node desktop-electron/scripts/build_computer_preview.mjs
 ```
 
-每次构建使用新的 `desktop-electron/dist-test-computer-*/mac-arm64/Astrion Computer Use.app`，不清理旧包。本机测试包使用 Apple Development 签名，未公证或发布。最新包见[按下同步验收](../test/2026-12-18_电脑操作按下同步/README.md)。历史验证见[点击特效验收](../test/2026-12-18_电脑操作点击特效/README.md)、[快捷窗口验收](../test/2026-12-18_电脑操作快捷窗口/README.md)、[输入栏审批验收](../test/2026-12-18_应用控制输入栏审批/README.md)、[预览与开关验收](../test/2026-12-18_电脑操作预览与状态/README.md)、[菜单焦点接入](../test/2026-12-18_菜单焦点接入/README.md)、[共用桌面数据](../test/2026-12-17_电脑操作共用桌面数据/README.md)和[授权验收报告](../test/2026-12-17_电脑操作授权/README.md)。
+每次构建使用新的 `desktop-electron/dist-test-computer-*/mac-arm64/Astrion Computer Use.app`，不清理旧包。本机测试包使用 Apple Development 签名，未公证或发布。最新包见[实例隔离验收](../test/2026-12-19_实例隔离/README.md)。历史验证见[首版自身保护验收](../test/2026-12-18_电脑操作自身保护/README.md)、[按下同步验收](../test/2026-12-18_电脑操作按下同步/README.md)、[点击特效验收](../test/2026-12-18_电脑操作点击特效/README.md)、[快捷窗口验收](../test/2026-12-18_电脑操作快捷窗口/README.md)、[输入栏审批验收](../test/2026-12-18_应用控制输入栏审批/README.md)、[预览与开关验收](../test/2026-12-18_电脑操作预览与状态/README.md)、[菜单焦点接入](../test/2026-12-18_菜单焦点接入/README.md)、[共用桌面数据](../test/2026-12-17_电脑操作共用桌面数据/README.md)和[授权验收报告](../test/2026-12-17_电脑操作授权/README.md)。
 
 ### 普通目录包与平台范围
 

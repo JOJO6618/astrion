@@ -1,4 +1,5 @@
 import { fail } from './platform.js';
+import { isHostProcess } from './self-protection.js';
 import { nativeTarget, screenRow } from './windows.js';
 
 // The only entry point for user-only state transitions. Never pass requests
@@ -29,7 +30,7 @@ export async function manage(d, s, op, args) {
     );
     if (!active) return { ...prefs, windows: [], displays: [] };
     const inv = await d.inventory(s);
-    const target = inv.windows.find((w) => w.ref === s.current);
+    const target = inv.windows.find((w) => w.ref === s.current && !isHostProcess(w.app));
     if (target?.key !== s.target?.key || target?.version !== s.target?.version) {
       s.target = target;
       s.current = target?.ref ?? null;
@@ -46,6 +47,7 @@ export async function manage(d, s, op, args) {
     return {
       ...prefs,
       windows: inv.windows
+        .filter((w) => !isHostProcess(w.app))
         .filter((w) => w === target || held[w.key] === s.key || managed.has(w))
         .map((w) => d.row(s, w)),
       current: s.current,

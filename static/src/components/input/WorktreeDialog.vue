@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import UiNotice from '@/components/ui/UiNotice.vue';
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import UiDialog from '@/components/ui/UiDialog.vue';
 import UiDialogButton from '@/components/ui/UiDialogButton.vue';
 import UiSelect from '@/components/ui/UiSelect.vue';
@@ -62,7 +64,8 @@ const valid = computed(() => {
 });
 
 /** 切换前先问后端：这个路径到底能不能进（不改绑定、不创建任何东西）。 */
-async function inspectPath(path: string) {
+let inspection = 0;
+async function inspectPath(path: string, owner: number) {
   pathChecking.value = true;
   try {
     const resp = await fetch('/api/git-worktree/inspect', {
@@ -71,23 +74,34 @@ async function inspectPath(path: string) {
       body: JSON.stringify({ path })
     });
     const data = await resp.json().catch(() => ({}));
+    if (owner !== inspection) return;
     pathInfo.value = data?.success
       ? data.data
       : { valid: false, error: String(data?.error || t('input.worktreePickFolderFailed')) };
   } catch (error) {
+    if (owner !== inspection) return;
     pathInfo.value = { valid: false, error: String((error as Error).message || error) };
   } finally {
-    pathChecking.value = false;
+    if (owner === inspection) pathChecking.value = false;
   }
 }
 
-watch(manualPath, (value) => {
-  pathInfo.value = null;
-  if (mode.value !== 'path') return;
-  if (pathTimer) clearTimeout(pathTimer);
-  const trimmed = value.trim();
-  if (!trimmed) return;
-  pathTimer = setTimeout(() => void inspectPath(trimmed), 400);
+watch(
+  [manualPath, mode, () => props.open, () => props.workspaceId],
+  ([value]) => {
+    const owner = ++inspection;
+    clearTimeout(pathTimer);
+    pathInfo.value = null;
+    pickError.value = '';
+    pathChecking.value = false;
+    if (!props.open || mode.value !== 'path' || !value.trim()) return;
+    pathTimer = setTimeout(() => void inspectPath(value.trim(), owner), 400);
+  },
+  { flush: 'sync' }
+);
+onBeforeUnmount(() => {
+  inspection++;
+  clearTimeout(pathTimer);
 });
 
 function syncMode() {
@@ -236,13 +250,24 @@ async function save() {
         </label>
       </template>
       <div v-if="mode === 'path'" class="ui-dialog-field">
-        <label class="ui-dialog-label" for="worktree-path-input">{{
-          $t('input.worktreePath')
-        }}</label>
+        <div class="worktree-path-label">
+          <label class="ui-dialog-label" for="worktree-path-input">{{
+            $t('input.worktreePath')
+          }}</label>
+          <span v-if="pathInfo?.valid" class="worktree-path-result" role="status">{{
+            $t('input.worktreePathReady', {
+              target:
+                pathInfo.branch ||
+                $t('input.worktreeDetached', { sha: (pathInfo.head || '').slice(0, 7) })
+            })
+          }}</span>
+        </div>
         <!-- 「在文件管理器中选择」属于输入框本身，放在框内尾部（DESIGN.md §7 下方长输入框） -->
         <div class="worktree-path" :class="{ 'is-disabled': disabled }">
           <input
             id="worktree-path-input"
+            :aria-busy="pathChecking"
+            :aria-invalid="pathInfo?.valid === false"
             v-model="manualPath"
             type="text"
             :disabled="disabled"
@@ -251,6 +276,7 @@ async function save() {
             spellcheck="false"
             required
           />
+          <UiErrorIndicator :message="pickError || pathInfo?.error" :silent="!pickError" />
           <button
             type="button"
             class="worktree-pick"
@@ -260,24 +286,8 @@ async function save() {
             {{ picking ? $t('input.worktreePickingFolder') : $t('input.worktreePickFolder') }}
           </button>
         </div>
-        <p v-if="pickError" class="ui-dialog-error" role="alert">{{ pickError }}</p>
-        <p v-else-if="pathChecking" class="ui-dialog-note">
-          {{ $t('input.worktreeCheckingPath') }}
-        </p>
-        <p v-else-if="pathInfo && !pathInfo.valid" class="ui-dialog-error" role="alert">
-          {{ pathInfo.error }}
-        </p>
-        <p v-else-if="pathInfo?.valid" class="ui-dialog-note">
-          {{
-            $t('input.worktreePathReady', {
-              target:
-                pathInfo.branch ||
-                $t('input.worktreeDetached', { sha: (pathInfo.head || '').slice(0, 7) })
-            })
-          }}
-        </p>
       </div>
-      <p v-if="store.error" class="ui-dialog-error" role="alert">{{ store.error }}</p>
+      <UiNotice :message="store.error" />
     </form>
     <template #actions>
       <UiDialogButton :disabled="store.busy" @click="close">
@@ -303,6 +313,22 @@ async function save() {
 }
 
 /* 输入框外观在外层：内部 input 透明，尾部文字操作随文案变宽 */
+.worktree-path-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.worktree-path-label label {
+  flex: none;
+}
+.worktree-path-result {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .worktree-path {
   height: 40px;
   display: flex;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, inject, nextTick, onMounted, ref } from 'vue';
 import UiModelSelect from '@/components/ui/UiModelSelect.vue';
 import UiSelect from '@/components/ui/UiSelect.vue';
@@ -50,10 +51,10 @@ async function toggleConversationNotifications(event: Event) {
   const previous = conversationNotifications.value;
   conversationNotifications.value = next;
   notificationSettingsBusy.value = true;
-  notificationSettingsError.value = '';
   try {
     const settings = await notificationSettingsBridge.set({ conversationNotifications: next });
     conversationNotifications.value = settings?.conversationNotifications !== false;
+    notificationSettingsError.value = '';
   } catch {
     conversationNotifications.value = previous;
     notificationSettingsError.value = t('settings.notificationsSaveFailed');
@@ -84,6 +85,13 @@ const runDataDialogElement = ref<HTMLElement | null>(null);
 const runDataBusy = ref(false);
 const runDataError = ref('');
 const runDataErrorDetail = ref('');
+const runDataErrorMessage = computed(() =>
+  runDataError.value
+    ? [t(`settings.runDataError.${runDataError.value}`), runDataErrorDetail.value]
+        .filter(Boolean)
+        .join(' ')
+    : ''
+);
 const restartPending = ref(false);
 const restarting = ref(false);
 
@@ -231,7 +239,6 @@ function closeRunDataDialog() {
 async function applyRunDataChange() {
   if (runDataBusy.value || !runDataPath.value.trim()) return;
   runDataBusy.value = true;
-  clearRunDataError();
   try {
     await requestRunData('/api/desktop/rundata/apply', {
       method: 'POST',
@@ -241,6 +248,7 @@ async function applyRunDataChange() {
         migrate: runDataMode.value === 'migrate'
       })
     });
+    clearRunDataError();
     runDataDialogOpen.value = false;
     restartPending.value = true;
     await loadRunDataInfo();
@@ -473,16 +481,11 @@ onMounted(() => {
     <div class="stg-card">
       <label class="stg-toggle-row">
         <span class="stg-row-copy">
-          <span class="stg-row-title">{{ $t('commandBlocking.settingsTitle') }}</span>
+          <span class="stg-row-title"
+            >{{ $t('commandBlocking.settingsTitle')
+            }}<UiErrorIndicator :message="commandBlocking.dialogOpen ? '' : commandBlocking.error"
+          /></span>
           <span class="stg-row-desc">{{ $t(wsDescKey('commandBlocking.settingsDesc')) }}</span>
-          <span
-            v-if="commandBlocking.error && !commandBlocking.dialogOpen"
-            class="command-blocking-error"
-            role="alert"
-          >
-            {{ $t('commandBlocking.toggleFailed') }}
-            <span class="command-blocking-error-detail">{{ commandBlocking.error }}</span>
-          </span>
         </span>
         <input
           type="checkbox"
@@ -521,7 +524,10 @@ onMounted(() => {
     <div v-if="notificationSettingsSupported" class="stg-card">
       <label class="stg-toggle-row">
         <span class="stg-row-copy">
-          <span class="stg-row-title">{{ $t('settings.conversationNotificationsTitle') }}</span>
+          <span class="stg-row-title"
+            >{{ $t('settings.conversationNotificationsTitle')
+            }}<UiErrorIndicator :message="notificationSettingsError"
+          /></span>
           <span class="stg-row-desc">{{ $t('settings.conversationNotificationsDesc') }}</span>
         </span>
         <input
@@ -532,13 +538,13 @@ onMounted(() => {
         />
         <UiSwitch decorative :checked="conversationNotifications" />
       </label>
-      <p v-if="notificationSettingsError" class="run-data-error" role="alert">
-        {{ notificationSettingsError }}
-      </p>
     </div>
 
     <div v-if="runDataSupported" class="stg-section-divider">
-      <span class="stg-section-divider__label">{{ $t('settings.runDataTitle') }}</span>
+      <span class="stg-section-divider__label"
+        >{{ $t('settings.runDataTitle')
+        }}<UiErrorIndicator :message="runDataDialogOpen ? '' : runDataErrorMessage"
+      /></span>
     </div>
     <div v-if="runDataSupported" class="stg-card">
       <div v-if="runDataSupported" class="stg-textarea-row">
@@ -581,12 +587,6 @@ onMounted(() => {
             <UiIcon name="folder" />
           </button>
         </div>
-        <p v-if="runDataError && !runDataDialogOpen" class="run-data-error" role="alert">
-          {{ $t(`settings.runDataError.${runDataError}`) }}
-          <span v-if="runDataErrorDetail" class="run-data-error-detail">{{
-            runDataErrorDetail
-          }}</span>
-        </p>
       </div>
 
       <div v-if="runDataSupported && restartPending" class="stg-action-row">
@@ -621,7 +621,8 @@ onMounted(() => {
           @keydown.esc.stop.prevent="closeRunDataDialog"
         >
           <h2 id="run-data-dialog-title" class="run-data-dialog-title">
-            {{ $t('settings.runDataConfirmTitle') }}
+            {{ $t('settings.runDataConfirmTitle')
+            }}<UiErrorIndicator :message="runDataErrorMessage" />
           </h2>
           <p class="run-data-dialog-path">
             <code>{{ runDataPath }}</code>
@@ -660,9 +661,6 @@ onMounted(() => {
               </span>
             </button>
           </div>
-          <p v-if="runDataError" class="run-data-error" role="alert">
-            {{ $t(`settings.runDataError.${runDataError}`) }}
-          </p>
           <div class="run-data-dialog-actions">
             <button
               type="button"
@@ -693,50 +691,15 @@ onMounted(() => {
   opacity: 0.55;
 }
 
-.command-blocking-error {
-  display: block;
-  margin-top: 6px;
-  color: var(--state-danger);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.command-blocking-error-detail {
-  display: block;
-  color: var(--text-tertiary);
-  font-size: 11px;
-  word-break: break-all;
-}
-
 .run-data-env-path {
   overflow-wrap: anywhere;
   color: var(--text-secondary);
   font-size: 12px;
 }
 
-.run-data-error {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* 迁移失败的系统原因原文（后端下发文字，前端原样展示、不做多语言） */
-.run-data-error-detail {
-  display: block;
-  margin-top: 2px;
-  color: var(--text-tertiary);
-  font-size: 11px;
-  word-break: break-all;
-}
-
-.run-data-error {
-  color: var(--state-danger);
-}
-
 .run-data-dialog-backdrop {
   position: fixed;
-  z-index: 10000;
+  z-index: 2400;
   inset: 0;
   display: grid;
   place-items: center;

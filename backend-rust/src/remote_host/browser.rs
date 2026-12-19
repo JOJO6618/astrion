@@ -215,11 +215,15 @@ impl BrowserSessions {
         {
             return Ok(failure("远程浏览器动作缺少站点批准。"));
         }
+        // The publishing Host checked the environment against its policy.
+        // Older controllers without that field retain the sandbox boundary.
+        let direct = request["environment"]["execution_mode"] == "direct";
+        if !direct && let Some(guard) = crate::process_runtime::data_guard::current() { guard.check(root)?; }
         let file_url = if matches!(op, "navigate" | "tabs") {
             args["url"]
                 .as_str()
                 .filter(|url| url.trim_start().to_ascii_lowercase().starts_with("file:"))
-                .map(|url| browser_file(root, data, url))
+                .map(|url| browser_file(root, data, url, direct))
                 .transpose()?
         } else {
             None
@@ -227,7 +231,7 @@ impl BrowserSessions {
         if let Some(url) = &file_url {
             args["url"] = json!(url);
         }
-        let readable_paths = browser_paths(root, data, &mut args)?;
+        let readable_paths = browser_paths(root, data, &mut args, direct)?;
         let mut payload = json!({"call_id":format!("remote-{job_id}"),"op":op,"identity":scope.identity(),
             "args":args,"reveal":false,"readable_paths":readable_paths,
             "allowed_sites":approved_site.into_iter().collect::<Vec<_>>()});
@@ -252,6 +256,9 @@ impl BrowserSessions {
         ) || (op == "tabs" && payload["args"]["action"] == "new")
         {
             use crate::knowledge::storage::{ensure_dir, open_canonical_dir};
+            if !direct && let Some(guard) = crate::process_runtime::data_guard::current() {
+                guard.check(&root.join(".astrion/browser_downloads"))?;
+            }
             let folder = ensure_dir(&open_canonical_dir(root)?, ".astrion")?;
             ensure_dir(&folder, "browser_downloads")?;
             payload["download_dir"] = json!(root.join(".astrion/browser_downloads"));
@@ -267,11 +274,13 @@ impl BrowserSessions {
         // Recheck files on B for every call, including history navigation and restored tabs.
         session
             .files
-            .retain(|url| browser_file(root, data, url).is_ok());
+            .retain(|url| browser_file(root, data, url, direct).is_ok());
         session.files.extend(file_url);
         payload["file_urls"] = json!(session.files);
         if !session.files.is_empty() {
-            if session.assets.is_none() { session.assets = Some(BrowserAssets::new(root, data)?); }
+            if session.assets.as_ref().is_none_or(|assets| !assets.matches(root, direct)) {
+                session.assets = Some(BrowserAssets::new(root, data, direct)?);
+            }
             payload["file_resource_base"] = json!(session.assets.as_ref().unwrap().base);
         } else {
             session.assets = None;
@@ -288,6 +297,10 @@ impl BrowserSessions {
                         .as_object_mut()
                         .and_then(|fields| fields.remove("image_base64"))
                     {
+                        if !direct && crate::process_runtime::data_guard::current().is_some_and(|guard| guard.check(&root.join(".astrion/browser_screenshots")).is_err()) {
+                            let _ = send.send(failure(crate::process_runtime::data_guard::MESSAGE));
+                            return;
+                        }
                         match image
                             .as_str()
                             .map(|bytes| native_browser_files::screenshot(&root, bytes))
@@ -382,7 +395,7 @@ fn start_release(runtime: &Runtime, scope: &Scope) -> Job {
     }
 }
 
-fn browser_file(root: &Path, data: &Path, url: &str) -> io::Result<String> {
+fn browser_file(root: &Path, data: &Path, url: &str, direct: bool) -> io::Result<String> {
     let invalid = || io::Error::other("远程浏览器文件地址无效。");
     let url = reqwest::Url::parse(url.trim()).map_err(|_| invalid())?;
     if url.scheme() != "file"
@@ -392,6 +405,7 @@ fn browser_file(root: &Path, data: &Path, url: &str) -> io::Result<String> {
         return Err(invalid());
     }
     let path = url.to_file_path().map_err(|_| invalid())?;
+    if !direct && let Some(guard) = crate::process_runtime::data_guard::current() { guard.check(&path)?; }
     let relative = path.strip_prefix(path_spelling(root))
         .map_err(|_| io::Error::new(io::ErrorKind::PermissionDenied, "本地文件不在远程工作区内。"))?;
     verify_shared_browser_file(root, data, relative.to_str().ok_or_else(invalid)?)?;
@@ -400,7 +414,7 @@ fn browser_file(root: &Path, data: &Path, url: &str) -> io::Result<String> {
     Ok(destination.to_string())
 }
 
-fn browser_paths(root: &Path, data: &Path, args: &mut Value) -> io::Result<Vec<PathBuf>> {
+fn browser_paths(root: &Path, data: &Path, args: &mut Value, direct: bool) -> io::Result<Vec<PathBuf>> {
     let Some(paths) = args["paths"].as_array() else {
         return Ok(Vec::new());
     };
@@ -418,6 +432,7 @@ fn browser_paths(root: &Path, data: &Path, args: &mut Value) -> io::Result<Vec<P
             {
                 return Err(io::Error::other("请使用目标工作区相对路径。"));
             }
+            if !direct && let Some(guard) = crate::process_runtime::data_guard::current() { guard.check(&root.join(path))?; }
             verify_shared_browser_file(root, data, raw)?;
             Ok(root.join(path))
         })

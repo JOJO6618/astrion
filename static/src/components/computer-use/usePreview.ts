@@ -57,7 +57,11 @@ export function usePreview(pointer: Ref<HTMLElement | undefined>) {
       stopped.value = false;
       if (pendingClicks.length) void nextTick(playClicks);
     } catch {
-      if (generation === imageGeneration && !frame.value) stopped.value = true;
+      if (generation === imageGeneration && (!frame.value || source.value !== packet.ref)) {
+        clear();
+        source.value = packet.ref || '';
+        stopped.value = true;
+      }
     } finally {
       acknowledge(packet.id);
     }

@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { fail, check } from './platform.js';
 import { token } from './policy.js';
+import { isHostProcess } from './self-protection.js';
 import { driverTarget, match } from './windows.js';
 
 export function remember(s, png, version, region, crop) {
@@ -159,7 +160,9 @@ export async function observe(desktop, c, w, action, a) {
     check(signal);
     const inv = await desktop.inventory(s, signal);
     const current = inv.windows.find(
-      (t) => t.ref === w?.ref || (!w && match(t.title, a.title) && match(t.app.name, a.app))
+      (t) =>
+        !isHostProcess(t.app) &&
+        (t.ref === w?.ref || (!w && match(t.title, a.title) && match(t.app.name, a.app)))
     );
     let matches = [],
       unknown = false;

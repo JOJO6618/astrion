@@ -1,4 +1,4 @@
-<template><BrowserPanel ref="panel" /></template>
+<template><ToastStack /><BrowserPanel ref="panel" /></template>
 <script setup lang="ts">
 // 对话浏览器独立窗口的根组件：常开 BrowserPanel，连接主进程为本窗口固定的对话，
 // 并把 document.title 设为对话标题（主进程据此设置窗口标题）。
@@ -6,6 +6,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { t } from '@/locales';
 import { useNativeBrowserStore } from '@/stores/nativeBrowser';
 import { browserBridge, type BrowserScope } from './types';
+import ToastStack from '@/components/shell/ToastStack.vue';
 import BrowserPanel from './BrowserPanel.vue';
 
 const TITLE_POLL_MS = 3000;

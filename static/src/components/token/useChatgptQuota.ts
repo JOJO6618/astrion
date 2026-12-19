@@ -28,7 +28,7 @@ export function useChatgptQuota(
   );
   const now = ref(Date.now());
   const windows = computed(() => {
-    const limits = entry.value?.usage?.rate_limit;
+    const limits = (entry.value?.usage ?? entry.value?.previousUsage)?.rate_limit;
     const locale = currentLocale.value;
     return (['primary_window', 'secondary_window'] as const).flatMap((key) => {
       const window = limits?.[key];
@@ -47,6 +47,7 @@ export function useChatgptQuota(
             ? entry.value.updatedAt + window.reset_after_seconds * 1000
             : NaN;
       // Once a window expires, a previous percentage is no longer a current quota.
+      if (entry.value?.error && !Number.isFinite(resetAt)) return [];
       if (Number.isFinite(resetAt) && resetAt <= now.value) return [];
       return [
         {

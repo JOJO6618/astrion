@@ -3,6 +3,7 @@ import UiSwitch from '@/components/ui/UiSwitch.vue';
 import UiIcon from '@/components/ui/UiIcon.vue';
 import { useComputerStore } from '@/stores/computerUse';
 import DisplayCreator from './DisplayCreator.vue';
+import ComputerStatusError from './ComputerStatusError.vue';
 import WindowActions from './WindowActions.vue';
 import './computer.scss';
 const store = useComputerStore();
@@ -11,6 +12,7 @@ const store = useComputerStore();
   <section class="qd-window cu-panel">
     <header class="qd-window__header">
       <UiIcon name="computer-use" /><span class="qd-window__title">{{ $t('computer.title') }}</span>
+      <ComputerStatusError />
       <WindowActions />
     </header>
     <div v-if="store.info.enabled" class="cu-row">

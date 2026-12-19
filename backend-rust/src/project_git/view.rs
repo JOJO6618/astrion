@@ -3,6 +3,7 @@
 mod checkout;
 #[path = "command.rs"]
 pub(crate) mod command;
+pub(crate) use command::path_for_git;
 #[path = "workspace/patch.rs"]
 mod patch;
 #[path = "repository_root.rs"]

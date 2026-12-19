@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
 import { computed, ref } from 'vue';
 import { t } from '@/locales';
 import { useProvidersStore } from '@/stores/providers';
@@ -55,6 +56,7 @@ const submit = async () => {
 
 <template>
   <SettingsModal
+    :error="errorText || modelsError"
     :title="$t('settings.connectDialogTitle', { name: entry.name })"
     @close="emit('close')"
   >
@@ -89,11 +91,14 @@ const submit = async () => {
       <div class="provider-form-hint">{{ $t('settings.connectApiKeyHint') }}</div>
     </div>
 
-    <div v-if="errorText" class="provider-form-error">{{ errorText }}</div>
-    <div v-if="successCount !== null" class="provider-form-success">
-      {{ $t('settings.connectSuccess', { count: successCount }) }}
-    </div>
-    <div v-if="modelsError" class="provider-form-warning">{{ modelsError }}</div>
+    <UiNotice
+      type="success"
+      :message="
+        successCount !== null && !modelsError
+          ? $t('settings.connectSuccess', { count: successCount })
+          : ''
+      "
+    />
 
     <div class="provider-form-actions">
       <button

@@ -28,7 +28,8 @@ func instance(_ app: NSRunningApplication) -> String {
     "\(app.processIdentifier):\(startTime(app) ?? "unknown"):\(app.bundleURL?.path ?? "")"
 }
 func describe(_ app: NSRunningApplication) -> Object {
-    ["pid":Int(app.processIdentifier), "instance":instance(app), "bundle":app.bundleIdentifier ?? "", "path":app.bundleURL?.path ?? "", "name":app.localizedName ?? "", "hidden":app.isHidden, "front":app.isActive, "known":startTime(app) != nil]
+    ["pid":Int(app.processIdentifier), "instance":instance(app), "bundle":app.bundleIdentifier ?? "", "path":app.bundleURL?.path ?? "", "name":app.localizedName ?? "", "hidden":app.isHidden, "front":app.isActive, "known":startTime(app) != nil,
+     "ownedByHost": AstrionIdentity.protected(pid: app.processIdentifier)]
 }
 func screens() -> [Object] {
     let top = CGDisplayBounds(CGMainDisplayID()).height
@@ -68,6 +69,7 @@ func inventory() -> Object {
 func application(_ args: Object) throws -> NSRunningApplication {
     guard let pid = args["pid"] as? Int32, pid > 1, let app = NSRunningApplication(processIdentifier: pid),
           !app.isTerminated, startTime(app) != nil, instance(app) == args["instance"] as? String else { throw Stop("application_changed") }
+    guard !AstrionIdentity.protected(pid: app.processIdentifier) else { throw Stop("self_window") }
     return app
 }
 @_silgen_name("_AXUIElementGetWindow")
@@ -195,6 +197,7 @@ func pointer(_ a: Object, _ app: NSRunningApplication, _ id: UInt32) throws -> O
             case "pasteboard": send(["changeCount":NSPasteboard.general.changeCount,"types":NSPasteboard.general.types?.map(\.rawValue) ?? []])
             case "resolve":
                 guard let bundle = a["bundle"] as? String, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier:bundle), let b = Bundle(url:url), b.bundleIdentifier == bundle else { throw Stop("application_not_found") }
+                guard !AstrionIdentity.launchTargetsHost(url) else { throw Stop("self_window") }
                 send(["name":url.deletingPathExtension().lastPathComponent,"path":url.path,"bundle":bundle])
             case "installed":
                 let urls = ["/Applications","/System/Applications","/System/Applications/Utilities",NSHomeDirectory()+"/Applications"].flatMap { (try? FileManager.default.contentsOfDirectory(at:URL(fileURLWithPath:$0),includingPropertiesForKeys:nil)) ?? [] }

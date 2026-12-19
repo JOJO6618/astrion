@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { browserLocation } from '@/utils/browserLocation';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Component } from 'vue';
@@ -173,11 +174,22 @@ const onContentScroll = () => {
 
 // 切换分区时内容区回到顶部（各分区语义独立，不继承上一页滚动位置）
 watch(activeSection, () => {
+  sectionError.value = '';
   scrollEl.value?.scrollTo({ top: 0 });
   titleOpacity.value = 1;
 });
 
 // ── 搜索 ──
+const sectionError = ref('');
+const sectionListeners = computed(() =>
+  activeSection.value === 'chat'
+    ? {
+        sectionError: (message: string) => {
+          sectionError.value = message;
+        }
+      }
+    : {}
+);
 const query = ref('');
 const focusIndex = ref(-1);
 const activeResultKey = ref('');
@@ -301,15 +313,14 @@ onBeforeUnmount(() => {
           :label="$t('settings.backAriaLabel')"
           @click="emit('close')"
         />
-        <h1>{{ $t('settings.title') }}</h1>
+        <h1>
+          {{ $t('settings.title')
+          }}<UiErrorIndicator
+            :message="loaded ? sectionError || error : ''"
+            :label="sectionError ? $t(activeTitleKey) : undefined"
+          />
+        </h1>
         <span v-if="status" class="stg-nav-status" role="status">{{ status }}</span>
-        <span
-          v-else-if="error && loaded"
-          class="stg-nav-status is-error"
-          role="alert"
-          :title="error"
-          >{{ error }}</span
-        >
       </div>
       <div class="stg-nav-search">
         <UiSearchField
@@ -383,6 +394,7 @@ onBeforeUnmount(() => {
               v-if="activeSection !== 'quick-chat' && activeSection !== 'computer'"
               :is="activeComponent"
               :key="activeSection"
+              v-on="sectionListeners"
             />
           </template>
           <div v-else-if="error" class="stg-placeholder">

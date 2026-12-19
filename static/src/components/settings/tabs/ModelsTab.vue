@@ -8,6 +8,7 @@ import { usePersonalizationStore } from '@/stores/personalization';
 import { useProvidersStore } from '@/stores/providers';
 import type { CustomModelEntry } from '@/stores/providers';
 import { useSettingsStore } from '@/stores/settings';
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { useUiStore } from '@/stores/ui';
 import { modelContextCapacity } from '@/utils/modelLimits';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
@@ -239,11 +240,15 @@ const loadModels = () => {
   if (!allModels.value.length) {
     modelsLoading.value = true;
   }
-  modelsError.value = '';
   modelStore
     .fetchModels()
+    .then(() => {
+      modelsError.value = '';
+    })
     .catch((error: any) => {
       modelsError.value = error?.message || t('common.loadFailed');
+      if (allModels.value.length && !isAdmin.value)
+        uiStore.pushToast({ type: 'error', message: modelsError.value });
     })
     .finally(() => {
       modelsLoading.value = false;
@@ -265,7 +270,10 @@ onMounted(() => {
     <div v-if="isAdmin" class="stg-card">
       <div class="stg-action-row">
         <span class="stg-row-copy">
-          <span class="stg-row-title">{{ $t('settings.customModelRowTitle') }}</span>
+          <span class="stg-row-title"
+            >{{ $t('settings.customModelRowTitle')
+            }}<UiErrorIndicator :message="allModels.length ? modelsError : ''" :retry="loadModels"
+          /></span>
           <span class="stg-row-desc">{{ $t('settings.customModelRowDesc') }}</span>
         </span>
         <button type="button" class="stg-secondary-button" @click="openAddCustom">
@@ -275,7 +283,7 @@ onMounted(() => {
     </div>
 
     <div v-if="modelsLoading" class="models-state">{{ $t('common.loading') }}</div>
-    <div v-else-if="modelsError" class="models-state models-state--error">
+    <div v-else-if="modelsError && !allModels.length" class="models-state models-state--error">
       <span>{{ modelsError }}</span>
       <button type="button" class="models-btn" @click="loadModels">
         {{ $t('common.retry') }}

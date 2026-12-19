@@ -93,8 +93,12 @@ test('composer ignores polling and running changes, measures only real drafts', 
   const probe = { textContent: '', scrollHeight: 23 };
   const c = component('AstaComposer.vue', {}, {
     '@/stores/asta': { useAstaStore: () => store, astaApi: async () => ({}), uploadAstaMedia: async () => ({}) },
+    '@/stores/computerUse': { useComputerStore: () => ({ available: false }) },
+    '@/components/computer-use/useComputerApproval': { useComputerApproval: () => ({ application: vue.ref(null), collapsed: vue.ref(false) }) },
     '@/stores/ui': { useUiStore: () => ({}) },
     '@/stores/personalization': { usePersonalizationStore: () => ({ form: { send_shortcut: 'enter' } }) },
+    '@/composables/useVoiceInput': { useVoiceInput: () => ({ active: false }) },
+    '@/composables/speechBridge': { textareaTarget: () => null },
     '@/utils/sendShortcut': { resolveEnterIntent: () => 'send' },
     '@/locales': { t: key => key }
   }, { document: { createElement: () => probe, body: { append() {} } }, getComputedStyle: () => ({ font: '14px sans-serif', lineHeight: '24px' }) });

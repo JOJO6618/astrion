@@ -31,14 +31,41 @@ private final class Frames: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
 }
+// Verify the window server's visible owners independently of ScreenCaptureKit.
+// Discard a still if a protected process appeared while the filter was built.
+private func checkDisplayOwners(_ id: CGDirectDisplayID, excluded: Set<pid_t>) throws {
+    guard let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+        kCGNullWindowID) as? [Object] else { throw Stop("capture_unavailable") }
+    let display = CGDisplayBounds(id)
+    var checked = excluded
+    for row in rows {
+        guard let pid = row["kCGWindowOwnerPID"] as? Int32, pid > 1,
+              let bounds = row["kCGWindowBounds"] as? [String: NSNumber],
+              let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+              rect.intersects(display), checked.insert(pid).inserted else { continue }
+        if AstrionIdentity.protected(pid: pid) { throw Stop("capture_unavailable") }
+    }
+}
+
 @MainActor func capture(_ a: Object, stream: Bool) async throws {
     guard #available(macOS 14.0, *), CGPreflightScreenCaptureAccess() else { throw Stop("screen_recording_required") }
     let all = try await SCShareableContent.excludingDesktopWindows(false,onScreenWindowsOnly:false)
     let filter: SCContentFilter
+    var excludedPIDs = Set<pid_t>()
     if let did = a["screen"] as? UInt32 {
         guard let d = all.displays.first(where:{$0.displayID == did}),
               let uuid = CGDisplayCreateUUIDFromDisplayID(did), CFUUIDCreateString(nil,uuid.takeRetainedValue()) as String == a["uuid"] as? String else { throw Stop("display_changed") }
-        filter = SCContentFilter(display:d,excludingWindows:[])
+        // Exclude processes before the first frame, including future windows
+        // of the same application. Neither the encoder nor OCR sees them.
+        var excluded = [pid_t: SCRunningApplication]()
+        for app in all.applications + all.windows.compactMap(\.owningApplication) {
+            if AstrionIdentity.protected(pid: app.processID) {
+                excluded[app.processID] = app
+            }
+        }
+        excludedPIDs = Set(excluded.keys)
+        try checkDisplayOwners(did, excluded: excludedPIDs)
+        filter = SCContentFilter(display: d, excludingApplications: Array(excluded.values), exceptingWindows: [])
     } else {
         let app = try application(a)
         guard let w = all.windows.first(where:{ $0.windowID == a["id"] as? UInt32 && $0.owningApplication?.processID == app.processIdentifier }) else { throw Stop("window_changed") }
@@ -62,6 +89,7 @@ private final class Frames: NSObject, SCStreamOutput, SCStreamDelegate {
     c.queueDepth = 3
     if !stream {
         let frame = try await SCScreenshotManager.captureImage(contentFilter:filter,configuration:c)
+        if let did = a["screen"] as? UInt32 { try checkDisplayOwners(did, excluded: excludedPIDs) }
         guard let data = NSBitmapImageRep(cgImage:frame).representation(using:.png,properties:[:]) else { throw Stop("capture_failed") }
         send(["png":data.base64EncodedString()]); return
     }

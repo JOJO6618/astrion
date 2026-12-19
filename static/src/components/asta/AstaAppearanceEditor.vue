@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { onBeforeUnmount, ref, watch } from 'vue';
 import UiDialog from '@/components/ui/UiDialog.vue';
 import UiDialogButton from '@/components/ui/UiDialogButton.vue';
@@ -17,7 +18,8 @@ let generation = 0;
 onBeforeUnmount(() => { generation++; });
 async function initialize() {
   const owner = ++generation;
-  busy.value = false; ready.value = false; error.value = '';
+  busy.value = false;
+  ready.value = false;
   if (!asta.snapshot) {
     busy.value = true;
     const loaded = await asta.load();
@@ -26,6 +28,7 @@ async function initialize() {
     if (!loaded) { error.value = asta.error || t('asta.loading'); return; }
   }
   if (owner !== generation || !props.open) return;
+  error.value = '';
   name.value = asta.snapshot!.name;
   appearance.value = { ...asta.snapshot!.settings.appearance };
   ready.value = true;
@@ -37,14 +40,17 @@ async function save() {
   const owner = generation;
   const savedName = name.value.trim();
   const savedAppearance = { ...appearance.value };
-  busy.value = true; error.value = '';
+  busy.value = true;
   try {
-    if (!await asta.configure({ appearance: savedAppearance, name: savedName })) {
+    if (!(await asta.configure({ appearance: savedAppearance, name: savedName }))) {
       throw new Error(asta.error || t('asta.loading'));
     }
     if (owner === generation && props.open) emit('close');
-  } catch (failure) { if (owner === generation) error.value = (failure as Error).message; }
-  finally { if (owner === generation) busy.value = false; }
+  } catch (failure) {
+    if (owner === generation) error.value = (failure as Error).message;
+  } finally {
+    if (owner === generation) busy.value = false;
+  }
 }
 </script>
 <template>
@@ -52,7 +58,13 @@ async function save() {
     <div class="asta-editor">
       <div class="asta-editor-preview"><AstaActor v-if="open" :appearance="appearance" /></div>
       <label class="ui-dialog-field">
-        <span class="ui-dialog-label">{{ $t('asta.name') }}</span>
+        <span class="ui-dialog-label"
+          >{{ $t('asta.name')
+          }}<UiErrorIndicator
+            :message="error"
+            :retry="!ready ? initialize : undefined"
+            :busy="busy"
+        /></span>
         <input v-model="name" class="ui-dialog-input" maxlength="120" :disabled="busy || !ready" />
       </label>
       <div class="asta-editor-options">
@@ -75,9 +87,6 @@ async function save() {
           </div>
         </div>
       </div>
-      <p v-if="error" class="ui-dialog-error" role="alert">
-        {{ error }} <button v-if="!ready" type="button" :disabled="busy" @click="initialize">{{ $t('asta.retry') }}</button>
-      </p>
     </div>
     <template #actions><UiDialogButton :disabled="busy" @click="emit('close')">{{ $t('asta.cancel') }}</UiDialogButton><UiDialogButton variant="primary" :disabled="busy || !ready" @click="save">{{ $t('asta.save') }}</UiDialogButton></template>
   </UiDialog>

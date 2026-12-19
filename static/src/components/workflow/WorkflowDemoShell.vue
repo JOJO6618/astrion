@@ -16,10 +16,6 @@
       @exit="exitDemo"
     />
     <div v-else class="wf-shell__loading">{{ $t('common.loading') }}</div>
-    <div v-if="errorMessage" class="wf-shell__error" role="alert">
-      <span>{{ errorMessage }}</span>
-      <CloseButton :label="$t('common.close')" @click="errorMessage = ''" />
-    </div>
   </div>
 </template>
 
@@ -28,7 +24,7 @@ import { browserLocation } from '@/utils/browserLocation';
 import { computed, onMounted, ref } from 'vue';
 import { t } from '@/locales';
 import { useConversationTabsStore } from '@/stores/conversationTabs';
-import CloseButton from '@/components/common/CloseButton.vue';
+import { useUiStore } from '@/stores/ui';
 import WorkflowLibraryView from './WorkflowLibraryView.vue';
 import WorkflowEditorView from './WorkflowEditorView.vue';
 import { createEmptyWorkflow, type WorkflowDef } from './workflowModel';
@@ -62,12 +58,12 @@ const workflows = ref<WorkflowListItem[]>([]);
 const listLoaded = ref(false);
 const editingName = ref(parseEditingName(props.routePath));
 const currentWorkflow = ref<WorkflowDef | null>(null);
-const errorMessage = ref('');
+const ui = useUiStore();
 
 const view = computed<'library' | 'editor'>(() => (editingName.value ? 'editor' : 'library'));
 
 function showError(err: unknown, fallback: string) {
-  errorMessage.value = err instanceof Error ? err.message : fallback;
+  ui.pushToast({ type: 'error', message: err instanceof Error ? err.message : fallback });
 }
 
 async function refreshList() {
@@ -196,45 +192,6 @@ onMounted(async () => {
     justify-content: center;
     color: var(--text-secondary);
     font-size: 13px;
-  }
-
-  &__error {
-    position: absolute;
-    left: 50%;
-    bottom: 24px;
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    max-width: min(560px, calc(100% - 48px));
-    padding: 8px 12px;
-    border: 1px solid var(--state-danger);
-    border-radius: 8px;
-    background: var(--surface-raised);
-    color: var(--state-danger);
-    font-size: 13px;
-    line-height: 1.4;
-  }
-
-  &__error-close {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    border: none;
-    border-radius: 4px;
-    background: transparent;
-    color: inherit;
-    font-size: 14px;
-    font-family: inherit;
-    cursor: pointer;
-
-    &:hover {
-      background: var(--hover-bg);
-    }
   }
 }
 </style>

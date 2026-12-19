@@ -13,6 +13,8 @@ export default {
   copyFailed: '复制失败',
   download: '下载',
   downloadFailed: '下载失败',
+  lastKnown: '上次获取的数据',
+  errorDetails: '查看错误详情',
   retry: '重试',
   retryLater: '请稍后重试',
   loading: '加载中...',

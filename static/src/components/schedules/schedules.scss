@@ -276,13 +276,6 @@
   color: var(--text-primary);
 }
 
-.sch-list-error {
-  flex: none;
-  padding: 0 0 10px;
-  color: var(--state-danger);
-  font-size: 11px;
-  white-space: pre-wrap;
-}
 
 .sch-plan-list {
   flex: 1;
@@ -363,6 +356,13 @@
   padding: 9px 12px;
   color: var(--text-tertiary);
   font-size: 11px;
+}
+
+.sch-plan-item {
+  position: relative;
+  min-width: 0;
+  > .ui-error-indicator { position: absolute; right: 10px; top: 12px; }
+  &:has(> .ui-error-indicator) .sch-plan-row-top { padding-right: 22px; }
 }
 
 .sch-plan-row {

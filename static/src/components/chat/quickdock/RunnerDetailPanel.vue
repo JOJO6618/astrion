@@ -12,7 +12,12 @@
       <header class="qd-detail__header">
         <span class="qd-detail__dot" :class="`is-${stateClass}`"></span>
         <span class="qd-detail__title" :title="title">{{ title }}</span>
-        <span class="qd-detail__badge" :class="`is-${stateClass}`">{{ statusText }}</span>
+        <span class="qd-detail__badge" :class="`is-${stateClass}`"
+          >{{ statusText
+          }}<UiErrorIndicator
+            v-if="effectiveDetail?.kind === 'agent'"
+            :message="subAgentStore.activityError"
+        /></span>
         <span v-if="tokensText" class="qd-detail__tokens" :title="tokensTitle">{{
           tokensText
         }}</span>
@@ -31,10 +36,7 @@
       >
         <!-- 子智能体：工具调用 + 文本输出时间线 -->
         <template v-if="effectiveDetail?.kind === 'agent'">
-          <div v-if="subAgentStore.activityError" class="qd-detail__empty" role="status">
-            {{ subAgentStore.activityError }}
-          </div>
-          <div v-else-if="!timelineItems.length" class="qd-detail__empty">
+          <div v-if="!timelineItems.length" class="qd-detail__empty">
             {{ activityLoading ? $t('common.loading') : $t('quickdock.noProgress') }}
           </div>
           <div
@@ -126,6 +128,7 @@
 </template>
 
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';

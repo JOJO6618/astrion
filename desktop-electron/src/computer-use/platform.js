@@ -12,10 +12,14 @@ export function fail(code, message = code, extra = {}) {
 export function check(signal) {
   if (signal?.aborted) fail('cancelled');
 }
-function start(file, args = []) {
+// Track only helpers spawned by this Electron instance. Do not retain an
+// exited PID, which may later belong to an unrelated process.
+const helpers = new Set();
+function start(file, args = [], hostPids) {
   const child = spawn(file, args, {
     stdio: ['pipe', 'pipe', 'ignore'],
     env: {
+      ...(hostPids ? { ASTRION_CU_HOST_PIDS: hostPids.join(',') } : {}),
       PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
       HOME: process.env.HOME,
       TMPDIR: process.env.TMPDIR,
@@ -26,6 +30,10 @@ function start(file, args = []) {
       CUA_DRIVER_EMBEDDED: '1'
     }
   });
+  if (child.pid) {
+    helpers.add(child);
+    child.once('exit', () => helpers.delete(child));
+  }
   child.stdin.on('error', () => {});
   child.on('error', () => child.stdout.destroy());
   const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[
@@ -135,10 +143,23 @@ class Driver {
   }
 }
 export class Platform {
-  constructor(dir) {
+  constructor(dir, electronPids = () => []) {
     this.dir = dir;
     this.host = path.join(dir, 'host');
+    this.electronPids = electronPids;
     this.drivers = new Map();
+  }
+  startHost() {
+    const pids = [
+      process.pid,
+      ...this.electronPids(),
+      ...Array.from(helpers, (child) => child.pid)
+    ];
+    return start(
+      this.host,
+      [],
+      [...new Set(pids.filter((id) => Number.isSafeInteger(id) && id > 1))]
+    );
   }
   async cua(key, name, args, signal, before, onPress) {
     let driver = this.drivers.get(key);
@@ -172,7 +193,7 @@ export class Platform {
   }
   async native(op, args = {}, signal) {
     check(signal);
-    const io = start(this.host);
+    const io = this.startHost();
     try {
       io.send({ ...args, op });
       io.child.stdin.end();
@@ -212,11 +233,11 @@ export class Platform {
     }
   }
   stream(args, emit) {
-    return captureStream(this, () => start(this.host), args, emit);
+    return captureStream(this, () => this.startHost(), args, emit);
   }
   async drag(args, signal, progress, verify) {
     check(signal);
-    const io = start(this.host);
+    const io = this.startHost();
     io.send({ ...args, op: 'drag' });
     const release = () => io.child.stdin.end();
     signal.addEventListener('abort', release, { once: true });

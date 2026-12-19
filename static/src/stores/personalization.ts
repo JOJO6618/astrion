@@ -570,7 +570,7 @@ export const usePersonalizationStore = defineStore('personalization', {
       const fontSizeCache = readConversationFontSizeCache();
       const fontFamilyCache = readConversationFontFamilyCache();
       this.loading = true;
-      this.error = '';
+      if (!this.loaded) this.error = '';
       try {
         const resp = await fetch('/api/personalization');
         const result = await resp.json();
@@ -583,6 +583,7 @@ export const usePersonalizationStore = defineStore('personalization', {
           if (hasPendingConversationFontFamily()) this.scheduleAutoSave('conversation_font_family');
         }
         this.applyPersonalizationMeta(result);
+        if (!pendingAutoSave.size && !this.saving) this.error = '';
         this.loaded = true;
       } catch (error: any) {
         this.error = error?.message || t('common.loadFailed');
@@ -972,8 +973,8 @@ export const usePersonalizationStore = defineStore('personalization', {
       }
     },
     clearFeedback() {
+      // Focusing or editing another field does not confirm a failed save.
       this.status = '';
-      this.error = '';
     },
     async toggleEnabled() {
       if (this.toggleUpdating) {
@@ -983,7 +984,6 @@ export const usePersonalizationStore = defineStore('personalization', {
       const previousValue = this.form.enabled;
       this.toggleUpdating = true;
       this.status = '';
-      this.error = '';
       this.form.enabled = newValue;
       try {
         this.scheduleAutoSave('enabled');

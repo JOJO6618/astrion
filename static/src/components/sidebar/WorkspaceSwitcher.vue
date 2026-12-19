@@ -169,9 +169,7 @@
               autocomplete="off"
               :disabled="createSubmitting"
             />
-            <div v-if="errorMessage || pickFolderError" class="ws-create-error">
-              {{ errorMessage || pickFolderError }}
-            </div>
+            <UiNotice :message="errorMessage || pickFolderError" />
             <div class="ws-create-actions">
               <button
                 v-if="!isProject"
@@ -234,6 +232,7 @@
 </template>
 
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { t } from '@/locales';
 import RemoteWorkspaceMenuItem from './RemoteWorkspaceMenuItem.vue';
@@ -992,11 +991,6 @@ onBeforeUnmount(() => {
 
 .ws-create-form input::placeholder {
   color: var(--text-muted);
-}
-
-.ws-create-error {
-  font-size: 12px;
-  color: var(--state-danger);
 }
 
 .ws-create-actions {

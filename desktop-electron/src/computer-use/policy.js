@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import { requireExternal } from './self-protection.js';
 import { fail, check } from './platform.js';
 
 export const reads = new Set([
@@ -84,8 +85,8 @@ export function request(row, nested = false) {
   return row;
 }
 export function appKey(app) {
-  if (!app?.bundle || !app.path || app.pid === process.pid || app.bundle === 'com.astrion.desktop')
-    fail('untrusted_application');
+  requireExternal(app);
+  if (!app?.bundle || !app.path) fail('untrusted_application');
   return JSON.stringify([app.bundle, app.path]);
 }
 export class Policy {
@@ -180,6 +181,7 @@ export class Policy {
     this.save();
   }
   checkWindow(key, w, approved = true) {
+    requireExternal(w?.app);
     if (!w?.app?.known) fail('window_changed');
     if (this.data.held[w.key]) fail('user_in_control');
     if (this.data.scope !== 'full' && w.owner !== key) fail('window_out_of_scope');

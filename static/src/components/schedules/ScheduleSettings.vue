@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { t } from '@/locales';
 import { useModelStore } from '@/stores/model';
@@ -455,13 +456,14 @@ function setGoalLimit(key: 'max_turns' | 'max_tokens', text: string) {
         />
       </div>
     </div>
-    <div v-if="preview.error" class="sch-next-runs sch-field-error">{{ preview.error }}</div>
-    <div v-else class="sch-next-runs">
-      <ScheduleIcon name="clock" /><span>{{ t('schedules.next') }}</span>
+    <div class="sch-next-runs">
+      <ScheduleIcon name="clock" /><span
+        >{{ t('schedules.next') }}<UiErrorIndicator :message="preview.error" silent
+      /></span>
       <template v-if="preview.dates.length">
         <strong v-for="date in preview.dates" :key="date">{{ shortDate(date, s.timezone) }}</strong>
       </template>
-      <span v-else>{{ t('schedules.noFuture') }}</span>
+      <span v-else-if="!preview.error">{{ t('schedules.noFuture') }}</span>
     </div>
   </section>
 

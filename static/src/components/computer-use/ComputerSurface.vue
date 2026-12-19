@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useComputerStore } from '@/stores/computerUse';
-import { useUiStore } from '@/stores/ui';
+import UiNotice from '@/components/ui/UiNotice.vue';
 import UiIconButton from '@/components/ui/UiIconButton.vue';
 import UiIcon from '@/components/ui/UiIcon.vue';
 import ComputerPanel from './ComputerPanel.vue';
@@ -14,7 +14,6 @@ const props = defineProps<{
   asta?: boolean;
 }>();
 const store = useComputerStore();
-const ui = useUiStore();
 const pointer = ref<HTMLElement>();
 const { frame, source, stopped } = usePreview(pointer);
 const open = ref(false);
@@ -29,6 +28,7 @@ const x = ref(24),
   width = ref(330);
 const show = computed(() => store.canPreview && store.info.pip);
 const picture = computed(() => (source.value === store.info.current ? frame.value : ''));
+const showStopped = computed(() => stopped.value && source.value === store.info.current);
 const ratio = computed(() => {
   const b = store.target?.bounds;
   return b?.width && b.height ? b.width / b.height : 1.6;
@@ -90,12 +90,6 @@ watch(
   { immediate: true }
 );
 watch([show, ratio], fit);
-watch(
-  () => store.error,
-  (message) => {
-    if (message) ui.pushToast({ message, type: 'error' });
-  }
-);
 onMounted(() => window.addEventListener('resize', fit));
 onBeforeUnmount(() => {
   window.removeEventListener('resize', fit);
@@ -103,6 +97,8 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
+  <UiNotice :message="store.error" />
+  <UiNotice :message="store.summaryError" />
   <div v-if="asta && store.showPanel" class="cu-asta">
     <UiIconButton icon="computer-use" :label="$t('computer.title')" @click="open = !open" />
     <ComputerPanel v-if="open" />
@@ -111,12 +107,12 @@ onBeforeUnmount(() => {
     <aside
       v-if="show && store.target"
       class="cu-pip"
-      :class="{ 'cu-loading': !picture && !stopped }"
+      :class="{ 'cu-loading': !picture && !showStopped }"
       :style="{
         left: x + 'px',
         top: y + 'px',
         width: width + 'px',
-        aspectRatio: ratio,
+        height: width / ratio + 'px',
         '--cu-rim': rim + 'px',
         '--cu-title': titleHeight + 'px'
       }"
@@ -135,7 +131,7 @@ onBeforeUnmount(() => {
         @click="zoom"
       >
         <img v-if="picture" :src="picture" alt="" draggable="false" />
-        <span v-else-if="stopped" class="cu-stopped" role="status">{{
+        <span v-else-if="showStopped" class="cu-stopped" role="status">{{
           $t('computer.stopped')
         }}</span>
         <span :key="store.target.window_ref" ref="pointer" class="cu-pointer" aria-hidden="true">

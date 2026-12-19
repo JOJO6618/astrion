@@ -110,12 +110,21 @@
   flex-wrap: wrap;
   font-size: 12px;
 }
-.cu-error {
-  max-height: 76px;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  color: var(--state-danger);
-  font-size: 12px;
+.cu-settings .cu-feedback-title {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 20px;
+  > span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.cu-settings [data-cu-permission] .stg-row-desc {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cu-asta {
   position: absolute;
@@ -180,9 +189,12 @@
     pointer-events: none;
   }
   .cu-stopped {
+    position: absolute;
+    inset: 0;
     display: grid;
     place-items: center;
-    height: 100%;
+    overflow: hidden;
+    white-space: nowrap;
     background: var(--surface-soft);
     color: var(--text-secondary);
   }
@@ -240,7 +252,9 @@
     height: 28px;
     padding: 0 8px;
     border-radius: 7px;
-    flex: 0 1 auto;
+    // Both actions share one hit target in either locale, including narrow previews.
+    flex: 0 1 110px;
+    text-align: center;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

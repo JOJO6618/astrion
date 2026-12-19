@@ -273,7 +273,8 @@ pub(super) fn logout(data_dir: &Path, account: &AccountKey, mut index: Index) ->
         &index,
         None,
     )?;
-    let models_cache_cleared = clear_models(data_dir, id).is_ok();
+    let status_cleared = remove_if_present(&codex::sync_status_path(data_dir, id)).is_ok();
+    let models_cache_cleared = clear_models(data_dir, id).is_ok() && status_cleared;
     Ok(json!({
         "success": true,
         "account_id": id,

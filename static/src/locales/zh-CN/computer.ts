@@ -31,6 +31,7 @@ export default {
   grantPermission: '打开{permission}授权设置',
   dragApp: '将上方应用拖到「{permission}」列表，打开它旁边的开关。',
   permissionError: '暂时无法检查系统权限，请重试。',
+  lastPermission: '上次检查为{status}',
   pip: '显示操作悬浮窗',
   hide: '隐藏悬浮窗',
   create: '创建虚拟屏',

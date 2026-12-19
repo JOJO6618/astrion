@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { browserLocation } from '@/utils/browserLocation';
 import { t } from '@/locales';
@@ -759,7 +760,9 @@ onBeforeUnmount(() => {
             >
               <ScheduleIcon name="arrow-left" />
             </button>
-            <h1>{{ t('schedules.title') }}</h1>
+            <h1>
+              {{ t('schedules.title') }}<UiErrorIndicator :message="loadError" :retry="refresh" />
+            </h1>
           </div>
           <button
             ref="createButton"
@@ -804,7 +807,6 @@ onBeforeUnmount(() => {
             ><ScheduleIcon name="chevron-down" class="sch-tool-chevron" />
           </button>
         </div>
-        <p v-if="loadError" class="sch-list-error" role="alert">{{ loadError }}</p>
         <div class="sch-plan-list">
           <template v-if="!loading">
             <section v-for="group in groups" :key="group.id" class="sch-plan-group">
@@ -828,32 +830,42 @@ onBeforeUnmount(() => {
               >
                 <div class="sch-group-items-clip">
                   <div class="sch-group-items-inner">
-                    <button
-                      v-for="entry in group.items"
-                      :key="entry.key"
-                      type="button"
-                      class="sch-plan-row"
-                      :class="{ 'is-selected': entry.key === selectedKey }"
-                      :aria-pressed="entry.key === selectedKey"
-                      @click="select(entry.key)"
-                    >
-                      <span class="sch-plan-row-top">
-                        <span class="sch-plan-row-title">{{
-                          entry.definition.name || t('schedules.untitled')
+                    <div v-for="entry in group.items" :key="entry.key" class="sch-plan-item">
+                      <button
+                        type="button"
+                        class="sch-plan-row"
+                        :class="{ 'is-selected': entry.key === selectedKey }"
+                        :aria-pressed="entry.key === selectedKey"
+                        @click="select(entry.key)"
+                      >
+                        <span class="sch-plan-row-top">
+                          <span class="sch-plan-row-title">{{
+                            entry.definition.name || t('schedules.untitled')
+                          }}</span>
+                          <span
+                            v-if="rowStatus(entry.plan)"
+                            class="sch-row-status"
+                            :class="rowStatus(entry.plan)?.tone"
+                            >{{ rowStatus(entry.plan)?.text }}</span
+                          >
+                        </span>
+                        <span class="sch-plan-row-schedule">{{
+                          entry.definition.executor
+                            ? joinWide(t('schedules.astaPersonal'), cadence(entry.definition))
+                            : cadence(entry.definition)
                         }}</span>
-                        <span
-                          v-if="rowStatus(entry.plan)"
-                          class="sch-row-status"
-                          :class="rowStatus(entry.plan)?.tone"
-                          >{{ rowStatus(entry.plan)?.text }}</span
-                        >
-                      </span>
-                      <span class="sch-plan-row-schedule">{{
-                        entry.definition.executor
-                          ? joinWide(t('schedules.astaPersonal'), cadence(entry.definition))
-                          : cadence(entry.definition)
-                      }}</span>
-                    </button>
+                      </button>
+                      <UiErrorIndicator
+                        :message="
+                          entry.plan?.last_run?.state === 'failed'
+                            ? entry.plan.last_run.reason ||
+                              entry.plan.last_run.summary ||
+                              t('schedules.rowFailed')
+                            : ''
+                        "
+                        :label="entry.definition.name"
+                      />
+                    </div>
                     <div v-if="!group.items.length" class="sch-group-empty">
                       {{
                         search || workspaceFilter !== 'all'

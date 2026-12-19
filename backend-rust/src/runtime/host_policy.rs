@@ -72,6 +72,7 @@ pub(super) fn native_file_root(store: &Store, task_id: &str, raw: &str, write: b
         && !path_in_execution_root(store, task_id, path, scope.workspace_root())
     {
         settings.process_modes().ok_or("Invalid Host file authority")?;
+        check_sandbox_data(store, scope.execution_mode(), path)?;
         let attachment = super::file_attachments::for_native(store, scope.principal().workspace_id(), scope.conversation_id(), path)
             .map_err(|error| error.message)?;
         if attachment.is_some() { return Ok(attachment); }
@@ -102,12 +103,21 @@ fn project_memory_root(data: &Path, deploy: Option<&Path>, workspace: &Path, pat
 }
 
 #[cfg(test)]
+#[path = "../../../test/2026-12-18_沙箱数据保护/settings.rs"]
+mod data_protection_tests;
+
+#[cfg(test)]
 #[path = "../../../test/2026-11-27_项目记忆文件授权/native_memory.rs"]
 mod native_memory_tests;
 
 impl Runtime {
+    pub(crate) fn check_host_data_path(&self, mode: ExecutionMode, path: &Path) -> Result<(), String> {
+        let store = self.store().map_err(|e| e.message)?;
+        check_sandbox_data(&store, mode, path)
+    }
+
     pub(crate) fn read_child_project_memory(&self, id: &str, workspace: &Path, args: &Value) -> Option<Value> {
-        let raw = args["path"].as_str()?;
+        let raw = args["path"].as_str()?.trim();
         let path = Path::new(raw);
         let store = match self.store() {
             Ok(store) => store,
@@ -129,6 +139,13 @@ impl Runtime {
 
 /// An absolute path outside the execution root receives its own capability
 /// only when the current Host policy names it as an allowed root.
+pub(super) fn check_sandbox_data(store: &Store, mode: ExecutionMode, path: &Path) -> Result<(), String> {
+    if mode == ExecutionMode::Sandbox && let Some(guard) = store.process_resources.data_guard() {
+        guard.check(path).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
 pub(super) fn native_path_root(store: &Store, task_id: &str, raw: &str, write: bool) -> Result<Option<PathBuf>, String> {
     let Some(deploy) = store.process_resources.deployment() else { return Ok(None); };
     let Ok((scope, settings)) = task_scope(store, task_id) else { return Ok(None); };
@@ -136,11 +153,18 @@ pub(super) fn native_path_root(store: &Store, task_id: &str, raw: &str, write: b
         return Err("Invalid Host file authority".into());
     }
     let execution_root = scope.workspace_root();
-    let requested = Path::new(raw.strip_prefix("/workspace/").unwrap_or(raw));
+    let raw = raw.trim();
+    // Match the file reader when the real checkout is itself under /workspace.
+    let requested = if Path::new(raw).starts_with(execution_root) {
+        Path::new(raw)
+    } else {
+        Path::new(raw.strip_prefix("/workspace/").unwrap_or(raw))
+    };
     if requested.components().any(|component| matches!(component, Component::ParentDir)) {
         return Err("Path traversal is not permitted".into());
     }
     let path = execution_root.join(requested);
+    check_sandbox_data(store, scope.execution_mode(), &path)?;
     let policy = load_paths(deploy).map_err(|error| error.message)?;
     if forbidden_path(&path, &policy).map_err(|error| error.message)? {
         return Err("The path is protected by the Host sandbox".into());
@@ -166,6 +190,7 @@ pub(super) fn native_path_root(store: &Store, task_id: &str, raw: &str, write: b
         // relative components enforced by the opened capability.
         let alias = if path.starts_with(&root) { &root } else if path.starts_with(&resolved) { &resolved } else { continue; };
         let suffix = path.strip_prefix(alias).expect("matching authorized root");
+        check_sandbox_data(store, scope.execution_mode(), &resolved.join(suffix))?;
         if forbidden_path(&resolved.join(suffix), &policy).map_err(|error| error.message)? {
             continue;
         }
@@ -206,6 +231,9 @@ pub(super) fn scheduled_worktree_authorized(
 
     let inside = path_for_git(directory).starts_with(path_for_git(workspace));
     let Some(deploy) = store.process_resources.deployment() else { return Ok(inside); };
+    if !direct && store.process_resources.data_guard().is_some_and(|guard| guard.check(directory).is_err()) {
+        return Ok(false);
+    }
     let policy = load_paths(deploy)?;
     if forbidden_path(directory, &policy)? {
         return Ok(false);
@@ -224,6 +252,41 @@ pub(super) fn scheduled_worktree_authorized(
         }
     }
     Ok(false)
+}
+
+// Only mounted under the authenticated Host settings API, outside the
+// workspace-scoped path editor and the model's personalization tools.
+pub fn data_access_router(runtime: Runtime) -> Router {
+    Router::new().route("/api/sandbox/data-access", get(data_access).post(set_data_access))
+        .with_state(runtime)
+}
+
+async fn data_access(State(runtime): State<Runtime>) -> Reply {
+    blocking(move || data_access_state(&runtime, None)).await
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DataAccessUpdate { allowed: bool }
+
+async fn set_data_access(State(runtime): State<Runtime>, Json(body): Json<DataAccessUpdate>) -> Reply {
+    blocking(move || data_access_state(&runtime, Some(body.allowed))).await
+}
+
+fn data_access_state(runtime: &Runtime, update: Option<bool>) -> Result<Value, RuntimeError> {
+    use crate::process_runtime::data_guard::SETTING;
+    // Serialize with set_paths so concurrent edits cannot erase path grants.
+    let store = runtime.store()?;
+    let resources = &store.process_resources;
+    let deploy = resources.deployment().ok_or_else(|| RuntimeError::new(503, "Host sandbox not configured"))?;
+    let guard = resources.data_guard().ok_or_else(|| RuntimeError::new(503, "Host sandbox not configured"))?;
+    let path = deploy.join("host_sandbox_policy.json");
+    let mut policy = read_object(&path).map_err(RuntimeError::storage)?;
+    if let Some(value) = update && policy[SETTING].as_bool() != Some(value) {
+        policy[SETTING] = json!(value);
+        write_atomically(&path, &policy)?;
+    }
+    Ok(json!({"success": true, "saved": policy[SETTING] == true, "effective": guard.allowed}))
 }
 
 pub fn path_router(runtime: Runtime, deploy: PathBuf) -> Router {

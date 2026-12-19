@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { t } from '@/locales';
 
@@ -101,11 +102,16 @@ watch(
   () => props.accountId,
   () => {
     menuOpen.value = false;
+    if (retryTimer) clearTimeout(retryTimer);
+    history.value = [];
+    current.value = null;
+    error.value = '';
     void load(true);
   }
 );
 
 onBeforeUnmount(() => {
+  seq++;
   if (retryTimer) clearTimeout(retryTimer);
   document.removeEventListener('click', onDocumentClick);
 });
@@ -115,7 +121,8 @@ onBeforeUnmount(() => {
   <div ref="rootRef" class="codex-weekly">
     <div class="stg-section-divider">
       <span class="stg-section-divider__label">
-        {{ t('personalization.codexWeeklySection') }}
+        {{ t('personalization.codexWeeklySection')
+        }}<UiErrorIndicator :message="hasData ? error : ''" :retry="() => load(true)" />
       </span>
     </div>
 

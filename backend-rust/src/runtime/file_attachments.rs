@@ -272,6 +272,7 @@ pub(super) fn for_process(
         .filter(|grant| grant.verify(store, workspace, conversation))
         .filter_map(|grant| {
             let path = grant.current_path(store, &policy)?;
+            if store.process_resources.data_guard().is_some_and(|guard| guard.check(&path).is_err()) { return None; }
             // The WSL command runner only mounts local Windows drive paths.
             #[cfg(windows)]
             crate::process_runtime::windows_plan::wsl_path(path.to_str()?).ok()?;

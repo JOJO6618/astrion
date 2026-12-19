@@ -1,7 +1,14 @@
 <template>
   <div class="subscription-quota-card" role="dialog" :aria-label="title">
     <div class="subscription-quota-card__head">
-      <span class="subscription-quota-card__title">{{ title }}</span>
+      <span class="subscription-quota-card__title"
+        >{{ title
+        }}<UiErrorIndicator
+          v-if="windows.length"
+          :message="error"
+          :label="$t('common.lastKnown')"
+          silent
+      /></span>
       <span v-if="accountLabel" class="subscription-quota-card__account">
         {{ accountLabel }}
       </span>
@@ -50,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 /**
  * 输入栏 Token 圆环的订阅额度卡片（纯展示，不发起请求）。
  *

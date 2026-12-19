@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 /**
  * 设置页通用模态框骨架（对齐设计稿 .modal：不透明面板 + scrim 遮罩 + 头/体分离）。
  * 头部固定高，标题省略号；body 超限内部滚动（隐藏滚动条）。
  */
 defineProps<{
   title: string;
+  error?: string | null;
 }>();
 
 const emit = defineEmits<{ (e: 'close'): void }>();
@@ -21,7 +23,10 @@ const onOverlayMouseDown = (event: MouseEvent) => {
     <div class="settings-modal" role="dialog" aria-modal="true" :aria-label="title">
       <div class="settings-modal__head">
         <span class="settings-modal__icon"><slot name="icon" /></span>
-        <span class="settings-modal__title">{{ title }}</span>
+        <span class="settings-modal__title"
+          ><span>{{ title }}</span
+          ><UiErrorIndicator :message="error"
+        /></span>
         <button
           type="button"
           class="settings-modal__close"
@@ -90,7 +95,16 @@ const onOverlayMouseDown = (event: MouseEvent) => {
   display: none;
 }
 
+.settings-modal__title > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .settings-modal__title {
+  display: flex;
+  align-items: center;
+  height: 22px;
   flex: 1;
   min-width: 0;
   font-size: 15px;

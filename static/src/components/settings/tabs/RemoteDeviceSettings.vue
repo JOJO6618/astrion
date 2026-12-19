@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import UiNotice from '@/components/ui/UiNotice.vue';
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import UiDialog from '@/components/ui/UiDialog.vue';
 import UiDialogButton from '@/components/ui/UiDialogButton.vue';
@@ -110,9 +112,10 @@ onBeforeUnmount(() => {
     <div v-if="snapshot" class="stg-card">
       <div class="stg-action-row">
         <span class="stg-row-copy">
-          <span class="stg-row-title">{{
-            snapshot.device?.name || $t('settings.remote.unpaired')
-          }}</span>
+          <span class="stg-row-title"
+            >{{ snapshot.device?.name || $t('settings.remote.unpaired')
+            }}<UiErrorIndicator :message="pairing ? '' : error"
+          /></span>
           <span v-if="snapshot.device" class="stg-row-desc"
             >{{ $t(snapshot.online ? 'settings.remote.online' : 'settings.remote.offline') }}
             {{ snapshot.device.relay }}</span
@@ -188,7 +191,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </template>
-    <p v-if="error && !pairing" class="remote-error" role="alert">
+    <p v-if="error && !pairing && !snapshot" class="remote-error" role="alert">
       {{ error }}
       <button v-if="!snapshot" class="stg-secondary-button" @click="refresh">
         {{ $t('settings.remote.retry') }}
@@ -227,7 +230,7 @@ onBeforeUnmount(() => {
             autocomplete="one-time-code"
             required
         /></label>
-        <p v-if="error" class="ui-dialog-error" role="alert">{{ error }}</p>
+        <UiNotice :message="error" />
       </form>
       <template #actions>
         <UiDialogButton :disabled="busy" @click="closeForm">{{

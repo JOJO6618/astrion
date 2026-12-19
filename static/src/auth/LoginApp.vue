@@ -1,4 +1,5 @@
 <template>
+  <ToastStack />
   <main class="auth-page">
     <section class="auth-card" :aria-busy="!ready || submitting">
       <h1 class="auth-title">{{ t('auth.hostLoginTitle') }}</h1>
@@ -24,7 +25,7 @@
         </button>
       </form>
 
-      <div class="auth-error" role="alert">{{ error }}</div>
+      <UiNotice :message="error" />
       <button v-if="!ready && error" class="auth-secondary-button" @click="loadStatus">
         {{ t('common.retry') }}
       </button>
@@ -33,6 +34,8 @@
 </template>
 
 <script setup lang="ts">
+import ToastStack from '@/components/shell/ToastStack.vue';
+import UiNotice from '@/components/ui/UiNotice.vue';
 import { browserLocation } from '@/utils/browserLocation';
 import { computed, onMounted, ref } from 'vue';
 import { t } from '@/locales';

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
 import { t } from '@/locales';
@@ -65,7 +66,9 @@ async function setEnabled(value: boolean) {
 
 <template>
   <div v-if="supported" class="stg-section-divider">
-    <span class="stg-section-divider__label">{{ $t('settings.crosspetTitle') }}</span>
+    <span class="stg-section-divider__label"
+      >{{ $t('settings.crosspetTitle') }}<UiErrorIndicator :message="error"
+    /></span>
   </div>
   <div v-if="supported" class="stg-card">
     <label class="stg-toggle-row">
@@ -80,9 +83,6 @@ async function setEnabled(value: boolean) {
       />
       <UiSwitch decorative :checked="enabled" />
     </label>
-    <p v-if="error" class="crosspet-settings-error" role="alert">
-      {{ $t('settings.crosspetError') }} {{ error }}
-    </p>
   </div>
   <p v-else-if="error" class="crosspet-settings-error" role="alert">
     {{ $t('settings.crosspetError') }} {{ error }}

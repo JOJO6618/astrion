@@ -129,6 +129,10 @@ impl Runtime {
             return Ok(failure("invalid_plan_file", "请提交 .astrion/plan/ 下的 Markdown 计划文件。"));
         }
         let root = scope.workspace_root().to_owned();
+        let target = root.join(path.strip_prefix("/workspace/").unwrap_or(path));
+        if let Err(error) = self.check_host_data_path(scope.execution_mode(), &target) {
+            return Ok(failure("plan_file_error", &error));
+        }
         let read_path = path.to_owned();
         let bytes = tokio::task::spawn_blocking(move || {
             ReadFile::open(&root, &data).map_err(|error| error.to_string())?.read_bytes(&read_path)
