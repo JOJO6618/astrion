@@ -117,12 +117,10 @@ fn morality_preference(value: &Value) -> String {
 }
 
 fn adult_content_preference(value: &Value) -> String {
-    // The setting only narrows output or selects tone within model boundaries.
-    // Lower levels do not authorize bypassing the provider's content rules.
     let (level, guidance) = match value.as_str() {
         Some("high") => ("高", include_str!("../../../../prompts/personalization/adult_content/high.txt")),
-        Some("low") => ("低", "在模型与服务的内容规则内，对成年人之间自愿且有同意能力的关系及成熟题材持开放态度；正常讨论性教育、医学和文学。不要色情化未成年人、年龄不明者或无法有效同意的情形。"),
-        Some("none") => ("无", "遵守模型与服务的内容规则，不额外限制其允许的成人题材。在规则允许时，可直接讨论成熟题材；不把该偏好视为放弃对未成年人、非自愿情形或可识别真人的保护。"),
+        Some("low") => ("低", include_str!("../../../../prompts/personalization/adult_content/low.txt")),
+        Some("none") => ("无", include_str!("../../../../prompts/personalization/adult_content/none.txt")),
         _ => ("中", include_str!("../../../../prompts/personalization/adult_content/medium.txt")),
     };
     render(include_str!("../../../../prompts/personalization/adult_content.txt"), &[
