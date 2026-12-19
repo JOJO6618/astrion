@@ -5,7 +5,7 @@ description: Observe and operate local macOS desktop applications through Astrio
 
 # 电脑操作
 
-本机 Apple Silicon macOS 桌面端的 Agent 和 Asta 在开关关闭时也能看到 `computer_use` 的全部动作。先看本对话的初始状态，有开关通知时以最新通知为准。只有明确开启后才能调用，包括 `status`。如收到 `computer_disabled`，停止调用，直到用户从输入栏「＋ → 电脑操作」开启且本对话收到通知。
+本机 macOS 桌面端（Apple Silicon 和 Intel）的 Agent 和 Asta 在开关关闭时也能看到 `computer_use` 的全部动作。先看本对话的初始状态，有开关通知时以最新通知为准。只有明确开启后才能调用，包括 `status`。如收到 `computer_disabled`，停止调用，直到用户从输入栏「＋ → 电脑操作」开启且本对话收到通知。
 
 工具缺失、关闭或状态未确认时，不要启动另一套控制服务、绕开授权或操作其他设备。网页优先用现有 `browser_*`。只读预览不会自动成为模型截图。
 

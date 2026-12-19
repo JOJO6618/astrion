@@ -4,7 +4,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 if (process.platform === 'darwin' && process.isMainFrame) {
-  if (process.arch === 'arm64') contextBridge.exposeInMainWorld('astrionComputer', {
+  if (['arm64', 'x64'].includes(process.arch)) contextBridge.exposeInMainWorld('astrionComputer', {
     manage: (op, args) => ipcRenderer.invoke('computer:manage', op, args),
     listen(callback) {
       const listener = (_, packet) => callback(packet);

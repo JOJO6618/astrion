@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { computerUseSupported } from '../platform.js';
 import { Platform, fail } from './platform.js';
 import { Policy, identity } from './policy.js';
 import { Controller, errorResult } from './controller.js';
@@ -35,7 +36,7 @@ async function consent(target, signal, key) {
 }
 function get() {
   if (service) return service;
-  if (process.platform !== 'darwin' || process.arch !== 'arm64') fail('unsupported_platform');
+  if (!computerUseSupported()) fail('unsupported_platform');
   const dir = app.isPackaged
     ? path.join(process.resourcesPath, 'computer-use')
     : fileURLToPath(new URL('../../.cache/computer-use/', import.meta.url));
@@ -79,7 +80,7 @@ export async function handleComputer(op, payload) {
   }
 }
 export function registerComputer(fromContent, fromSettings) {
-  if (process.platform !== 'darwin' || process.arch !== 'arm64') return;
+  if (!computerUseSupported()) return;
   ipcMain.handle('computer:manage', async (event, op, args = {}) => {
     try {
       if (!fromContent(event)) fail('untrusted_view');

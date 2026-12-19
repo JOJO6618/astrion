@@ -41,7 +41,7 @@ pub(in crate::runtime) fn initial(
     created: &Value,
     meta: &mut Map<String, Value>,
 ) -> Option<String> {
-    if !cfg!(all(target_os = "macos", target_arch = "aarch64"))
+    if !super::PLATFORM_SUPPORTED
         || !supported(meta)
         || runtime
             .attachments_are_local_only(workspace, conversation)

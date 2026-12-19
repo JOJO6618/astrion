@@ -746,3 +746,7 @@ fn failure(code: &str, message: &str) -> Value {
 #[cfg(test)]
 #[path = "../../../test/2026-12-09_Asta/browser_bridge.rs"]
 mod asta_bridge_tests;
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-19_电脑操作Intel/platform.rs"]
+mod computer_use_platform;

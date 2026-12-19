@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { macTarget, verifyMacBinary } from './mac_target.mjs';
 
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const repo = path.resolve(desktop, '..');
@@ -129,25 +130,37 @@ export function prepareCuaSource(root = sourceRoot()) {
   }
 }
 
-export function buildCuaDriver(output) {
+export function buildCuaDriver(output, target = macTarget()) {
   const { tree, fingerprint } = prepareCuaSource();
-  const target = path.join(cache, 'cua-target');
+  const targetDir = path.join(cache, 'cua-target');
   execFileSync(
     'cargo',
-    ['+stable', 'build', '--release', '--locked', '-p', 'cua-driver', '--bin', 'cua-driver'],
+    [
+      '+stable',
+      'build',
+      '--release',
+      '--locked',
+      '-p',
+      'cua-driver',
+      '--bin',
+      'cua-driver',
+      '--target',
+      target.rustTarget
+    ],
     {
       cwd: path.join(tree, 'libs/cua-driver/rust'),
       stdio: 'inherit',
       env: {
         ...process.env,
-        CARGO_TARGET_DIR: target,
+        CARGO_TARGET_DIR: targetDir,
         CARGO_BUILD_JOBS: process.env.CARGO_BUILD_JOBS || '5'
       }
     }
   );
-  const binary = path.join(target, 'release/cua-driver');
-  execFileSync('lipo', [binary, '-verify_arch', 'arm64']);
+  const binary = path.join(targetDir, target.rustTarget, 'release/cua-driver');
+  verifyMacBinary(binary, target);
   const app = path.join(output, 'CuaDriver.app');
+  verifyMacBinary(path.join(app, 'Contents/MacOS/cua-cursor-theme'), target);
   const entry = path.join(app, 'Contents/MacOS/cua-driver');
   fs.copyFileSync(binary, entry);
   fs.chmodSync(entry, 0o755);
@@ -158,6 +171,6 @@ export function buildCuaDriver(output) {
   fs.rmSync(path.join(app, 'Contents/embedded.provisionprofile'), { force: true });
   execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', '--timestamp=none', app]);
   execFileSync('/usr/bin/codesign', ['--verify', '--strict', app]);
-  const info = { revision, source: upstream, patched: fingerprint, protocol: 1 };
+  const info = { revision, source: upstream, patched: fingerprint, protocol: 1, arch: target.arch };
   fs.writeFileSync(path.join(output, 'cua-build.json'), JSON.stringify(info, null, 2) + '\n');
 }

@@ -4,12 +4,12 @@
 
 ## 版本与装配
 
-[原生构建入口](../../../scripts/build_computer_use.mjs)负责核验 `cua-driver-rs-0.76.3-darwin-arm64.tar.gz` 与归档内的主程序。保留 Cua 应用资源、`cua-cursor-theme`、MIT 许可和第三方声明。[源码装配](../../../scripts/cua_driver.mjs)使用 [trycua/cua](https://github.com/trycua/cua/tree/c41cbc0c629bcf7eafea959a6ed4919b9717eecf) 的 `cua-driver-rs-v0.76.3` 标签，要求 HEAD 等于 `c41cbc0c629bcf7eafea959a6ed4919b9717eecf`。
+[原生构建入口](../../../scripts/build_computer_use.mjs)负责核验 `cua-driver-rs-0.76.3-darwin-arm64.tar.gz` 与归档内的主程序。两种架构保留相同的应用资源、双架构 `cua-cursor-theme`、MIT 许可和第三方声明。归档名中的 `arm64` 指原始主程序。两种架构都会替换该程序。[源码装配](../../../scripts/cua_driver.mjs)使用 [trycua/cua](https://github.com/trycua/cua/tree/c41cbc0c629bcf7eafea959a6ed4919b9717eecf) 的 `cua-driver-rs-v0.76.3` 标签，要求 HEAD 等于 `c41cbc0c629bcf7eafea959a6ed4919b9717eecf`。
 
 - `ASTRION_CUA_ARCHIVE` 指向可选本地发行包，`ASTRION_CUA_SOURCE` 指向包含 `libs/` 的干净源目录。源码允许列表覆盖 Rust 工作区、相关本地依赖、技能和编译期 JSON。文件按相对路径排序，以路径、NUL、文件 SHA-256 和换行累计计算 SHA-256。上游输入摘要为 `4fb50590a2cd34f65cf8e7612b5f7ad72398b89a01a988a8fde8a643f79c04fb`。
 - 构建时将 [driver.patch](driver.patch) 应用到独立副本的 `libs/cua-driver/rust/crates/`。[astrion_focus.rs](astrion_focus.rs) 和 [astrion_click.rs](astrion_click.rs) 放入 `cua-driver-core/src/`，[dedicated.rs](dedicated.rs) 放入 `platform-macos/src/key_focus_guard/`。只修改仓库里的这四份输入。不要叠加实验补丁或修改缓存来交付。
-- 源码和编译目标分开缓存。每次重新装配、计算补丁后摘要，再比对同名源码缓存。运行 `cargo +stable build --release --locked -p cua-driver --bin cua-driver`。本机使用 stable 1.98.1，上游工具链文件指定 1.97.1。指纹标识源码，不承诺不同工具链或重签名的程序逐字节相同。
-- 保留调用方的原生工具临时目录。实测 Swift 驱动在此工作树继承 Rust 的嵌套构建临时目录时发生过 `SIGTRAP`。新产物经架构检查、临时签名、严格验证后写入 `cua-build.json`，桌面包按自身签名链重新签名。暂存失败不切换已用驱动，替换时按逆序撤销已完成的移动。元数据与程序一起进入应用的 `Contents/Resources/computer-use/`。
+- 源码和编译目标分开缓存。每次重新装配、计算补丁后摘要，再比对同名源码缓存。运行 `cargo +stable build --release --locked -p cua-driver --bin cua-driver --target <目标>`。Apple Silicon 用 `aarch64-apple-darwin`，Intel 用 `x86_64-apple-darwin`。本机使用 stable 1.98.1，上游工具链文件指定 1.97.1。指纹标识源码，不承诺不同工具链或重签名的程序逐字节相同。
+- 保留调用方的原生工具临时目录。实测 Swift 驱动在此工作树继承 Rust 的嵌套构建临时目录时发生过 `SIGTRAP`。用 `lipo` 校验新主程序、主题助手、Swift 宿主和显示器程序。驱动临时签名并严格验签后将目标 `arch`（`arm64` 或 `x64`）和源码信息写入 `cua-build.json`，桌面包按自身签名链重新签名。暂存失败不切换已用驱动，替换时按逆序撤销已完成的移动。元数据与程序一起进入应用的 `Contents/Resources/computer-use/`。
 
 ## 请求和保护的生命周期
 
