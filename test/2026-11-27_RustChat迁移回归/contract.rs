@@ -105,8 +105,8 @@ async fn cancellation_preserves_completed_tool_and_pairs_only_unfinished_tools()
     let replay: Vec<_> = requests[1]["messages"].as_array().unwrap().iter()
         .filter(|message| message["role"] == "tool").collect();
     assert_eq!(replay.len(), 3);
-    assert_eq!(content(replay[0])["success"], true);
-    assert_eq!(content(replay[2])["status"], "cancelled");
+    assert!(replay[0]["content"].as_str().unwrap().starts_with("OK\n"));
+    assert!(replay[2]["content"].as_str().unwrap().contains("status: cancelled"));
     let memory: Value = serde_json::from_slice(
         &fs::read(data.0.join("chat/memory/memories.json")).unwrap()
     ).unwrap();
@@ -219,8 +219,8 @@ async fn chat_network_notice_reaches_the_next_model_request_in_the_same_turn() {
     assert_eq!(second[second.len()-2]["tool_call_id"], "search_first");
     assert!(second.last().unwrap()["content"].as_str().unwrap().contains("[Chat 联网设置更新] 联网已关闭"));
     let third = requests[2]["messages"].as_array().unwrap();
-    let denied: Value = serde_json::from_str(third.last().unwrap()["content"].as_str().unwrap()).unwrap();
-    assert_eq!(denied["code"], "chat_network_disabled");
+    let denied = third.last().unwrap()["content"].as_str().unwrap();
+    assert!(denied.starts_with("ERROR\n") && denied.contains("code: chat_network_disabled"));
     let saved = data.raw(CONVERSATION);
     assert!(saved["messages"].as_array().unwrap().iter()
         .any(|message| message["metadata"]["hidden"] == true && message["metadata"]["network_revision"] == 1));

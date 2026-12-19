@@ -1051,9 +1051,8 @@ async fn subscription_review_reuses_the_workflow_session_with_fast_disabled() {
         replay[tool + 1]["call_id"],
         "workflow-subscription-evidence"
     );
-    let output =
-        serde_json::from_str::<Value>(replay[tool + 1]["output"].as_str().unwrap()).unwrap();
-    assert_eq!(output["stdout"], "evidence.txt has 3 verified rows");
+    let output = replay[tool + 1]["output"].as_str().unwrap();
+    assert_eq!(output, "OK\nstdout: evidence.txt has 3 verified rows");
     server.abort();
 }
 

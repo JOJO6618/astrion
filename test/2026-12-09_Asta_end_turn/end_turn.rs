@@ -270,8 +270,8 @@ async fn exercise(responses: bool) {
     } else {
         (&requests[12]["messages"], "tool_call_id", "content")
     };
-    let result = |id: &str| -> Value {
-        let output = messages
+    let result = |id: &str| {
+        messages
             .as_array()
             .unwrap()
             .iter()
@@ -280,18 +280,13 @@ async fn exercise(responses: bool) {
                     .then(|| row[result_key].as_str())
                     .flatten()
             })
-            .unwrap_or_else(|| panic!("Missing tool result for {id}"));
-        serde_json::from_str(output).unwrap()
+            .unwrap_or_else(|| panic!("Missing tool result for {id}"))
     };
-    assert_eq!(
-        result("end-11-0"),
-        json!({"success":false,"error_code":"invalid_arguments","error":"type is required"})
-    );
-    assert_eq!(
-        result("end-11-1")["error_code"],
-        "asta_introduction_not_delivered"
-    );
-    assert_eq!(result("end-11-2")["success"], true);
+    assert!(result("end-11-0").starts_with("ERROR\n"));
+    assert!(result("end-11-0").contains("error_code: invalid_arguments"));
+    assert!(result("end-11-0").contains("error: type is required"));
+    assert!(result("end-11-1").contains("error_code: asta_introduction_not_delivered"));
+    assert_eq!(result("end-11-2").lines().next(), Some("OK"));
     drop(requests);
 
     let timeline = service.history(None, 30).unwrap();

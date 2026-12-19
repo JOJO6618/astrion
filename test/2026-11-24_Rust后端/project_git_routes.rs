@@ -892,25 +892,19 @@ async fn review_dispatch_persists_and_executes_with_real_runtime_and_fixed_git_t
         .await
         .unwrap()
         .unwrap();
-    let results: Vec<Value> = request["messages"]
+    let results: Vec<&str> = request["messages"]
         .as_array()
         .unwrap()
         .iter()
         .filter(|message| message["role"] == "tool")
-        .map(|message| serde_json::from_str(message["content"].as_str().unwrap()).unwrap())
+        .map(|message| message["content"].as_str().unwrap())
         .collect();
     assert_eq!(results.len(), 5);
-    assert_eq!(results[0]["files"][0]["path"], "source.txt");
-    assert!(
-        results[1]["lines"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|line| line["kind"] == "add" && line["text"] == "new revision")
-    );
-    assert_eq!(results[2]["lines"], json!(["old revision"]));
-    assert_eq!(results[3]["lines"], json!(["new revision"]));
-    assert_eq!(results[4]["success"], false);
+    assert!(results[0].contains("path=source.txt"));
+    assert!(results[1].lines().any(|line| line.ends_with(" +new revision")));
+    assert_eq!(results[2].lines().last(), Some("old revision"));
+    assert_eq!(results[3].lines().last(), Some("new revision"));
+    assert!(results[4].starts_with("ERROR\n"));
     timeout(REVIEW_TIMEOUT, async {
         loop {
             let rows = get(&router, &route, &[]).await;

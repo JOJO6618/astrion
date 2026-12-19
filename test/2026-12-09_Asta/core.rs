@@ -112,9 +112,9 @@ async fn asta_real_loop_sends_only_explicit_messages_and_keeps_human_input(){
     assert!(requests[0]["messages"][0]["content"].as_str().unwrap().contains("Test Asta"));
     let second = requests[1]["messages"].as_array().unwrap();
     let rename = second.iter().find(|row| row["tool_call_id"] == "rename-asta").unwrap();
-    let result: Value = serde_json::from_str(rename["content"].as_str().unwrap()).unwrap();
-    assert_eq!(result["success"], true);
-    assert_eq!(result["updated_value"], "Renamed Asta");
+    let result = rename["content"].as_str().unwrap();
+    assert!(result.starts_with("OK\n"));
+    assert!(result.lines().any(|line| line == "updated_value: Renamed Asta"));
     server.abort();
 }
 

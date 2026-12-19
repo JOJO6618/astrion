@@ -51,7 +51,7 @@ fn estimate(messages: &[Value]) -> u64 {
     }
     let mut tokens = 4_096_u64;
     // The first message is always the primary prompt, covered by the reserve.
-    for message in messages.iter().skip(1) {
+    for message in crate::model::tool_results::projected(messages).skip(1) {
         let mut estimate = 16;
         match &message["content"] {
             Value::String(text) => estimate += count_text(text),

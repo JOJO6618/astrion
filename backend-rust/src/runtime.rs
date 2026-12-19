@@ -330,6 +330,10 @@ impl ModelConfig {
         &self, messages: &[Value], tools: &[Value], budget: &mut model::RoundBudget,
         on_delta: impl FnMut(model::StreamDelta<'_>),
     ) -> Result<Completion, String> {
+        // Resolve media and durable tool evidence before this point. Both provider
+        // protocols and their request budgets must see the same compact text.
+        let projected = model::tool_results::for_request(messages);
+        let messages = projected.as_ref();
         let budget = self.context_window.map(|window| (budget, window));
         if let Some(request) = &self.subscription {
             let transport = request.selected.providers.codex_transport(&request.selected.account_id);

@@ -76,8 +76,7 @@
 
 协作消息继续使用 `auto_message_type=multi_agent_*`、`metadata.visibility="chat"`、`starts_work=false`，这些是消息协议，不能因删除对话类型而一起删掉。持久化消息与事件使用同一 message_id；显示恢复仍走单一快照／游标链路。
 
-- 主 formatter：`utils/tool_result_formatter/agent_context.py`，在 dispatch.py 注册。
-- 子通信 formatter：`modules/sub_agent/toolkit.py::_format_tool_result`。
+- 主、子、Asta 共用 `backend-rust/src/model/tool_results.rs`。历史与执行事件保存原始结果，发给模型时按调用 ID 找回目标工具，保留子任务状态、工作范围、错误和最终答复。
 - 前端主／备用路径共同委派 `toolRenderers.ts` → `subAgentResults.ts`。
 - meta 只放名称、参数、权限、目录等；最终正文、问答和失败内容放 content。
 - 新增工具还须同步 `core/tool_config.py` 类别、子工具系列／只读清单、动态加载注册及中英文文案。

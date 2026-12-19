@@ -21,7 +21,10 @@ impl RoundBudget {
 
     // Asta compaction sizes history chunks without a provider request.
     pub(crate) fn estimate(messages: &[Value], tools: &[Value]) -> u64 {
-        messages.iter().chain(tools).map(estimate_chars).sum::<u64>().div_ceil(4)
+        super::tool_results::projected(messages)
+            .map(|message| estimate_chars(&message))
+            .chain(tools.iter().map(estimate_chars))
+            .sum::<u64>().div_ceil(4)
     }
 
     pub(crate) fn observe_usage(&mut self, usage: Option<&Value>) {

@@ -13,6 +13,7 @@ use crate::responses::{
 
 mod budget;
 pub(crate) mod retry;
+pub(crate) mod tool_results;
 pub mod codex;
 
 pub use crate::chat::RequestOptions;

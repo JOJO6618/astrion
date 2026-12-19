@@ -15,6 +15,8 @@ from knowledge_media_http import (
     Browser, LocalServices, ROOT, call, fixture_environment, model_catalog_host, wait_for_task,
 )
 
+from web_tools_http import loaded_definitions
+
 STATUS = 'get_sub_agent_status'
 WORKTREE = 'enter_worktree'
 READ = 'read_file'
@@ -35,30 +37,29 @@ class Provider(LocalServices):
     def calls(self, body):
         self.server.captures.append(body)
         user = next(row['content'] for row in reversed(body['messages']) if row['role'] == 'user')
-        receipts = [json.loads(row['content']) for row in body['messages'] if row['role'] == 'tool']
+        receipts = [row['content'] for row in body['messages'] if row['role'] == 'tool']
         if user == 'Fixture three' and not receipts:
             return [call('load_tools', 'local-load', {
                 'tool_names': [STATUS], 'intent': '加载测试工具',
             })]
         if user == 'Fixture three':
             receipt, = receipts
-            assert receipt['success'] is True, receipt
-            assert receipt['loaded_now'] == [STATUS], receipt
-            for tool in receipt['tools']:
+            for tool in loaded_definitions(receipt, STATUS):
                 assert 'intent' not in tool['function']['parameters']['properties']
                 assert 'intent' not in tool['function']['parameters'].get('required', [])
         if user == 'After first compression' and not receipts:
             return [call(STATUS, 'native-status', {'intent':'inspect agents'}),
                     call('load_tools', 'second-load', {'tool_names':[WORKTREE], 'intent':'inspect worktree definition'})]
         if user == 'After first compression':
-            assert receipts[-2]['success'] and receipts[-1]['loaded_now'] == [WORKTREE], receipts
+            assert receipts[-2].startswith('OK\n'), receipts
+            loaded_definitions(receipts[-1], WORKTREE)
         if user == 'After second compression':
             assert STATUS in schemas(body) and 'call_loaded_tool' not in schemas(body)
             if not receipts:
                 return [call('call_loaded_tool', 'promoted-fallback', {
                     'tool_name': STATUS, 'arguments': {}, 'intent': 'inspect agents',
                 })]
-            assert receipts[-1]['success'] and 'results' in receipts[-1], receipts
+            assert receipts[-1].startswith('OK\n') and 'results' in receipts[-1], receipts
         return 'Model fixture completed'
 
 

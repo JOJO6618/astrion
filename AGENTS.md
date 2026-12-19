@@ -162,7 +162,13 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - 硬约束速查（细则见 DESIGN.md §3）：禁光晕；禁原生外观控件；禁圆角套娃；图标热区统一并按视觉重心对齐；颜色只走三主题语义 token；带文字容器固定高度；最大尺寸 + 内层滚动；实体面板不透明；主题变体与基础定义同文件、禁 `!important`；大面积色块禁纯黑／近黑。
 - 配色基建：token 在 `styles/base/_tokens.scss`，切换见 `utils/theme.ts`（**唯一 DOM 应用入口**）；`.stylelintrc.cjs` 防回退，`build` 含 stylelint；`show_ui`／`show_html` 内容配色遵循各自提示词。
 
-## 5.6) 工具结果显示规范（强制）
+## 5.6) 工具结果降噪与显示规范（强制）
+
+**发给模型的工具结果必须遵循「去掉无关噪声、保留有助理解的排版」。** 以信息完整、清晰、便于后续操作为准。只去掉重复内容和无关的内部字段。不得为了节省上下文而删减有效信息、压平层级、去掉 JSON 的缩进和空格，或改写源码与命令输出中的空白。验收时核对模型实际收到的内容，不能只看字符数或 Token 降幅。
+
+主、子智能体和 Chat 共用 `backend-rust/src/model/tool_results.rs`。按真实工具处理模型请求副本，保留正文、错误和后续操作标识。持久化、展示与审批证据保留原始数据。工具定义等本身就需要 JSON 的内容按原结构输出，见 §13。
+
+### 前端显示
 
 适用所有 `tool-result-meta`／`tool-result-content` 渲染结果；视觉层面同时遵循 DESIGN.md。
 
@@ -277,7 +283,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **通知与单写者**：中间输出留子记录，每轮只把最终回复作为 user 消息通知主；子子通信同时报告主。生产端只入队；主运行中在完整工具批次后按序消费，主空闲时 poll 预占门闸并经 RuntimeService 移交 token。**有消息立即消费，不等 running 全部退出**（避免 ask_master 互锁）。目标暂停策略不被自动通知解除。
 - **显示契约**：`auto_message_type=multi_agent_*`、`visibility=chat`、`starts_work=false` 是协作消息协议；持久化与事件共用 message_id，恢复只走显示快照；传输字段 `has_running_multi_agent` 不是对话类型。
 - **MCP 与权限**：每子实例独立 MCPClientManager，复用全局服务注册表，按子智能体名单独立注入和调用。默认 Playwright profile 加稳定 actor_id；MCP 不套内置目录写权限沙箱；四档权限见 §18。
-- **显示与工具同步**：主 formatter 在 `agent_context.py`、子 formatter 在 `toolkit.py`；前端 `toolRenderers.ts` 委派 `subAgentResults.ts`；meta 只参数、content 只结果；新增工具同步 tool_config 类别、工具系列/只读清单与动态加载注册；快捷面板与详情时间线文案统一在 `components/chat/quickdock/subAgentToolText.ts`（「动作＋关键参数」，新增子工具补一条）。⋯ 菜单「停止」仅 running 可点 → `POST /api/sub_agents/<task_id>/stop`，软停止后 idle、保留实例/名额/上下文，与「强制关闭」（terminate）区分，结果以「被用户取消」通知主。
+- **显示与工具同步**：主、子工具结果遵循 §5.6；前端 `toolRenderers.ts` 委派 `subAgentResults.ts`；meta 只参数、content 只结果；新增工具同步 tool_config 类别、工具系列/只读清单与动态加载注册；快捷面板与详情时间线文案统一在 `components/chat/quickdock/subAgentToolText.ts`（「动作＋关键参数」，新增子工具补一条）。⋯ 菜单「停止」仅 running 可点 → `POST /api/sub_agents/<task_id>/stop`，软停止后 idle、保留实例/名额/上下文，与「强制关闭」（terminate）区分，结果以「被用户取消」通知主。
 - 回归：`test/2026-10-22_子智能体统一/`；真实模型、UI 与各原生平台另需实机验收。
 
 ## 12) 对话级主任务门闸与单写者不变量
@@ -327,6 +333,8 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 创建主对话时，将用户选定的内置工具名写入 `metadata.tool_loading.deferred_set`。模型循环使用该会话快照。未启用加载的会话继续按原生工具列表工作。
 
 提交实际发生的深压缩、手动压缩或浅压缩时，把 `loaded` 并入 `promoted`，再清空 `loaded`。之后每轮按原生定义声明可用的已提升工具，冻结目录只列仍需按需加载的工具。后续压缩继续累积。摘要用真实工具名记录操作、结果和待办，区分加载成功和执行成功。
+
+**`load_tools` 返回的工具定义必须完整保留。** 加载说明后用一个 JSON 代码块展示加载器返回的整个 `tools` 数组，即使只有一个工具也保留数组。保留 `type`、`function`、字段顺序、描述和全部参数约束，使用两空格缩进、换行和冒号后的空格。禁止摘取内层对象、改写成摘要或压成单行。首次发送与历史回放遵循同一规则。
 
 完整契约、旧会话与注册规则见 `docs/agents_details/tool_loading.md`。
 

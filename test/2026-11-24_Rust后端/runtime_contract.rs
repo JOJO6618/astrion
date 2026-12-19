@@ -270,9 +270,10 @@ async fn imported_python_document_keeps_metadata_and_updates_sql_summary() {
             let message = &body["messages"][5 + index];
             assert_eq!(message["role"], "tool");
             assert_eq!(message["tool_call_id"], format!("call_{index}"));
-            let result: Value = serde_json::from_str(message["content"].as_str().unwrap()).unwrap();
-            assert_eq!(result["success"], true);
-            assert_eq!(result["content"], expected);
+            let result = message["content"].as_str().unwrap();
+            assert!(result.starts_with("OK\n"), "{result}");
+            assert!(result.contains(&format!("{expected}.txt")));
+            assert_eq!(result.lines().last(), Some(expected));
         }
         stream_head(&mut socket);
         delta(&mut socket, json!({"content":"finished"}), Some("stop"));
@@ -426,7 +427,7 @@ async fn next_model_failure_preserves_the_durable_complete_tool_batch() {
 }
 
 #[tokio::test]
-async fn unknown_tool_in_a_batch_prevents_all_results_from_reaching_disk() {
+async fn mixed_tool_batch_preserves_raw_evidence_and_sends_paired_text() {
     let dir = DataDir::new();
     let runtime = dir.runtime();
     let (model, server) = model();
@@ -441,18 +442,33 @@ async fn unknown_tool_in_a_batch_prevents_all_results_from_reaching_disk() {
             Some("tool_calls"),
         );
         done(&mut socket);
+        drop(socket);
+        let (mut socket, body) = request(&server);
+        let results = body["messages"].as_array().unwrap().iter()
+            .filter(|row| row["role"] == "tool").collect::<Vec<_>>();
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0]["tool_call_id"], "call_0");
+        assert_eq!(results[1]["tool_call_id"], "call_1");
+        let read = results[0]["content"].as_str().unwrap();
+        assert!(read.starts_with("OK\n") && read.ends_with("\nfirst"), "{read}");
+        let error = results[1]["content"].as_str().unwrap();
+        assert!(error.starts_with("ERROR\n") && error.contains("Unknown tool: unknown_tool"), "{error}");
+        stream_head(&mut socket);
+        delta(&mut socket, json!({"content":"continued"}), Some("stop"));
+        done(&mut socket);
     });
     let (id, task) = accept(&runtime, json!({"message":"start"}), model);
-    let failed = terminal(&runtime, &task).await;
+    let finished = terminal(&runtime, &task).await;
     mock.join().unwrap();
-    assert_eq!(failed["status"], "failed");
-    assert_eq!(failed["error"], "Unknown tool: unknown_tool");
-    assert_eq!(roles(&dir.disk(&id)["messages"]), ["user"]);
-    let events = failed["events"].as_array().unwrap();
-    assert_eq!(
-        events.iter().map(|event| event["type"].as_str().unwrap()).collect::<Vec<_>>(),
-        ["api_request_start", "tool_preparing", "tool_preparing", "error"]
-    );
+    assert_eq!(finished["status"], "succeeded");
+    let messages = &dir.disk(&id)["messages"];
+    assert_eq!(roles(messages), ["user", "assistant", "tool", "tool", "assistant"]);
+    let read: Value = serde_json::from_str(messages[2]["content"].as_str().unwrap()).unwrap();
+    let error: Value = serde_json::from_str(messages[3]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(read["content"], "first");
+    assert_eq!(error["success"], false);
+    assert_eq!(error["error_code"], "invalid_arguments");
+    assert_eq!(messages[4]["content"], "continued");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

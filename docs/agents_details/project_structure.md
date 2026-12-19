@@ -12,6 +12,7 @@
   - `backend-rust/src/main.rs` 按启动参数装配 Host Web 或 headless。Electron 默认运行包内 `astrion-headless --web`，CLI 默认探测并复用本机 Rust Gateway。
   - `start.sh` / `start.bat` 从源码启动 Rust Host Web。CLI 与 Electron 也使用 `astrion-headless`。
 - **后端核心目录**：`backend-rust/src/` 实现运行时、Web 与 Gateway、任务、会话和工具。`config/`、`prompts/`、`workflows/` 与 `agentskills/` 提供可分发的产品资源。
+- **模型工具结果**由 `backend-rust/src/model/tool_results.rs` 和同名目录处理。`runtime.rs` 中 `ModelConfig::complete_with_updates` 在媒体还原后、协议分流前转换模型请求副本。工具执行、存储和展示仍用原始结果。新增工具须核对回放和高密度输出，回归见 `test/2026-12-20_工具结果精简/`。
 - **旧 Python 后端目录历史**（以下路径对应迁移前的源码，可查 `fb0a27032`）
   - `server/`: Flask 业务主线（chat/task/status/context 已拆分为子包：`server/chat/`、`server/status/`、`server/tasks/`、`server/context/`（用户资源/身份/个性化，原 `server/context.py` 已拆包并保留兼容 re-export）；**REST 任务轮询为唯一实时通道**——Socket.IO 已于 2026-09-11 整体移除，详见 §12.5）
   - `server/context/`（2026-10-12）：`workspace.py` 解析可信身份／工作区路径；`data.py` 与 `data_decorators.py` 提供不装配执行资源的存储访问；`resources.py` 仅创建／复用运行实例；`background.py` 聚合后台状态并合并异步激活；`modes.py`、`status_view.py`、`sub_agent_views.py` 提供对应读视图。原兼容 re-export 保留。

@@ -38,9 +38,9 @@ async fn dream_worker_submits_once_and_resumes_without_another_model_call() {
     let captured = bodies.lock().unwrap();
     let last = captured[1]["messages"].as_array().unwrap().last().unwrap();
     assert_eq!(last["role"],"tool");
-    let result: Value = serde_json::from_str(last["content"].as_str().unwrap()).unwrap();
-    assert_eq!(result["success"],true,"{result}");
-    assert!(result.to_string().contains("actual source"),"{result}");
+    let result = last["content"].as_str().unwrap();
+    assert!(result.starts_with("OK\n"), "{result}");
+    assert!(result.contains("actual source"), "{result}");
     drop(captured);
     assert_eq!(runner.run("ignored replacement", "ignored replacement").await.unwrap(),report);
     assert_eq!(calls.load(Ordering::SeqCst),2);

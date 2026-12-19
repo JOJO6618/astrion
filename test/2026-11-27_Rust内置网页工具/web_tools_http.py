@@ -31,6 +31,18 @@ def call(name, identifier, args):
     return {'index':0,'id':identifier,'type':'function','function':{'name':name,'arguments':json.dumps(args)}}
 
 
+def loaded_definitions(text, name):
+    header, separator, block = text.partition('\n\n```json\n')
+    assert header.startswith('OK\n') and f'loaded_now: {name}' in header.splitlines(), header
+    assert 'call_loaded_tool' in header and separator and block.endswith('\n```'), text
+    raw = block[:-4]
+    tools = json.loads(raw)
+    assert raw == json.dumps(tools, ensure_ascii=False, indent=2), raw
+    assert [item['function']['name'] for item in tools] == [name], tools
+    assert all(item['type'] == 'function' for item in tools)
+    return tools
+
+
 class LocalServices(BaseHTTPRequestHandler):
     def write(self, status, mime, body):
         self.send_response(status)
@@ -82,7 +94,7 @@ class LocalServices(BaseHTTPRequestHandler):
         tools = {tool['function']['name']:tool['function'] for tool in body['tools']}
         messages = body['messages']
         user = [message['content'] for message in messages if message['role'] == 'user'][-1]
-        results = {msg['tool_call_id']:json.loads(msg['content']) for msg in messages if msg['role'] == 'tool'}
+        results = {msg['tool_call_id']:msg['content'] for msg in messages if msg['role'] == 'tool'}
         search_params = {'query':'transaction fixture','country':'china',
                          'start_date':'2026-11-01','end_date':'2026-11-26'}
         if user == CHAT:
@@ -90,8 +102,8 @@ class LocalServices(BaseHTTPRequestHandler):
             if 'chat-search' not in results:
                 return [call('web_search','chat-search',search_params),
                         call('extract_webpage','chat-extract',{'url':self.server.origin+'/article'})]
-            self.check_web(results['chat-search'], results['chat-extract'])
-            return 'Chat received both web results 【cite:' + results['chat-search']['citations'][0]['id'] + ', src_0000000000】'
+            citation = self.check_web(results['chat-search'], results['chat-extract'])
+            return 'Chat received both web results 【cite:' + citation + ', src_0000000000】'
 
         assert user == AGENT, user
         assert {'load_tools','call_loaded_tool'} <= tools.keys() and STATUS not in tools
@@ -103,15 +115,14 @@ class LocalServices(BaseHTTPRequestHandler):
         assert snapshot == self.server.schema, 'Deferred schemas changed after a load'
         if 'blocked' not in results:
             return [call(STATUS,'blocked',{})]
-        assert results['blocked']['tool_not_loaded'] is True
+        assert 'tool_not_loaded: true' in results['blocked'].splitlines()
         if 'invalid-load' not in results:
             return [call('load_tools','invalid-load',{'tool_names':[STATUS,7]})]
-        assert results['invalid-load']['success'] is False, results
+        assert results['invalid-load'].startswith('ERROR\n'), results
         if 'load' not in results:
             return [call('load_tools','load',{'tool_names':[STATUS]})]
-        loaded = results['load']
-        assert loaded['success'] and loaded['loaded_now'] == [STATUS], loaded
-        definition, = loaded['tools']
+        definition, = loaded_definitions(results['load'], STATUS)
+        self.server.loaded_definition = definition
         assert definition['function']['name'] == STATUS
         assert definition['function']['parameters']['properties'], definition
         assert 'intent' not in definition['function']['parameters']['properties']
@@ -120,21 +131,24 @@ class LocalServices(BaseHTTPRequestHandler):
                     call(STATUS,'wrong-direct',{}),
                     call('call_loaded_tool','search',{'tool_name':'web_search','arguments':search_params,'intent':'search fixture'}),
                     call('extract_webpage','extract',{'url':self.server.origin+'/article'})]
-        assert results['loaded-status']['success'], results
-        assert results['wrong-direct']['success'] is False and 'call_loaded_tool' in results['wrong-direct']['error']
-        self.check_web(results['search'], results['extract'])
+        assert results['loaded-status'].startswith('OK\n'), results
+        assert results['wrong-direct'].startswith('ERROR\n') and 'call_loaded_tool' in results['wrong-direct']
+        citation = self.check_web(results['search'], results['extract'])
         if 'load-again' not in results:
             return [call('load_tools','load-again',{'tool_names':[STATUS]})]
-        assert results['load-again']['success'] is False
-        return 'Agent received loaded tool, search and extraction results 【cite:' + results['search']['citations'][0]['id'] + ', src_0000000000】'
+        assert results['load-again'].startswith('ERROR\n')
+        return 'Agent received loaded tool, search and extraction results 【cite:' + citation + ', src_0000000000】'
 
     def check_web(self, search, page):
-        assert search['success'] and search['results'][0]['content'] == SEARCH, search
-        assert search['filters']['provider'] == 'searxng', search
-        assert {'country','start_date'} <= set(search['filters']['provider_dropped']), search
-        assert page['success'] and page['method'] == 'direct' and page['content'] == ARTICLE, page
-        expected = hashlib.sha1((self.server.origin+'/article').encode()).hexdigest()[:10]
-        assert page['citations'][0]['id'] == search['citations'][0]['id'] == 'src_' + expected, (page, search)
+        assert search.startswith('OK\n') and search.count(SEARCH) == 1, search
+        filters = next(line for line in search.splitlines() if line.startswith('filters:'))
+        assert 'provider=searxng' in filters and 'provider_dropped=' in filters, filters
+        assert '"country"' in search and '"start_date"' in search, search
+        assert page.startswith('OK\n') and 'method: direct' in page.splitlines(), page
+        assert page.endswith(ARTICLE) and page.count(ARTICLE) == 1, page
+        citation = 'src_' + hashlib.sha1((self.server.origin+'/article').encode()).hexdigest()[:10]
+        assert f'citation_id: {citation}' in page.splitlines() and f'[{citation}]' in search, (page, search)
+        return citation
 
     def log_message(self, *_):
         pass
@@ -196,6 +210,8 @@ def run():
                 assert starts['tool_start']['arguments'] == {'intent':'inspect agents'}
                 database = data/'conversations/default/conversations.sqlite3'
                 saved = stored_document(database,cid)
+                stored = next(row for row in saved['messages'] if row.get('tool_call_id') == 'load')
+                assert json.loads(stored['content'])['tools'] == [service.loaded_definition]
                 state = saved['metadata']['tool_loading']
                 assert state['loaded'] == [STATUS] and state['pending'] == []
                 assert 'load_tools' in state['initial_exposed']
