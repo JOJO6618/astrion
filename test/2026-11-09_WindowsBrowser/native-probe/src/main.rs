@@ -1,6 +1,6 @@
 //! Standalone native experiments, with synthetic identity and isolated profiles.
 mod fixture;
-#[path = "../../../../desktop/src-tauri/src/quick/capture/wgc.rs"]
+#[path = "../../../../desktop-electron/native/windows-helper/src/wgc.rs"]
 mod wgc;
 use serde_json::{json, Value};
 use std::{cell::RefCell, path::PathBuf, sync::{Arc, Mutex}, time::Duration};

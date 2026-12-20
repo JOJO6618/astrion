@@ -187,7 +187,7 @@ export async function startQuickEntry({ debug = false, port, dataRoot, dataDir, 
   });
   await quickWindow.loadURL(assets.url);
   const trayImage = process.platform === 'win32'
-    ? nativeImage.createFromPath(app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.resolve(here, '../../../desktop/src-tauri/icons/icon.ico'))
+    ? nativeImage.createFromPath(app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.resolve(here, '../../assets/icon.ico'))
     : nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
   tray = new Tray(trayImage);
   if (process.platform === 'darwin') tray.setTitle('⬡');

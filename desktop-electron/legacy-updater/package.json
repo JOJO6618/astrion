@@ -1,0 +1,13 @@
+{
+  "name": "astrion-legacy-updater",
+  "private": true,
+  "version": "0.9.3",
+  "description": "Astrion Windows 更新兼容补签工具",
+  "type": "module",
+  "scripts": {
+    "sign:updater": "tauri signer sign"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.11.5"
+  }
+}

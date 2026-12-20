@@ -89,7 +89,7 @@ Host Web 和桌面版使用同一套 Rust 后端，每个数据目录只运行�
 bun cli/src/main.tsx   # 或 npm --prefix cli run dev；当前目录即工作区
 ```
 
-CLI 通过本机 Gateway Bearer 连接服务，探测到无服务时默认启动 Rust headless 后端。源码安装先执行 `cargo build --locked --release --manifest-path backend-rust/Cargo.toml` 和 `node desktop/scripts/prepare_rust_backend.mjs`。命令入口为 `cli/bin/astrion`，加入 PATH 后可直接使用 `astrion` 命令。显式配对已有实例时设置 `ASTRION_API_BASE` 与 `ASTRION_HOST_TOKEN_FILE`。
+CLI 通过本机 Gateway Bearer 连接服务，探测到无服务时默认启动 Rust headless 后端。源码安装先执行 `cargo build --locked --release --manifest-path backend-rust/Cargo.toml` 和 `node desktop-electron/scripts/prepare_rust_backend.mjs`。命令入口为 `cli/bin/astrion`，加入 PATH 后可直接使用 `astrion` 命令。显式配对已有实例时设置 `ASTRION_API_BASE` 与 `ASTRION_HOST_TOKEN_FILE`。
 
 ### Host 网页密码（可选）
 
@@ -243,7 +243,6 @@ node -e "const c=require('node:crypto'); const p=require('node:fs').readFileSync
 ├── prompts/                 # 系统提示词
 ├── static/src/              # Vue 3 + TypeScript Web 前端
 ├── cli/                     # opentui + React 19 终端 CLI（bun，命令名 astrion）
-├── desktop/                 # Rust 打包装配、旧桌面壳记录与共用原生模块
 ├── desktop-electron/        # macOS / Windows Electron 桌面端
 ├── scripts/                 # 安装、构建与维护脚本
 └── docs/                    # 设计文档

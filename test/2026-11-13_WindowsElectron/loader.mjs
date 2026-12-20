@@ -90,15 +90,16 @@ function resolveFile(specifier, parentIdentifier) {
 
 /**
  * 加载 production 模块（相对 desktop-electron/src 的路径）。
- * @param {string} entry 例如 'platform.js'、'windows/backend-guardian.js'
- * @param {{ mocks?: Record<string, string> }} [options] 追加/覆盖 import 说明符桩
+ * @param {string} entry 例如 'platform.js'、'windows/rust-guardian.js'
+ * @param {{ mocks?: Record<string, unknown>, platform?: string }} [options] 模拟依赖与平台
  * @returns {Promise<Record<string, unknown>>} 模块命名空间
  */
-export async function load(entry, { mocks = {} } = {}) {
+export async function load(entry, { mocks = {}, platform } = {}) {
   if (typeof vm.SourceTextModule !== 'function') {
     throw new Error('需要 --experimental-vm-modules（node --experimental-vm-modules --test …）');
   }
   const context = createContext();
+  if (platform) context.process = Object.create(process, { platform: { value: platform } });
   const stubs = { ...defaultStubs, ...mocks };
   const cache = new Map();
 

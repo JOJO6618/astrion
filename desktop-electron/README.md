@@ -34,7 +34,7 @@ npm run build:rust:app
 bash scripts/release_mac.sh [版本]
 ```
 
-- `build` 生成 `dist/Astrion-<ver>-arm64.dmg`、`Astrion-<ver>-arm64-mac.zip` 和 `latest-mac.yml`。`build:dir` 生成目录包。两者通过 `desktop/scripts/prepare_rust_backend.mjs` 准备 Rust 和 Web 资源。
+- `build` 生成 `dist/Astrion-<ver>-arm64.dmg`、`Astrion-<ver>-arm64-mac.zip` 和 `latest-mac.yml`。`build:dir` 生成目录包。两者通过 `desktop-electron/scripts/prepare_rust_backend.mjs` 准备 Rust 和 Web 资源。
 - `build:rust:app` 用于本地验收，使用 ad-hoc 签名，输出 `dist-rust/mac-arm64/Astrion.app`。macOS 正式更新依赖匹配的 Apple 签名身份和更新清单。
 - Windows 在原生 x64 环境从仓库根运行 `node desktop-electron/scripts/build_windows.mjs`。仅生成目录包时加 `--dir`。构建、安装、跨壳升级与验收见 [Windows Electron](../docs/windows_electron.md)。
 - 共用启动门槛、构建编号与更新服务见[桌面更新策略](../docs/desktop_update_policy.md)。正式更新包与清单托管在 `https://astrion.cyjai.com/downloads/`。
@@ -45,4 +45,4 @@ bash scripts/release_mac.sh [版本]
 
 ## 迁移记录
 
-macOS 于 2026-09-28 从 Tauri/WKWebView 切换到 Electron。Windows 的 Tauri/WebView2 迁移于 2026-11-14 合入，首个 Electron 正式包为 0.10.0。`desktop/` 继续提供 Rust 打包资源准备、图标及原生模块。历史安装包与验证报告沿用当时的版本号。
+macOS 于 2026-09-28 从 Tauri/WKWebView 切换到 Electron。Windows 的 Tauri/WebView2 迁移于 2026-11-14 合入，首个 Electron 正式包为 0.10.0。原生模块、图标、迁移扩展和打包脚本均由本目录维护。旧 Windows 客户端的升级补签由 [legacy-updater](legacy-updater/README.md) 独立提供。历史安装包与验证报告沿用当时的版本号。

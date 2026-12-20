@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stageRustBackend } from '../../desktop/scripts/prepare_rust_backend.mjs';
+import { stageRustBackend } from './prepare_rust_backend.mjs';
 import { signLocalMacApp } from './local_mac_sign.mjs';
 
 if (process.platform !== 'darwin') {

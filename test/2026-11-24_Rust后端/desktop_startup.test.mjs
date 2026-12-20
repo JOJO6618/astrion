@@ -5,7 +5,7 @@ import { registerHooks } from 'node:module';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { stageRustBackend, stageRustResources } from '../../desktop/scripts/prepare_rust_backend.mjs';
+import { stageRustBackend, stageRustResources } from '../../desktop-electron/scripts/prepare_rust_backend.mjs';
 import { isRustBackendReady, resolveDesktopBackend, rustDesktopLaunch } from '../../desktop-electron/src/rust-backend.js';
 import { GatewayClient } from '../../cli/src/gateway.ts';
 import { pythonFixture } from './cli_in_place_fixture.mjs';

@@ -20,15 +20,12 @@ foreach ($qaScript in $qaScripts) {
 $qaInstaller = Join-Path $qaBuild 'Astrion-0.10.0-windows-x64-setup.exe'
 if (-not [IO.File]::Exists($qaInstaller)) { throw 'Compiled installer missing.' }
 $qaKey = Join-Path $env:USERPROFILE '.astrion-desktop-keys\updater.key'
-$qaDesktop = Join-Path $qaRepo 'desktop'
-$qaSignCommand = 'npx tauri signer sign -f "' + $qaKey + '" -p "" "' + $qaInstaller + '"'
+$qaDesktop = Join-Path $qaRepo 'desktop-electron\legacy-updater'
+$qaSignCommand = 'node_modules\.bin\tauri.cmd signer sign -f "' + $qaKey + '" -p "" "' + $qaInstaller + '"'
 & cmd.exe /d /c "cd /d `"$qaDesktop`" && $qaSignCommand"
 if ($LASTEXITCODE -ne 0 -or -not [IO.File]::Exists($qaInstaller + '.sig')) { throw 'Tauri updater signing failed.' }
-$qaSignatureText = [IO.File]::ReadAllText($qaInstaller + '.sig').Trim()
-$qaSignature = [Convert]::FromBase64String($qaSignatureText)
-$qaConfig = [IO.File]::ReadAllText((Join-Path $qaRepo 'desktop\src-tauri\tauri.conf.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
-$qaPublicKey = [Convert]::FromBase64String($qaConfig.plugins.updater.pubkey)
-if ([Convert]::ToBase64String($qaSignature[2..9]) -ne [Convert]::ToBase64String($qaPublicKey[2..9])) { throw 'Updater signing key does not match the original client.' }
+& node (Join-Path $qaDesktop 'check-key-id.mjs') ($qaInstaller + '.sig')
+if ($LASTEXITCODE -ne 0) { throw 'Updater signing key does not match the original client.' }
 [IO.Directory]::CreateDirectory($qaStage) | Out-Null
 $qaName = 'Astrion_0.10.0_x64-setup.exe'
 Copy-Item -LiteralPath $qaInstaller -Destination (Join-Path $qaStage $qaName)

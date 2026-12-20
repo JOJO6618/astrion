@@ -4,15 +4,10 @@
 compile_error!("astrion-windows-helper must be built on Windows");
 
 mod backend_guardian;
-
-#[path = "../../../../desktop/src-tauri/src/quick/keyboard.rs"]
-mod keyboard;
-#[path = "../../../../desktop/src-tauri/src/quick/capture/wgc.rs"]
-mod wgc;
-#[path = "../../../../desktop/src-tauri/src/quick/capture/windows.rs"]
 mod capture_windows;
-#[path = "../../../../desktop/src-tauri/src/quick/capture/image.rs"]
 mod image;
+mod keyboard;
+mod wgc;
 
 use base64::Engine;
 use std::io::{Read, Write};

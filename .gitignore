@@ -35,6 +35,10 @@ node_modules/
 static/dist/
 desktop-electron/.cache/
 desktop-electron/dist-test*/
+# Protect local build remnants from pre-Electron checkouts.
+/desktop/**/target/
+/desktop/**/dist/
+/desktop/src-tauri/runtime/
 *.tsbuildinfo
 user_upload/
 skills/

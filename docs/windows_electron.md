@@ -1,6 +1,6 @@
 # Windows Electron 桌面版
 
-Windows 与 macOS 共用 `desktop-electron/` 主进程、多视图窗口、内置浏览器和快捷对话，安装包内嵌 Rust Host。源码版本与更新说明维护在 `desktop-electron/windows-release.json`，线上版本以[官网下载页](https://astrion.cyjai.com/download.html)的安装清单为准。`desktop/` 保留 Rust 打包资源准备、图标和原生模块。
+Windows 与 macOS 共用 `desktop-electron/` 主进程、多视图窗口、内置浏览器和快捷对话，安装包内嵌 Rust Host。源码版本与更新说明维护在 `desktop-electron/windows-release.json`，线上版本以[官网下载页](https://astrion.cyjai.com/download.html)的安装清单为准。打包资源准备、图标和原生模块均位于 `desktop-electron/`。
 
 ## Electron 迁移期的正式版与测试包
 
@@ -38,7 +38,7 @@ Windows 普通用户可能无法解压 winCodeSign 归档中的 macOS 符号链�
 
 1. `node desktop-electron/scripts/build_windows.mjs`，产物 `output/windows-electron/build/Astrion-<ver>-windows-x64-setup.exe`。
 2. 跑 `node test\2026-11-13_WindowsElectron\packaged_smoke.mjs`，`success=true` 才继续。
-3. 补签使用 `npm --prefix desktop run sign:updater -- -f "%USERPROFILE%\.astrion-desktop-keys\updater.key" -p "" <setup.exe>`。`keynum`（base64 解码 `[2:10]`）必须等于 `desktop/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`。未带 `--app-version` 的清单需关闭 `requireSignedVersion`。
+3. 按[独立补签工具说明](../desktop-electron/legacy-updater/README.md)安装锁定的 CLI，使用原私钥签名并核对编号。公钥和旧客户端地址保留在 `desktop-electron/legacy-updater/updater.json`。未带 `--app-version` 的清单需关闭 `requireSignedVersion`。
 4. 安装器按 Tauri 命名复制一份（签名同名复制），并**把 `latest.yml` 的 `url`/`path` 改写成该 Tauri 文件名**。字节没变，sha512 仍匹配，electron-updater 与旧 Tauri 共用同一份文件，服务器上只存一份。
 5. 上传 exe / `.sig` / `latest.yml` / `release-notes-windows.txt`，再执行 `python3 /var/www/astrion/downloads/regen_manifest.py`。说明由 `windows-release.json` 的 notes 逐条加 `- ` 生成。
 6. 公网核对：`latest.yml` 版本、`latest-windows-x86_64.json` 版本与签名、`downloads.json` windows-x64 版本/字节数、exe HEAD 200 且长度一致、notes UTF-8（cmd 显示 GBK 乱码不算错）。
@@ -54,7 +54,7 @@ Windows 普通用户可能无法解压 winCodeSign 归档中的 macOS 符号链�
 - `src/preload-chrome.cjs` 与主视图 preload 均须注入 `__ASTRION_PLATFORM__`。独立顶栏依赖此标记显示 Windows 设置和三大键；仅主视图注入会导致顶栏按钮缺失。Windows 0.10.1 已修正，并覆盖 win32/darwin 两项 preload 回归及真实包内按钮操作。
 - `desktop-electron/src/windows/rust-guardian.js` 通过包内 Windows native helper 的 Job guardian 启动 Rust 后端。Electron 退出后回收后端和其进程树。
 - `src/backend-transport.js`：Windows 一次性 stdin、macOS fd 3 传浏览器凭据；凭据不放环境变量和日志。
-- `native/windows-helper/`：通过 Rust `#[path]` 复用旧 `desktop/src-tauri/src/quick/` 的双击修饰键、WGC 与 PNG 裁剪；不依赖 Tauri/WebView2。监听器靠父 stdin EOF 回收。
+- `native/windows-helper/`：直接编译本目录 `src/keyboard.rs`、`src/wgc.rs`、`src/capture_windows.rs` 和 `src/image.rs`；不依赖 Tauri/WebView2。监听器靠父 stdin EOF 回收。
 - `src/windows/capture.js`：Electron DIP 与原生物理像素转换。列表排除 shell 自己的窗口；测试窗口必须属于独立进程。测试夹具不能带 `windowsHide:true`，否则 Win32 枚举可能看不到它。
 - `src/windows/shell-path.js`：合并继承的 PATH 与 HKLM/HKCU 的 PATH；不读取其它注册表凭据。
 - `src/quick/gateway.js`：桌面托管后端不可用时报错，不自动再启动 headless。

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { closeServer, listenOnLoopback, waitFor } from './gateway_harness.mjs';
 import { GatewayClient } from '../../cli/src/gateway.ts';
-import { stageRustResources } from '../../desktop/scripts/prepare_rust_backend.mjs';
+import { stageRustResources } from '../../desktop-electron/scripts/prepare_rust_backend.mjs';
 import { pythonFixture } from './cli_in_place_fixture.mjs';
 
 const hooks = registerHooks({ resolve(specifier, context, next) {

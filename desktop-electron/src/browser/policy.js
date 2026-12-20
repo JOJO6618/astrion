@@ -39,7 +39,6 @@ export function popoutScopeId(tab) {
     return '';
   }
 }
-// Keep in sync with desktop/src-tauri/src/browser/policy.rs SEARCH_ENGINES.
 export const SEARCH_ENGINES = {
   google: 'https://www.google.com/search?q=',
   bing_cn: 'https://cn.bing.com/search?q=',
