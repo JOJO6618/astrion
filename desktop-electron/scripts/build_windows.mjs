@@ -4,8 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { verifyWindowsDriver } from './build_computer_windows.mjs';
 import { stageRustBackend } from './prepare_rust_backend.mjs';
+import { verifyWindowsDriver } from './build_computer_windows.mjs';
 
 const buildId = createRequire(import.meta.url)('../build/build-id.cjs');
 

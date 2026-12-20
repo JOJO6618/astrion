@@ -59,7 +59,7 @@ test('a second launch requests the main window while the backend is starting', (
   assert.equal(calls.filter(item => item[0] === 'focus-intent').length, before + 1);
 });
 
-test('normal startup keeps its name and stays resident until explicit quit', async () => {
+test('normal startup keeps the application identity and stays resident until explicit quit', async () => {
   assert.deepEqual(calls.filter(item => item[0] === 'name'), [['name', 'Astrion']]);
   if (process.platform === 'darwin') assert.ok(calls.some(item => item[0] === 'activation' && item[1] === 'regular'));
   const start = calls.length;
