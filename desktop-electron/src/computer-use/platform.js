@@ -21,6 +21,17 @@ export function requireInputIntegrity(w) {
     });
 }
 
+// A refused range leaves the driver's snapshot tokens valid for the next request.
+const selectionRefusals = new Set([
+  'invalid_text_range',
+  'text_not_found',
+  'ambiguous_text_field',
+  'protected_text_field',
+  'unsupported_text_field',
+  'text_too_large',
+  'text_changed'
+]);
+
 // Only forward known diagnostics. Native text can contain HWNDs, PIDs or user data.
 export function windowsDriverFailure(isError, data, text) {
   if (isError && /\b(?:pointer_changed|user_in_control|button_down)\b/.test(text))
@@ -229,7 +240,7 @@ class Driver {
         res?.serverInfo?.version !== '0.76.3' ||
         (process.platform === 'win32'
           ? res.serverInfo.name !== 'cua-driver' ||
-            res.serverInfo.astrionWindows !== 4 ||
+            res.serverInfo.astrionWindows !== 5 ||
             res.serverInfo.astrionInputLease !== 1
           : res.serverInfo.astrionMenuFocus !== 1 || res.serverInfo.astrionClick !== 1)
       )
@@ -239,7 +250,15 @@ class Driver {
         const { tools } = await this.rpc('tools/list', {}, signal);
         const names = new Set(tools.map((t) => t.name));
         if (
-          !['move_cursor', 'click', 'scroll', 'drag', 'type_text', 'press_key'].every(
+          ![
+            'select_text',
+            'move_cursor',
+            'click',
+            'scroll',
+            'drag',
+            'type_text',
+            'press_key'
+          ].every(
             (name) => tools.find((t) => t.name === name)?.inputSchema?.properties?.astrion_guard
           )
         )
@@ -263,6 +282,23 @@ class Driver {
     const data = result.structuredContent || {};
     const text = result.content?.find((i) => i.type === 'text')?.text || '';
     if (result.isError || data.refusal || data.ok === false) {
+      if (process.platform === 'win32' && name === 'select_text') {
+        const code = [
+          'permission_denied',
+          'stale_element',
+          ...selectionRefusals,
+          'window_changed',
+          'user_in_control'
+        ].find((v) => data.code === v || text === v);
+        if (
+          code &&
+          (code === 'permission_denied' || code === 'stale_element' || data.effect === 'refused')
+        )
+          fail(code, code, { dispatch: 'not_dispatched' });
+        fail('selection_unverified', '未能验证文本选区，请重新观察目标。', {
+          reobserve_required: true
+        });
+      }
       if (process.platform === 'win32') windowsDriverFailure(result.isError, data, text);
       const extra = menuFailure(name, data);
       const hint = extra?.reobserve_required
@@ -386,7 +422,13 @@ export class Platform {
     try {
       return await driver.call(name, args, signal, before, onPress);
     } catch (e) {
-      if (!['driver_refused', 'elevation_required'].includes(e.code)) this.close(key);
+      const refusedSelection =
+        this.windows &&
+        name === 'select_text' &&
+        e.extra?.dispatch === 'not_dispatched' &&
+        selectionRefusals.has(e.code);
+      if (!refusedSelection && !['driver_refused', 'elevation_required'].includes(e.code))
+        this.close(key);
       throw e;
     } finally {
       driver.idle = setTimeout(() => {
@@ -475,8 +517,17 @@ export class Platform {
     }
   }
   async script(source, signal, step) {
-    if (typeof source !== 'string' || !source || source.length > 65536) fail('invalid_script');
-    const io = start(this.host, ['script']);
+    if (typeof source !== 'string' || !source || Buffer.byteLength(source, 'utf8') > 65536)
+      fail('invalid_script');
+    // Keep the host process separate from both MCP sessions. Only our step
+    // callback can execute an action, including when a target needs elevation.
+    check(signal);
+    if (this.windows && (await this.native('status', {}, signal)).run_script !== true)
+      fail('script_requires_standard_user', '请使用普通权限启动 Astrion 后再运行脚本。');
+    check(signal);
+    const io = this.windows
+      ? start(this.executor, ['--astrion-script'])
+      : start(this.host, ['script']);
     try {
       io.send({ script: source });
       for (;;) {

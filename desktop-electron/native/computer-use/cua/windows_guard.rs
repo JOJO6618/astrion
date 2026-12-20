@@ -83,6 +83,20 @@ fn check_lease(g: &Value) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn verify_selection(g: &Value, root: HWND) -> Result<()> {
+    check_lease(g)?;
+    process(root, g)?;
+    let mut cursor = POINT::default();
+    unsafe {
+        GetCursorPos(&mut cursor)?;
+        ensure!(
+            IsWindowVisible(root).as_bool() && !IsIconic(root).as_bool(),
+            "window_changed"
+        );
+    }
+    Ok(())
+}
+
 pub(crate) fn verify(point: Option<(i32, i32)>, moved: bool) -> Result<()> {
     BINDING.with(|b| unsafe {
         let slot = b.borrow();

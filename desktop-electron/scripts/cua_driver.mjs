@@ -175,7 +175,9 @@ export function prepareCuaSource(root = sourceRoot(), windows = false) {
     );
     for (const [src, dest] of Object.entries(windows ? {
       'windows_guard.rs': 'platform-windows/src/windows_guard.rs',
-      'windows_hover.rs': 'platform-windows/src/windows_hover.rs'
+      'windows_hover.rs': 'platform-windows/src/windows_hover.rs',
+      'windows_script.rs': 'cua-driver-core/src/windows_script.rs',
+      'windows_select.rs': 'platform-windows/src/tools/windows_select.rs'
     } : modules)) {
       fs.mkdirSync(path.dirname(path.join(crates, dest)), { recursive: true });
       fs.copyFileSync(path.join(changes, src), path.join(crates, dest), fs.constants.COPYFILE_EXCL);

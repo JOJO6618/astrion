@@ -55,7 +55,7 @@ fn schema() -> Value {
     }}}});
     if cfg!(target_os = "windows") {
         let function = &mut spec["function"];
-        function["description"] = json!("在本机 Windows 应用窗口操作。先 read_skill computer-use。list 获取窗口引用，connect 选择，snapshot 获取控件。优先用控件，操作后回读。只悬停、不点击用 move_pointer，hover_ms 为到达后停留时间。桌面观察用 list_displays 后 take_screenshot 传 display_ref。桌面键鼠传 display_ref、最新 capture_ref 和目标 window_ref。应用搜索加 include_installed，用 launch_ref 启动。网页操作沿用浏览器工具。");
+        function["description"] = json!("在本机 Windows 应用窗口操作。先 read_skill computer-use。list 获取窗口引用，connect 选择，snapshot 获取控件。优先用控件，操作后回读。只悬停、不点击用 move_pointer，hover_ms 为到达后停留时间。桌面观察用 list_displays 后 take_screenshot 传 display_ref。桌面键鼠传 display_ref、最新 capture_ref 和目标 window_ref。应用搜索加 include_installed，用 launch_ref 启动。选中文本用 select_text，条件或循环用 run_script 中的 desktop(action, arguments)，每一步均按普通操作校验。网页操作沿用浏览器工具。");
         let props = &mut function["parameters"]["properties"];
         props["delivery"]["description"] = json!("通常省略。优先后台，明确未派发且驱动建议前台时可对该步短暂使用键鼠。用户明确要求仅后台时填 background。显式 foreground 只用于确实需要前台的操作。结果未确认时先回读，勿重复执行。");
         props["action"]["enum"] = json!(ACTIONS.iter().filter(|a| supports_action(a)).collect::<Vec<_>>());
@@ -64,7 +64,7 @@ fn schema() -> Value {
 }
 fn supports_action(action: &str) -> bool {
     ACTIONS.contains(&action) && !(cfg!(target_os = "windows") && matches!(action,
-        "virtual_display" | "run_script" | "select_text"))
+        "virtual_display"))
 }
 fn valid(v: &Value) -> bool {
     v.as_object().is_some_and(|o| {

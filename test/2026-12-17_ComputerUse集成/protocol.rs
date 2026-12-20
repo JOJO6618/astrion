@@ -13,7 +13,7 @@ fn only_desktop_actions_on_wire() {
     for action in ACTIONS {
         let declared = spec["function"]["parameters"]["properties"]["action"]["enum"].as_array().unwrap().contains(&json!(action));
         assert_eq!(valid(&json!({"action":action,"arguments":{}})), declared);
-        assert_eq!(declared, !cfg!(windows) || !matches!(action, "virtual_display" | "run_script" | "select_text"));
+        assert_eq!(declared, !cfg!(windows) || !matches!(action, "virtual_display"));
     }
     for action in [
         "takeover",

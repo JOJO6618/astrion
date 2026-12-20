@@ -70,7 +70,7 @@ function extractResources(stage) {
 
 export function verifyWindowsDriver(dir) {
   const metadata = JSON.parse(fs.readFileSync(path.join(dir, 'driver.json'), 'utf8'));
-  if (metadata.revision !== revision || metadata.protocol !== 4 || !metadata.fingerprint)
+  if (metadata.revision !== revision || metadata.protocol !== 5 || !metadata.fingerprint)
     throw Error('Wrong Windows Cua revision');
   for (const [name, hash] of Object.entries({ ...resources, 'cua-driver.exe': metadata.sha256 })) {
     if (digest(path.join(dir, name)) !== hash) throw Error(`Unexpected Windows Cua file ${name}`);
@@ -108,7 +108,7 @@ export function buildWindowsDriver() {
     fs.copyFileSync(path.join(target, 'x86_64-pc-windows-msvc/release/cua-driver.exe'), binary);
     fs.writeFileSync(
       path.join(stage, 'driver.json'),
-      JSON.stringify({ revision, fingerprint, protocol: 4, sha256: digest(binary) })
+      JSON.stringify({ revision, fingerprint, protocol: 5, sha256: digest(binary) })
     );
     verifyWindowsDriver(stage);
     const dir = path.join(cache, 'computer-use');

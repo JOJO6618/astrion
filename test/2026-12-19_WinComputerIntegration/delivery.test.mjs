@@ -144,22 +144,20 @@ test('do not publish another HWND snapshot', async () => {
   f.tree = { window_id: 1234 };
   await assert.rejects(observeWindows(f.d, f.c, w, {}), { code: 'snapshot_identity_mismatch' });
 });
-test('Windows never invokes a Mac script, virtual display or unsupported text selection, including batch steps', async () => {
+test('Windows rejects virtual displays, nested scripts and native handles', async () => {
   const policy = new Policy(null, async () => 0);
   const info = { workspace: 'w', conversation: 'c', readonly: false };
   policy.data.sessions[identity(info)] = { enabled: true };
   const d = new Controller({ windows: true }, policy, { update() {} });
   const call = (action, args = {}) =>
     d.call({ ...info, id: 'one', request: { action, arguments: args } });
-  await assert.rejects(call('run_script'), { code: 'unsupported_action' });
-  for (const action of ['virtual_display', 'select_text']) {
-    const args = { display_ref: 'screen' };
-    assert.equal((await call(action, args)).code, 'unsupported_action');
-    assert.equal(
-      (await call('run_steps', { steps: [{ action, arguments: args }] })).success,
-      false
-    );
-  }
+  const nested = await call('run_steps', {
+    steps: [{ action: 'run_script', arguments: { script: 'return 1' } }]
+  });
+  assert.equal(nested.code, 'invalid_nested_action');
+  const virtual = { action: 'virtual_display', arguments: { display_ref: 'screen' } };
+  assert.equal((await call(virtual.action, virtual.arguments)).code, 'unsupported_action');
+  assert.equal((await call('run_steps', { steps: [virtual] })).code, 'unsupported_action');
   await assert.rejects(call('click', { window_id: 456 }), { code: 'reserved_argument' });
   assert.ok(new Platform('.').host);
 });
