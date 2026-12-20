@@ -1,7 +1,7 @@
 {
   "name": "astrion-desktop-electron",
   "private": true,
-  "version": "1.0.5",
+  "version": "1.1.0",
   "description": "Astrion",
   "type": "module",
   "main": "src/main.js",
