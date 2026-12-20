@@ -108,6 +108,20 @@ export async function deliverWindows(d, c, w, name, args, options = {}) {
         c.guard(w);
         if (name === 'drag') d.view.drag(s, w, p, end, 1, args.duration_ms);
       });
+      if (name === 'select_text') {
+        const { location, length } = data;
+        if (
+          data.verified !== true ||
+          (args.location !== undefined && (args.location !== location || args.length !== length)) ||
+          (args.text !== undefined && args.text.length !== length) ||
+          (args.all === true && location !== 0) ||
+          ![location, length].every((n) => Number.isSafeInteger(n) && n >= 0)
+        )
+          fail('selection_unverified', '未能验证文本选区，请重新观察目标。', {
+            reobserve_required: true
+          });
+        return { delivery: mode, verified: true, location, length };
+      }
       if (hover) return { delivery: mode, ...hoverResult(params) };
       if (name === 'click') showClick?.(1, Date.now(), args.button, args.count);
       return {

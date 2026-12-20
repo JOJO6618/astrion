@@ -4,7 +4,7 @@
          "protocolVersion": "2025-06-18",
          "capabilities": crate::mcp_wire::server_capabilities(),
 -        "serverInfo": { "name": "cua-driver", "version": env!("CARGO_PKG_VERSION") },
-+        "serverInfo": { "name": "cua-driver", "version": env!("CARGO_PKG_VERSION"), "astrionWindows": 4, "astrionInputLease": 1 },
++        "serverInfo": { "name": "cua-driver", "version": env!("CARGO_PKG_VERSION"), "astrionWindows": 5, "astrionInputLease": 1 },
          "instructions": agent_instructions()
      })
 --- a/platform-windows/src/lib.rs
@@ -450,3 +450,132 @@
 +        }
          use cua_driver_core::tool_args::ArgsExt;
          if args.get("scope").and_then(Value::as_str) == Some("desktop") {
+--- a/cua-driver-core/src/script_tool.rs
++++ b/cua-driver-core/src/script_tool.rs
+@@ -44,4 +44,7 @@
+
+ mod engine;
++#[cfg(target_os = "windows")]
++#[path = "windows_script.rs"]
++pub mod astrion;
+
+ use engine::{FailureKind, HostCall, HostError, Limits};
+--- a/cua-driver/src/main.rs
++++ b/cua-driver/src/main.rs
+@@ -498,4 +498,11 @@
+
+ fn main() -> std::process::ExitCode {
++    #[cfg(target_os = "windows")]
++    if std::env::args_os().skip(1).eq([std::ffi::OsString::from("--astrion-script")]) {
++        return match cua_driver_core::script_tool::astrion::run() {
++            Ok(()) => std::process::ExitCode::SUCCESS,
++            Err(_) => std::process::ExitCode::FAILURE,
++        };
++    }
+     cua_driver_core::build_info::init(env!("CUA_DRIVER_GIT_SHA"));
+     // Helper launches of this executable do no other Driver work.
+--- a/cua-driver-core/src/script_tool/prelude.js
++++ b/cua-driver-core/src/script_tool/prelude.js
+@@ -208,5 +208,14 @@
+   Object.freeze(cua.computer);
+   Object.freeze(cua);
+-  Object.defineProperty(globalThis, "cua", { value: cua, writable: false, configurable: false });
++  if (cua.computer.target === "astrion-windows") {
++    const desktop = (action, args = {}) => {
++      const result = call("astrion_step", { action, arguments: args });
++      if (!result.success) throw new Error(result.code || "step_failed");
++      return result;
++    };
++    Object.defineProperty(globalThis, "desktop", { value: desktop });
++  } else {
++    Object.defineProperty(globalThis, "cua", { value: cua, writable: false, configurable: false });
++  }
+
+   globalThis.__settle = (promise) =>
+--- a/platform-windows/src/tools/mod.rs
++++ b/platform-windows/src/tools/mod.rs
+@@ -68,4 +68,6 @@
+ mod set_value;
+ #[cfg(target_os = "windows")]
++mod windows_select;
++#[cfg(target_os = "windows")]
+ mod set_window_frame;
+ #[cfg(target_os = "windows")]
+--- a/platform-windows/src/tools/impl_.rs
++++ b/platform-windows/src/tools/impl_.rs
+@@ -1478,4 +1478,8 @@
+             state: state.clone(),
+         },
++        &pid_window_candidates,
++    ));
++    r.register(pid_window_guarded(
++        super::windows_select::SelectTextTool { state: state.clone() },
+         &pid_window_candidates,
+     ));
+--- a/platform-windows/src/tools/type_text.rs
++++ b/platform-windows/src/tools/type_text.rs
+@@ -1268,5 +1268,5 @@
+ /// `(before, selected, after)` through TextPattern. `None` when the element has
+ /// no TextPattern or does not report exactly one selection range.
+-fn read_text_selection_split(
++pub(super) fn read_text_selection_split(
+     elem: &windows::Win32::UI::Accessibility::IUIAutomationElement,
+ ) -> Option<(String, String, String)> {
+--- a/cua-driver-core/src/authorization.rs
++++ b/cua-driver-core/src/authorization.rs
+@@ -286,4 +286,5 @@
+     "hotkey",
+     "set_value",
++    "select_text",
+     "bring_to_front",
+     "set_window_frame",
+@@ -399,4 +400,5 @@
+     "hotkey",
+     "set_value",
++    "select_text",
+     "invoke_menu",
+ ];
+@@ -936,4 +938,5 @@
+         | "hotkey"
+         | "set_value"
++        | "select_text"
+         | "run_steps"
+         | "run_script"
+@@ -1268,4 +1271,5 @@
+             | "hotkey"
+             | "set_value"
++            | "select_text"
+             | "kill_app"
+             | "bring_to_front"
+--- a/cua-driver-core/src/capture_scope.rs
++++ b/cua-driver-core/src/capture_scope.rs
+@@ -134,4 +134,5 @@
+             | "hotkey"
+             | "set_value"
++            | "select_text"
+     )
+ }
+--- a/cua-driver-core/src/session_manifest.rs
++++ b/cua-driver-core/src/session_manifest.rs
+@@ -1171,4 +1171,5 @@
+                 "hotkey",
+                 "set_value",
++                "select_text",
+                 "run_steps",
+                 "run_script",
+--- a/cua-driver-core/src/ui_tree_revision.rs
++++ b/cua-driver-core/src/ui_tree_revision.rs
+@@ -46,4 +46,5 @@
+     "hotkey",
+     "set_value",
++    "select_text",
+ ];
+
+--- a/cua-driver-core/src/tool.rs
++++ b/cua-driver-core/src/tool.rs
+@@ -1043,4 +1043,5 @@
+         // still accepts `element_token`, hence the tokens claim.
+         "type_text_chars" => &["input.keyboard.type", "accessibility.element_tokens"],
++        "select_text" => &["input.keyboard.type", "accessibility.element_tokens"],
+         "set_value" => &[
+             // Bulk-set an editable field's value — semantically a

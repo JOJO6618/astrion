@@ -13,7 +13,9 @@
 - Windows 启动后优先核对 Cua 的进程和窗口回执。桌面暂时不可用时在回执后 15 秒内等候恢复，超过时限可继续 `list` 或 `wait_for`。本会话保留最近一次未确认启动的线索两分钟。新建进程的同目录线索仅供观察，不确认启动成功或授予控制权。运行窗口按名称、exe、包标识、标题和已缓存的目录别名搜索。`input_blocked: elevation_required` 表示目标完整性级别高于当前内嵌驱动，跨权限输入停止，用户本人操作。原始驱动错误只透传已知诊断码。单纯发现或激活已有窗口不能证明之前的双击生效。
 - 管理员窗口标记 `administrator:true`。管理员应用授权包含该应用普通操作，普通授权不能升级。许可绑定可执行文件路径和文件身份，文件更换后重新确认。首次受权输入由 [Windows 助手](../desktop-electron/native/windows-helper/src/computer_use/elevation.rs) 请求 Windows 系统确认。只能由用户操作 UAC。被拒绝时返回 `uac_cancelled`，`admin_ready_reobserve` 表示本步未派发。单窗输入（含直接按键和文本）要求当前管理员会话已取得目标窗口相同版本的快照，桌面输入要求重新获取一次性截图。仅支持同一 Windows 用户 SID 的提升。仅观察不拉起高权限驱动。后续按对话隔离 Cua 会话，每次复验应用权限、控制范围和实际窗口。管理员级操作限同一窗口，普通程序仍走普通驱动。主程序完全退出或中继断开时回收独立驱动。
 - `move_pointer` 仅移动和停留。单窗接受控件或截图坐标，桌面绑定一次性截图和窗口。设置中的「指针动画」决定悬停移动时间（开 175 ms，关 0 ms），与预览是否可见无关。预览在派发时同步启动。`hover_ms` 为到达后停留时间，默认 500 ms，允许 0–5000 的整数。后台沿用 Cua 的子窗口定位和 `WM_MOUSEMOVE`，前台与桌面复用 `move_cursor_desktop`。真实路径只投递落在目标窗口内且连续可达的末段，途中接管、遮挡或窗口变化时停止。到达后不移回，不发鼠标按键。回读窗口或桌面后再判断是否出现新菜单。见[悬停回归](../test/2026-12-20_WinHover/README.md)。
-- Windows 支持 `run_steps`、单窗拖动和同屏桌面拖动。不开放虚拟屏、跨屏拖动、切换全屏、`run_script` 和 `select_text`。详见 [Windows Electron](windows_electron.md)、[单窗验证](../test/2026-12-19_WinComputerIntegration/README.md) 与 [桌面验证](../test/2026-12-19_WinDesktopIntegration/README.md)。
+- `run_script` 在独立的普通权限 Cua QuickJS 进程执行。启动前检查与主程序继承相同令牌的助手，完整性为高或无法确认时拒绝启动。模型仅能通过 `desktop(action, arguments)` 提交动作。与 macOS 的 JavaScriptCore 共用 [单步分派](../desktop-electron/src/computer-use/controller.js)，不调用审核智能体。逐步检查应用授权、当前控制范围、只读、取消和接管。子步骤不得嵌套批次或覆盖投递方式。首次 UAC 成功仍要求重新观察。超时、拒绝或取消后保留 `completed`，不自动回滚。默认 30 秒和 100 步，上限 120 秒和 500 步。Windows 引擎内存 32 MiB，栈 1 MiB，脚本 UTF-8 上限 64 KiB，单步请求和最终值各限 512 KiB。
+- `select_text` 通过 [Cua 选区模块](../desktop-electron/native/computer-use/cua/windows_select.rs) 定位 UIA 文本控件。标准 Edit 和已识别的 Unicode RichEdit 20W、50W 使用原生选区消息，RichEdit 的段落换行按一个 `\n` 计。其他文本控件使用 TextPattern。可选择全部、文字第 N 次出现或 UTF-16 范围，返回 `location,length` 和核验状态。按当前窗口和实例限制，不读取密码字段，不模拟按键或使用剪贴板。文本上限 1,048,576 个 UTF-16 单位。仅省略控件引用时才自动定位。找不到文字或范围无效等明确未派发的业务拒绝保留当前驱动和快照引用。控件不支持或端点无法匹配时停止，不更换目标。见[脚本与选区测试](../test/2026-12-20_WinScriptSelection/README.md)。
+- Windows 支持 `run_steps`、单窗拖动和同屏桌面拖动。不开放虚拟屏、跨屏拖动或切换全屏。详见 [Windows Electron](windows_electron.md)、[单窗验证](../test/2026-12-19_WinComputerIntegration/README.md) 与 [桌面验证](../test/2026-12-19_WinDesktopIntegration/README.md)。
 
 ## macOS
 
@@ -102,7 +104,7 @@ Computer Use 可以知道发起操作的 Astrion 实例正在运行，但不能�
 | `user_in_control`、`window_out_of_scope` | 停止对目标写入。接管须由用户明确交还，受限窗口不能靠重连或反复申请越权。 |
 | `clipboard_write_unverified`、`clipboard_changed` | 新内容没有可核实的变更，或在粘贴前又发生变化。停止派发粘贴快捷键。计数变化只能说明剪贴板发生过写入，无法证明所有并发写入者的身份。 |
 
-`run_steps` 最多 64 步、60 秒，支持前置 `wait_for`、每步最多 4 个 `expect` 和最后的 `observe`。等待条件区分 `satisfied`、`not_satisfied`、`unknown`。批次失败返回 `completed`、`remaining`，不会撤销已发生的动作。`run_script` 每次新建独立 JavaScriptCore 进程，经 `desktop(action, arguments)` 逐步回调同一分派器。默认 30 秒、100 次调用，上限 120 秒、500 次，脚本最多 65,536 个 UTF-8 字节。监测进程内存，不注入 Node、网络、环境变量、文件或 Cocoa 绑定。无共享 REPL、`js_reset` 或录制入口。两类连续执行都不能嵌套批次或在子步骤改变投递方式。
+`run_steps` 最多 64 步、60 秒，支持前置 `wait_for`、每步最多 4 个 `expect` 和最后的 `observe`。等待条件区分 `satisfied`、`not_satisfied`、`unknown`。批次失败返回 `completed`、`remaining`，不会撤销已发生的动作。`run_script` 每次新建独立脚本进程，macOS 使用 JavaScriptCore，Windows 使用 Cua QuickJS，经 `desktop(action, arguments)` 逐步回调同一分派器。默认 30 秒、100 次调用，上限 120 秒、500 次，脚本最多 65,536 个 UTF-8 字节。限制内存，不注入 Node、网络、环境变量、文件或 Cocoa 绑定。无共享 REPL、`js_reset` 或录制入口。两类连续执行都不能嵌套批次或在子步骤改变投递方式。
 
 ## 实现决定与依据
 

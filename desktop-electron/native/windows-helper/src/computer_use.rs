@@ -71,10 +71,13 @@ fn execute(req: &Value) -> Result<Value> {
             // Both paths use the same WinRT class. Do not tear down its apartment and
             // call a cached activation factory again in this one-shot process.
             let capture = capture::supported();
+            // This helper and the script host inherit the same Electron process token.
+            let script_allowed = inventory::integrity_rid(unsafe { GetCurrentProcess() })
+                .is_some_and(|rid| rid < 0x3000);
             return Ok(json!({
                 "platform":"windows", "unlocked":unlocked(), "desktop_ready":desktop::ready(),
                 "window_capture":capture, "display_capture":capture, "virtual_display":false,
-                "run_script":false, "delivery":"prefer_background"
+                "run_script":script_allowed, "delivery":"prefer_background"
             }));
         }
         "pasteboard" => {

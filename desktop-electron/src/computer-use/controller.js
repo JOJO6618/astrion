@@ -1,3 +1,4 @@
+import { selectionRequest } from './windows-selection.js';
 import { hoverDelay } from './windows-hover.js';
 import { rememberLaunch, pendingLaunchResult } from './windows-launch.js';
 import { desktopInput, snapshotDesktop } from './windows-desktop.js';
@@ -131,7 +132,6 @@ export class Controller extends Windows {
     if (this.cancelled.delete(info.id) || this.calls.has(info.id)) fail('cancelled');
     if (!this.policy.state(key).enabled) fail('computer_disabled');
     const row = request(info.request);
-    if (this.platform.windows && row.action === 'run_script') fail('unsupported_action');
     const abort = new AbortController();
     abort.key = key;
     this.calls.set(info.id, abort);
@@ -231,13 +231,14 @@ export class Controller extends Windows {
     if (!this.policy.state(s.key).enabled) fail('computer_disabled');
     if (
       this.platform.windows &&
-      (['run_script', 'virtual_display', 'select_text'].includes(action) ||
+      (action === 'virtual_display' ||
         (action === 'control_window' && ['fullscreen', 'exit_fullscreen'].includes(a.operation)))
     )
       fail('unsupported_action');
     if (this.platform.windows && action === 'move_pointer') hoverDelay(a);
     const read = reads.has(action);
     if (!read) c.verify();
+    if (this.platform.windows && action === 'select_text') selectionRequest(a);
     if (
       this.platform.windows &&
       a.display_ref &&

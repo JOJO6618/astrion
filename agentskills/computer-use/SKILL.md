@@ -30,7 +30,9 @@ description: Observe and operate local Windows x64 and macOS desktop application
 - 需要全景、图标、任务栏、托盘或跨应用工作时，用 `list_displays` 选择 `display_ref`，再 `take_screenshot` 或 `snapshot` 传该引用。桌面查看和真实键鼠合并授权。具体应用另行核验，新增未共享应用被遮罩，需要时用 `refresh:true` 申请更新范围。不要点击遮罩。不要把 Program Manager 单窗当作完整桌面。预览画面不能用于操作。
 - 桌面输入使用真实前台。仅在任务确实需要且允许前台时执行。`move_pointer`、`click`、`scroll`、`drag`、`type`、`press_key` 共同传 `display_ref`、最新 `image.capture_ref` 和 `windows` 中实际目标 `window_ref`。按返回图片像素填写 `x,y` 或 `from_x,from_y,to_x,to_y`，不要自行乘 DPI 或加显示器原点。`rect` 是从所选屏幕左上角起算的左右边界和上下边界，顺序为左、上、右、下。裁剪图需考虑 `image.origin`。同一显示器跨窗拖动另传 `to_window_ref`。键盘要求焦点已在目标内。每个桌面动作前重新观察，截图一次性且 45 秒失效。命中、焦点、授权、拓扑变化立即停止并重新观察。接管后等用户交还。
 - 悬停展开菜单、提示或隐藏按钮用 `move_pointer`，不点击。单窗传 `window_ref` 和 `element_ref`，或该窗口的 `capture_ref,x,y`。桌面传上面的三个引用和 `x,y`。可选 `hover_ms` 为到达后停留毫秒数（整数 0–5000，默认 500），停留结束不移回。移动动画由用户设置决定，Windows 不传 `real`，需要真实鼠标时用 `delivery:foreground`。后台仅发送定向移动消息。移动完成不证明菜单出现，先用 `snapshot` 或新桌面截图回读，独立浮窗用 `list` 确认对应窗口。后台无效果时根据回读结果和用户要求决定是否使用前台，禁止用点击代替悬停。
-- `find` 图片识别仅支持文字。Windows 不支持虚拟屏、`run_script`、`select_text`、全屏切换、单窗跨窗拖放或跨显示器拖放。下表冲突时以本节为准。
+- `select_text` 用 `window_ref` 指定窗口，优先传最新 `element_ref`（Edit 或 Document）。无控件引用时使用唯一文本控件或窗口内获得焦点的文本控件。只选一种方式：`all:true`、`text` 加可选 `occurrence`（从 1 起）、`location,length`（从 0 起的 UTF-16 单位，长度 0 表示放置光标）。密码框不可用。仅在 `verified:true` 后使用选区，文本改变或结果不确定时重新获取快照。
+- `run_script` 中只用 `desktop(action, args)`，不要使用 `cua`、Node 或浏览器 API。每一步都受当前对话的授权、控制范围与接管约束，不允许嵌套 `run_steps`、`run_script` 或单步更改投递模式。操作被拒绝时脚本停止。先检查 `completed`，勿重复此前已完成的操作。
+- `find` 图片识别仅支持文字。Windows 不支持虚拟屏、全屏切换、单窗跨窗拖放或跨显示器拖放。下表冲突时以本节为准。
 
 ## 尽量避免展开原生菜单
 
@@ -78,7 +80,7 @@ description: Observe and operate local Windows x64 and macOS desktop application
 |`clipboard_read`|默认仅类型，明确需要读取正文时才传 `include_text:true`。|
 |`clipboard_write`|三选一 `text`、`image_path`、`file_path`。这是用户共享剪贴板，写入会替换旧内容。|
 |`run_steps`|`steps` 数组，最多 64 步、60 秒。每步只有 `action,arguments`，可加 `wait_for` 对象及 `expect` 断言数组（最多 4 项）。可给 `observe:true` 或快照参数对象。|
-|`run_script`|`script` 字符串，独立 JavaScriptCore 中调用 `desktop(action,arguments)`。可加 `timeout_ms`（默认 30000，最高 120000）、`max_calls`（默认 100，最高 500）和 `observe`。|
+|`run_script`|`script` 字符串，在独立脚本进程中调用 `desktop(action,arguments)`（Windows 用 Cua QuickJS，macOS 用 JavaScriptCore）。可加 `timeout_ms`（默认 30000，最高 120000）、`max_calls`（默认 100，最高 500）和 `observe`。|
 |`select_text`|按 `text` 和从 1 起的 `occurrence`，或传 UTF-16 `location,length`，或 `all:true`。先确定文本框。|
 |`paste`|`{}` 直接粘贴现有内容，无需读取正文。显式提供与剪贴板写入相同的字段会替换共享剪贴板，再检查变更计数并粘贴。仅在获准覆盖时使用。|
 |`perform_action`|`element_ref,action`，只使用当前公开的动作名，如 `AXPress`。|

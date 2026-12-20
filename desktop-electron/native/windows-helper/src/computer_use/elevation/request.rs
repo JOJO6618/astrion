@@ -16,6 +16,15 @@ fn check_args(name: &str, args: &Value, target: &Value) -> Result<()> {
             "timeout_ms",
         ],
         "bring_to_front" if !desktop => &[],
+        "select_text" if !desktop => &[
+            "element_token",
+            "text",
+            "occurrence",
+            "location",
+            "length",
+            "all",
+            "astrion_guard",
+        ],
         "move_cursor" => &["x", "y", "astrion_guard"],
         "click" => &[
             "element_token",
@@ -62,6 +71,19 @@ fn check_args(name: &str, args: &Value, target: &Value) -> Result<()> {
     }
     if !target["pid"].is_u64() || !target["id"].is_i64() || !target["instance"].is_string() {
         return Err("missing_target".into());
+    }
+    if name == "select_text" {
+        let g = &args["astrion_guard"];
+        let ticks = target["instance"]
+            .as_str()
+            .and_then(|s| s.split(':').nth(1));
+        if g["pid"] != target["pid"]
+            || g["root"] != target["id"]
+            || ticks.is_none()
+            || g["ticks"].as_str() != ticks
+        {
+            return Err("invalid_selection_target".into());
+        }
     }
     if name == "move_cursor" {
         let g = &args["astrion_guard"];
@@ -153,8 +175,12 @@ pub(super) fn validate(row: &mut Value, own: &HashSet<u32>) -> Result<()> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../test/2026-12-19_WinComputerPermissions/admin_requests.rs"]
-mod tests;
-#[cfg(test)]
 #[path = "../../../../../../test/2026-12-20_WinHover/hover_admin.rs"]
 mod hover_tests;
+#[cfg(test)]
+#[path = "../../../../../../test/2026-12-19_WinComputerPermissions/admin_requests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "../../../../../../test/2026-12-20_WinScriptSelection/admin_selection.rs"]
+mod selection_tests;

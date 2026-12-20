@@ -4,6 +4,7 @@ import { fail } from './platform.js';
 import { point } from './policy.js';
 import { driverTarget, nativeTarget } from './windows.js';
 import { deliverWindows } from './windows-delivery.js';
+import { selectionArgs } from './windows-selection.js';
 import { sendInput } from './menu-focus.js';
 
 export function localFile(root, value) {
@@ -94,6 +95,10 @@ export async function input(desktop, c, inv, w, action, a) {
       reobserve_required: true
     });
   if (el && el.adminSession !== adminSession) fail('stale_element');
+  if (desktop.platform.windows && action === 'select_text') {
+    const args = await selectionArgs(desktop, c, w, a, el);
+    return deliverWindows(desktop, c, w, action, args);
+  }
   const coordinate = (x, y, window = w, id = a.capture_ref) => {
     const cap = s.captures.get(id);
     if (!cap || window.key !== cap.window || cap.adminSession !== adminSession)
