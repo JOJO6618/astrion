@@ -18,7 +18,7 @@ import { createWindowsUpdateInstaller } from './updater-install-windows.js';
 import { desktopWindowControl, desktopWindowState } from './window.js';
 import { createUpdaterLogger } from './updater-log.js';
 import { migrationPageHtml } from './migration-window.js';
-import { applyRunDataRoot, getMigrationProgress, getRunDataInfo } from './rundata.js';
+import { applyRunDataRoot, dismissRunDataError, getMigrationProgress, getRunDataInfo } from './rundata.js';
 import { createRunDataRestart } from './rundata-restart.js';
 import { handleBrowserRequest, setBrowserToken } from './browser/ai/endpoint.js';
 import { checkUpdatePolicy, currentUpdatePolicy, desktopUpdateIdentity, openPolicyDownload } from './update-policy.js';
@@ -259,7 +259,8 @@ export function startBridge(ctx) {
         .catch((err) => send(500, { success: false, error: String(err?.message || err) }));
       return;
     }
-    if (req.method === 'POST' && pathname === '/rundata/apply') {
+    if (req.method === 'POST' && ['/rundata/apply', '/rundata/dismiss-error'].includes(pathname)) {
+      const action = pathname === '/rundata/apply' ? applyRunDataRoot : dismissRunDataError;
       let body = '';
       req.on('data', (chunk) => {
         body += chunk;
@@ -273,7 +274,7 @@ export function startBridge(ctx) {
           send(400, { success: false, error: 'invalid_json' });
           return;
         }
-        applyRunDataRoot(payload)
+        action(payload)
           .then((result) => send(200, result))
           .catch((err) => send(400, { success: false, error: String(err?.message || err) }));
       });

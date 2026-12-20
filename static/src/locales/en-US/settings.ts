@@ -153,6 +153,9 @@ export default {
   runDataRestartRequired: 'Directory setting saved. Restart to apply it.',
   runDataRestartNow: 'Restart now',
   runDataRestarting: 'Restarting…',
+  runDataPreviousFailure: 'The last data migration failed. The original directory was kept.',
+  runDataDismiss: 'Clear this record',
+  runDataDismissFailed: 'Could not clear this record. Try again.',
   runDataError: {
     environment_locked:
       'The environment variable controls the data directory. Change or remove ASTRION_DESKTOP_DATA_ROOT first.',

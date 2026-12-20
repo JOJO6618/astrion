@@ -152,6 +152,9 @@ export default {
   runDataRestartRequired: '目录设置已保存，重启后生效。',
   runDataRestartNow: '立即重启',
   runDataRestarting: '正在重启…',
+  runDataPreviousFailure: '上次数据迁移失败，已保留原目录',
+  runDataDismiss: '清除此记录',
+  runDataDismissFailed: '未能清除这条记录，请重试。',
   runDataError: {
     environment_locked: '环境变量正在控制数据目录，请先修改或删除 ASTRION_DESKTOP_DATA_ROOT。',
     path_required: '请先填写数据目录路径。',

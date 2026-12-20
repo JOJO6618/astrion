@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const DEFAULT_DATA_ROOT = path.join(os.homedir(), '.astrion', 'astrion-desktop');
 const SETTINGS_FILE = process.env.ASTRION_DESKTOP_SETTINGS_FILE || path.join(os.homedir(), '.astrion', 'rundata_settings.json');
@@ -45,11 +45,24 @@ export function markMigrationBackendReady() {
   migrationProgress.backend_ready = true;
 }
 
+// Keep an acknowledgement from overwriting a concurrent directory switch.
+let settingsQueue = Promise.resolve();
+function updateSettings(operation) {
+  const result = settingsQueue.then(operation);
+  settingsQueue = result.then(() => {}, () => {});
+  return result;
+}
+
+// Old settings have no error ID. Bind the displayed record to this shell and file revision.
+let revision = randomUUID();
 async function readSettings() {
   try {
-    const value = JSON.parse(await fs.readFile(SETTINGS_FILE, 'utf8'));
+    const text = await fs.readFile(SETTINGS_FILE, 'utf8');
+    const value = JSON.parse(text);
     const root = typeof value.data_root === 'string' ? value.data_root.trim() : '';
     return {
+      raw: value,
+      errorId: value.last_error ? createHash('sha256').update(revision).update(text).digest('hex') : null,
       data_root: root ? path.resolve(root) : '',
       pending_migration: value.pending_migration && typeof value.pending_migration === 'object'
         ? value.pending_migration
@@ -85,8 +98,22 @@ export async function getRunDataInfo(env = process.env) {
     configured_path: storedRoot,
     active_path: activeRoot,
     default_path: DEFAULT_DATA_ROOT,
-    last_error: settings?.last_error || null
+    last_error: settings?.last_error || null,
+    last_error_id: settings?.errorId || null
   };
+}
+
+export function dismissRunDataError(payload, env = process.env) {
+  return updateSettings(async () => {
+    if (configuredEnvRoot(env)) throw new Error('environment_locked');
+    const settings = await readSettings();
+    if (!settings.last_error) return { success: true, dismissed: true };
+    if (settings.pending_migration || payload?.error_id !== settings.errorId) {
+      return { success: true, dismissed: false };
+    }
+    await writeSettings({ ...settings.raw, last_error: null });
+    return { success: true, dismissed: true };
+  });
 }
 
 async function ensureDirectory(directory, options = {}) {
@@ -107,6 +134,7 @@ async function writeSettings(settings) {
     mode: 0o600
   });
   await fs.rename(tempPath, SETTINGS_FILE);
+  revision = randomUUID();
 }
 
 function isFinderMetadata(name) {
@@ -172,7 +200,11 @@ async function countEntries(root) {
   return { count, files, bytes };
 }
 
-export async function applyRunDataRoot(payload = {}, env = process.env) {
+export function applyRunDataRoot(payload = {}, env = process.env) {
+  return updateSettings(() => applyDirectory(payload, env));
+}
+
+async function applyDirectory(payload, env) {
   if (configuredEnvRoot(env)) throw new Error('environment_locked');
   const dataRoot = payload.data_root ?? payload.dataRoot;
   const migrate = Boolean(payload.migrate);
@@ -203,7 +235,11 @@ export async function applyRunDataRoot(payload = {}, env = process.env) {
   return { success: true, active_path: target, restart_required: true };
 }
 
-export async function runPendingMigration() {
+export function runPendingMigration() {
+  return updateSettings(migrateDirectory);
+}
+
+async function migrateDirectory() {
   if (configuredEnvRoot()) return configuredEnvRoot();
   const settings = await readSettings();
   const pending = settings.pending_migration;
