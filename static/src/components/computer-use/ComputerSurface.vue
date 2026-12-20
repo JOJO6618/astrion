@@ -116,7 +116,11 @@ onBeforeUnmount(() => {
         '--cu-rim': rim + 'px',
         '--cu-title': titleHeight + 'px'
       }"
-      :aria-label="store.target.title || store.target.app"
+      :aria-label="
+        store.info.desktop
+          ? $t('computer.displayName', { number: store.info.displayNumber })
+          : store.target.title || store.target.app
+      "
       @dragover.prevent
       @drop.prevent
       @paste.prevent
@@ -144,7 +148,13 @@ onBeforeUnmount(() => {
       </button>
       <div class="cu-surround" @pointerdown="start($event)">
         <header class="cu-controls">
-          <strong>{{ store.target.title || store.target.app }}</strong>
+          <strong>{{
+            store.info.desktopBusy
+              ? $t('computer.desktopBusy')
+              : store.info.desktop
+                ? $t('computer.displayName', { number: store.info.displayNumber })
+                : store.target.title || store.target.app
+          }}</strong>
           <button
             class="cu-take"
             type="button"

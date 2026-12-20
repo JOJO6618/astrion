@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { ComputerPermissions } from '../../desktop-electron/src/computer-use/permissions.js';
 import {
   previewEnvironment,
@@ -61,7 +61,7 @@ test('preview uses separate names and all writable paths are rooted under the se
   const env = previewEnvironment(root);
   assert.notEqual(previewName, 'Astrion');
   assert.notEqual(previewBundle, 'com.astrion.desktop');
-  assert(Object.values(env).every((p) => p.startsWith(root + '/')));
+  assert(Object.values(env).every((p) => p.startsWith(root + sep)));
   assert.notEqual(env.ASTRION_ELECTRON_USER_DATA, env.ASTRION_DESKTOP_DATA_ROOT);
   assert.throws(() => previewEnvironment('relative'));
 });

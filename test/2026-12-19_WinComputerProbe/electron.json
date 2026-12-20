@@ -1,0 +1,178 @@
+[
+  {
+    "start": {
+      "version": "35.7.5",
+      "a11y": false,
+      "exact": false,
+      "clicks": 0,
+      "rect": {
+        "x": 24,
+        "y": 120,
+        "width": 74.546875,
+        "height": 32,
+        "top": 120,
+        "right": 98.546875,
+        "bottom": 152,
+        "left": 24
+      },
+      "dpr": 1
+    },
+    "dwm": [
+      117,
+      130,
+      643,
+      483
+    ],
+    "origin": [
+      118,
+      161
+    ],
+    "initial_tree": [
+      "nodes=16 edit=0 password=0 button=0 foreground=False",
+      "foregroundAfter=False"
+    ],
+    "wgc": {
+      "ms": 493.2,
+      "size": [
+        526,
+        353
+      ],
+      "rgb": [
+        47,
+        117,
+        186
+      ]
+    },
+    "normal": [
+      "nodes=16 edit=0 password=0 button=0 foreground=False",
+      "foregroundAfter=False"
+    ],
+    "normal_result": {
+      "exact": false,
+      "clicks": 0,
+      "rect": {
+        "x": 24,
+        "y": 120,
+        "width": 74.546875,
+        "height": 32,
+        "top": 120,
+        "right": 98.546875,
+        "bottom": 152,
+        "left": 24
+      },
+      "dpr": 1
+    },
+    "enabled": [
+      "nodes=26 edit=4 password=2 button=2 foreground=False",
+      "valuePattern=True readback=False",
+      "invoke=True center=179,297",
+      "foregroundAfter=True"
+    ],
+    "enabled_result": {
+      "exact": true,
+      "clicks": 1,
+      "rect": {
+        "x": 24,
+        "y": 120,
+        "width": 74.546875,
+        "height": 32,
+        "top": 120,
+        "right": 98.546875,
+        "bottom": 152,
+        "left": 24
+      },
+      "dpr": 1
+    },
+    "display_affinity": 17,
+    "protected_wgc": {
+      "ms": 5496.4,
+      "error": "[astrion-native] WGC: \u7531\u4e8e\u8d85\u65f6\u65f6\u95f4\u5df2\u8fc7\uff0c\u8be5\u64cd\u4f5c\u8fd4\u56de\u3002 (0x800705B4)"
+    }
+  },
+  {
+    "start": {
+      "version": "35.7.5",
+      "a11y": false,
+      "exact": false,
+      "clicks": 0,
+      "rect": {
+        "x": 24,
+        "y": 120,
+        "width": 74.55208587646484,
+        "height": 32,
+        "top": 120,
+        "right": 98.55208587646484,
+        "bottom": 152,
+        "left": 24
+      },
+      "dpr": 1.5
+    },
+    "dwm": [
+      172,
+      195,
+      971,
+      728
+    ],
+    "origin": [
+      173,
+      226
+    ],
+    "initial_tree": [
+      "nodes=16 edit=0 password=0 button=0 foreground=False",
+      "foregroundAfter=False"
+    ],
+    "wgc": {
+      "ms": 457.5,
+      "size": [
+        799,
+        533
+      ],
+      "rgb": [
+        47,
+        117,
+        186
+      ]
+    },
+    "normal": [
+      "nodes=16 edit=0 password=0 button=0 foreground=False",
+      "foregroundAfter=False"
+    ],
+    "normal_result": {
+      "exact": false,
+      "clicks": 0,
+      "rect": {
+        "x": 24,
+        "y": 120,
+        "width": 74.55208587646484,
+        "height": 32,
+        "top": 120,
+        "right": 98.55208587646484,
+        "bottom": 152,
+        "left": 24
+      },
+      "dpr": 1.5
+    },
+    "enabled": [
+      "nodes=26 edit=4 password=2 button=2 foreground=False",
+      "valuePattern=True readback=False",
+      "invoke=True center=264,429",
+      "foregroundAfter=True"
+    ],
+    "enabled_result": {
+      "exact": true,
+      "clicks": 1,
+      "rect": {
+        "x": 24,
+        "y": 120,
+        "width": 74.55208587646484,
+        "height": 32,
+        "top": 120,
+        "right": 98.55208587646484,
+        "bottom": 152,
+        "left": 24
+      },
+      "dpr": 1.5
+    },
+    "display_affinity": 17
+  }
+]

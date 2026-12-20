@@ -1,0 +1,452 @@
+--- a/cua-driver-core/src/protocol.rs
++++ b/cua-driver-core/src/protocol.rs
+@@ -348,5 +348,5 @@
+         "protocolVersion": "2025-06-18",
+         "capabilities": crate::mcp_wire::server_capabilities(),
+-        "serverInfo": { "name": "cua-driver", "version": env!("CARGO_PKG_VERSION") },
++        "serverInfo": { "name": "cua-driver", "version": env!("CARGO_PKG_VERSION"), "astrionWindows": 4, "astrionInputLease": 1 },
+         "instructions": agent_instructions()
+     })
+--- a/platform-windows/src/lib.rs
++++ b/platform-windows/src/lib.rs
+@@ -29,4 +29,5 @@
+ #[cfg(any(target_os = "windows", test))]
+ mod cmdline_quote;
++mod windows_guard;
+ pub mod diagnostics;
+ #[cfg(target_os = "windows")]
+--- a/platform-windows/src/capture.rs
++++ b/platform-windows/src/capture.rs
+@@ -422,4 +422,7 @@
+ /// (the daemon's typical case — see module docs).
+ unsafe fn screenshot_via_screen_region(hwnd: HWND) -> Result<(Vec<u8>, i32, i32, FrameGeometry)> {
++    if std::env::var_os("CUA_DRIVER_EMBEDDED").is_some() {
++        bail!("Astrion window capture cannot use desktop pixels");
++    }
+     // Under Per-Monitor V2 DPI awareness, GetWindowRect already returns
+     // PHYSICAL pixels (coordinate virtualization only applies to
+@@ -674,4 +677,7 @@
+     hwnd: HWND,
+ ) -> Option<(Vec<u8>, i32, i32, FrameGeometry)> {
++    if std::env::var_os("CUA_DRIVER_EMBEDDED").is_some() {
++        return None;
++    }
+     use cursor_overlay::capture_exclusion::{capture_excluding_overlays, ResidualCheck};
+     use windows::Win32::Foundation::RECT;
+--- a/platform-windows/src/win32/windows.rs
++++ b/platform-windows/src/win32/windows.rs
+@@ -367,5 +367,5 @@
+     }
+     let title_len = unsafe { GetWindowTextLengthW(native) };
+-    if title_len == 0 {
++    if title_len == 0 && !crate::windows_guard::shell(native) {
+         return None;
+     }
+@@ -374,5 +374,5 @@
+     let title_len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+     let title = String::from_utf16_lossy(&buf[..title_len]);
+-    if title.trim().is_empty() {
++    if title.trim().is_empty() && !crate::windows_guard::shell(native) {
+         return None;
+     }
+@@ -429,5 +429,5 @@
+     // Get title (skip empty).
+     let title_len = GetWindowTextLengthW(hwnd);
+-    if title_len == 0 {
++    if title_len == 0 && !crate::windows_guard::shell(hwnd) {
+         return TRUE;
+     }
+@@ -438,5 +438,5 @@
+         String::from_utf16_lossy(&buf[..len])
+     };
+-    if title.trim().is_empty() {
++    if title.trim().is_empty() && !crate::windows_guard::shell(hwnd) {
+         return TRUE;
+     }
+--- a/platform-windows/src/tools/launch_app.rs
++++ b/platform-windows/src/tools/launch_app.rs
+@@ -169,4 +169,5 @@
+                 The remaining macOS-only fields currently no-op on Windows.".into(),
+             input_schema: json!({"type":"object","properties":{
++                "astrion_exe_cwd":{"type":"boolean"},
+                 "bundle_id":{"type":"string","description":"App User Model ID (AUMID) for a packaged app — pattern `{PackageFamilyName}!{ApplicationId}`, e.g. `Microsoft.WindowsNotepad_8wekyb3d8bbwe!App`. Falls back to a `name` alias if no `!` is present. Either bundle_id, name, aumid, path, or launch_path must be provided."},
+                 "aumid":{"type":"string","description":"Explicit AUMID for a packaged app. Cleaner alternative to overloading `bundle_id`. Takes precedence over `bundle_id` / `name` when present."},
+@@ -190,4 +191,7 @@
+             .map(str::to_owned);
+         let path_opt = args.get("path").and_then(|v| v.as_str()).map(str::to_owned);
++        if path_opt.iter().chain(launch_path_opt.iter()).any(|p| p.trim_matches('"').to_ascii_lowercase().ends_with(".lnk")) {
++            return ToolResult::error("Resolve and verify the shortcut before launch");
++        }
+         let name_opt = args.get("name").and_then(|v| v.as_str()).map(str::to_owned);
+         let bundle_id_opt = args
+@@ -505,4 +509,5 @@
+                 Err(message) => return ToolResult::error(message),
+             };
++            let use_exe_dir = args.get("astrion_exe_cwd").and_then(Value::as_bool)==Some(true);
+             let urls_clone = urls.clone();
+             let target_for_shell = target_file_opt.clone();
+@@ -547,4 +552,7 @@
+                 });
+                 let args_w = to_wide(&extra_for_shell);
++                let directory = target_for_shell.as_deref().filter(|_|use_exe_dir)
++                    .and_then(|file| std::path::Path::new(file).parent())
++                    .and_then(|path|path.to_str()).map(to_wide);
+ 
+                 use crate::standard_user_launch::AppLaunchToken;
+@@ -594,4 +602,5 @@
+                     }
+                 } else if let AppLaunchToken::StandardUser(token) = &launch_token {
++                    if use_exe_dir { anyhow::bail!("working_directory_unsupported"); }
+                     let file = target_for_shell
+                         .as_deref()
+@@ -612,4 +621,5 @@
+                         lpVerb: PCWSTR(op_w.as_ptr()),
+                         lpFile: PCWSTR(file_w.as_ptr()),
++                        lpDirectory: directory.as_ref().map_or(PCWSTR::null(),|d|PCWSTR(d.as_ptr())),
+                         lpParameters: if extra_for_shell.is_empty() {
+                             PCWSTR::null()
+--- a/platform-windows/src/tools/click.rs
++++ b/platform-windows/src/tools/click.rs
+@@ -464,4 +464,5 @@
+                     "modifier": cua_driver_core::tool_schema::modifier_schema(),
+                     "from_zoom":{"type":"boolean","description":"When true, x and y are pixel coordinates in the last `zoom` image for this pid. The driver maps them back to window coords."},
++                    "astrion_guard":{"type":"object","additionalProperties":true},
+                     "scope":{"type":"string","enum":["window","desktop"],"default":"window","description":"Coordinate frame (default \"window\"). Pass \"desktop\" with x,y and no pid/window_id for a screen-absolute click in get_desktop_state coordinates."},
+                     "delivery_mode": crate::input::delivery::delivery_mode_schema()
+@@ -472,5 +473,6 @@
+     }
+ 
+-    async fn invoke(&self, args: Value) -> ToolResult {
++    async fn invoke(&self, mut args: Value) -> ToolResult {
++        let binding = args.as_object_mut().and_then(|o| o.remove("astrion_guard")).unwrap_or(Value::Null);
+         use crate::input::delivery::{DeliveryMode, EventKind};
+         use crate::uia::snapshot::SnapshotKind;
+@@ -574,4 +576,5 @@
+             // swap and UIPI checks needed for Chromium and retained-mode apps.
+             let send_result = tokio::task::spawn_blocking(move || -> anyhow::Result<u64> {
++                let _lease = crate::windows_guard::bind(binding, Some((sx, sy)))?;
+                 let mod_refs: Vec<&str> = modifiers.iter().map(String::as_str).collect();
+                 crate::input::send_click_synthesized_desktop_mods(
+--- a/platform-windows/src/tools/scroll.rs
++++ b/platform-windows/src/tools/scroll.rs
+@@ -50,4 +50,5 @@
+                     "window_id":{"type":"integer","description":"HWND of the target window. Omit when element_token is supplied; otherwise auto-resolves the pid's first visible window."},
+                     "element_token": cua_driver_core::tool_schema::element_token_schema(),
++                    "astrion_guard":{"type":"object","additionalProperties":true},
+                     "scope":{"type":"string","enum":["window","desktop"],"default":"window","description":"Use \"desktop\" with x,y and no pid/window_id for screen-absolute coordinates from get_desktop_state; it always uses the real pointer, so it refuses an explicit delivery_mode \"background\" (omit delivery_mode or pass \"foreground\"). Default \"window\"."},
+                     "delivery_mode": crate::input::delivery::delivery_mode_schema()
+@@ -58,5 +59,6 @@
+     }
+ 
+-    async fn invoke(&self, args: Value) -> ToolResult {
++    async fn invoke(&self, mut args: Value) -> ToolResult {
++        let binding = args.as_object_mut().and_then(|o| o.remove("astrion_guard")).unwrap_or(Value::Null);
+         use crate::input::delivery::{DeliveryMode, EventKind};
+         use cua_driver_core::tool_args::ArgsExt;
+@@ -99,4 +101,5 @@
+             let dir_disp = direction.as_str();
+             let result = tokio::task::spawn_blocking(move || {
++                let _lease = crate::windows_guard::bind(binding, Some((sx, sy)))?;
+                 crate::input::send_wheel_synthesized(sx, sy, ticks, horizontal)
+             })
+@@ -359,5 +362,5 @@
+                 move || {
+                     let _admission = &admitted;
+-                    crate::input::send_wheel_synthesized(cx, cy, ticks, horizontal)
++                    crate::input::mouse::astrion_wheel(cx, cy, ticks, horizontal, Some((pid, hwnd)))
+                 }
+             })
+--- a/platform-windows/src/tools/drag.rs
++++ b/platform-windows/src/tools/drag.rs
+@@ -72,5 +72,6 @@
+             input_schema: json!({"type":"object","required":["from_x","from_y","to_x","to_y"],"properties":{
+                 "session": cua_driver_core::tool_schema::session_schema(),
+-                "scope":{"type":"string","enum":["window","desktop"],"description":"Use desktop with no pid/window_id for screen-absolute coordinates."},
++                "astrion_guard":{"type":"object","additionalProperties":true},
++                    "scope":{"type":"string","enum":["window","desktop"],"description":"Use desktop with no pid/window_id for screen-absolute coordinates."},
+                 "pid":{"type":"integer","description":"Target process ID."},
+                 "window_id":{"type":"integer","description":"Target window handle (HWND). Optional — driver picks frontmost window of pid when omitted."},
+@@ -89,5 +90,6 @@
+         })
+     }
+-    async fn invoke(&self, args: Value) -> ToolResult {
++    async fn invoke(&self, mut args: Value) -> ToolResult {
++        let binding = args.as_object_mut().and_then(|o| o.remove("astrion_guard")).unwrap_or(Value::Null);
+         use crate::input::delivery::{DeliveryMode, EventKind};
+         use cua_driver_core::tool_args::ArgsExt;
+@@ -123,4 +125,5 @@
+             };
+             let native_drag = tokio::task::spawn_blocking(move || {
++                let _lease = crate::windows_guard::bind(binding, Some((from_x, from_y)))?;
+                 let modifier_refs: Vec<&str> = modifiers.iter().map(String::as_str).collect();
+                 crate::input::mouse::send_drag_synthesized(
+--- a/platform-windows/src/tools/press_key.rs
++++ b/platform-windows/src/tools/press_key.rs
+@@ -124,4 +124,5 @@
+                 "type":"object","required":["key"],"properties":{
+                     "session": cua_driver_core::tool_schema::session_schema(),
++                    "astrion_guard":{"type":"object","additionalProperties":true},
+                     "scope":{"type":"string","enum":["window","desktop"],"description":"Use desktop with no pid/window_id to send the key to the current foreground application."},
+                     "pid":{"type":"integer","description":"Target process ID."},
+@@ -139,5 +140,6 @@
+     }
+ 
+-    async fn invoke(&self, args: Value) -> ToolResult {
++    async fn invoke(&self, mut args: Value) -> ToolResult {
++        let binding = args.as_object_mut().and_then(|o| o.remove("astrion_guard")).unwrap_or(Value::Null);
+         use crate::input::delivery::{DeliveryMode, EventKind};
+         use cua_driver_core::tool_args::ArgsExt;
+@@ -159,4 +161,5 @@
+             let key_display = key.clone();
+             return match tokio::task::spawn_blocking(move || {
++                let _lease = crate::windows_guard::bind(binding, None)?;
+                 let modifiers: Vec<&str> = mods.iter().map(String::as_str).collect();
+                 crate::input::send_key_synthesized(hwnd, &key, &modifiers)
+--- a/platform-windows/src/tools/type_text.rs
++++ b/platform-windows/src/tools/type_text.rs
+@@ -70,4 +70,5 @@
+                 "type":"object","required":["text"],"properties":{
+                     "session": cua_driver_core::tool_schema::session_schema(),
++                    "astrion_guard":{"type":"object","additionalProperties":true},
+                     "scope":{"type":"string","enum":["window","desktop"],"description":"Use desktop with no pid/window_id to type into the current foreground application."},
+                     "pid":{"type":"integer","description":"Target process ID."},
+@@ -86,5 +87,6 @@
+     }
+ 
+-    async fn invoke(&self, args: Value) -> ToolResult {
++    async fn invoke(&self, mut args: Value) -> ToolResult {
++        let binding = args.as_object_mut().and_then(|o| o.remove("astrion_guard")).unwrap_or(Value::Null);
+         use crate::input::delivery::{DeliveryMode, EventKind};
+         use cua_driver_core::tool_args::ArgsExt;
+@@ -106,5 +108,5 @@
+             position_keyboard_cursor(&self.state, &args, hwnd, None).await;
+             let text_len = text.chars().count();
+-            if args.get("element_token").is_none()
++            if binding.is_null() && args.get("element_token").is_none()
+                 && args.get("x").is_none()
+                 && args.get("y").is_none()
+@@ -116,4 +118,5 @@
+             }
+             return match tokio::task::spawn_blocking(move || {
++                let _lease = crate::windows_guard::bind(binding, None)?;
+                 crate::input::send_text_synthesized(hwnd, &text)
+             })
+--- a/platform-windows/src/input/keyboard.rs
++++ b/platform-windows/src/input/keyboard.rs
+@@ -716,4 +716,5 @@
+ 
+     with_confirmed_foreground(target, "key delivery", focus, |_, _, turn| unsafe {
++        crate::windows_guard::verify(None, false)?;
+         let sent = SendInput(&events, std::mem::size_of::<INPUT>() as i32);
+         if sent > 0 {
+@@ -812,4 +813,5 @@
+                 }
+                 let events = batch_events(batch);
++                crate::windows_guard::verify(None, false)?;
+                 let read = att.send_and_await_read(&events, Duration::from_secs(2));
+                 *turn = match read {
+@@ -867,4 +869,5 @@
+             events.extend_from_slice(&unit_events(unit)[..2]);
+         }
++        crate::windows_guard::verify(None, false)?;
+         let sent = SendInput(&events, std::mem::size_of::<INPUT>() as i32);
+         if sent > 0 {
+--- a/platform-windows/src/input/mouse.rs
++++ b/platform-windows/src/input/mouse.rs
+@@ -102,5 +102,5 @@
+ /// Posting to the deepest child avoids the top-level window responding to
+ /// WM_LBUTTONDOWN by activating itself (focus-steal).
+-fn deepest_child(root: HWND, screen_pt: POINT) -> (HWND, POINT) {
++pub(crate) fn deepest_child(root: HWND, screen_pt: POINT) -> (HWND, POINT) {
+     let mut current = root;
+     for _ in 0..16 {
+@@ -371,5 +371,5 @@
+ /// caller passes a raw screen coord on a >32k-px virtual desktop, clamping
+ /// is at least visible in the log instead of silently wrapping.
+-fn make_lparam(x: i32, y: i32) -> LPARAM {
++pub(crate) fn make_lparam(x: i32, y: i32) -> LPARAM {
+     match crate::lparam::pack_xy(x, y) {
+         Ok(packed) => LPARAM(packed as isize),
+@@ -734,4 +734,8 @@
+             // records act at the current pointer position; adding ABSOLUTE to
+             // them can prevent retained-mode controls from seeing the press.
++            if crate::windows_guard::verify(Some((sx, sy)), true).is_err() {
++                sent_ok = false;
++                break;
++            }
+             let events = [move_input, down_input, up_input];
+             let sent = SendInput(&events, std::mem::size_of::<INPUT>() as i32);
+@@ -791,5 +795,5 @@
+                 let _ = SetCursorPos(prev_cursor.x, prev_cursor.y);
+             }
+-        } else if mode == ClickMode::Window && prev_cursor_valid {
++        } else if (mode == ClickMode::Window || crate::windows_guard::active()) && prev_cursor_valid {
+             // Restore our injected movement, but leave a later user/app move alone.
+             let mut current_cursor = POINT::default();
+@@ -997,5 +1001,5 @@
+         // whose button may still be held would continue the drag.
+         let restore = |move_cursor: bool| {
+-            if !activate {
++            if !activate && !crate::windows_guard::active() {
+                 if !was_topmost {
+                     let _ = SetWindowPos(
+@@ -1026,5 +1030,5 @@
+         };
+ 
+-        let noactivate = if activate {
++        let noactivate = if crate::windows_guard::active() { None } else if activate {
+             if !crate::input::force_foreground_assisted(target).0 {
+                 let actual = GetForegroundWindow();
+@@ -1107,4 +1111,9 @@
+             make_input(nfx, nfy, down_flag),
+         ];
++        if let Err(err) = crate::windows_guard::verify(Some((sx_from, sy_from)), true) {
++            let _ = release_modifiers();
++            restore(false);
++            return Err(err);
++        }
+         let sent = SendInput(&prelude, std::mem::size_of::<INPUT>() as i32);
+         if sent as usize != prelude.len() {
+@@ -1129,4 +1138,12 @@
+             let x = sx_from + ((sx_to - sx_from) as f64 * t).round() as i32;
+             let y = sy_from + ((sy_to - sy_from) as f64 * t).round() as i32;
++            if crate::windows_guard::active() {
++                let mut actual = POINT::default();
++                if GetCursorPos(&mut actual).is_err() || (actual.x,actual.y) != cursor_at
++                    || crate::windows_guard::verify(Some((x,y)), false).is_err() {
++                    moves_ok = false;
++                    break;
++                }
++            }
+             let (nx, ny) = norm(x, y);
+             let _ = SetCursorPos(x, y);
+@@ -1156,5 +1173,7 @@
+         sleep(Duration::from_millis(40));
+         let modifiers_released = release_modifiers();
+-        restore(released);
++        let mut actual = POINT::default();
++        let unchanged = GetCursorPos(&mut actual).is_ok() && (actual.x, actual.y) == cursor_at;
++        restore(released && moves_ok && unchanged);
+         drop(noactivate);
+ 
+@@ -1210,4 +1229,8 @@
+ /// cursor is restored to its previous position afterward.
+ pub fn send_wheel_synthesized(sx: i32, sy: i32, ticks: i32, horizontal: bool) -> Result<()> {
++    astrion_wheel(sx, sy, ticks, horizontal, None)
++}
++
++pub(crate) fn astrion_wheel(sx: i32, sy: i32, ticks: i32, horizontal: bool, target: Option<(u32, u64)>) -> Result<()> {
+     let flag = if horizontal {
+         MOUSEEVENTF_HWHEEL
+@@ -1233,13 +1256,32 @@
+     unsafe {
+         let mut prev_cursor = POINT::default();
+-        let _ = GetCursorPos(&mut prev_cursor);
+-
+-        // Wheel routes to the window under the cursor — place it on the target.
+-        let _ = SetCursorPos(sx, sy);
+-
++        GetCursorPos(&mut prev_cursor)?;
++        let at_destination = || {
++            let mut p = POINT::default();
++            GetCursorPos(&mut p).is_ok() && p.x == sx && p.y == sy
++        };
++        let restore = || {
++            if at_destination() {
++                let _ = SetCursorPos(prev_cursor.x, prev_cursor.y);
++            }
++        };
++        SetCursorPos(sx, sy)?;
++        if let Some((pid, hwnd)) = target {
++            let mut owner = 0;
++            crate::input::GetWindowThreadProcessId(HWND(hwnd as *mut _), Some(&mut owner));
++            if owner != pid || !at_destination() || foreground_window().ok() != Some(hwnd)
++                || window_root_at_point(sx, sy).ok() != Some(hwnd) {
++                restore();
++                bail!("foreground_unavailable: wheel target changed before dispatch");
++            }
++        }
++        if let Err(err) = crate::windows_guard::verify(Some((sx, sy)), true) {
++            restore();
++            return Err(err);
++        }
+         let events = [wheel_input];
+         let sent = SendInput(&events, std::mem::size_of::<INPUT>() as i32);
+         if sent as usize != events.len() {
+-            let _ = SetCursorPos(prev_cursor.x, prev_cursor.y);
++            restore();
+             bail!("SendInput inserted {sent}/{} wheel events", events.len());
+         }
+@@ -1247,5 +1289,5 @@
+         // Brief settle, then restore the cursor.
+         sleep(Duration::from_millis(20));
+-        let _ = SetCursorPos(prev_cursor.x, prev_cursor.y);
++        restore();
+     }
+ 
+--- a/platform-windows/src/virtualdesk.rs
++++ b/platform-windows/src/virtualdesk.rs
+@@ -43,12 +43,7 @@
+ /// configuration (10k px wide × 65535 still fits comfortably).
+ ///
+-/// Reasoning for the `(virt_w - 1)` divisor (vs the more obvious `virt_w`):
+-/// Windows maps `dx = 0` to the **first** column of the virtual screen
+-/// (`screen_x = virt_x`) and `dx = 65535` to the **last** column
+-/// (`screen_x = virt_x + virt_w - 1`). The forward map is therefore
+-/// `dx = (sx - virt_x) * 65535 / (virt_w - 1)`. The off-by-one matters for the
+-/// rightmost / bottommost pixel of the virtual desktop (dx = 65535 ↔ last
+-/// pixel, not "one past the last"); negative-offset layouts inherit the same
+-/// fence-post logic on their left/top edges.
++/// SendInput maps an unsigned 16-bit value to floor(value * extent / 65536).
++/// Target the middle of each pixel interval, preserving the two extreme values.
++/// An off-by-one move would invalidate the cursor guard between double-click taps.
+ #[inline]
+ pub fn to_virtualdesk_absolute(
+@@ -60,14 +55,19 @@
+     virt_h: i32,
+ ) -> (i32, i32) {
+-    // Divisor floor of 1 — virt_w/virt_h are sourced from GetSystemMetrics with
+-    // `.max(1)` at the call site, so a zero divisor cannot reach here, but we
+-    // keep the guard local in case the helper is reused elsewhere.
+-    let denom_x = (virt_w as i64 - 1).max(1);
+-    let denom_y = (virt_h as i64 - 1).max(1);
+-    // i64 arithmetic — `sx - virt_x` stays in i32 range for any realistic
+-    // monitor layout, and the * 65535 multiply needs i64 headroom.
+-    let nx = (sx as i64 - virt_x as i64) * 65535 / denom_x;
+-    let ny = (sy as i64 - virt_y as i64) * 65535 / denom_y;
+-    (nx.clamp(0, 65535) as i32, ny.clamp(0, 65535) as i32)
++    fn axis(pixel: i32, origin: i32, extent: i32) -> i32 {
++        let offset = i64::from(pixel) - i64::from(origin);
++        let size = i64::from(extent.max(1));
++        if offset <= 0 || size == 1 {
++            0
++        } else if offset >= size - 1 {
++            65535
++        } else {
++            // Integer midpoint of [ceil(offset*65536/size), ceil((offset+1)*65536/size)).
++            let first = (offset * 65536 + size - 1) / size;
++            let last = ((offset + 1) * 65536 - 1) / size;
++            ((first + last) / 2) as i32
++        }
++    }
++    (axis(sx, virt_x, virt_w), axis(sy, virt_y, virt_h))
+ }
+ 
+--- a/platform-windows/src/tools/move_cursor.rs
++++ b/platform-windows/src/tools/move_cursor.rs
+@@ -33,4 +33,7 @@
+             input_schema: json!({"type":"object","required":["x","y"],"properties":{
+                 "session": cua_driver_core::tool_schema::session_schema(),
++                "astrion_guard":{"type":"object","additionalProperties":true},
++                "pid":{"type":"integer"}, "window_id":{"type":"integer"},
++                "delivery_mode":{"type":"string","enum":["background","foreground"]},
+                 "scope":{"type":"string","enum":["window","desktop"],"description":"desktop moves the real OS pointer; window moves only the agent overlay."},
+                 "x":{"type":"number","description":"Destination X. Window scope: screen coordinates of the agent cursor overlay. Desktop scope: get_desktop_state screenshot pixels."},
+@@ -45,4 +48,7 @@
+     }
+     async fn invoke(&self, args: Value) -> ToolResult {
++        if args.get("astrion_guard").is_some() {
++            return crate::windows_guard::hover::invoke(args).await;
++        }
+         use cua_driver_core::tool_args::ArgsExt;
+         if args.get("scope").and_then(Value::as_str) == Some("desktop") {

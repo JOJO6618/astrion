@@ -1,0 +1,316 @@
+{
+  "wts": "locked",
+  "calls": [
+    {
+      "op": "get_window_state",
+      "ms": 78,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 3500,
+      "elements_complete": true,
+      "count": 25
+    },
+    {
+      "op": "click",
+      "ms": 63,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "TogglePaneButton"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 62,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 3500,
+      "elements_complete": true,
+      "count": 50
+    },
+    {
+      "op": "click",
+      "ms": 500,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "Standard"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 63,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 3500,
+      "elements_complete": true,
+      "count": 37
+    },
+    {
+      "op": "click",
+      "ms": 484,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "num2Button"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 46,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 3500,
+      "elements_complete": true,
+      "count": 37
+    },
+    {
+      "op": "click",
+      "ms": 391,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "plusButton"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 31,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 3500,
+      "elements_complete": true,
+      "count": 37
+    },
+    {
+      "op": "click",
+      "ms": 297,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "num3Button"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 31,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 3500,
+      "elements_complete": true,
+      "count": 37
+    },
+    {
+      "op": "click",
+      "ms": 297,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "equalButton"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 46,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 3500,
+      "elements_complete": true,
+      "count": 37
+    },
+    {
+      "op": "click",
+      "ms": 1235,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "error": "tool_invocation_failed",
+      "keys": [
+        "code"
+      ],
+      "control": "TogglePaneButton"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 828,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "degraded": true,
+      "timeout_ms": 3500,
+      "elements_complete": false,
+      "count": 0
+    }
+  ],
+  "before": "Energy",
+  "display": [
+    [
+      "\u663e\u793a\u4e3a 2"
+    ],
+    [
+      "\u663e\u793a\u4e3a 2"
+    ],
+    [
+      "\u663e\u793a\u4e3a 3"
+    ],
+    [
+      "\u663e\u793a\u4e3a 5"
+    ]
+  ],
+  "sum5": true,
+  "initial_error": "tool_invocation_failed",
+  "restore_calls": [
+    {
+      "op": "get_window_state",
+      "ms": 219,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 3500,
+      "elements_complete": true,
+      "count": 37
+    },
+    {
+      "op": "click",
+      "ms": 63,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "TogglePaneButton"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 63,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 3500,
+      "elements_complete": true,
+      "count": 62
+    },
+    {
+      "op": "click",
+      "ms": 766,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "Energy"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 31,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 3500,
+      "elements_complete": true,
+      "count": 25
+    },
+    {
+      "op": "click",
+      "ms": 672,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "TogglePaneButton"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 46,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 3500,
+      "elements_complete": true,
+      "count": 50
+    },
+    {
+      "op": "click",
+      "ms": 32,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "TogglePaneButton"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 31,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 3500,
+      "elements_complete": true,
+      "count": 49
+    }
+  ],
+  "restored": true
+}

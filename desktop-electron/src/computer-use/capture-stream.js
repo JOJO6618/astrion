@@ -2,6 +2,8 @@
 // Only startup is shared. A subscription owns its process, timer and retries.
 const terminal = new Set([
   'window_changed',
+  'self_window',
+  'invalid_capture_size',
   'display_changed',
   'application_changed',
   'screen_recording_required',
@@ -51,6 +53,7 @@ export function captureStream(platform, open, args, emit) {
       const row = await io.read(null, timeout);
       if (closed || current !== io) return;
       lastRead = Date.now();
+      if (row.clear) emit(null);
       if (!row.frame) continue;
       delay = 180;
       emit(row.frame);

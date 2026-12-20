@@ -39,7 +39,19 @@ export interface EventPacket {
   error?: string;
 }
 interface Summary {
-  approval?: { id: string; name: string; path: string; bundle: string };
+  desktop?: boolean;
+  displayNumber?: number;
+  desktopGranted?: boolean;
+  desktopBusy?: boolean;
+  desktopHeld?: boolean;
+  approval?: {
+    kind?: 'desktopAccess' | 'adminAccess';
+    displayNumber?: number;
+    id: string;
+    name: string;
+    path: string;
+    bundle: string;
+  };
   enabled: boolean;
   pip: boolean;
   windows: ManagedWindow[];

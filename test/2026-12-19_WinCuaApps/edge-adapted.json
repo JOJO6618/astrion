@@ -1,0 +1,25 @@
+{
+  "app": "edge",
+  "checks": {
+    "page_found": false
+  },
+  "calls": [
+    {
+      "op": "get_window_state",
+      "ms": 157,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1000,
+      "elements_complete": true,
+      "count": 6,
+      "size": [
+        884,
+        631
+      ]
+    }
+  ],
+  "error": "RuntimeError"
+}

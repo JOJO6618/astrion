@@ -1,3 +1,5 @@
+import { displayNumber } from './windows-grants.js';
+import { installedWindows, matchesWindows } from './windows-apps.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fail, check } from './platform.js';
 import { token, layout, fit, frameKey } from './policy.js';
@@ -16,6 +18,18 @@ export const match = (s, q) =>
   String(s ?? '')
     .toLocaleLowerCase()
     .includes(String(q).toLocaleLowerCase());
+// Application search is discovery only. Never use aliases or titles for authorization.
+export function matchesWindowsQuery(s, app, query, title) {
+  if (!query) return true;
+  if ([app.name, app.bundle, app.aumid, title].some((value) => match(value, query))) return true;
+  return (
+    !!s.catalog &&
+    s.catalog.until > Date.now() &&
+    s.catalog.rows.some(
+      (row) => matchesWindows(app, row) && [...row.aliases].some((alias) => match(alias, query))
+    )
+  );
+}
 function ref(map, key, type) {
   if (!map.has(key)) map.set(key, token(type));
   return map.get(key);
@@ -101,17 +115,20 @@ export class Windows {
   }
   async inventory(s, signal) {
     const raw = await this.platform.native('inventory', {}, signal);
-    const screens = raw.screens.map((d) => {
+    const screens = raw.screens.map((d, index) => {
       const lease = this.virtual.get(d.id);
       const ours = lease && lease.serial === d.serial && (!lease.uuid || lease.uuid === d.uuid);
       const kind = ours
         ? 'virtual'
-        : d.builtin ||
+        : this.platform.windows ||
+            d.builtin ||
             (d.vendor && d.vendor !== 0x4153 && d.vendor !== 0xf0f0 && d.vendor !== 0xffff)
           ? 'physical'
           : 'unknown';
+      const number = displayNumber(d.name, index);
       return {
         ...d,
+        ...(this.platform.windows && { number, name: `Display ${number}` }),
         kind,
         owner: ours ? lease.owner : null,
         ref: ref(s.refs, `d:${d.uuid}:${ours ? lease.serial : d.id}`, 'd')
@@ -139,7 +156,19 @@ export class Windows {
       w.version = frameKey(w, screens);
       windows.push(w);
     }
+    if (this.platform.windows) {
+      const byId = new Map(windows.map((w) => [w.id, w]));
+      for (const w of windows) w.ownerRef = byId.get(w.owner_id)?.ref;
+    }
     const live = new Set(windows.map((w) => w.key));
+    if (this.platform.windows && s.target && !live.has(s.target.key)) {
+      s.current = s.target = s.capture = s.tree = null;
+      s.elements.clear();
+      this.view.update(s);
+    }
+    for (const [id, cap] of s.captures ?? []) {
+      if (cap.window && !live.has(cap.window)) s.captures.delete(id);
+    }
     // Refreshes can discover a protected owner for a cached target. Drop its
     // preview and OCR/input state before returning any observable result.
     for (const w of windows) {
@@ -166,7 +195,7 @@ export class Windows {
     for (const k of this.instances.keys())
       if (!apps.some((a) => a.instance === k)) this.instances.delete(k);
     for (const [k] of s.refs) if (k.startsWith('w:') && !live.has(k.slice(2))) s.refs.delete(k);
-    return { apps, windows, screens, cursor: raw.cursor };
+    return { apps, windows, screens, cursor: raw.cursor, ready: raw.desktop_ready };
   }
   window(s, inv, ref = s.current) {
     const w = inv.windows.find((t) => t.ref === ref);
@@ -181,6 +210,11 @@ export class Windows {
       app_ref: w.app.ref,
       app: w.app.name,
       title: w.title,
+      ...(this.platform.windows && w.app.admin_target
+        ? { administrator: true }
+        : this.platform.windows &&
+          w.app.higher_integrity && { input_blocked: 'elevation_required' }),
+      ...(this.platform.windows && { window_class: w.class, owner_window_ref: w.ownerRef }),
       bounds: w.bounds,
       display_ref: w.screen?.ref ?? null,
       display_kind: w.screen?.kind || 'unknown',
@@ -199,8 +233,24 @@ export class Windows {
     };
   }
   async list(s, inv, a, signal) {
+    const extra = !a.include_installed
+      ? {}
+      : this.platform.windows
+        ? await installedWindows(this.platform, s, inv, a, signal)
+        : await this.platform.native('installed', {}, signal);
+    if (!this.platform.windows && extra.installed)
+      extra.installed = extra.installed.filter((i) => match(i.name + ' ' + i.bundle_id, a.app));
+    const windowsQuery = (w) =>
+      match(w.title, a.title) &&
+      (!a.visible_only || w.onScreen) &&
+      (!this.platform.windows || matchesWindowsQuery(s, w.app, a.app, w.title));
     const apps = inv.apps
-      .filter((app) => match(app.name + ' ' + app.bundle, a.app))
+      .filter((app) => {
+        if (!this.platform.windows || isHostProcess(app))
+          return match(app.name + ' ' + app.bundle, a.app);
+        if (!a.title && !a.visible_only && matchesWindowsQuery(s, app, a.app)) return true;
+        return inv.windows.some((w) => w.app === app && windowsQuery(w));
+      })
       .map((app) =>
         isHostProcess(app)
           ? {
@@ -215,15 +265,10 @@ export class Windows {
               frontmost: app.front,
               hidden: app.hidden,
               windows: inv.windows
-                .filter(
-                  (w) => w.app === app && match(w.title, a.title) && (!a.visible_only || w.onScreen)
-                )
+                .filter((w) => w.app === app && windowsQuery(w))
                 .map((w) => this.row(s, w))
             }
       );
-    const extra = a.include_installed ? await this.platform.native('installed', {}, signal) : {};
-    if (extra.installed)
-      extra.installed = extra.installed.filter((i) => match(i.name + ' ' + i.bundle_id, a.app));
     return {
       apps,
       displays: inv.screens.map((d) => screenRow(d, s.key)),

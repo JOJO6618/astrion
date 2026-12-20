@@ -1,4 +1,5 @@
 import test from 'node:test';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
@@ -142,9 +143,9 @@ test('fresh native launch snapshots follow metrics and drop exited helper proces
 });
 
 test('an isolated preview never claims the normal profile or its settings file', () => {
-  const preview = previewEnvironment('/fixture/preview');
-  assert.equal(activeRunDataSettings(preview), '/fixture/preview/rundata_settings.json');
-  assert.equal(preview.ASTRION_ELECTRON_USER_DATA, '/fixture/preview/profile');
-  assert.equal(preview.ASTRION_DATA_ROOT, '/fixture/preview/data');
+  const preview = previewEnvironment(path.resolve('/fixture/preview'));
+  assert.equal(activeRunDataSettings(preview), path.resolve('/fixture/preview/rundata_settings.json'));
+  assert.equal(preview.ASTRION_ELECTRON_USER_DATA, path.resolve('/fixture/preview/profile'));
+  assert.equal(preview.ASTRION_DATA_ROOT, path.resolve('/fixture/preview/data'));
   assert.equal(activeRunDataSettings({ ASTRION_DESKTOP_DATA_ROOT: '/fixture/custom' }), null);
 });

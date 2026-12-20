@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fail } from './platform.js';
 import { point } from './policy.js';
 import { driverTarget, nativeTarget } from './windows.js';
+import { deliverWindows } from './windows-delivery.js';
 import { sendInput } from './menu-focus.js';
 
 export function localFile(root, value) {
@@ -53,11 +54,22 @@ const arrayOfStrings = (v) =>
 const keyName = (k) =>
   ({ command: 'cmd', meta: 'cmd', control: 'ctrl', option: 'alt' })[k.toLowerCase()] ||
   k.toLowerCase();
-function keys(a) {
+export function keys(a, windows) {
   const parts = a.keys ?? (typeof a.key === 'string' ? a.key.split('+') : []);
   if (!arrayOfStrings(parts)) fail('invalid_key');
   const mods = parts.slice(0, -1).map(keyName),
     key = parts.at(-1).toLowerCase();
+  if (windows) {
+    if (
+      mods.some((m) => !['shift', 'alt', 'ctrl'].includes(m)) ||
+      !/^[a-z0-9]+$|^[^a-z0-9\s]$/i.test(key) ||
+      /^(?:l|r)?(?:cmd|meta|win|windows|super|apps|printscreen|snapshot)$/i.test(key) ||
+      (mods.includes('alt') && ['tab', 'esc', 'escape', 'space'].includes(key)) ||
+      (mods.includes('ctrl') && ['esc', 'escape', 'delete', 'del'].includes(key))
+    )
+      fail('unsupported_global_shortcut');
+    return { mods, key };
+  }
   if (
     mods.some((m) => !['cmd', 'shift', 'alt', 'ctrl', 'fn'].includes(m)) ||
     (mods.includes('cmd') && ['tab', 'space', '`', 'h', 'l'].includes(key)) ||
@@ -72,9 +84,20 @@ export async function input(desktop, c, inv, w, action, a) {
   const el = s.elements.get(ref);
   if (ref !== undefined && (!el || el.version !== w.version || el.enabled === false))
     fail('stale_element');
+  const adminSession = w.app.admin_target ? desktop.platform.adminSession(s.key) : undefined;
+  // Key presses and text may carry neither a capture nor an element reference.
+  if (
+    w.app.admin_target &&
+    (!adminSession || s.tree?.adminSession !== adminSession || s.tree.version !== w.version)
+  )
+    fail('admin_ready_reobserve', '请先重新观察当前管理员窗口，再操作。', {
+      reobserve_required: true
+    });
+  if (el && el.adminSession !== adminSession) fail('stale_element');
   const coordinate = (x, y, window = w, id = a.capture_ref) => {
     const cap = s.captures.get(id);
-    if (!cap || window.key !== cap.window) fail('expired_capture');
+    if (!cap || window.key !== cap.window || cap.adminSession !== adminSession)
+      fail('expired_capture');
     return point(window, cap, x, y);
   };
   let p,
@@ -83,6 +106,7 @@ export async function input(desktop, c, inv, w, action, a) {
   if (action === 'drag') {
     p = coordinate(a.from_x, a.from_y);
     if (a.to_window_ref && a.to_window_ref !== w.ref) {
+      if (desktop.platform.windows) fail('cross_window_drag_unsupported');
       if (delivery !== 'foreground') fail('background_unavailable');
       dest = desktop.window(s, inv, a.to_window_ref);
       await c.authorize(dest);
@@ -154,6 +178,13 @@ export async function input(desktop, c, inv, w, action, a) {
     case 'move_pointer':
       if (!p || p.fx < 0 || p.fy < 0 || p.fx >= 1 || p.fy >= 1) fail('invalid_point');
       if (a.real && delivery !== 'foreground') fail('foreground_required');
+      if (desktop.platform.windows) {
+        if (![p.globalX, p.globalY].every(Number.isFinite)) fail('invalid_point');
+        name = 'move_cursor';
+        delete args.element_token;
+        args.x = Math.floor(p.globalX);
+        args.y = Math.floor(p.globalY);
+      }
       break;
     case 'type':
       if (typeof a.text !== 'string') fail('missing_text');
@@ -162,7 +193,7 @@ export async function input(desktop, c, inv, w, action, a) {
       args.literal = true;
       break;
     case 'press_key': {
-      const { mods, key } = keys(a);
+      const { mods, key } = keys(a, desktop.platform.windows);
       if (mods.length) {
         name = 'hotkey';
         args.keys = [...mods, key];
@@ -175,7 +206,8 @@ export async function input(desktop, c, inv, w, action, a) {
         board = await clipboard(desktop, c, a, true);
       else board = await desktop.platform.native('pasteboard', {}, signal);
       name = 'hotkey';
-      args.keys = ['cmd', 'v'];
+      args.keys = [desktop.platform.windows ? 'ctrl' : 'cmd', 'v'];
+      if (desktop.platform.windows) applicationWide = true;
       break;
     case 'set_value':
       if (!el || !['number', 'boolean', 'string'].includes(typeof a.value))
@@ -195,7 +227,8 @@ export async function input(desktop, c, inv, w, action, a) {
   }
   if (el?.role?.startsWith('AXMenu')) applicationWide = true;
   if (applicationWide) desktop.checkApp(c, inv, w.app);
-  const showClick = p ? await desktop.view.pointer(s, w, p, signal) : undefined;
+  const showClick =
+    p && name !== 'move_cursor' ? await desktop.view.pointer(s, w, p, signal) : undefined;
   const fresh = await desktop.inventory(s, signal);
   for (const t of new Set([w, dest])) {
     const now = desktop.window(s, fresh, t.ref);
@@ -212,6 +245,25 @@ export async function input(desktop, c, inv, w, action, a) {
       (await desktop.platform.native('pasteboard', {}, signal)).changeCount !== board.changeCount)
   )
     fail('clipboard_changed');
+  if (desktop.platform.windows) {
+    if (name === 'drag') {
+      if (!['left', 'right', 'middle'].includes(args.button)) fail('invalid_button');
+      if (c.explicitDelivery && delivery === 'background') fail('background_unavailable');
+      args.steps = 24;
+    }
+    if (name === 'scroll' && !p) fail('target_required');
+    if (args.modifier?.some((m) => !['ctrl', 'alt', 'shift'].includes(m)))
+      fail('unsupported_global_shortcut');
+    if (name === 'click' && !el && p) args.capture_id = s.captures.get(a.capture_ref).driverCapture;
+    return deliverWindows(desktop, c, w, name, args, {
+      p,
+      end,
+      applicationWide,
+      board,
+      showClick,
+      dwell: a.hover_ms ?? 500
+    });
+  }
   if (action === 'select_text') {
     c.guard(w);
     return desktop.platform.native(

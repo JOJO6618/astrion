@@ -41,6 +41,7 @@ test('reusing the settings view reloads grants without needing a window focus or
         dispose = fn;
       }
     },
+    '@/utils/desktopPlatform': { isWindowsDesktopShell: () => false },
     '@/app/methods/ui/viewVisibility': visibility,
     '@/components/computer-use/computer.scss': {},
     '@/stores/computerUse': {

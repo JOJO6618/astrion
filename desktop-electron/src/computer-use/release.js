@@ -24,6 +24,7 @@ async function returnOwnedWindows(d, s, lease) {
 // leave the lease available to the local user under Settings for recovery.
 export async function release(d, key) {
   const s = d.sessions.get(key);
+  if (d.desktopHeld===key) d.desktopHeld=null;
   d.interrupt(key);
   const data = d.policy.data;
   delete data.sessions[key];

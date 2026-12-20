@@ -1,7 +1,8 @@
 // Platform differences stay here; browser, navigation and the renderer remain shared.
 export const desktopSupported = (platform = process.platform) => ['darwin', 'win32'].includes(platform);
 export const computerUseSupported = (platform = process.platform, arch = process.arch) =>
-  platform === 'darwin' && (arch === 'arm64' || arch === 'x64');
+  (platform === 'darwin' && (arch === 'arm64' || arch === 'x64')) ||
+  (platform === 'win32' && arch === 'x64');
 
 export function windowChromeOptions(platform = process.platform) {
   return platform === 'win32'

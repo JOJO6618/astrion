@@ -6,7 +6,14 @@ import { fail, check } from './platform.js';
 // Capture identity is deliberately narrower than the input-coordinate version.
 // Adding another display or moving this window doesn't change its pixels' source.
 function captureKey(w) {
-  return JSON.stringify([w.key, w.ref, w.bounds.width, w.bounds.height, w.screen?.scale]);
+  return JSON.stringify([
+    w.key,
+    w.ref,
+    w.bounds.width,
+    w.bounds.height,
+    w.screen?.scale,
+    w.desktop?.version
+  ]);
 }
 
 export class FloatingPreview {
@@ -61,7 +68,7 @@ export class FloatingPreview {
     const pref = this.policy.state(s.key);
     const source =
       pref.pip && pref.enabled && !isHostProcess(s.target?.app) && s.target?.pid !== process.pid
-        ? s.target
+        ? (s.previewDesktop ?? s.target)
         : null;
     const next = visible && source ? captureKey(source) : null;
     const changed = sub.ref !== source?.ref;
@@ -73,25 +80,34 @@ export class FloatingPreview {
     sub.frameId = sub.pending = null;
     const generation = ++this.sequence;
     sub.generation = generation;
-    if (changed) this.push(sub, { type: 'frame', frame: null, ref: sub.ref });
+    if (changed || source?.desktop) this.push(sub, { type: 'frame', frame: null, ref: sub.ref });
     for (const entry of this.waits.values()) {
       if (entry.sender !== sub.sender) continue;
       if (changed && source) entry.finish(false);
       else if (!visible || !source) entry.arrive();
     }
     if (!next) return;
-    sub.stop = this.platform.stream(nativeTarget(source), (frame, error, retrying) => {
-      if (sub.generation !== generation || this.watchers.get(sub.sender) !== sub) return;
-      if (!frame) {
-        if (!retrying) sub.pending = sub.frameId = null;
-        this.push(sub, { type: 'frame', ref: source.ref, frame: null, error, retrying });
-        return;
+    sub.stop = this.platform.stream(
+      source.desktop?.params ?? nativeTarget(source),
+      (frame, error, retrying) => {
+        if (sub.generation !== generation || this.watchers.get(sub.sender) !== sub) return;
+        if (!frame) {
+          // Never keep the last screen image while input desktop access is lost.
+          if (source.desktop) {
+            retrying = false;
+            s.desktopFrame = null;
+            s.capture = null;
+          }
+          if (!retrying) sub.pending = sub.frameId = null;
+          this.push(sub, { type: 'frame', ref: source.ref, frame: null, error, retrying });
+          return;
+        }
+        // At most one IPC frame in flight, plus the newest pending frame. A
+        // throttled renderer must never drain a backlog when it becomes visible.
+        if (sub.frameId) sub.pending = frame;
+        else this.sendFrame(sub, frame);
       }
-      // At most one IPC frame in flight, plus the newest pending frame. A
-      // throttled renderer must never drain a backlog when it becomes visible.
-      if (sub.frameId) sub.pending = frame;
-      else this.sendFrame(sub, frame);
-    });
+    );
   }
   sendFrame(sub, frame) {
     sub.frameId = token('frame');
@@ -124,6 +140,14 @@ export class FloatingPreview {
     };
     this.motion.set(s, packet);
     return packet;
+  }
+  // Hover travels in Cua while the preview plays. No click or arrival barrier.
+  hover(s, w, p, from, ms) {
+    const packet = this.packet(s, w, p.fx, p.fy, ms);
+    packet.fromX = (from.x - w.bounds.x) / w.bounds.width;
+    packet.fromY = (from.y - w.bounds.y) / w.bounds.height;
+    for (const sub of this.watchers.values())
+      if (sub.s === s && sub.ref === w.ref && sub.visible) this.push(sub, packet);
   }
   async pointer(s, w, p, signal) {
     check(signal);

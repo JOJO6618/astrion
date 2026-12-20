@@ -4,6 +4,7 @@
 compile_error!("astrion-windows-helper must be built on Windows");
 
 mod backend_guardian;
+mod computer_use;
 
 #[path = "../../../../desktop/src-tauri/src/quick/keyboard.rs"]
 mod keyboard;
@@ -55,6 +56,8 @@ fn notification_permission(app_id: &str) -> Result<(), String> {
 fn run(args: &[String]) -> Result<(), String> {
     unsafe { let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); }
     match args.first().map(String::as_str) {
+        Some("computer-use") => computer_use::run(),
+        Some("computer-use-elevate" | "computer-use-worker") => computer_use::elevation::run(args),
         Some("listen") => {
             let modifier = keyboard::Modifier::parse(args.get(1).ok_or("Missing modifier")?)?;
             let (tx, rx) = std::sync::mpsc::channel();

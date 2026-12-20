@@ -37,6 +37,7 @@ for (const [locale, labels] of [
     const document = new EventTarget();
     const modules = {
       '@/locales': { t },
+      '@/utils/desktopPlatform': { isWindowsDesktopShell: () => false },
       '@/app/methods/ui/viewVisibility': { isViewVisible: () => true, onViewVisibilityChange() {} },
       '@/stores/computerUse': {
         async computerRequest(op, args) {
@@ -73,6 +74,12 @@ for (const [locale, labels] of [
       const row = card.children.find((r) => r.children?.[1]?.props?.label === computer.clickEffect);
       return row.children[1].props;
     };
+    modules['@/utils/desktopPlatform'].isWindowsDesktopShell = () => true;
+    const windows = component.setup({ active: false }, { expose() {} });
+    await flush();
+    const panels = windows({ $t: t }, []).children;
+    assert.equal(panels[2].type, vue.Comment);
+    assert.equal(panels[3].type, vue.Comment);
     assert.equal(select()['model-value'] ?? select().modelValue, 'rays');
     assert.deepEqual(
       Array.from(select().options, (item) => item.label),

@@ -1,0 +1,5 @@
+{
+  "app": "calc",
+  "checks": {},
+  "error": "RuntimeError"
+}

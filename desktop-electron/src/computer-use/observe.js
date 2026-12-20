@@ -1,10 +1,12 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { fail, check } from './platform.js';
+import { observeWindows } from './windows-delivery.js';
 import { token } from './policy.js';
 import { isHostProcess } from './self-protection.js';
-import { driverTarget, match } from './windows.js';
+import { driverTarget, match, matchesWindowsQuery } from './windows.js';
+import { pendingLaunchResult } from './windows-launch.js';
 
-export function remember(s, png, version, region, crop) {
+export function remember(s, png, version, region, crop, driverCapture) {
   if (!png) fail('capture_unavailable');
   const bytes = Buffer.from(png, 'base64');
   if (bytes.length < 24 || bytes.readUInt32BE(0) !== 0x89504e47) fail('invalid_png');
@@ -24,6 +26,7 @@ export function remember(s, png, version, region, crop) {
   const capture_ref = token('c');
   s.capture = {
     capture_ref,
+    driverCapture,
     version,
     x,
     y,
@@ -62,9 +65,13 @@ function clean(e) {
     'frame',
     'actions',
     'identifier',
+    'is_password',
+    'automation_id',
+    'screenshot_frame',
     'role_description',
     'help'
   ]) {
+    if (e.is_password && ['value', 'text', 'description', 'help'].includes(k)) continue;
     if (e[k] !== undefined) obj[k] = typeof e[k] === 'string' ? e[k].slice(0, 8192) : e[k];
   }
   return obj;
@@ -72,19 +79,21 @@ function clean(e) {
 export async function snapshot(desktop, c, w, a) {
   const { s, signal } = c;
   const image = a.include_screenshot === true;
-  const { data, png } = await desktop.platform.cua(
-    s.key,
-    'get_window_state',
-    {
-      ...driverTarget(w),
-      include_accessibility_tree: true,
-      include_screenshot: image,
-      tree_format: 'elements',
-      screenshot_format: 'png',
-      max_elements: Math.min(1200, Math.max(1, Number(a.limit) || 400))
-    },
-    signal
-  );
+  const params = {
+    ...driverTarget(w),
+    include_accessibility_tree: true,
+    include_screenshot: image,
+    tree_format: 'elements',
+    max_elements: Math.min(1200, Math.max(1, Number(a.limit) || 400))
+  };
+  const { data, png, adminSession } = desktop.platform.windows
+    ? await observeWindows(desktop, c, w, params)
+    : await desktop.platform.cua(
+        s.key,
+        'get_window_state',
+        { ...params, screenshot_format: 'png' },
+        signal
+      );
   if (data.pid && (data.pid !== w.pid || data.window_id !== w.id))
     fail('snapshot_identity_mismatch');
   s.elements.clear();
@@ -96,6 +105,7 @@ export async function snapshot(desktop, c, w, a) {
         ...item,
         version: w.version,
         token: e.element_token,
+        adminSession,
         revision: data.ui_tree_revision
       });
     }
@@ -112,7 +122,11 @@ export async function snapshot(desktop, c, w, a) {
   const revision = token('t');
   const signature = JSON.stringify([elements.map(({ element_ref, ...e }) => e), observations]);
   const changed = s.tree?.version === w.version ? s.tree.signature !== signature : null;
-  s.tree = { version: w.version, revision, signature };
+  const screenshot = image
+    ? remember(s, png, w.version, a.region, desktop.view.crop, data.capture_id)
+    : {};
+  if (image && adminSession) s.capture.adminSession = adminSession;
+  s.tree = { version: w.version, revision, signature, adminSession };
   return {
     window: desktop.row(s, w),
     revision,
@@ -121,7 +135,7 @@ export async function snapshot(desktop, c, w, a) {
     observations,
     truncated: data.truncated,
     degraded: data.degraded,
-    ...(image ? remember(s, png, w.version, a.region, desktop.view.crop) : {})
+    ...screenshot
   };
 }
 export async function observe(desktop, c, w, action, a) {
@@ -162,7 +176,12 @@ export async function observe(desktop, c, w, action, a) {
     const current = inv.windows.find(
       (t) =>
         !isHostProcess(t.app) &&
-        (t.ref === w?.ref || (!w && match(t.title, a.title) && match(t.app.name, a.app)))
+        (t.ref === w?.ref ||
+          (!w &&
+            match(t.title, a.title) &&
+            (desktop.platform.windows
+              ? matchesWindowsQuery(s, t.app, a.app, t.title)
+              : match(t.app.name, a.app))))
     );
     let matches = [],
       unknown = false;
@@ -178,11 +197,17 @@ export async function observe(desktop, c, w, action, a) {
       unknown = !!snap.degraded || !!snap.truncated;
     } else if (current) matches = [desktop.row(s, current)];
     const satisfied = a.exists === false ? !matches.length && !unknown : !!matches.length;
-    if (action === 'find' || satisfied || Date.now() >= stop)
+    if (action === 'find' || satisfied || Date.now() >= stop) {
+      const pending =
+        !w && !current && desktop.platform.windows && s.pendingLaunch
+          ? await pendingLaunchResult(desktop, s, inv, signal)
+          : null;
       return {
+        ...(pending && { pending_launch: pending }),
         matches: matches.slice(0, 120),
         condition: satisfied ? 'satisfied' : unknown ? 'unknown' : 'not_satisfied'
       };
+    }
     await delay(150);
   }
 }

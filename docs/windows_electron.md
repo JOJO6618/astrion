@@ -2,6 +2,14 @@
 
 Windows 与 macOS 共用 `desktop-electron/` 主进程、多视图窗口、内置浏览器和快捷对话，安装包内嵌 Rust Host。源码版本与更新说明维护在 `desktop-electron/windows-release.json`，线上版本以[官网下载页](https://astrion.cyjai.com/download.html)的安装清单为准。`desktop/` 保留 Rust 打包资源准备、图标和原生模块。
 
+## 电脑操作驱动
+
+Windows x64 的 `node desktop-electron/scripts/build_quick_native.mjs` 构建原生助手和 Cua 主程序。需要 MSVC x64 构建工具、Windows SDK 和匹配的 Spectre 缓解库。`node desktop-electron/scripts/build_windows.mjs --dir` 构建目录包，不发布。即便显式跳过原生构建，打包前后仍检查资源和摘要。
+
+[构建脚本](../desktop-electron/scripts/build_computer_windows.mjs)复用 macOS 固定的 Cua 0.76.3 提交和输入摘要，单独应用 [Windows 补丁](../desktop-electron/native/computer-use/cua/windows.patch)。构建同时附加 [输入身份检查](../desktop-electron/native/computer-use/cua/windows_guard.rs)。握手要求 `astrionWindows=4`、`astrionInputLease=1` 和六个桌面动作的内部目标参数。`move_cursor` 通过[悬停模块](../desktop-electron/native/computer-use/cua/windows_hover.rs)复用 Cua 鼠标投递，实际按键状态和接管在驱动内复核。Windows 启动附加 `--no-overlay`，保留 Astrion 预览鼠标。官方完整 Windows x64 发行 ZIP 仅提供 UIA 助手、光标配套程序、许可证及第三方声明。可用 `ASTRION_CUA_SOURCE` 指向保留 LF 字节的上游源码根，`ASTRION_CUA_ARCHIVE` 指向原始完整 ZIP。两者都进行 SHA-256 校验。不要把开发用缓存、编译器或运行库放进提交。
+
+Windows 构建先校验并暂存 Cua，再将驱动与 UIA 二进制的 SHA-256 编入原生助手。发布物须保持字节一致。管理员输入限打包的 `astrion-desktop.exe` 同用户实例，使用系统 UAC、单客户端本机管道、双向进程校验和关闭即回收的 Job。辅助组件只向固定路径的 Cua 转交受限窗口调用，禁止程序启动、脚本和文件导出。没有常驻服务或自启动注册。开发时单独编译的助手缺少摘要，不能用于管理员投递。验收见 [Windows 授权测试](../test/2026-12-19_WinComputerPermissions/README.md)。
+
 ## Electron 迁移期的正式版与测试包
 
 Windows Electron 迁移于 2026-11-14 以 `7cb8f769` 合入 `main`，同日首次正式发布 0.10.0。2026-11-15 发布 0.10.3（安装包 246,741,069 字节），同期 macOS 为 0.10.4。迁移验证曾使用 0.10.1、0.10.2 和 0.10.3 作为测试包编号，历史产物沿用原编号。

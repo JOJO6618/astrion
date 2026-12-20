@@ -1,5 +1,5 @@
 {
-  "version": "1.0.2",
+  "version": "1.0.6",
   "channel": "windows-electron",
   "notes": [
     "Asta 首次推荐的回顾计划改用每天当地时间上午 10 点的示例，仍由用户确认开启"
