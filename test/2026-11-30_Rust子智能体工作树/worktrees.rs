@@ -50,7 +50,7 @@ impl Fixture {
         }
         let children = SubAgents::new(&data, runtime.clone());
         // Keep the fixture offline while exercising the actual creation and switching transactions.
-        children.lock().unwrap().shutting_down = true;
+        children.execution.shutting_down.store(true, std::sync::atomic::Ordering::Release);
         let runtime = runtime.with_sub_agents(children.clone());
         let parent = Parent {
             workspace_id: WORKSPACE.into(),
@@ -358,6 +358,8 @@ fn self_switches_persist_tool_receipts_and_rejoin_the_latest_parent_checkout() {
     let (sender, _receiver) = watch::channel(Stop::Continue);
     fixture
         .children
+        .parent_state(PARENT)
+        .unwrap()
         .lock()
         .unwrap()
         .workers
@@ -520,7 +522,7 @@ fn child_has_no_implicit_authority_from_parent_external_checkout() {
 #[test]
 fn failed_dispatch_releases_the_prepared_checkout_and_can_retry() {
     let fixture = Fixture::new();
-    fixture.children.lock().unwrap().shutting_down = false;
+    fixture.children.execution.shutting_down.store(false, std::sync::atomic::Ordering::Release);
     let managed = fixture.parent.root.join(".astrion/worktrees");
     let mut request = args("retryable", "workspace_write");
     request["worktree"] = create_target("retry-clean", false);
@@ -535,7 +537,7 @@ fn failed_dispatch_releases_the_prepared_checkout_and_can_retry() {
     assert!(fs::read_dir(&managed).unwrap().next().is_none());
     assert!(git(&fixture.parent.root, &["branch", "--list", "retry-clean"]).is_empty());
 
-    fixture.children.lock().unwrap().shutting_down = true;
+    fixture.children.execution.shutting_down.store(true, std::sync::atomic::Ordering::Release);
     assert!(fixture.create(request, None).unwrap()["worktree"]["directory"].is_string());
 }
 
@@ -550,6 +552,8 @@ fn failed_switch_keeps_current_occupation_and_preserves_only_the_dirty_checkout(
     let (sender, _receiver) = watch::channel(Stop::Continue);
     fixture
         .children
+        .parent_state(PARENT)
+        .unwrap()
         .lock()
         .unwrap()
         .workers
@@ -634,3 +638,6 @@ fn failed_switch_keeps_current_occupation_and_preserves_only_the_dirty_checkout(
     let stored = Context::load(&fixture.children.registry, &id).unwrap();
     assert_eq!(stored.messages().len(), 1);
 }
+
+#[path = "../2026-12-20_子智能体父对话锁/worktrees.rs"]
+mod parent_isolation;

@@ -305,7 +305,8 @@ impl SubAgents {
         id: &str,
         context: &mut Context,
     ) -> Result<Option<ChildScope>, String> {
-        let live = self.lock()?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let live = state.lock()?;
         if live
             .workers
             .get(id)
@@ -313,7 +314,7 @@ impl SubAgents {
         {
             return Ok(None);
         }
-        let mut doc = self.registry.document().map_err(storage)?;
+        let mut doc = self.registry.task_document(&parent.conversation_id, id).map_err(storage)?;
         let previous_root = context.document["execution_root"].clone();
         let Some(scope) = self.apply_parent_worktree(parent, &mut doc["tasks"][id], context)?
         else {
@@ -321,7 +322,7 @@ impl SubAgents {
         };
         let saved = sync_instance(&mut doc, &parent.conversation_id, id).and_then(|()| {
             self.registry
-                .store_with_context(&doc, Some(context))
+                .store_with_context(&doc, context)
                 .map_err(storage)
         });
         if let Err(error) = saved {
@@ -358,13 +359,16 @@ impl SubAgents {
             _ => return Err("未知工作树工具。".into()),
         };
         self.runtime.with_child_worktree_change(parent, |gate| {
-            let live = self.lock()?;
+            let state = self.parent_state(&parent.conversation_id)?;
+            let live = state.lock()?;
+            let trees = self.registry.scope_lock(super::parent_locks::Scope::Worktrees).map_err(storage)?;
+            let _trees = trees.lock().map_err(storage)?;
             let mut created = None;
             let result = (|| {
                 if live.workers.get(id).is_none_or(|worker| worker.borrow().cancelled()) {
                     return Err("子智能体已停止。".into());
                 }
-                let mut doc = self.registry.document().map_err(storage)?;
+                let mut doc = self.registry.task_document(&parent.conversation_id, id).map_err(storage)?;
                 let record = &mut doc["tasks"][id];
                 let fields = object(record)?;
                 let access = Access::parse(&record["access_level"])?;
@@ -390,9 +394,11 @@ impl SubAgents {
                         let binding = service.prepare(target, &source, "execute", "approval").map_err(|error| error.to_string())?;
                         if creating { created = Some(binding.clone()); }
                         gate.require_unoccupied(&binding.directory, id)?;
-                        if independent_owner(&doc, &binding.directory, Some(id), |id| live.workers.contains_key(id) || live.retiring_worktrees.contains(id))
-                            || doc["tasks"].as_object().into_iter().flatten().any(|(actor, record)| {
-                                actor != id && live.workers.contains_key(actor) && record["execution_root"].as_str()
+                        let owners = self.registry.document().map_err(storage)?;
+                        let working = self.execution.actor_gate.working_actors()?;
+                        if independent_owner(&owners, &binding.directory, Some(id), |id| working.contains(id))
+                            || owners["tasks"].as_object().into_iter().flatten().any(|(actor, record)| {
+                                actor != id && working.contains(actor) && record["execution_root"].as_str()
                                     .is_some_and(|directory| super::same_path(Path::new(directory), &binding.directory))
                             })
                         {
@@ -419,7 +425,7 @@ impl SubAgents {
                 sync_instance(&mut doc, &parent.conversation_id, id)?;
                 let previous = std::mem::replace(&mut context.document["execution_root"], json!(directory));
                 context.tool_result(call_id, result.clone());
-                if let Err(error) = self.registry.store_with_context(&doc, Some(context)) {
+                if let Err(error) = self.registry.store_with_context(&doc, context) {
                     context.document["execution_root"] = previous;
                     context.document["messages"].as_array_mut().expect("validated context").pop();
                     return Err(storage(error));
@@ -470,11 +476,11 @@ fn independent_owner(
 
 impl SubAgents {
     pub(crate) fn occupies_worktree(&self, path: &Path) -> Result<bool, String> {
-        let live = self.lock()?;
+        let trees = self.registry.scope_lock(super::parent_locks::Scope::Worktrees).map_err(storage)?;
+        let _trees = trees.lock().map_err(storage)?;
         let doc = self.registry.document().map_err(storage)?;
-        Ok(independent_owner(&doc, path, None, |id| {
-            live.workers.contains_key(id) || live.retiring_worktrees.contains(id)
-        }))
+        let working = self.execution.actor_gate.working_actors()?;
+        Ok(independent_owner(&doc, path, None, |id| working.contains(id)))
     }
 
     pub(crate) fn follows_running_worktree(

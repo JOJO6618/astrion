@@ -51,7 +51,7 @@ impl Fixture {
     }
 
     fn add(&self, actor: &str) {
-        let mut doc = self.app.registry.document().unwrap();
+        let mut doc = self.app.registry.parent_document(&self.parent.conversation_id).unwrap();
         let record = json!({"task_id":actor,"agent_id":1,"name":actor,"summary":"test",
             "conversation_id":self.parent.conversation_id,"workspace_root":self.parent.root,
             "working_dir":self.parent.root,"access_level":"workspace_write","status":"idle",
@@ -60,12 +60,12 @@ impl Fixture {
         doc["tasks"][actor] = record;
         self.app
             .registry
-            .store_with_context(&doc, Some(&mut context))
+            .store_with_context(&doc, &mut context)
             .unwrap();
     }
 
     fn consume(&self, actor: &str, messages: &[(&str, bool)]) -> Vec<String> {
-        let mut doc = self.app.registry.document().unwrap();
+        let mut doc = self.app.registry.parent_document(&self.parent.conversation_id).unwrap();
         let record = &mut doc["tasks"][actor];
         let mut ids = Vec::new();
         for (message, question) in messages {
@@ -207,7 +207,7 @@ fn child_history_parent_gate_restart_and_reports_preserve_actor_eligibility() {
     assert!(f.app.reserve_idle_versioning(&f.parent).is_err());
     drop(active);
 
-    let mut doc = f.app.registry.document().unwrap();
+    let mut doc = f.app.registry.parent_document(&f.parent.conversation_id).unwrap();
     let mut context = Context::load(&f.app.registry, FIRST).unwrap();
     let (event, output) = context.final_output("old report");
     let report_id = "msg_obsolete";
@@ -233,7 +233,7 @@ fn child_history_parent_gate_restart_and_reports_preserve_actor_eligibility() {
     doc["tasks"][FIRST]["status"] = json!("terminated");
     f.app
         .registry
-        .store_checkpoint(&doc, Some(&mut context), Some((&event, &output)))
+        .store_checkpoint(&doc, &mut context, Some((&event, &output)))
         .unwrap();
     assert!(!f.app.versioning_idle(&f.parent).unwrap());
     assert!(f.app.reserve_idle_versioning(&f.parent).is_err());
@@ -245,7 +245,8 @@ fn child_history_parent_gate_restart_and_reports_preserve_actor_eligibility() {
         .next_offset;
 
     let app = f.app_after_restart();
-    let guard = app.lock().unwrap();
+    let state = app.parent_state(&f.parent.conversation_id).unwrap();
+    let guard = state.lock().unwrap();
     assert_eq!(app.list_actors(&f.parent).unwrap().len(), 2);
     assert!(!app.versioning_idle(&f.parent).unwrap());
     let gate = app.reserve_versioning_recovery(&f.parent).unwrap();
@@ -302,9 +303,9 @@ fn child_history_restores_only_the_expected_registry_generation() {
     let seq = f.rows(FIRST)[0]["seq"].as_u64().unwrap();
     let gate = f.app.reserve_idle_versioning(&f.parent).unwrap();
     let plan = f.app.prepare_child_restore(&f.parent, FIRST, seq).unwrap();
-    let mut doc = f.app.registry.document().unwrap();
+    let mut doc = f.app.registry.parent_document(&f.parent.conversation_id).unwrap();
     doc["tasks"][FIRST]["updated_at"] = json!(42);
-    f.app.registry.store(&doc).unwrap();
+    f.app.registry.store(&doc, Some(FIRST)).unwrap();
     assert!(
         f.app
             .restore_child_context(&f.parent, &plan, "stale")
@@ -379,13 +380,14 @@ fn child_history_native_backup_uses_the_authorized_destination_root() {
         .unwrap();
     let actual_root = f.parent.root.join("child-root");
     fs::create_dir(&actual_root).unwrap();
-    let mut doc = f.app.registry.document().unwrap();
+    let mut doc = f.app.registry.parent_document(&f.parent.conversation_id).unwrap();
     doc["tasks"][FIRST]["working_dir"] = json!(actual_root);
     doc["tasks"][FIRST]["execution_root"] = json!(actual_root);
     doc["tasks"][SECOND]["working_dir"] = json!(actual_root);
     doc["tasks"][SECOND]["execution_root"] = json!(actual_root);
     doc["tasks"][SECOND]["access_level"] = json!("working_dir_write");
-    f.app.registry.store(&doc).unwrap();
+    f.app.registry.store(&doc, Some(FIRST)).unwrap();
+    f.app.registry.store(&doc, Some(SECOND)).unwrap();
     let first = f.consume(FIRST, &[("workspace writes", false)]).remove(0);
     let second = f.consume(SECOND, &[("narrow writes", false)]).remove(0);
     let scoped = |actor: &str| {
@@ -429,3 +431,6 @@ fn child_history_native_backup_uses_the_authorized_destination_root() {
     assert_eq!(changes["edits"][1]["path"], "outside.txt");
     assert_eq!(changes["pending"], json!({}));
 }
+
+#[path = "../2026-12-20_子智能体父对话锁/isolation.rs"]
+mod isolation;

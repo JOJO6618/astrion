@@ -198,7 +198,7 @@ pub(super) async fn supervise(app: SubAgents, parent: Parent, id: String, mut st
     }
     if let Err(error) = app.finish(&parent, &id, &mut context, result) {
         eprintln!("Child worker {id}: {error}");
-        app.fail_worker(&id);
+        app.fail_worker(&parent, &id);
     }
 }
 
@@ -355,7 +355,7 @@ impl Worker<'_> {
                         Ok(completion) => break (completion,billing),
                         Err(error) => {
                             if crate::model::retry::unavailable(&error)
-                                && let Some(fallback)=self.app.fallback_model(self.id,&attempted)? {
+                                && let Some(fallback)=self.app.fallback_model(self.parent,self.id,&attempted)? {
                                 attempted.insert(fallback.key().to_owned());
                                 selected=fallback.with_session(self.id,false);
                                 calling.close();

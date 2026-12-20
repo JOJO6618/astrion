@@ -64,7 +64,7 @@ async fn asta_children_limit_running_requests_to_fifty_and_cancel_waiters(){
 
 #[tokio::test]
 async fn asta_readonly_child_rejects_native_write_and_has_readonly_process_scope(){
-    let fixture=Fixture::new();fixture.children.lock().unwrap().shutting_down=true;
+    let fixture=Fixture::new();fixture.children.execution.shutting_down.store(true,Ordering::Release);
     let model=ModelConfig::fixed("http://127.0.0.1:1/chat/completions".into(),None,"fixture".into());fixture.create(&model,0,None);
     let doc=fixture.children.registry.document().unwrap();let(id,record)=doc["tasks"].as_object().unwrap().iter().next().unwrap();
     let scope=ChildScope::bind(record.as_object().unwrap(),"fixture",&fixture.parent.root,&fixture.data).unwrap();
@@ -82,13 +82,13 @@ async fn asta_plan_cancellation_clears_idle_pending_and_next_run_reuses_instance
     }}}));
     let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let model=ModelConfig::fixed(format!("http://{}/chat/completions",listener.local_addr().unwrap()),None,"fixture".into());
     let server=tokio::spawn(async move{axum::serve(listener,app).await.unwrap();});
-    fixture.children.lock().unwrap().shutting_down=true;fixture.create(&model,0,None);
-    let id={let _live=fixture.children.lock().unwrap();let mut doc=fixture.children.registry.document().unwrap();let id=doc["tasks"].as_object().unwrap().keys().next().unwrap().clone();
-        doc["tasks"][&id]["asta_schedule"]=json!({"schedule_id":"plan","run_id":"old"});fixture.children.registry.store(&doc).unwrap();id};
+    fixture.children.execution.shutting_down.store(true,Ordering::Release);fixture.create(&model,0,None);
+    let id={let state=fixture.children.parent_state(&fixture.parent.conversation_id).unwrap();let _live=state.lock().unwrap();let mut doc=fixture.children.registry.parent_document(&fixture.parent.conversation_id).unwrap();let id=doc["tasks"].as_object().unwrap().keys().next().unwrap().clone();
+        doc["tasks"][&id]["asta_schedule"]=json!({"schedule_id":"plan","run_id":"old"});fixture.children.registry.store(&doc,Some(&id)).unwrap();id};
     fixture.children.cancel_schedule(&fixture.parent,"child-0","other").unwrap();
     assert!(!fixture.children.registry.document().unwrap()["tasks"][&id]["pending_work"].as_array().unwrap().is_empty());
     fixture.children.cancel_schedule(&fixture.parent,"child-0","old").unwrap();fixture.children.cancel_schedule(&fixture.parent,"child-0","old").unwrap();
-    {let mut live=fixture.children.lock().unwrap();live.shutting_down=false;let mut doc=fixture.children.registry.document().unwrap();
+    {let state=fixture.children.parent_state(&fixture.parent.conversation_id).unwrap();let mut live=state.lock().unwrap();fixture.children.execution.shutting_down.store(false,Ordering::Release);let mut doc=fixture.children.registry.parent_document(&fixture.parent.conversation_id).unwrap();
         assert_eq!(doc["tasks"][&id]["pending_work"],json!([]));assert_eq!(doc["tasks"][&id]["work_paused"],true);assert_eq!(doc["tasks"][&id]["status"],"idle");
         fixture.children.launch_locked(&mut live,&mut doc,&fixture.parent,&id).unwrap();assert!(!live.workers.contains_key(&id));}
     assert!(requests.lock().unwrap().is_empty());
@@ -105,9 +105,9 @@ async fn asta_plan_cancellation_clears_idle_pending_and_next_run_reuses_instance
 
 #[tokio::test]
 async fn asta_schedule_cancel_does_not_revive_terminated_child() {
-    let fixture=Fixture::new();fixture.children.lock().unwrap().shutting_down=true;
+    let fixture=Fixture::new();fixture.children.execution.shutting_down.store(true,Ordering::Release);
     let model=ModelConfig::fixed("http://127.0.0.1:1/chat/completions".into(),None,"fixture".into());fixture.create(&model,0,None);
-    {let mut doc=fixture.children.registry.document().unwrap();let id=doc["tasks"].as_object().unwrap().keys().next().unwrap().clone();doc["tasks"][&id]["asta_schedule"]=json!({"run_id":"old"});fixture.children.registry.store(&doc).unwrap();}
+    {let mut doc=fixture.children.registry.parent_document(&fixture.parent.conversation_id).unwrap();let id=doc["tasks"].as_object().unwrap().keys().next().unwrap().clone();doc["tasks"][&id]["asta_schedule"]=json!({"run_id":"old"});fixture.children.registry.store(&doc,Some(&id)).unwrap();}
     fixture.children.stop_named(&fixture.parent,&json!({"name":"child-0"}),true).unwrap();
     fixture.children.cancel_schedule(&fixture.parent,"child-0","old").unwrap();
     assert_eq!(fixture.children.status(&fixture.parent,&json!({"names":["child-0"]})).unwrap()["results"][0]["status"],"terminated");

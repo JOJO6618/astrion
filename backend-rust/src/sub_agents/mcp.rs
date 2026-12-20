@@ -9,8 +9,9 @@ impl SubAgents {
         &self, parent: &Parent, id: &str, scope: &ChildScope,
     ) -> Result<Arc<mcp::Runtime>, String> {
         scope.check()?;
-        let mut live = self.lock()?;
-        if live.shutting_down || live.workers.get(id).is_none_or(|stop| stop.borrow().cancelled()) {
+        let state = self.parent_state(&parent.conversation_id)?;
+        let mut live = state.lock()?;
+        if self.execution.shutting_down.load(std::sync::atomic::Ordering::Acquire) || live.workers.get(id).is_none_or(|stop| stop.borrow().cancelled()) {
             return Err("子智能体已停止。".into());
         }
         if let Some(manager) = live.mcp_clients.get(id) {
@@ -30,23 +31,28 @@ impl SubAgents {
     }
 
     pub(crate) async fn shutdown_mcp(&self) {
-        let managers = match self.lock() {
-            Ok(mut live) => {
-                live.shutting_down = true;
-                for worker in live.workers.values() {
-                    if !worker.borrow().cancelled() {
-                        worker.send_replace(Stop::Shutdown);
-                    }
-                }
-                std::mem::take(&mut live.mcp_clients)
-            }
+        // Publish the stop flag before taking the snapshot. A launcher already
+        // past its check holds its own Live lock and will be seen below.
+        self.execution.shutting_down.store(true, std::sync::atomic::Ordering::Release);
+        let states = match self.execution.states.lock() {
+            Ok(index) => index.values().cloned().collect::<Vec<_>>(),
             Err(_) => return,
         };
-        for manager in managers.into_values() {
+        let mut managers = Vec::new();
+        for state in &states {
+            let Ok(mut live) = state.lock() else { continue };
+            for worker in live.workers.values() {
+                if !worker.borrow().cancelled() {
+                    worker.send_replace(Stop::Shutdown);
+                }
+            }
+            managers.extend(live.mcp_clients.drain().map(|(_, manager)| manager));
+        }
+        for manager in managers {
             manager.close().await;
         }
         let _ = tokio::time::timeout(Duration::from_secs(10), async {
-            while self.lock().is_ok_and(|live| !live.workers.is_empty()) {
+            while states.iter().any(|state| state.lock().is_ok_and(|live| !live.workers.is_empty())) {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
         }).await;
