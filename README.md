@@ -269,7 +269,9 @@ cd cli && ./node_modules/.bin/tsc --noEmit                   # CLI 类型检查
 
 ## 许可证
 
-[MIT](LICENSE)
+Astrion 采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)。除 Anthropic 及许可证第 2 条定义的其他排除方外，使用者可按许可条款使用、修改、分发和商用 Astrion。再分发和衍生作品须保留该排除条款。
+
+这是源码可用（Source Available）许可证，不符合 OSI 的开源定义。第三方代码和资源仍适用各自的许可证。
 
 ---
 
