@@ -3,7 +3,7 @@ use std::{
     fs::{self, OpenOptions},
     io::{self, ErrorKind},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::Arc,
     time::Duration,
 };
 
@@ -19,20 +19,20 @@ use super::{
 
 const DATABASE: &str = "sub_agents.sqlite3";
 
-// Execution holds this through each read-modify-write of the child registry.
-// Migration stages its files before taking the same lock for publication.
-static MUTATION: Mutex<()> = Mutex::new(());
-
-pub(super) fn mutation_guard() -> io::Result<MutexGuard<'static, ()>> {
-    MUTATION
-        .lock()
-        .map_err(|_| io::Error::other("Child registry is unavailable"))
+// Only scoped reads produce writable documents. Cross-parent snapshots are
+// plain JSON and cannot be handed to a persistence method.
+pub(super) struct ParentDocument {
+    parent: String,
+    data: Value,
 }
 
-// A restore runs under the main Store lock. It must never wait for a child
-// registry writer that may itself be waiting to enter the main runtime.
-pub(super) fn try_mutation_guard() -> io::Result<MutexGuard<'static, ()>> {
-    MUTATION.try_lock().map_err(|_| io::Error::other("Child registry is busy; retry the restore"))
+impl std::ops::Deref for ParentDocument {
+    type Target = Value;
+    fn deref(&self) -> &Value { &self.data }
+}
+
+impl std::ops::DerefMut for ParentDocument {
+    fn deref_mut(&mut self) -> &mut Value { &mut self.data }
 }
 
 pub(super) type Record = Map<String, Value>;
@@ -124,6 +124,8 @@ impl Registry {
             .query_row("PRAGMA user_version", [], |row| row.get::<_, u64>(0))
             .map_err(sql)?;
         if version < 3 && write {
+            let schema = self.scope_lock(super::parent_locks::Scope::Schema)?;
+            let _schema = schema.lock().map_err(|_| super::parent_locks::unavailable())?;
             db.execute_batch("PRAGMA journal_mode=WAL;").map_err(sql)?;
             let tx = db
                 .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -176,30 +178,43 @@ impl Registry {
     }
 
     pub(super) fn document(&self) -> io::Result<Value> {
-        self.read_document(None)
+        self.read_document(None, None)
     }
 
-    pub(super) fn parent_document(&self, parent: &str) -> io::Result<Value> {
-        self.read_document(Some(parent))
+    pub(super) fn parent_document(&self, parent: &str) -> io::Result<ParentDocument> {
+        self.scoped_document(parent, None)
     }
 
-    fn read_document(&self, parent: Option<&str>) -> io::Result<Value> {
+    pub(super) fn task_document(&self, parent: &str, id: &str) -> io::Result<ParentDocument> {
+        check_id(id)?;
+        self.scoped_document(parent, Some(id))
+    }
+
+    fn scoped_document(&self, parent: &str, task: Option<&str>) -> io::Result<ParentDocument> {
+        let parent = normalize_conversation(parent).ok_or(ErrorKind::InvalidInput)?;
+        let data = self.read_document(Some(&parent), task)?;
+        Ok(ParentDocument { parent, data })
+    }
+
+    fn read_document(&self, parent: Option<&str>, task: Option<&str>) -> io::Result<Value> {
         let mut document = json!({"version":1,"tasks":{},"states":{}});
         let Some(mut db) = self.connect(false)? else {
             return Ok(document);
         };
         let tx = db.transaction().map_err(sql)?;
         let queries = if parent.is_some() {
-            [("tasks", "SELECT id, record FROM child_task WHERE parent_id=?"),
-             ("states", "SELECT parent_id, state FROM child_state WHERE parent_id=?")]
+            let tasks = if task.is_some() { "SELECT id, record FROM child_task WHERE parent_id=? AND id=?" }
+                else { "SELECT id, record FROM child_task WHERE parent_id=?" };
+            [("tasks", tasks), ("states", "SELECT parent_id, state FROM child_state WHERE parent_id=?")]
         } else {
             [("tasks", "SELECT id, record FROM child_task"),
              ("states", "SELECT parent_id, state FROM child_state")]
         };
         for (key, query) in queries {
             let mut statement = tx.prepare(query).map_err(sql)?;
+            let args = parent.into_iter().chain(task.filter(|_| key == "tasks"));
             let rows = statement
-                .query_map(rusqlite::params_from_iter(parent), |row| {
+                .query_map(rusqlite::params_from_iter(args), |row| {
                     Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
                 })
                 .map_err(sql)?;
@@ -212,69 +227,111 @@ impl Registry {
         Ok(document)
     }
 
-    pub(super) fn store(&self, document: &Value) -> io::Result<()> {
-        self.store_with_context(document, None)
+    /// Reserve the number before preparing a working directory. Seed once from
+    /// existing records and follow later imports, including from older writers.
+    pub(super) fn reserve_agent_id(&self) -> io::Result<u64> {
+        let mut db = self.connect(true)?.ok_or(ErrorKind::NotFound)?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(sql)?;
+        // Query the transaction's schema snapshot. A connection's metadata
+        // cache can predate another parent's first reservation.
+        let initialized = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='child_number')",
+            [], |row| row.get::<_, bool>(0),
+        ).map_err(sql)?;
+        if !initialized {
+            tx.execute_batch("CREATE TABLE child_number (singleton INTEGER PRIMARY KEY CHECK(singleton=1), last INTEGER NOT NULL) STRICT;
+                INSERT INTO child_number SELECT 1, COALESCE(MAX(json_extract(record,'$.agent_id')),0)
+                    FROM child_task WHERE json_type(record,'$.agent_id')='integer';
+                CREATE TRIGGER child_number_import AFTER INSERT ON child_task
+                WHEN json_type(NEW.record,'$.agent_id')='integer'
+                BEGIN
+                    UPDATE child_number SET last=json_extract(NEW.record,'$.agent_id')
+                        WHERE last<json_extract(NEW.record,'$.agent_id');
+                END;").map_err(sql)?;
+        }
+        let number = tx.query_row("UPDATE child_number SET last=last+1 RETURNING last", [],
+            |row| row.get(0)).map_err(sql)?;
+        tx.commit().map_err(sql)?;
+        Ok(number)
+    }
+
+    // None changes only the parent's coordination state (e.g. acknowledging notices).
+    pub(super) fn store(&self, document: &ParentDocument, task: Option<&str>) -> io::Result<()> {
+        self.store_context_and_history(document, task, None, None, None)
     }
 
     pub(super) fn store_with_context(
         &self,
-        document: &Value,
-        context: Option<&mut Context>,
+        document: &ParentDocument,
+        context: &mut Context,
     ) -> io::Result<()> {
         self.store_checkpoint(document, context, None)
     }
 
     pub(super) fn store_checkpoint(
         &self,
-        document: &Value,
-        context: Option<&mut Context>,
+        document: &ParentDocument,
+        context: &mut Context,
         output: Option<(&Value, &Value)>,
     ) -> io::Result<()> {
-        self.store_context_and_history(document, context, output, None)
+        self.store_context_and_history(document, None, Some(context), output, None)
     }
 
     pub(super) fn store_consumed_work(
         &self,
-        document: &Value,
+        document: &ParentDocument,
         context: &mut Context,
         parent: &Parent,
         checkpoints: &[Checkpoint],
     ) -> io::Result<()> {
-        self.store_context_and_history(document, Some(context), None, Some((parent, checkpoints)))
+        self.store_context_and_history(document, None, Some(context), None, Some((parent, checkpoints)))
     }
 
     fn store_context_and_history(
         &self,
-        document: &Value,
+        document: &ParentDocument,
+        task: Option<&str>,
         context: Option<&mut Context>,
         output: Option<(&Value, &Value)>,
         history: Option<(&Parent, &[Checkpoint])>,
     ) -> io::Result<()> {
+        let parent = &document.parent;
+        let tasks = document["tasks"].as_object().ok_or(ErrorKind::InvalidData)?;
+        let states = document["states"].as_object().ok_or(ErrorKind::InvalidData)?;
+        if tasks.iter().any(|(id, row)| checked_parent(id, row).as_ref() != Some(parent))
+            || states.keys().any(|key| key != parent)
+            || history.is_some_and(|(owner, _)| owner.conversation_id != *parent)
+        {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        let target = match context.as_deref() {
+            Some(ctx) => Some(ctx.document["task_id"].as_str().ok_or(ErrorKind::InvalidData)?),
+            None => task,
+        };
+        let record = target.map(|id| tasks.get(id).map(Value::to_string).ok_or(ErrorKind::InvalidData)).transpose()?;
+        let state = states.get(parent).map(Value::to_string);
         let mut db = self.connect(true)?.ok_or(ErrorKind::NotFound)?;
-        let tx = db
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(sql)?;
-        let tasks = document["tasks"]
-            .as_object()
-            .ok_or(ErrorKind::InvalidData)?;
-        let states = document["states"]
-            .as_object()
-            .ok_or(ErrorKind::InvalidData)?;
-        for (id, record) in tasks {
-            let parent = checked_parent(id, record).ok_or(ErrorKind::InvalidData)?;
-            tx.execute(
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(sql)?;
+        if let (Some(id), Some(record)) = (target, record) {
+            let changed = tx.execute(
                 "INSERT INTO child_task(id, parent_id, record) VALUES(?, ?, ?)
                  ON CONFLICT(id) DO UPDATE SET record=excluded.record
                  WHERE child_task.parent_id=excluded.parent_id AND child_task.record<>excluded.record",
-                params![id, parent, record.to_string()],
+                params![id, parent, record],
             ).map_err(sql)?;
+            if changed == 0 && !tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM child_task WHERE id=? AND parent_id=?)",
+                params![id, parent], |row| row.get::<_, bool>(0),
+            ).map_err(sql)? {
+                return Err(ErrorKind::AlreadyExists.into());
+            }
         }
-        for (parent, state) in states {
+        if let Some(state) = state {
             tx.execute(
                 "INSERT INTO child_state VALUES(?, ?)
                  ON CONFLICT(parent_id) DO UPDATE SET state=excluded.state
                  WHERE child_state.state<>excluded.state",
-                params![parent, state.to_string()],
+                params![parent, state],
             )
             .map_err(sql)?;
         }

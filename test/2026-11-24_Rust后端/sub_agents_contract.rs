@@ -366,9 +366,9 @@ async fn migration_is_explicit_and_live_scope_overrides_sqlite() {
     assert_eq!(site.get(&path).await["data"][0]["name"], "A");
     let next = fixture.record("sub_a", "conv_shared", 0, "running", "Z", 1);
     let registry = Registry::new(fixture.data.clone());
-    let mut document = registry.document().unwrap();
+    let mut document = registry.parent_document("conv_shared").unwrap();
     document["tasks"]["sub_a"] = next;
-    registry.store(&document).unwrap();
+    registry.store(&document, Some("sub_a")).unwrap();
     assert_eq!(migrate_legacy(&fixture.data).unwrap(), 0);
     assert_eq!(site.get(&path).await["data"][0]["name"], "Z");
     let live = fixture.record("sub_a", "conv_shared", 0, "running", "Live", 1);

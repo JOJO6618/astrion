@@ -105,6 +105,15 @@ impl ActorGate {
             .any(|(id, state)| id.0 == key && matches!(state, State::Working(_))))
     }
 
+    /// Child task IDs are database-wide primary keys. Worktree occupancy must
+    /// include other parents without taking a second parent's business lock.
+    pub(super) fn working_actors(&self) -> Result<HashSet<String>, String> {
+        let gate = self.0.lock().map_err(|_| "子智能体恢复状态不可用。")?;
+        Ok(gate.actors.iter().filter_map(|(key, state)| {
+            matches!(state, State::Working(_)).then(|| key.1.clone())
+        }).collect())
+    }
+
     pub(super) fn working(&self, parent: &Parent, actor: &str) -> bool {
         let key = ActorKey(parent.into(), actor.into());
         self.0

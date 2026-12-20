@@ -275,8 +275,9 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 所有主对话只用普通 ConversationManager；**禁止**在业务代码加入双目录回退或旧传统子任务恢复（旧数据仅离线迁移）。
 
-- **容量**：设置→子智能体「允许同时存在的子智能体数量」，用户级 `sub_agent_max_instances` 默认 20、仅正整数，唯一来源 `modules/sub_agent_settings.py`。按 `status != terminated` 计数（idle/running/failed 都占名额），**只有 terminate 释放**；不另限 running；已有实例续接不占新名额；创建检查与登记共用注册表锁。输入栏显示同口径「X 个子智能体」。
-- **名称与工具**：`modules/sub_agent/definitions.py` 是唯一签名来源，`named.py` 分派。name 同对话 casefold 唯一、1–80 字符、**终结后不复用**；内部编号不对模型暴露。主侧 6 工具＝create/send/status/stop/terminate/answer，子侧 ask_master/ask_other_agent/answer_other_agent/status。工具结果不返回 task_id/conversation_id（前端运行视图保留）。模型用 intelligence 选；**不提供**角色工具、finish_task、强制交付文件、子等待 sleep、公开 run_in_background。
+- **容量**：设置→子智能体「允许同时存在的子智能体数量」，用户级 `sub_agent_max_instances` 默认 20、仅正整数。Rust Host 在 `backend-rust/src/sub_agents/execution.rs` 按 `status != terminated` 计数（idle/running/failed 都占名额），**只有 terminate 释放**，已有实例续接不占新名额。输入栏显示同口径「X 个子智能体」。
+- **并发**：同库同父对话的创建检查、登记、更新、迁移和回溯共用父锁，回溯只尝试获取。运行态也按父隔离。全库快照只读，禁止用它回写任务。跨父资源和锁序见 `AD/multi_agent.md` §11.3。
+- **名称与工具**：Rust 工具定义见 `backend-rust/src/sub_agents/protocol.rs`。name 同对话 casefold 唯一、1–80 字符、**终结后不复用**；内部编号不对模型暴露。主侧 6 工具＝create/send/status/stop/terminate/answer，子侧 ask_master/ask_other_agent/answer_other_agent/status。工具结果不返回 task_id/conversation_id（前端运行视图保留）。模型用 intelligence 选；**不提供**角色工具、finish_task、强制交付文件、子等待 sleep、公开 run_in_background。
 - **保留与复用**：完成后默认保留 idle 并优先复用原实例及上下文。**本轮完成、暂时无任务、准备最终回复都不是终结理由**，不例行清理、不预防性释放名额。只在用户明确要求、实例发生不可恢复错误、或严重违反明确指令且纠正后仍偏离时才 terminate；达到实例上限且无实例可复用又确需新建时，可终结不再需要的空闲实例。**发现正在或即将执行未经授权的破坏性操作立即 stop。** 普通报错/可恢复故障/理解偏差不构成终结理由；停止与终结都不能撤销已发生操作。
 - **轮次**：全部后台，自然最终回复进 idle 并保留上下文。`timeout_seconds` 省略即不限时；**预算到期必须完成当前模型响应与整批工具并真实回填后，才阻止下一次模型请求**。stop 即时取消：半截响应不提交，已提交调用的缺失结果补写「被主智能体取消」（界面停止为「被用户取消」），已完成结果保留；停止后 idle、`end_reason=stopped` 且可继续。terminate 是吸收态并优先于 stop。运行中消息安全入队，**不能插到 assistant/tool 中间**。
 - **持久化**：共享注册表的查询不得覆盖活动记录。Python 写 `sub_agent_runtime.json`（version=1）和 `sub_agent_tasks/<task_id>/conversation.json`。Rust 写 `sub_agents.sqlite3`，v1 文件仅由迁移作业读取。**不读旧 sub_agents.json**。保存 pending_work、pending_master_messages、work_paused；stop 暂停排队消费，新消息再解除。恢复校验原模型、固定权限、项目身份与工作目录，**不隐式重跑旧任务**。详见 `AD/multi_agent.md`。

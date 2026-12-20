@@ -107,11 +107,11 @@ async fn asta_plan_child_and_followup_bypass_saturated_slots() {
     .await
     .unwrap();
     assert_eq!(slots.available_permits(), 50);
-    let mut doc = restored.registry.document().unwrap();
+    let mut doc = restored.registry.parent_document(&parent.conversation_id).unwrap();
     let binding = &mut doc["states"][&parent.conversation_id]["plan_children"]["plan"];
     let id = binding.as_str().unwrap().to_owned();
     *binding = json!("missing");
-    restored.registry.store(&doc).unwrap();
+    restored.registry.store(&doc, None).unwrap();
     assert!(
         restored
             .plan_child(parent, "plan", "next", &settings)
@@ -120,7 +120,7 @@ async fn asta_plan_child_and_followup_bypass_saturated_slots() {
     );
     // A pre-upgrade instance has no explicit binding yet.
     doc["states"][&parent.conversation_id]["plan_children"] = json!({});
-    restored.registry.store(&doc).unwrap();
+    restored.registry.store(&doc, None).unwrap();
     assert!(
         restored
             .plan_child(parent, "plan", "next", &settings)

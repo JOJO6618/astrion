@@ -14,7 +14,8 @@ impl SubAgents {
         run_id: &str,
         settings: &Value,
     ) -> Result<Option<String>, String> {
-        let live = self.lock()?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let live = state.lock()?;
         let doc = self
             .registry
             .parent_document(&parent.conversation_id)
@@ -92,7 +93,8 @@ impl SubAgents {
     /// Observation can race an ordinary follow-up on this same idle instance.
     pub(crate) fn plan_status(&self, parent: &Parent, name: &str) -> Result<Value, String> {
         use super::execution::{find_name, matching};
-        let _live = self.lock()?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let _live = state.lock()?;
         let doc = self
             .registry
             .parent_document(&parent.conversation_id)

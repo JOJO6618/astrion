@@ -11,6 +11,7 @@ mod history_gate;
 mod mcp;
 mod migration;
 mod modify_history;
+mod parent_locks;
 mod plan;
 mod processes;
 pub(crate) mod protocol;
@@ -207,7 +208,8 @@ impl SubAgents {
                 Some((id, record))
             })
             .collect();
-        let live = self.lock().map_err(io::Error::other)?;
+        let state = self.parent_state(parent).map_err(io::Error::other)?;
+        let live = state.lock().map_err(io::Error::other)?;
         if !live.workers.is_empty() {
             let stored = self.registry.snapshot(parent)?;
             if let Some(rows) = stored.get(parent) {

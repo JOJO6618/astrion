@@ -13,7 +13,7 @@ use crate::knowledge::storage::open_canonical_dir;
 
 use super::{
     activity, normalize_conversation,
-    registry::{Registry, checked_parent, mutation_guard, sql},
+    registry::{Registry, checked_parent, sql},
 };
 
 fn child_root(data: &Path) -> io::Result<Option<Dir>> {
@@ -268,7 +268,8 @@ fn import_parent(
     children: Vec<ChildSource<'_>>,
     state: Option<&Value>,
 ) -> io::Result<usize> {
-    let _writer = mutation_guard()?;
+    let lock = registry.parent_lock(parent)?;
+    let _writer = lock.lock().map_err(|_| super::parent_locks::unavailable())?;
     let mut db = registry.connect(true)?.ok_or(ErrorKind::NotFound)?;
     let tx = db
         .transaction_with_behavior(TransactionBehavior::Immediate)

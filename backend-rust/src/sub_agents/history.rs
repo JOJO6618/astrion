@@ -18,7 +18,7 @@ use super::{
     history_gate::ActorLease,
     owns_path,
     protocol::{NoticeType, message_id, notice, notice_id},
-    registry::{Registry, checked_parent, sql, try_mutation_guard, write_context},
+    registry::{Registry, checked_parent, sql, write_context},
     running, safe_id,
     scope::ChildScope,
     string, valid_task_id,
@@ -289,7 +289,10 @@ impl SubAgents {
         if !self.execution.actor_gate.owns(&plan.lease, parent, actor) {
             return Err("子智能体恢复计划已失效。".into());
         }
-        let _registry = try_mutation_guard().map_err(storage)?;
+        // The runtime Store is already locked. Never wait on a writer that
+        // may itself need the Store, even for this same parent.
+        let lock = self.registry.parent_lock(&parent.conversation_id).map_err(storage)?;
+        let _registry = lock.try_lock().map_err(|_| storage("Child registry is busy; retry the restore"))?;
         let mut db = self
             .registry
             .connect(true)

@@ -21,8 +21,9 @@ impl SubAgents {
         // answer or receiver cleanup must not affect the newer question.
         let generation = message_id("question_generation");
         let receiver = {
-            let mut live = self.lock()?;
-            let mut doc = self.registry.document().map_err(storage)?;
+            let state = self.parent_state(&parent.conversation_id)?;
+            let mut live = state.lock()?;
+            let mut doc = self.registry.parent_document(&parent.conversation_id).map_err(storage)?;
             let records = matching(&doc, parent);
             let from_record = records.get(from).ok_or("子智能体任务不存在。")?;
             if from_record["status"] == "terminated" || !live.workers.get(from).is_some_and(|worker| !worker.borrow().cancelled()) {
@@ -48,7 +49,7 @@ impl SubAgents {
                 }
                 _ => return Err("未知的子智能体通信工具。".into()),
             }
-            self.registry.store(&doc).map_err(storage)?;
+            self.registry.store(&doc, target.as_deref()).map_err(storage)?;
             let (answer, receiver) = oneshot::channel();
             live.questions.insert(key.clone(), Question {
                 child: from.into(), target: target.clone(), generation: generation.clone(), answer,
@@ -63,7 +64,8 @@ impl SubAgents {
             Some(deadline) => tokio::time::timeout_at(deadline, receiver).await.ok(),
             None => Some(receiver.await),
         };
-        if let Ok(mut live) = self.lock()
+        if let Ok(state) = self.parent_state(&parent.conversation_id)
+            && let Ok(mut live) = state.lock()
             && live.questions.get(&key).is_some_and(|question| question.generation == generation)
         { live.questions.remove(&key); }
         Ok(match outcome {
@@ -76,8 +78,9 @@ impl SubAgents {
     pub(crate) fn answer(&self, parent: &Parent, actor: Option<&str>, args: &Value) -> Result<Value, String> {
         let key = protocol::text(args, "question_id")?;
         let answer = protocol::text(args, "answer")?;
-        let mut live = self.lock()?;
-        let mut doc = self.registry.document().map_err(storage)?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let mut live = state.lock()?;
+        let mut doc = self.registry.parent_document(&parent.conversation_id).map_err(storage)?;
         let records = matching(&doc, parent);
         let Some(question) = live.questions.get(key).filter(|question| {
             question.target.as_deref() == actor && records.contains_key(&question.child)
@@ -88,7 +91,7 @@ impl SubAgents {
             let target = super::string(&records[&question.child], "name").unwrap_or_default();
             let text = notice(NoticeType::Answer, from, Some(target), &message_id("answer"), answer);
             push_notice(&mut doc, parent, text)?;
-            self.registry.store(&doc).map_err(storage)?;
+            self.registry.store(&doc, None).map_err(storage)?;
         }
         let question = live.questions.remove(key).expect("validated live question");
         Ok(json!({"success":question.answer.send(answer.to_owned()).is_ok(),"question_id":key}))
@@ -100,7 +103,8 @@ impl SubAgents {
     }
 
     pub(crate) fn pending_notices(&self, parent: &Parent) -> Result<Vec<String>, String> {
-        let _live = self.lock()?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let _live = state.lock()?;
         let doc = self.registry.parent_document(&parent.conversation_id).map_err(storage)?;
         let Some(queue) = notice_queue(&doc, parent) else { return Ok(Vec::new()); };
         Ok(queue.iter().filter_map(Value::as_str).map(str::to_owned).collect())
@@ -110,7 +114,8 @@ impl SubAgents {
     /// conversation gate is persisting messages, so preserve the suffix.
     pub(crate) fn ack_notices(&self, parent: &Parent, notices: &[String]) -> Result<(), String> {
         if notices.is_empty() { return Ok(()); }
-        let _live = self.lock()?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let _live = state.lock()?;
         let mut doc = self.registry.parent_document(&parent.conversation_id).map_err(storage)?;
         if notice_queue(&doc, parent).is_none() { return Err("子智能体消息队列不可用。".into()); }
         let queue = doc["states"][&parent.conversation_id]["pending_master_messages"].as_array_mut()
@@ -128,7 +133,7 @@ impl SubAgents {
         }
         if expected.is_some() { return Err("子智能体消息队列已改变。".into()); }
         queue.drain(..count);
-        self.registry.store(&doc).map_err(storage)
+        self.registry.store(&doc, None).map_err(storage)
     }
 }
 

@@ -57,14 +57,15 @@ impl SubAgents {
         Ok(operation.finish().await.0)
     }
 
-    pub(super) fn retire_child_processes(&self, parent: &Parent, id: &str) {
+    pub(super) fn retire_child_processes(&self, parent: &Parent, id: &str, lease: super::history_gate::ActorLease) {
         if let Ok(handle) = Handle::try_current() {
             let app = self.clone();
             let parent = parent.clone();
             let id = id.to_owned();
             handle.spawn_blocking(move || {
+                // Keep the execution root occupied until process cleanup completes.
+                let _retiring = lease;
                 app.runtime.close_child_processes(&parent.workspace_id, &parent.conversation_id, &id);
-                if let Ok(mut live) = app.lock() { live.retiring_worktrees.remove(&id); }
             });
         }
     }

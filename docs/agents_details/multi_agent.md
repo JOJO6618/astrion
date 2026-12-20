@@ -10,7 +10,7 @@
 
 ### 11.1 公开工具和身份
 
-工具定义唯一来源 `modules/sub_agent/definitions.py`，主分派走 `modules/sub_agent/named.py`。
+Rust Host 的工具定义在 `backend-rust/src/sub_agents/protocol.rs`，主分派走 `backend-rust/src/runtime/sub_agent_execution.rs`。
 
 - 主侧：`create_sub_agent`、`send_message_to_sub_agent`、`get_sub_agent_status`、`stop_sub_agent`、`terminate_sub_agent`、`answer_sub_agent_question`。
 - 子侧：`ask_master`、`ask_other_agent`、`answer_other_agent`、`get_sub_agent_status`，加内置工具白名单及允许的 MCP 映射。
@@ -24,7 +24,7 @@
 
 - 以下实例容量约束适用于普通 Agent。Asta 直属实例总数不限，普通直属子智能体共享每对话 50 个并发名额。带 `asta_schedule` 的定时实例按归属免占并发名额，包含后续追问，完成后保留。详见 `../scheduled_tasks.md`。
 
-- **实例容量（2026-10-23）**：设置→子智能体的“允许同时存在的子智能体数量”存入用户级`personalization.json`的`sub_agent_max_instances`，默认20、只接受1至JSON最大安全整数。默认值及校验在`modules/sub_agent_settings.py`，已注册默认表与sanitize白名单。`GET/PUT /api/sub_agents/settings`读写并返回保存结果；每次创建读取最新用户偏好，保存后下一次创建立即生效。旧`SUB_AGENT_MAX_ACTIVE`环境变量入口删除，避免双重上限来源。按`status != terminated`计数，idle、running及异常failed均占名额，terminate释放名额且保留历史；其他对话不占当前对话名额。不另设running数量限制，已有实例可全部唤醒。创建检查与登记在共享注册表锁内完成；存量超限不自动终结，只阻止继续新建。
+- 设置→子智能体的“允许同时存在的子智能体数量”存入用户级 `personalization.json` 的 `sub_agent_max_instances`，默认 20，只接受 1 至 JSON 最大安全整数。`backend-rust/src/sub_agent_settings.rs` 负责 `GET/PUT /api/sub_agents/settings`，每次创建读取最新偏好。旧 `SUB_AGENT_MAX_ACTIVE` 环境变量入口已删除。按 `status != terminated` 计数，idle、running 及异常 failed 均占名额，terminate 释放名额且保留历史。其他对话不占当前对话名额。普通 Agent 不另设 running 数量限制，已有实例可全部唤醒。创建检查与登记在同一父对话锁内完成。存量超限只阻止新建。
 - 全部子实例后台运行，创建立即返回，不阻塞主输入区，不发送子任务 `sub_agent_waiting`。
 - 自然无工具回复结束本轮，保存上下文和最终回复，进入 `idle`。不需要结束工具、输出文件或交付文件；idle 不算后台运行。
 - **默认保留与复用（2026-10-23）**：提示词、工具描述和源技能`agentskills/sub-agent-guide/SKILL.md`统一要求完成后保留idle，后续优先复用已有实例及其上下文。本轮完成、暂时无任务或准备最终回复都不是终结理由，不例行清理或预防性释放名额。仅在用户明确要求、经核实实例发生无法恢复且无法继续使用的错误，或严重违反明确指令且纠正后仍继续偏离时，才可终结；实际达到实例上限、已有实例无法复用且确需新建时，也可终结不再需要的空闲实例。发现正在或即将执行未经授权的破坏性操作时，立即stop_sub_agent，不必等待纠正；无法可靠继续协作时再terminate_sub_agent。普通报错、可恢复故障、理解偏差或意见分歧不构成终结理由。停止和终结不能撤销已发生的操作。这是模型使用策略，不增加执行层审批或改变生命周期。工作区运行时skill副本由系统同步，不手动维护。
@@ -40,7 +40,13 @@
 
 ### 11.3 唯一持久化与共享注册表
 
-`modules/sub_agent/persistence.py` 的注册表按工作区 data_dir 共享：tasks、instances、running、states 共同属于同一 RuntimeRegistry。查询不能从磁盘重新覆盖运行实例所持的记录；恢复串行化，启动前完成实例／任务句柄和回调登记。
+Rust Host 用规范化的数据目录和父对话 ID 定位业务锁（`backend-rust/src/sub_agents/parent_locks.rs`）。同库的不同 `Registry` 实例、旧数据迁移和历史恢复共用这一身份。工作区与执行根仍用于归属及权限检查。Asta 派工到不同工作区时仍共用同一父对话的协作队列。
+
+- `Execution` 按父对话保存运行句柄、模型、问答和 MCP 客户端。只在查找、登记或回收条目时持有索引锁。普通操作依次取得父对话写锁和该父的运行态锁，直到读改写结束。等待模型、问答或关闭客户端时须先释放锁。
+- 名称与容量检查、登记、续发、停止及完成通知在同父保护下处理。`ParentDocument` 限定父身份，按需查询单个任务，写事务只更新目标任务及所属父状态，并校验上下文、检查点与任务的归属。全库快照只能用于跨父查询。历史恢复的非阻塞规则见 `docs/actor_versioning.md`。
+- 初次建表和结构升级按库协调。首次分配编号时从已有记录初始化 `child_number`，后续在短写事务中预留，导入更大编号时由插入触发器推进。创建失败可能留下编号间隔。编号只供内部使用。
+- 远程创建与断连先按连接 ID 互斥，断连枚举候选父 ID 后逐父加锁并重读。工作树变更在父锁内取得独立的工作树锁，跨父检查以持久记录和执行者租约为准。进程清理期间保持租约。禁止同时等待多个父锁。
+- 关机先关闭启动入口，再快照各父运行态并逐个取消工作、回收 MCP。注册表查询不能覆盖活动实例，单个工作任务的上下文和活动追加由执行者租约和 SQLite 事务保护。旧 Python 实现保留在迁移历史中。
 
 - 子智能体详情打开时取最近 200 条活动并定位到最新进展。用户向上滚到已加载记录顶部时，再取前 200 条并保持阅读位置；停在底部时跟随新的活动。
 - Python Host 的状态在 `<工作区 data_dir>/sub_agent_runtime.json`（version=1），子上下文与活动在 `<工作区 data_dir>/sub_agent_tasks/<task_id>/`。

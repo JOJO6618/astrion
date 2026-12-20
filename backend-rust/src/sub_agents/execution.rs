@@ -8,13 +8,15 @@ use crate::{catalog::CatalogSource, runtime::ModelConfig, workspace_catalog::Reg
 
 use super::{Record, Records, SubAgents, history::{Checkpoint, remember_report}, normalize_conversation, owns_path, running, string,
     protocol::{self, NoticeType, message_id, notice},
-    history_gate::{ActorGate, ActorLease}, registry::mutation_guard, scope::{Access, ChildScope, ParentAccess, identity, working_directory},
-    worker::{self, Context},
+    history_gate::{ActorGate, ActorLease}, registry::ParentDocument, scope::{Access, ChildScope, ParentAccess, identity, working_directory},
+    worker::{self, Context}, parent_locks::Scope,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Default)]
 pub(super) struct Execution {
-    state: Mutex<Live>,
+    pub(super) states: Mutex<HashMap<String, Arc<Mutex<Live>>>>,
+    pub(super) shutting_down: AtomicBool,
     pub(super) actor_gate: ActorGate,
     pub(super) catalog: Option<CatalogSource>,
     pub(super) fixed_model: Option<ModelConfig>,
@@ -24,17 +26,44 @@ pub(super) struct Execution {
 #[derive(Default)]
 pub(super) struct Live {
     pub(super) workers: HashMap<String, watch::Sender<Stop>>,
-    pub(super) retiring_worktrees: HashSet<String>,
     worker_leases: HashMap<String, ActorLease>,
     models: HashMap<String, ModelConfig>,
     pub(super) questions: HashMap<String, Question>,
     pub(super) mcp_clients: HashMap<String, Arc<crate::mcp::Runtime>>,
-    pub(super) shutting_down: bool,
+}
+
+pub(super) struct ParentState<'a> {
+    execution: &'a Execution,
+    id: String,
+    live: Arc<Mutex<Live>>,
+    writer: Arc<Mutex<()>>,
+}
+
+impl ParentState<'_> {
+    pub(super) fn lock(&self) -> Result<LiveGuard<'_>, String> {
+        let writer = self.writer.lock().map_err(|_| "子智能体注册表不可用")?;
+        let state = self.live.lock().map_err(|_| "子智能体监督器不可用")?;
+        Ok(LiveGuard { state, _writer: writer })
+    }
+}
+
+impl Drop for ParentState<'_> {
+    fn drop(&mut self) {
+        // Idle polling of conversations without children must not grow the map.
+        if let Ok(mut states) = self.execution.states.lock()
+            && Arc::strong_count(&self.live) == 2
+            && let Ok(live) = self.live.try_lock()
+            && live.workers.is_empty() && live.worker_leases.is_empty() && live.models.is_empty()
+            && live.questions.is_empty() && live.mcp_clients.is_empty()
+        {
+            states.remove(&self.id);
+        }
+    }
 }
 
 pub(super) struct LiveGuard<'a> {
     state: MutexGuard<'a, Live>,
-    _migration: MutexGuard<'static, ()>,
+    _writer: MutexGuard<'a, ()>,
 }
 
 impl Deref for LiveGuard<'_> {
@@ -143,10 +172,12 @@ impl SubAgents {
         self
     }
 
-    pub(super) fn lock(&self) -> Result<LiveGuard<'_>, String> {
-        let migration = mutation_guard().map_err(storage)?;
-        let state = self.execution.state.lock().map_err(|_| "子智能体监督器不可用")?;
-        Ok(LiveGuard { state, _migration: migration })
+    pub(super) fn parent_state(&self, parent: &str) -> Result<ParentState<'_>, String> {
+        let id = normalize_conversation(parent).ok_or("无效的父对话编号")?;
+        let writer = self.registry.parent_lock(&id).map_err(storage)?;
+        let live = self.execution.states.lock().map_err(|_| "子智能体监督器不可用")?
+            .entry(id.clone()).or_default().clone();
+        Ok(ParentState { execution: &self.execution, id, live, writer })
     }
 
     pub(crate) fn create(&self, parent: &Parent, request: Create<'_>) -> Result<Value, String> {
@@ -172,8 +203,16 @@ impl SubAgents {
         };
         let capacity = prefs["sub_agent_max_instances"].as_u64()
             .filter(|value| (1..=9_007_199_254_740_991).contains(value)).unwrap_or(20);
-        let mut live = self.lock()?;
-        let mut doc = self.registry.document().map_err(storage)?;
+        // Remote disconnect takes the binding lock before enumerating parents.
+        let binding_lock = remote.as_ref().map(|binding| self.registry.scope_lock(Scope::Remote(binding.id.clone())))
+            .transpose().map_err(storage)?;
+        let _binding = binding_lock.as_ref().map(|lock| lock.lock()).transpose().map_err(storage)?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let mut live = state.lock()?;
+        let tree_lock = (remote.is_none() && matches!(requested_tree, super::worktree::Request::Create { .. }))
+            .then(|| self.registry.scope_lock(Scope::Worktrees)).transpose().map_err(storage)?;
+        let _tree = tree_lock.as_ref().map(|lock| lock.lock()).transpose().map_err(storage)?;
+        let mut doc = self.registry.parent_document(&parent.conversation_id).map_err(storage)?;
         let records = if assistant {doc["tasks"].as_object().into_iter().flatten().filter(|(_,record)|record["conversation_id"]==parent.conversation_id).filter_map(|(id,row)|row.as_object().map(|row|(id.clone(),row.clone()))).collect()} else {matching(&doc,parent)};
         if !assistant && records.values().filter(|record| string(record, "status") != Some("terminated")).count() as u64 >= capacity {
             return Err(format!("当前对话未终结的子智能体已达上限（{capacity} 个）。"));
@@ -181,9 +220,7 @@ impl SubAgents {
         if find_name(&records, name).is_some() {
             return Err(format!("名称「{name}」已经使用；继续工作请发送消息。"));
         }
-        let agent_id = doc["tasks"].as_object().into_iter().flat_map(Map::values)
-            .filter_map(|value| value["agent_id"].as_u64()).max().unwrap_or_default().checked_add(1)
-            .ok_or("无法分配子智能体编号。")?;
+        let agent_id = self.registry.reserve_agent_id().map_err(storage)?;
         let working_base = if args["worktree"].is_null() {
             use crate::project_git::path_for_git;
             execution_root
@@ -270,8 +307,9 @@ impl SubAgents {
     }
 
     pub(crate) fn status(&self, parent: &Parent, arguments: &Value) -> Result<Value, String> {
-        let _live = self.lock()?;
-        let doc = self.registry.document().map_err(storage)?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let _live = state.lock()?;
+        let doc = self.registry.parent_document(&parent.conversation_id).map_err(storage)?;
         let records = matching(&doc, parent);
         let project = |record: &Record| {
             let mut projection = protocol::public_record(record);
@@ -298,7 +336,9 @@ impl SubAgents {
     }
 
     pub(crate) fn cancel_schedule(&self,parent:&Parent,name:&str,run:&str)->Result<(),String>{
-        let mut live=self.lock()?;let mut doc=self.registry.document().map_err(storage)?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let mut live = state.lock()?;
+        let mut doc=self.registry.parent_document(&parent.conversation_id).map_err(storage)?;
         let records=matching(&doc,parent);
         let Some(id)=find_name(&records,name)else{return Ok(());};
         let record=&records[id];
@@ -311,7 +351,7 @@ impl SubAgents {
         row["updated_at"]=json!(now());
         if !live.workers.contains_key(id){row["status"]=json!("idle");row["end_reason"]=json!("stopped");}
         sync_instance(&mut doc,&parent.conversation_id,id)?;
-        self.registry.store(&doc).map_err(storage)?;
+        self.registry.store(&doc, Some(id)).map_err(storage)?;
         if let Some(worker)=live.workers.get_mut(id){worker.send_replace(Stop::Master);}
         Ok(())
     }
@@ -322,8 +362,9 @@ impl SubAgents {
         let name = protocol::name(&args["name"])?;
         let text = protocol::text(args, "message")?;
         let budget = protocol::timeout(args)?;
-        let mut live = self.lock()?;
-        let mut doc = self.registry.document().map_err(storage)?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let mut live = state.lock()?;
+        let mut doc = self.registry.parent_document(&parent.conversation_id).map_err(storage)?;
         let records = matching(&doc, parent);
         let id = find_name(&records, name).ok_or_else(|| format!("当前对话不存在子智能体「{name}」。"))?;
         let record = &mut doc["tasks"][id];
@@ -342,15 +383,16 @@ impl SubAgents {
                 doc["states"][&parent.conversation_id]["plan_children"][plan] = json!(id);
             }
         }
-        self.registry.store(&doc).map_err(storage)?;
+        self.registry.store(&doc, Some(id)).map_err(storage)?;
         self.launch_locked(&mut live, &mut doc, parent, id)?;
         Ok(json!({"success":true,"name":canonical_name,"message":"消息已接收；本轮结束后会自动通知。"}))
     }
 
     pub(crate) fn stop_named(&self, parent: &Parent, args: &Value, terminate: bool) -> Result<Value, String> {
         let name = protocol::name(&args["name"])?;
-        let mut live = self.lock()?;
-        let mut doc = self.registry.document().map_err(storage)?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let mut live = state.lock()?;
+        let mut doc = self.registry.parent_document(&parent.conversation_id).map_err(storage)?;
         let records = matching(&doc, parent);
         let id = find_name(&records, name).ok_or_else(|| format!("当前对话不存在子智能体「{name}」。"))?;
         self.stop_locked(&mut live, &mut doc, parent, id, if terminate { Stop::Terminate } else { Stop::Master })
@@ -358,7 +400,6 @@ impl SubAgents {
     }
 
     pub(crate) fn remote_targets(&self) -> Result<Vec<astrion_remote_device::session::Binding>, String> {
-        let _live = self.lock()?;
         let doc = self.registry.document().map_err(storage)?;
         let mut seen = HashSet::new();
         Ok(doc["tasks"].as_object().into_iter().flat_map(Map::values)
@@ -368,34 +409,45 @@ impl SubAgents {
     }
 
     pub(crate) fn stop_remote_children(&self, binding_id: &str, terminate: bool) -> Result<(), String> {
-        let mut live = self.lock()?;
-        let mut doc = self.registry.document().map_err(storage)?;
-        let targets = doc["tasks"].as_object().into_iter().flatten().filter_map(|(id, row)| {
-            if row["rust_remote"]["parent"]["id"] != binding_id || row["status"] == "terminated" { return None; }
-            let parent = Parent { workspace_id:row["rust_remote_workspace_id"].as_str()?.into(),
-                root:PathBuf::from(row["workspace_root"].as_str()?), conversation_id:row["conversation_id"].as_str()?.into() };
-            Some((id.to_owned(), parent, row["status"] == "running"))
-        }).collect::<Vec<_>>();
-        for (id, parent, running) in targets {
-            if terminate || running {
-                self.stop_locked(&mut live, &mut doc, &parent, &id, if terminate { Stop::Terminate } else { Stop::User })?;
-            } else if let Ok(child) = serde_json::from_value(doc["tasks"][&id]["rust_remote"].clone()) {
-                self.runtime.release_remote_child(&child, &id);
+        let binding = self.registry.scope_lock(Scope::Remote(binding_id.into())).map_err(storage)?;
+        let _binding = binding.lock().map_err(storage)?;
+        let matches = |row: &Value| row["rust_remote"]["parent"]["id"] == binding_id && row["status"] != "terminated";
+        let snapshot = self.registry.document().map_err(storage)?;
+        let parents = snapshot["tasks"].as_object().into_iter().flat_map(Map::values)
+            .filter(|row| matches(row)).filter_map(|row| row["conversation_id"].as_str()).collect::<HashSet<_>>();
+        for conversation in parents {
+            let state = self.parent_state(conversation)?;
+            let mut live = state.lock()?;
+            let mut doc = self.registry.parent_document(conversation).map_err(storage)?;
+            let targets = doc["tasks"].as_object().into_iter().flatten().filter_map(|(id, row)| {
+                if !matches(row) { return None; }
+                let parent = Parent { workspace_id:row["rust_remote_workspace_id"].as_str()?.into(),
+                    root:PathBuf::from(row["workspace_root"].as_str()?), conversation_id:conversation.into() };
+                Some((id.to_owned(), parent, row["status"] == "running"))
+            }).collect::<Vec<_>>();
+            for (id, parent, running) in targets {
+                if terminate || running {
+                    self.stop_locked(&mut live, &mut doc, &parent, &id, if terminate { Stop::Terminate } else { Stop::User })?;
+                } else if let Ok(child) = serde_json::from_value(doc["tasks"][&id]["rust_remote"].clone()) {
+                    self.runtime.release_remote_child(&child, &id);
+                }
             }
         }
         Ok(())
     }
 
     pub(super) fn stop_task(&self, parent: &Parent, id: &str, terminate: bool) -> Result<Value, String> {
-        let mut live = self.lock()?;
-        let mut doc = self.registry.document().map_err(storage)?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let mut live = state.lock()?;
+        let mut doc = self.registry.task_document(&parent.conversation_id, id).map_err(storage)?;
         self.stop_locked(&mut live, &mut doc, parent, id, if terminate { Stop::Terminate } else { Stop::User })
     }
 
     /// Asta owns one parent conversation across multiple explicitly chosen workspaces.
     pub(crate) fn stop_assistant_children(&self, parent: &Parent) -> Result<usize, String> {
-        let mut live=self.lock()?;
-        let mut doc=self.registry.document().map_err(storage)?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let mut live = state.lock()?;
+        let mut doc=self.registry.parent_document(&parent.conversation_id).map_err(storage)?;
         let rows=doc["tasks"].as_object().ok_or("Invalid child registry")?.clone();
         let mut count=0;
         for (id,row) in rows {
@@ -410,8 +462,9 @@ impl SubAgents {
     }
 
     pub(super) fn stop_all(&self, parent: &Parent, terminate: bool) -> Result<usize, String> {
-        let mut live = self.lock()?;
-        let mut doc = self.registry.document().map_err(storage)?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let mut live = state.lock()?;
+        let mut doc = self.registry.parent_document(&parent.conversation_id).map_err(storage)?;
         let mut count = 0;
         for (id, record) in matching(&doc, parent) {
             if (terminate && !matches!(string(&record, "status"), Some("terminated" | "failed")))
@@ -423,7 +476,7 @@ impl SubAgents {
         Ok(count)
     }
 
-    fn stop_locked(&self, live: &mut Live, doc: &mut Value, parent: &Parent, id: &str, stop: Stop) -> Result<Value, String> {
+    fn stop_locked(&self, live: &mut Live, doc: &mut ParentDocument, parent: &Parent, id: &str, stop: Stop) -> Result<Value, String> {
         let actual=assistant_parent(&doc["tasks"][id],parent)?;
         let parent=&actual;
         let _stop = self.execution.actor_gate.work(parent, id)?;
@@ -460,17 +513,14 @@ impl SubAgents {
             }
         }
         sync_instance(doc, &parent.conversation_id, id)?;
-        self.registry.store(doc).map_err(storage)?;
+        self.registry.store(doc, Some(id)).map_err(storage)?;
         if let Some(worker) = active { worker.send_replace(stop); }
         if active.is_none() && let Ok(child) = serde_json::from_value(doc["tasks"][id]["rust_remote"].clone()) {
             self.runtime.release_remote_child(&child, id);
         }
         if stop == Stop::Terminate {
             if active.is_none() {
-                if doc["tasks"][id]["rust_worktree"]["mode"] == "independent" && Handle::try_current().is_ok() {
-                    live.retiring_worktrees.insert(id.into());
-                }
-                self.retire_child_processes(parent, id);
+                self.retire_child_processes(parent, id, _stop);
             }
             live.models.remove(id);
             if let Some(manager) = live.mcp_clients.remove(id)
@@ -485,7 +535,8 @@ impl SubAgents {
     /// Restart recovery only runs on the authenticated conversation activation path.
     pub fn activate(&self, workspace: &RegisteredWorkspace, parent: &str) -> io::Result<()> {
         let parent = self.verified_parent(workspace, parent).map_err(io::Error::other)?;
-        let mut live = self.lock().map_err(io::Error::other)?;
+        let state = self.parent_state(&parent.conversation_id).map_err(io::Error::other)?;
+        let mut live = state.lock().map_err(io::Error::other)?;
         let mut doc = self.registry.parent_document(&parent.conversation_id)?;
         for (id, record) in matching(&doc, &parent) {
             if live.workers.contains_key(&id) || string(&record, "status") == Some("terminated") { continue; }
@@ -504,17 +555,17 @@ impl SubAgents {
         Ok(Parent { workspace_id: workspace.id.clone(), root, conversation_id: parent })
     }
 
-    pub(super) fn launch_locked(&self, live: &mut Live, doc: &mut Value, parent: &Parent, id: &str) -> Result<(), String> {
+    pub(super) fn launch_locked(&self, live: &mut Live, doc: &mut ParentDocument, parent: &Parent, id: &str) -> Result<(), String> {
         self.launch_with_context(live, doc, parent, id, None)
     }
 
-    fn launch_with_context(&self, live: &mut Live, doc: &mut Value, parent: &Parent, id: &str,
+    fn launch_with_context(&self, live: &mut Live, doc: &mut ParentDocument, parent: &Parent, id: &str,
         initial: Option<(Context, ModelConfig, ActorLease)>) -> Result<(), String> {
         let actual=assistant_parent(&doc["tasks"][id],parent)?;
         let parent=&actual;
-        if live.shutting_down || live.workers.contains_key(id) {
+        if self.execution.shutting_down.load(Ordering::Acquire) || live.workers.contains_key(id) {
             if let Some((mut context, model, _)) = initial {
-                self.registry.store_with_context(doc, Some(&mut context)).map_err(storage)?;
+                self.registry.store_with_context(doc, &mut context).map_err(storage)?;
                 live.models.insert(id.into(), model);
             }
             return Ok(());
@@ -541,7 +592,7 @@ impl SubAgents {
             record["end_reason"] = json!("interrupted");
             record["updated_at"] = json!(now());
             sync_instance(doc, &parent.conversation_id, id)?;
-            return self.registry.store_with_context(doc, Some(&mut context)).map_err(storage);
+            return self.registry.store_with_context(doc, &mut context).map_err(storage);
         }
         let handle = Handle::try_current().map_err(|_| "无法启动子智能体执行器。")?;
         let scope = match if record["rust_remote"].is_object() { None }
@@ -610,16 +661,17 @@ impl SubAgents {
         Err(error)
     }
 
-    pub(super) fn fallback_model(&self, id:&str, attempted:&HashSet<String>) -> Result<Option<ModelConfig>,String> {
-        let mut live=self.lock()?;
-        let mut doc=self.registry.document().map_err(storage)?;
+    pub(super) fn fallback_model(&self, parent:&Parent, id:&str, attempted:&HashSet<String>) -> Result<Option<ModelConfig>,String> {
+        let state = self.parent_state(&parent.conversation_id)?;
+        let mut live = state.lock()?;
+        let mut doc=self.registry.task_document(&parent.conversation_id, id).map_err(storage)?;
         let record=doc["tasks"][id].clone();
         let prefs=self.preferences()?;
         let catalog=self.execution.catalog.as_ref().map(CatalogSource::load);
         let low=record["fallback_low_model"].as_str().filter(|key|!key.is_empty()).or_else(||prefs["sub_agent_model_low"].as_str());
         for key in [low,catalog.as_ref().and_then(|catalog|catalog.default_key())].into_iter().flatten().filter(|key|!key.is_empty()) {
             if !attempted.contains(key) && let Ok(model)=self.resolve_model(key,record["reasoning_effort"].as_str()) {
-                doc["tasks"][id]["model_key"]=json!(model.key());self.registry.store(&doc).map_err(storage)?;live.models.insert(id.into(),model.clone());return Ok(Some(model));
+                doc["tasks"][id]["model_key"]=json!(model.key());self.registry.store(&doc, Some(id)).map_err(storage)?;live.models.insert(id.into(),model.clone());return Ok(Some(model));
             }
         }
         Ok(None)
@@ -631,15 +683,16 @@ impl SubAgents {
     }
 
     pub(super) fn assistant_slot_acquired(&self,parent:&Parent,id:&str,context:&mut Context)->Result<Option<Instant>,String>{
-        let live=self.lock()?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let live = state.lock()?;
         if live.workers.get(id).is_none_or(|worker|worker.borrow().cancelled()){return Err("子智能体已停止。".into());}
-        let mut doc=self.registry.document().map_err(storage)?;
+        let mut doc=self.registry.task_document(&parent.conversation_id, id).map_err(storage)?;
         let record=&mut doc["tasks"][id];
         record["waiting_for_slot"]=json!(false);
         record["updated_at"]=json!(now());
         let timeout=record["timeout_seconds"].as_u64().and_then(|seconds|Instant::now().checked_add(Duration::from_secs(seconds)));
         sync_instance(&mut doc,&parent.conversation_id,id)?;
-        self.registry.store_with_context(&doc,Some(context)).map_err(storage)?;
+        self.registry.store_with_context(&doc,context).map_err(storage)?;
         Ok(timeout)
     }
 
@@ -661,9 +714,10 @@ impl SubAgents {
     }
 
     pub(super) fn consume_guidance(&self, parent: &Parent, id: &str, context: &mut Context) -> Result<(), String> {
-        let live = self.lock()?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let live = state.lock()?;
         if live.workers.get(id).is_none_or(|worker| worker.borrow().cancelled()) { return Ok(()); }
-        let mut doc = self.registry.document().map_err(storage)?;
+        let mut doc = self.registry.task_document(&parent.conversation_id, id).map_err(storage)?;
         let record = &mut doc["tasks"][id];
         if record["work_paused"] == true || !record["pending_work"].as_array().is_some_and(|queue| !queue.is_empty()) { return Ok(()); }
         let mut next = context.clone();
@@ -675,8 +729,9 @@ impl SubAgents {
     }
 
     pub(super) fn finish(&self, parent: &Parent, id: &str, context: &mut Context, result: worker::End) -> Result<(), String> {
-        let mut live = self.lock()?;
-        let mut doc = self.registry.document().map_err(storage)?;
+        let state = self.parent_state(&parent.conversation_id)?;
+        let mut live = state.lock()?;
+        let mut doc = self.registry.task_document(&parent.conversation_id, id).map_err(storage)?;
         let Some(worker) = live.workers.get(id) else { return Ok(()); };
         let stop = *worker.borrow();
         let natural_answer = match &result {
@@ -745,7 +800,7 @@ impl SubAgents {
         }
         sync_instance(&mut doc, &parent.conversation_id, id)?;
         self.registry.store_checkpoint(
-            &doc, Some(context), output.as_ref().map(|(event, output)| (event, output)),
+            &doc, context, output.as_ref().map(|(event, output)| (event, output)),
         ).map_err(storage)?;
         if let Some((key, text)) = natural_answer
             && let Some(question) = live.questions.remove(&key)
@@ -759,8 +814,8 @@ impl SubAgents {
         Ok(())
     }
 
-    pub(super) fn fail_worker(&self, id: &str) {
-        if let Ok(mut live) = self.lock() {
+    pub(super) fn fail_worker(&self, parent: &Parent, id: &str) {
+        if let Ok(state) = self.parent_state(&parent.conversation_id) && let Ok(mut live) = state.lock() {
             live.workers.remove(id);
             live.worker_leases.remove(id);
             live.questions.retain(|_, question| question.child != id);
