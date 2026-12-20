@@ -1,9 +1,8 @@
 <template>
-  <div class="token-drawer" v-if="visible" :class="{ collapsed }" data-tutorial="token-drawer">
+  <div class="token-drawer" v-if="visible" :class="{ collapsed }">
     <div class="token-display-panel">
       <CloseButton
         class="token-close-btn"
-        data-tutorial="token-close"
         :label="$t('sidebar.collapseUsage')"
         @click="emit('toggle')"
       />

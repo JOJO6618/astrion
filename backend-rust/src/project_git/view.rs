@@ -9,6 +9,7 @@ mod patch;
 pub(crate) mod repository_root;
 
 pub(super) use checkout::Checkout;
+pub(crate) use command::path_for_git;
 use patch::DiffOptions;
 use serde_json::{Value, json};
 use std::{collections::HashMap, path::Path};

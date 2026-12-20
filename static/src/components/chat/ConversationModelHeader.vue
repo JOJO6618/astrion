@@ -8,7 +8,6 @@
         mobile ? 'mobile-topbar-selector' : 'conversation-ribbon__selector',
         { open: headerMenuOpen }
       ]"
-      data-tutorial="header-model-selector"
       data-model-picker-trigger
       aria-haspopup="dialog"
       :aria-expanded="headerMenuOpen"

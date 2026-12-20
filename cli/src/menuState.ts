@@ -6,7 +6,7 @@
 import { useRef, useState } from 'react';
 import type { TextareaRenderable } from '@opentui/core';
 import { filterCommands, type CommandDef, type PanelKind } from './commands';
-import { panelItemCount, type BoundaryKind, type SlashMenuProps } from './menu';
+import { panelItemCount, type SlashMenuProps } from './menu';
 import type { ModelStep } from './panels/model';
 import { approvalActions, type ApprovalAction } from './approval';
 import { t } from './i18n';

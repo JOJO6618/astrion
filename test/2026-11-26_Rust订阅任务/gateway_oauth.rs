@@ -351,9 +351,7 @@ async fn chat_and_schedule_use_the_created_conversation_on_the_subscription_upst
         web: Some(auth.clone()),
     });
     fs::create_dir_all(paths.resources.join("static")).unwrap();
-    let assets = WebAssets::new(paths.resources.join("static"))
-        .unwrap()
-        .with_host_data(&data);
+    let assets = WebAssets::new(paths.resources.join("static")).unwrap();
     let web = host_web::routes(
         &auth,
         &gateway,

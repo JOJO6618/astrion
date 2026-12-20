@@ -13,7 +13,7 @@
 
 ## 夹具与执行
 
-`tauri-test.json` 保留原正式公钥，仅改独立身份、测试版本和 localhost endpoint；HTTP 放行仅属于该测试配置。`build_legacy.mjs` 使用原生 Rust/MSVC 与现有离线缓存构建旧壳，保留并恢复原构建 exe。已生成旧安装器，不需要重复这一步。
+`tauri-test.json` 保留原正式公钥，仅改独立身份、测试版本和 localhost endpoint；HTTP 放行仅属于该测试配置。已有旧测试安装器时跳过重建。若需重建，使用单独签出的 `e8493697` Windows 正式版源码，按该版本要求准备前端、Python staging 和桌面依赖，设置 `ASTRION_LEGACY_CHECKOUT` 为其根目录。脚本使用独立目标目录和当前测试钩子，当前主仓不再包含旧壳。
 
 在 Windows 原生环境、工作区根目录运行：
 

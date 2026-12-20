@@ -23,7 +23,6 @@ const EVENT_WINDOW: usize = 20_000;
 
 pub(crate) struct Store {
     pub data_dir: PathBuf,
-    runtime_dir: PathBuf,
     pub(super) attachment_key: ring::hmac::Key,
     _lock: File,
     pub(super) crosspet: Option<crate::crosspet::CrossPetEvents>,
@@ -112,6 +111,8 @@ pub(super) struct Task {
     pub cancel_requested: bool,
     pub cancel: Option<oneshot::Sender<()>>,
     pub approval: Option<TaskApprovalSettings>,
+    // Browser workflow activation grants only reviewer identity, never tool permissions.
+    pub(super) review_principal: Option<crate::approval::ApprovalPrincipal>,
     pub(super) pending_host_modes: bool,
     pub(super) remote_notices: Vec<Value>,
     pub execution_root: Option<PathBuf>,
@@ -130,12 +131,6 @@ pub(crate) struct TokenStats {
     pub current_context_tokens: Option<u64>,
     #[serde(skip)]
     cache_cold_start_pending: Option<bool>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct IndexRepair {
-    workspace_id: String,
-    conversation_id: String,
 }
 
 impl Store {
@@ -165,7 +160,6 @@ impl Store {
         let store = Self {
             data_dir,
             attachment_key: super::file_attachments::key(&runtime_dir.join("attachment-key.json"))?,
-            runtime_dir,
             _lock: lock,
             crosspet: None,
             search_sentences: HashMap::new(),
@@ -413,6 +407,7 @@ impl Store {
         Ok(injected)
     }
 
+    #[cfg(test)]
     pub fn finish(
         &mut self,
         id: &str,
@@ -665,6 +660,7 @@ impl Task {
             cancel_requested: false,
             cancel: Some(cancel),
             approval: None,
+            review_principal: None,
             pending_host_modes: false,
             remote_notices: Vec::new(),
             execution_root: None,

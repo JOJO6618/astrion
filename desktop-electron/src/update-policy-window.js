@@ -8,7 +8,6 @@ import { checkUpdatePolicy, onUpdatePolicyChange } from './update-policy.js';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), 'update-policy-ui');
 let gate = null;
 let gateToken = '';
-let transitioning = false;
 
 export function focusUpdatePolicyWindow() {
   if (!gate || gate.isDestroyed()) return false;
@@ -17,8 +16,6 @@ export function focusUpdatePolicyWindow() {
   gate.focus();
   return true;
 }
-export function updatePolicyTransitioning() { return transitioning; }
-export function finishUpdatePolicyTransition() { transitioning = false; }
 export function authorizeUpdatePolicyWindow(req) {
   const value = req.headers['x-astrion-update-gate'];
   return Boolean(gate && gateToken && typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) && timingSafeEqual(Buffer.from(value), Buffer.from(gateToken)));
@@ -70,7 +67,6 @@ export async function enforceStartupUpdatePolicy(bridgePort) {
     const unsubscribe = onUpdatePolicyChange(next => {
       if (!next.required && gate && !gate.isDestroyed()) {
         released = true;
-        transitioning = true;
         gate.close();
       }
     });

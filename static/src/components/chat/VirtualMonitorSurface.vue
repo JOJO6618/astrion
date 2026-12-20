@@ -106,19 +106,6 @@
               </div>
             </div>
 
-            <div class="window python-window" ref="pythonWindow">
-              <div class="window-header">
-                <span class="traffic-dot red"></span>
-                <span class="traffic-dot yellow"></span>
-                <span class="traffic-dot green"></span>
-                <span ref="pythonTitle">Python</span>
-              </div>
-              <div class="python-body" ref="pythonBody">
-                <div class="python-input" ref="pythonInput"></div>
-                <div class="python-output" ref="pythonOutput"></div>
-              </div>
-            </div>
-
             <div class="window reader-window" ref="readerWindow">
               <div class="window-header">
                 <span class="traffic-dot red"></span>
@@ -203,10 +190,6 @@
               <button data-action="rename">{{ $t('chat.vmRename') }}</button>
               <button data-action="delete">{{ $t('chat.vmDeleteFile') }}</button>
             </div>
-            <div class="context-menu" ref="focusMenu">
-              <button data-action="focus">{{ $t('chat.vmFocusFile') }}</button>
-              <button data-action="unfocus">{{ $t('chat.vmUnfocus') }}</button>
-            </div>
             <div class="context-menu" ref="browserMenu">
               <button data-action="save">{{ $t('chat.vmSaveWebpage') }}</button>
             </div>
@@ -241,13 +224,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useMonitorStore } from '@/stores/monitor';
 import { MonitorDirector, type MonitorElements } from '@/components/chat/monitor/MonitorDirector';
 
 const monitorStore = useMonitorStore();
-const { statusLabel, progressIndicator, lastTreeSnapshot } = storeToRefs(monitorStore);
+const { statusLabel, progressIndicator } = storeToRefs(monitorStore);
 const currentProgressLabel = computed(() => progressIndicator.value?.label || '');
 
 const screenEl = ref<HTMLElement | null>(null);
@@ -277,11 +260,6 @@ const commandWindow = ref<HTMLElement | null>(null);
 const commandTitle = ref<HTMLElement | null>(null);
 const commandInput = ref<HTMLElement | null>(null);
 const commandOutput = ref<HTMLElement | null>(null);
-const pythonWindow = ref<HTMLElement | null>(null);
-const pythonTitle = ref<HTMLElement | null>(null);
-const pythonBody = ref<HTMLElement | null>(null);
-const pythonInput = ref<HTMLElement | null>(null);
-const pythonOutput = ref<HTMLElement | null>(null);
 const readerWindow = ref<HTMLElement | null>(null);
 const readerTitle = ref<HTMLElement | null>(null);
 const readerLines = ref<HTMLElement | null>(null);
@@ -303,7 +281,6 @@ const folderMenu = ref<HTMLElement | null>(null);
 const fileMenu = ref<HTMLElement | null>(null);
 const browserMenu = ref<HTMLElement | null>(null);
 const terminalMenu = ref<HTMLElement | null>(null);
-const focusMenu = ref<HTMLElement | null>(null);
 const bubbleEl = ref<HTMLElement | null>(null);
 const bubbleIconSlot = ref<HTMLElement | null>(null);
 const bubbleTextSlot = ref<HTMLElement | null>(null);
@@ -362,11 +339,6 @@ const mountDirector = async () => {
     commandTitle: commandTitle.value!,
     commandInput: commandInput.value!,
     commandOutput: commandOutput.value!,
-    pythonWindow: pythonWindow.value!,
-    pythonTitle: pythonTitle.value!,
-    pythonBody: pythonBody.value!,
-    pythonInput: pythonInput.value!,
-    pythonOutput: pythonOutput.value!,
     readerWindow: readerWindow.value!,
     readerTitle: readerTitle.value!,
     readerLines: readerLines.value!,
@@ -386,7 +358,6 @@ const mountDirector = async () => {
     desktopMenu: desktopMenu.value!,
     folderMenu: folderMenu.value!,
     fileMenu: fileMenu.value!,
-    focusMenu: focusMenu.value!,
     browserMenu: browserMenu.value!,
     terminalMenu: terminalMenu.value!,
     speechBubble: bubbleEl.value!,
@@ -397,26 +368,11 @@ const mountDirector = async () => {
   const instance = new MonitorDirector(elements, assets);
   director.value = instance;
   monitorStore.registerDriver(instance);
-  // 确保初次挂载或刷新后切换到监视器时桌面根目录立即渲染
-  if (Array.isArray(monitorStore.lastTreeSnapshot) && monitorStore.lastTreeSnapshot.length) {
-    instance.setDesktopRoots(monitorStore.lastTreeSnapshot, { immediate: true });
-  }
 };
 
 onMounted(() => {
   mountDirector();
 });
-
-// 监听桌面根目录变化，确保文件/文件夹实时渲染（包括刷新后首帧）
-watch(
-  lastTreeSnapshot,
-  (roots) => {
-    if (director.value && Array.isArray(roots)) {
-      director.value.setDesktopRoots(roots, { immediate: true });
-    }
-  },
-  { immediate: true }
-);
 
 onBeforeUnmount(() => {
   monitorStore.unregisterDriver();

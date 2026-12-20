@@ -2,7 +2,7 @@ mod lifecycle;
 
 use crate::gateway::{Gateway, run};
 use astrion_headless::{
-    catalog::Catalog, navigation::Navigation, runtime::RuntimeError, web_status::admin_policy,
+    navigation::Navigation, runtime::RuntimeError, web_status::admin_policy,
     workspace_catalog::RegisteredWorkspace,
     worktree::{Binding, Target, Worktree},
 };
@@ -17,8 +17,6 @@ use serde_json::{Map, Value, json};
 use std::{collections::HashMap, sync::Arc};
 
 type Reply = (StatusCode, Json<Value>);
-const PERMISSIONS: &[&str] = &["readonly", "approval", "auto_approval", "unrestricted"];
-const EXECUTION: &[&str] = &["sandbox", "direct"];
 
 pub fn router(app: Arc<Gateway>, navigation: Navigation, selection: Arc<astrion_headless::runtime::ConversationSelection>) -> Router {
     Router::new()

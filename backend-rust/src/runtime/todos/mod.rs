@@ -1,7 +1,7 @@
 pub(crate) mod operations;
 
 use super::{
-    LegacyDocument, Runtime, RuntimeError, Status, goals::verify_conversation_root, legacy_error,
+    Runtime, RuntimeError, Status, goals::verify_conversation_root,
     verify_workspace_binding, writable_task,
 };
 use crate::{web_assets::personalization::english, workspace_catalog::RegisteredWorkspace};

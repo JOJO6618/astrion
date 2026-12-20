@@ -1,8 +1,7 @@
 // static/src/chrome.ts - 桌面壳顶部对话标签条（chrome 独立 webview）入口
 //
-// 双 webview 架构（desktop/src-tauri/src/backend.rs）：本页运行在窗口顶部 46px
-// 的独立 webview 中，与主页面同源（/chrome），fetch/CSRF/cookie 零改动复用。
-// 标签唯一写者在后端 modules/desktop_navigation；两个页面均提交幂等命令，
+// Electron 将本页装配为独立的 WebContentsView，与内容视图同源，复用登录态和 CSRF。
+// 标签唯一写者在 backend-rust/src/navigation/，各视图均提交幂等命令，
 // 并消费 GET /api/conversation-tabs 的版本快照。本页不修改结构或执行主页面 JS。
 // 主页面协调器收到目标后，复用既有 bootstrap 并确认提交显示。
 

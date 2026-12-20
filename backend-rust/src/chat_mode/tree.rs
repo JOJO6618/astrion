@@ -624,31 +624,6 @@ pub(super) fn compress_limit(
     })
 }
 
-pub(super) fn register_presentation(
-    paths: &ChatPaths,
-    id: &str,
-    presentation_id: Option<&str>,
-    release: bool,
-) -> Result<Value, ChatError> {
-    if release {
-        return Ok(json!({"success": true}));
-    }
-    let Some(presentation_id) = presentation_id.filter(|value| !value.is_empty()) else {
-        return Err(ChatError::bad_request("Missing presentation identity"));
-    };
-    if presentation_id.chars().count() > 200 {
-        return Err(ChatError::bad_request("Invalid presentation identity"));
-    }
-    let (_, count) = paths.read_header(id)?;
-    if count == 0 {
-        paths.update_header(id, |raw, _| {
-            raw["metadata"]["chat"]["handoff_presentation_id"] = json!(presentation_id);
-            Ok(())
-        })?;
-    }
-    Ok(json!({"success": true}))
-}
-
 pub(super) fn active_turn(raw: &Value) -> Option<&str> {
     raw["metadata"]["chat"]["active_turn_id"]
         .as_str()

@@ -25,7 +25,6 @@ use super::{
     conversation_token_statistics::{TOKEN_COUNTERS, integer_value},
     goals::verify_conversation_root,
     legacy_error, new_document, now,
-    store::read_json,
     verify_workspace_binding,
 };
 

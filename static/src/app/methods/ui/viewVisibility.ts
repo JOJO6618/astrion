@@ -48,11 +48,4 @@ export function ensureShellSubscription(): void {
   );
 }
 
-/** 测试用：重置模块状态。 */
-export function resetViewVisibilityForTest(): void {
-  visible = true;
-  subscribed = false;
-  listeners.clear();
-}
-
 ensureShellSubscription();

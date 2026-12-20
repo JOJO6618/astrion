@@ -15,7 +15,6 @@ import remarkConversationAutolink from '@/utils/remarkConversationAutolink';
 import { splitInlineUi } from '@/utils/inlineUi/parser';
 import { isAbsoluteHostFilePath } from '@/utils/openExternal';
 
-let latexRenderTimer: number | null = null;
 let streamingCodeHighlightTimer: number | null = null;
 const markdownCache = new Map<string, string>();
 let showHtmlDebugCount = 0;
@@ -630,7 +629,7 @@ function buildCacheKey(text: string): string {
 function wrapCodeBlocks(html: string, isStreaming = false) {
   return html.replace(
     /<pre><code([^>]*)>([\s\S]*?)<\/code><\/pre>/g,
-    (match, attributes, content) => {
+    (_match, attributes, content) => {
       const langMatch = attributes.match(/class="[^"]*language-([\w-]+)/);
       const language = langMatch ? langMatch[1] : 'text';
       const blockId = `code-${stableHash(`${attributes}|${content}`)}`;
@@ -915,21 +914,4 @@ export function renderMarkdown(text: string, isStreaming = false) {
   }
 
   return html;
-}
-
-export function renderLatexInRealtime() {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  if (latexRenderTimer) {
-    cancelAnimationFrame(latexRenderTimer);
-  }
-
-  latexRenderTimer = requestAnimationFrame(() => {
-    const elements = document.querySelectorAll('.text-output .streaming-text');
-    elements.forEach((element) => {
-      renderMathBlocks(element as HTMLElement);
-    });
-  });
 }

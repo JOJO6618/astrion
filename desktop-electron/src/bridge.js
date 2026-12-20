@@ -1,5 +1,5 @@
-// 桌面控制桥：127.0.0.1 上的最小 HTTP 服务，供内嵌 Python 后端代理调用。
-// 端点契约与 Tauri 壳（desktop/src-tauri/src/bridge.rs）完全一致，后端零改动：
+// 桌面控制桥在 127.0.0.1 提供 HTTP 服务，供 Rust Host 代理调用。
+// 更新端点与 backend-rust/src/desktop_bridge/ 配合使用。
 //   GET  /version           应用版本
 //   POST /update/install    触发检查 → 下载 → 安装 → 重启（无感更新）
 //   GET  /update/progress   查询更新进度（前端经后端代理轮询）

@@ -27,7 +27,7 @@ ASTRION_DESKTOP_INITIAL_WORKSPACE="$experiment/workspace" \
   "$app/Contents/MacOS/Astrion Rust Experiment"
 ```
 
-从源码 `npm --prefix desktop-electron run dev` 使用同一组实验变量。源码启动前运行 `node desktop/scripts/prepare_rust_backend.mjs`、`npm run build -- --emptyOutDir` 和 `cargo build --locked --manifest-path backend-rust/Cargo.toml`。需要另一个资源目录时，准备脚本可接受一个新的目录作为参数，并用绝对路径设置 `ASTRION_RUST_RESOURCE_ROOT`。
+从源码 `npm --prefix desktop-electron run dev` 使用同一组实验变量。源码启动前运行 `node desktop-electron/scripts/prepare_rust_backend.mjs`、`npm run build -- --emptyOutDir` 和 `cargo build --locked --manifest-path backend-rust/Cargo.toml`。需要另一个资源目录时，准备脚本可接受一个新的目录作为参数，并用绝对路径设置 `ASTRION_RUST_RESOURCE_ROOT`。
 
 壳先验证 `/api/host-mode-enabled` 的 Rust 标识和子进程 PID，再完成原有的同源 Cookie/CSRF 桌面预登录。桌面退出时 macOS 发送 `SIGTERM`，Windows 关闭专用 stdin 控制管道，壳最多等待 5 秒，再对超时进程强制回收。实验模式跳过更新、数据迁移、Quick Chat 原生监听和系统通知启动。普通桌面启动沿用设置中选定的数据根，优先使用已登记的默认工作区。两种模式均可显式设 `ASTRION_DESKTOP_INITIAL_WORKSPACE`。
 
@@ -39,7 +39,7 @@ ASTRION_DESKTOP_INITIAL_WORKSPACE="$experiment/workspace" \
 
 ```sh
 cargo build --locked --manifest-path backend-rust/Cargo.toml
-node desktop/scripts/prepare_rust_backend.mjs
+node desktop-electron/scripts/prepare_rust_backend.mjs
 experiment="$(mktemp -d)"
 mkdir "$experiment/data" "$experiment/workspace"
 (

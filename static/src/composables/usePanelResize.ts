@@ -3,7 +3,6 @@ type PanelKey = 'left' | 'right' | 'conversation';
 interface ResizeContext {
   isResizing?: boolean;
   resizingPanel?: PanelKey | null;
-  rightCollapsed?: boolean;
   terminalPanelOpen?: boolean;
   gitChangesPanelOpen?: boolean;
   rightWidth?: number;

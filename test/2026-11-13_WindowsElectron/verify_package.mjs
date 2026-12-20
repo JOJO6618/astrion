@@ -24,7 +24,7 @@ walk(path.join(desktop, 'src'));
 const pairs = [
   ['native helper', path.join(desktop, '.cache/astrion-windows-helper.exe'), path.join(resources, 'astrion-windows-helper.exe')],
   ['frontend manifest', path.join(root, 'static/dist/.vite/manifest.json'), path.join(resources, 'runtime/rust/static/dist/.vite/manifest.json')],
-  ['cookie export extension manifest', path.join(root, 'desktop/browser-migration-extension/manifest.json'), path.join(resources, 'browser-migration-extension/manifest.json')]
+  ['cookie export extension manifest', path.join(root, 'desktop-electron/browser-migration-extension/manifest.json'), path.join(resources, 'browser-migration-extension/manifest.json')]
 ];
 for (const [name, source, target] of pairs) {
   if (!fs.existsSync(target) || !fs.readFileSync(source).equals(fs.readFileSync(target))) failures.push(`different ${name}`);

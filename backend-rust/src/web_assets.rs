@@ -21,16 +21,9 @@ use cap_std::{
 use manifest::ManifestCache;
 use std::{
     io::{self, Read},
-    path::{Path, PathBuf},
+    path::Path,
     sync::Arc,
 };
-
-/// The effective `block_realtime_terminal` setting, provided by the Host policy middleware.
-#[derive(Clone, Copy)]
-pub enum TerminalPolicy {
-    Allowed,
-    Blocked,
-}
 
 #[derive(Clone)]
 pub struct WebAssets(Arc<AssetRoot>);
@@ -46,14 +39,7 @@ impl WebAssets {
         Ok(Self(Arc::new(AssetRoot {
             root: Arc::new(root),
             manifest: Arc::default(),
-            host_data: None,
         })))
-    }
-
-    /// Load localized server messages using the same user preferences as `/api/personalization`.
-    pub fn with_host_data(mut self, data: impl AsRef<Path>) -> Self {
-        Arc::make_mut(&mut self.0).host_data = Some(data.as_ref().to_owned());
-        self
     }
 
     /// Layer `WebAuth::with_browser_session` around this router to supply verified identity.
@@ -72,7 +58,6 @@ impl WebAssets {
             .route("/asta", page(Page::Main))
             .route("/workflows", page(Page::Main))
             .route("/workflow/{*name}", page(Page::Main))
-            .route("/terminal", page(Page::Terminal))
             .route("/admin/policy", page(Page::AdminPolicy))
             .route("/chrome", page(Page::Chrome))
             .route("/browser-window", page(Page::BrowserWindow))
@@ -97,7 +82,6 @@ impl WebAssets {
 struct AssetRoot {
     root: Arc<Dir>,
     manifest: Arc<ManifestCache>,
-    host_data: Option<PathBuf>,
 }
 
 impl AssetRoot {
@@ -144,14 +128,13 @@ fn open_error(error: io::Error) -> io::Error {
 enum Page {
     Root,
     Main,
-    Terminal,
     AdminPolicy,
     Chrome,
     BrowserWindow,
 }
 
 fn page(page: Page) -> MethodRouter<Arc<AssetRoot>> {
-    get(move |State(assets), session, policy| show(page, assets, session, policy)).options(options)
+    get(move |State(assets), session| show(page, assets, session)).options(options)
 }
 
 async fn conversation(
@@ -173,7 +156,7 @@ async fn conversation(
         return StatusCode::NOT_FOUND.into_response();
     }
     match method {
-        Method::GET | Method::HEAD => show(Page::Main, assets, session, None).await,
+        Method::GET | Method::HEAD => show(Page::Main, assets, session).await,
         Method::OPTIONS => options().await,
         _ => (
             StatusCode::METHOD_NOT_ALLOWED,
@@ -187,7 +170,6 @@ async fn show(
     page: Page,
     assets: Arc<AssetRoot>,
     session: Option<Extension<BrowserSession>>,
-    policy: Option<Extension<TerminalPolicy>>,
 ) -> Response {
     match page {
         Page::Chrome => return render(assets, "chrome.html").await,
@@ -197,28 +179,6 @@ async fn show(
     }
     match page {
         Page::Root => redirect("/new"),
-        Page::Terminal => match policy.map(|Extension(policy)| policy) {
-            Some(TerminalPolicy::Allowed) => render(assets, "terminal.html").await,
-            Some(TerminalPolicy::Blocked) => {
-                read_asset(move || {
-                    let english = assets
-                        .host_data
-                        .as_deref()
-                        .is_some_and(personalization::english);
-                    let message = if english {
-                        "Realtime terminal has been disabled by the administrator"
-                    } else {
-                        "实时终端已被管理员禁用"
-                    };
-                    Ok(no_store((StatusCode::FORBIDDEN, message)))
-                })
-                .await
-            }
-            None => no_store((
-                StatusCode::SERVICE_UNAVAILABLE,
-                "Terminal policy is unavailable.",
-            )),
-        },
         // The verified Host Web session represents the Host administrator.
         Page::AdminPolicy => render(assets, "admin_policy/index.html").await,
         _ => render(assets, "index.html").await,

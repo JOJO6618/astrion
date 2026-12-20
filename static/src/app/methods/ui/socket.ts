@@ -358,10 +358,6 @@ export const socketMethods = {
       if (!owns()) return;
       this.isConnected = true;
 
-      const focusPromise = this.focusFetchFiles();
-      const treePromise: Promise<any> | null = null;
-      // Host-only：不再读取 container.mode，工作区列表直接走可信 Host 接口。
-      this.fileMarkTreeUnavailable(t('appUi.hostModeFileTreeUnavailable'));
       await this.fetchHostWorkspaces();
 
       if (!owns()) return;
@@ -396,14 +392,7 @@ export const socketMethods = {
       }
 
       // 待办数据依赖当前会话上下文，放在会话恢复/切换之后拉取，避免初始化早期拿到空快照
-      const todoPromise = this.fileFetchTodoList();
-
-      // 等待其他加载项完成（允许部分失败不阻塞模式切换）
-      const pendingPromises = [focusPromise, todoPromise];
-      if (treePromise) {
-        pendingPromises.push(treePromise);
-      }
-      await Promise.allSettled(pendingPromises);
+      await this.fileFetchTodoList();
       await this.loadToolSettings(true);
 
       // 加载对话列表（修复：初始化时未加载对话列表的bug）

@@ -22,7 +22,7 @@ mod worktree;
 
 pub(crate) use execution::{Create, Parent};
 pub(crate) use plan::PLAN_CHILD_BUSY;
-pub(crate) use history::{ChildRestore, versioning_child_scope};
+pub(crate) use history::versioning_child_scope;
 pub(crate) use migration::{discover_legacy, ChildMigration};
 #[cfg(test)]
 pub(crate) use migration::{legacy_pending, migrate_legacy};

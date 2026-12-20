@@ -96,11 +96,5 @@ export const watchers = {
       }
       // Keep this watcher local: no second draft, mode, version or token request.
     }
-  },
-  fileTree: {
-    immediate: true,
-    handler(newValue) {
-      this.monitorSyncDesktop(newValue);
-    }
   }
 };

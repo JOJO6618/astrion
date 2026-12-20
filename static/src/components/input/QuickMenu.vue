@@ -14,7 +14,6 @@
           <button
             type="button"
             class="quick-menu__item"
-            data-tutorial="quick-upload"
             :disabled="!isConnected || uploading"
             @click="$emit('quick-upload')"
           >
@@ -31,7 +30,6 @@
             v-if="currentModelSupportsImage"
             type="button"
             class="quick-menu__item"
-            data-tutorial="quick-send-image"
             :disabled="!isConnected || streamingMessage"
             @click="$emit('pick-images')"
           >
@@ -46,7 +44,6 @@
             v-if="currentModelSupportsVideo"
             type="button"
             class="quick-menu__item"
-            data-tutorial="quick-send-video"
             :disabled="!isConnected || streamingMessage"
             @click="$emit('pick-video')"
           >
@@ -108,7 +105,6 @@
             class="quick-menu__item"
             :class="{ 'is-open': openSub === 'tools' }"
             data-submenu="tools"
-            data-tutorial="quick-tool-menu"
             :aria-expanded="openSub === 'tools'"
             :disabled="!isConnected"
             @click="onSubTriggerClick($event, 'tools')"
@@ -131,7 +127,6 @@
           <button
             type="button"
             class="quick-menu__item"
-            data-tutorial="quick-review"
             :disabled="!isConnected || streamingMessage"
             @click="$emit('open-review')"
           >
@@ -162,7 +157,6 @@
             class="quick-menu__item"
             :class="{ 'is-open': openSub === 'settings' }"
             data-submenu="settings"
-            data-tutorial="quick-settings-menu"
             :aria-expanded="openSub === 'settings'"
             :disabled="!isConnected"
             @click="onSubTriggerClick($event, 'settings')"
@@ -280,7 +274,6 @@
           <button
             type="button"
             class="quick-menu__item"
-            data-tutorial="settings-token-panel"
             :disabled="!currentConversationId"
             @click="$emit('toggle-token-panel', true)"
           >

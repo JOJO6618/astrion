@@ -203,10 +203,3 @@ fn locate_file(path: &Path, allowed: &[&Path]) -> Result<PathBuf, FileError> {
         Err(_) => Err(FileError::Invalid),
     }
 }
-
-#[cfg(test)]
-impl Scope {
-    pub(super) fn local(root: PathBuf) -> Self {
-        Self { execution: Ok(root.clone()), workspace: root }
-    }
-}

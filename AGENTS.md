@@ -73,8 +73,8 @@
 - **入口**：Host Web 使用 `./start.sh` 或 `start.bat`；Web、CLI headless 和 Electron 都使用 `backend-rust/src/main.rs`。
 - **后端**：`backend-rust/src/runtime/`、`process_runtime/`、`tools/` 维护任务与执行边界。REST 任务轮询为唯一实时通道。下文旧 Python 文件指针可查迁移快照 `fb0a27032`。已绑定后端失败不得回退控制端（`docs/execution_contract.md`）。
 - **产品资源与维护工具**：`config/` 提供配置种子。宿主机技能和开发测试可以使用 Python，官网维护脚本独立部署。
-- **前端**：`static/src/`（Vue 3 + TS）；`cli/src/`（opentui + React 19，旧 Ink 存档 `cli/legacy-ink-src/`）
-- **子项目**：`desktop-electron/`（macOS + Windows 共用 Electron）、`desktop/`（旧 Tauri 壳，仅供新壳复用 Windows staging/图标/原生模块）、`easyagent/`（已弃用）、`_experiments/`（不入 git，见 §7）
+- **前端**：`static/src/`（Vue 3 + TS）、`cli/src/`（opentui + React 19）。终端使用对话内 REST 面板，独立 `/terminal` 已退役。
+- **子项目**：`desktop-electron/`（macOS + Windows 共用 Electron，含原生助手、资源装配与 `legacy-updater/` 独立补签工具）、`easyagent/`（已弃用）、`_experiments/`（不入 git，见 §7）。旧 Tauri 壳已退役，旧用户升级仍须兼容，见 `docs/windows_electron.md`。
 - 完整目录职责与监控动画核心文件见 `AD/project_structure.md`
 
 ### 1.5) 运行态数据目录与路径变量

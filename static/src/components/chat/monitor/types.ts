@@ -22,7 +22,6 @@ export interface MonitorDriver {
     preservePointer?: boolean;
     preserveWindows?: boolean;
   }): void;
-  setDesktopRoots(roots: string[], options?: { immediate?: boolean }): void;
   setManualInteractionEnabled(enabled: boolean): void;
   showSpeechBubble(text: string, options?: MonitorBubbleOptions): void;
   showWaitingBubble(text?: string): void;

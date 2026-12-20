@@ -8,7 +8,7 @@ mod text;
 pub(super) use text::normalize_newlines;
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::{Value, json};
 

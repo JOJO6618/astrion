@@ -1,6 +1,6 @@
 use super::{
     LegacyDocument, ModelConfig, ReleaseTask, Runtime, RuntimeError, Status, Task, TaskCompletion,
-    TaskStart, iso_time, legacy_error, now, system_prompt, verify_workspace_binding,
+    TaskStart, iso_time, now, system_prompt, verify_workspace_binding,
 };
 use crate::{knowledge::storage, workspace_catalog::RegisteredWorkspace};
 use serde_json::{Value, json};

@@ -8,8 +8,7 @@ const adminPolicyEntry = fileURLToPath(
   new URL('./static/src/admin/policyMain.ts', import.meta.url)
 );
 const loginEntry = fileURLToPath(new URL('./static/src/auth/loginMain.ts', import.meta.url));
-// 桌面壳顶部对话标签条（独立 chrome webview 的页面入口，双 webview 架构见
-// desktop/src-tauri/src/backend.rs）
+// Electron 的独立标签条视图由 desktop-electron/src/window.js 装配。
 const chromeEntry = fileURLToPath(new URL('./static/src/chrome.ts', import.meta.url));
 const buildScripts = ['generate_entry_styles.mjs', 'build_desktop_startup.mjs'];
 

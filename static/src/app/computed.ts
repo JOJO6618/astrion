@@ -13,7 +13,6 @@ import { useChatStore } from '../stores/chat';
 import { useInputStore } from '../stores/input';
 import { useToolStore } from '../stores/tool';
 import { useResourceStore } from '../stores/resource';
-import { useFocusStore } from '../stores/focus';
 import { useUploadStore } from '../stores/upload';
 import { useMonitorStore } from '../stores/monitor';
 import { usePolicyStore } from '../stores/policy';
@@ -36,7 +35,7 @@ export const computed = {
     'chatgptFastMode',
     'chatgptFastModeSaving'
   ]),
-  ...mapState(useFileStore, ['contextMenu', 'fileTree', 'expandedFolders', 'todoList']),
+  ...mapState(useFileStore, ['todoList']),
   ...mapState(useQuickDockStore, {
     qdHasContent: 'hasContent',
     qdExpanded: 'expanded'
@@ -48,12 +47,10 @@ export const computed = {
     'sidebarCollapsed',
     'chatDisplayMode',
     'rightWidth',
-    'rightCollapsed',
     'isResizing',
     'resizingPanel',
     'minPanelWidth',
     'maxPanelWidth',
-    'quotaToast',
     'toastQueue',
     'confirmDialog',
     'easterEgg',
@@ -216,7 +213,6 @@ export const computed = {
     'currentContextTokens',
     'currentConversationTokens'
   ]),
-  ...mapWritableState(useFocusStore, ['focusedFiles']),
   ...mapWritableState(useUploadStore, ['uploading', 'mediaUploading']),
   ...mapState(useMonitorStore, {
     monitorIsLocked: (store) => store.isLocked

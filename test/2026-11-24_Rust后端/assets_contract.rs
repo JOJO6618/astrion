@@ -1,4 +1,4 @@
-use super::{TerminalPolicy, WebAssets, personalization::Personalization};
+use super::{WebAssets, personalization::Personalization};
 use crate::{
     catalog::CatalogSource,
     web_auth::{BrowserSession, WebAuth, WebAuthConfig},
@@ -27,12 +27,10 @@ use uuid::Uuid;
 const TEMPLATES: &[&str] = &[
     "index.html",
     "login.html",
-    "terminal.html",
     "chrome.html",
     "browser-window.html",
     "quick.html",
     "admin_policy/index.html",
-    "voice_test.html",
     "security.js",
     "icons/browser.svg",
 ];
@@ -132,18 +130,6 @@ impl Drop for Fixture {
 async fn test_identity(mut request: Request, next: Next) -> Response {
     if request.headers().contains_key("x-test-session") {
         request.extensions_mut().insert(BrowserSession::synthetic());
-    }
-    let policy = match request
-        .headers()
-        .get("x-test-terminal-policy")
-        .and_then(|value| value.to_str().ok())
-    {
-        Some("allow") => Some(TerminalPolicy::Allowed),
-        Some("block") => Some(TerminalPolicy::Blocked),
-        _ => None,
-    };
-    if let Some(policy) = policy {
-        request.extensions_mut().insert(policy);
     }
     next.run(request).await
 }
@@ -250,15 +236,13 @@ async fn real_templates_use_vite_entries_styles_and_assemblies() {
     let browser = html(server.get("/browser-window", false).await).await;
     assert!(browser.contains("/static/dist/browser-window-b123456789.css"));
     assert!(!browser.contains("/static/browser-window.css"));
-    let static_html = html(server.get("/static/voice_test.html", false).await).await;
-    assert_eq!(
-        static_html,
-        fs::read_to_string(fixture.root.join("voice_test.html")).unwrap()
-    );
+    fixture.write("diagnostic.html", b"<html>static fixture</html>");
+    let page = html(server.get("/static/diagnostic.html", false).await).await;
+    assert_eq!(page, "<html>static fixture</html>");
 }
 
 #[tokio::test]
-async fn known_entry_routes_gate_sessions_and_effective_terminal_policy() {
+async fn known_entries_gate_sessions_and_retired_pages_stay_unavailable() {
     let fixture = Fixture::new();
     let server = fixture.serve().await;
     let protected_index = [
@@ -282,9 +266,7 @@ async fn known_entry_routes_gate_sessions_and_effective_terminal_policy() {
     ];
     for path in protected_index.into_iter().chain([
         "/",
-        "/terminal",
         "/admin/policy",
-        "/static/terminal.html",
         "/static/admin_policy/index.html",
     ]) {
         let response = server.get(path, false).await;
@@ -302,35 +284,15 @@ async fn known_entry_routes_gate_sessions_and_effective_terminal_policy() {
     let root = server.get("/", true).await;
     assert_eq!(root.status(), StatusCode::FOUND);
     assert_eq!(root.headers()[header::LOCATION], "/new");
-    for path in ["/terminal", "/static/terminal.html"] {
-        assert_eq!(
-            server.get(path, true).await.status(),
-            StatusCode::SERVICE_UNAVAILABLE
-        );
-        let blocked = server
-            .request(Method::GET, path)
-            .header("x-test-session", "verified")
-            .header("x-test-terminal-policy", "block")
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(blocked.status(), StatusCode::FORBIDDEN);
-        let allowed = server
-            .request(Method::GET, path)
-            .header("x-test-session", "verified")
-            .header("x-test-terminal-policy", "allow")
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(
-            html(allowed).await,
-            fs::read_to_string(fixture.root.join("terminal.html")).unwrap()
-        );
-    }
+    fixture.write("terminal.html", b"stale terminal deployment");
     fixture.write("custom_tools/index.html", b"old tool management page");
     fixture.write("custom_tools/guide.html", b"old tool guide");
     for path in [
         "/unknown",
+        "/terminal",
+        "/static/terminal.html",
+        "/static/TeRmInAl.Html",
+        "/static/voice_test.html",
         "/admin/custom-tools",
         "/static/custom_tools/index.html",
         "/static/custom_tools/guide.html",
@@ -466,13 +428,13 @@ async fn static_symlink_aliases_are_inaccessible_even_to_the_host() {
     fs::write(&outside, "outside").unwrap();
     symlink(&outside, fixture.root.join("outside.txt")).unwrap();
     symlink(".private", fixture.root.join("hidden.txt")).unwrap();
-    symlink("terminal.html", fixture.root.join("terminal-alias.html")).unwrap();
+    symlink("index.html", fixture.root.join("entry-alias.html")).unwrap();
     symlink("admin_dashboard", fixture.root.join("dashboard-alias")).unwrap();
     let server = fixture.serve().await;
     for path in [
         "/static/outside.txt",
         "/static/hidden.txt",
-        "/static/terminal-alias.html",
+        "/static/entry-alias.html",
         "/static/dashboard-alias/dashboard.js",
     ] {
         assert_eq!(
@@ -649,10 +611,8 @@ async fn browser_auth_and_personalization_persist_language_and_split_settings() 
         listener.local_addr().unwrap().port(),
     ))
     .unwrap();
-    let assets = WebAssets::new(&fixture.root).unwrap().with_host_data(&data);
-    let pages = assets
-        .router()
-        .layer(axum::Extension(TerminalPolicy::Blocked));
+    let assets = WebAssets::new(&fixture.root).unwrap();
+    let pages = assets.router();
     let router = auth
         .router_with_login(assets.login())
         .merge(auth.with_browser_session(pages))
@@ -788,17 +748,6 @@ async fn browser_auth_and_personalization_persist_language_and_split_settings() 
             .starts_with("Deep compression")
     );
     assert_eq!(payload("personalization.json")["ui_locale"], "en-US");
-    let terminal = server
-        .request(Method::GET, "/terminal")
-        .header(header::COOKIE, &cookie)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(terminal.status(), StatusCode::FORBIDDEN);
-    assert_eq!(
-        terminal.text().await.unwrap(),
-        "Realtime terminal has been disabled by the administrator"
-    );
     fs::write(
         data.join("admin_policy.json"),
         br#"{"users":{"host":{"ui_blocks":{"block_personal_space":true}}}}"#,

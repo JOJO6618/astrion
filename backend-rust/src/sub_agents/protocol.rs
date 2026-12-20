@@ -122,10 +122,6 @@ pub(super) fn public_record(record: &Record) -> Value {
     public
 }
 
-pub(super) fn record_name(record: &Value) -> Option<&str> {
-    string(record.as_object()?, "name")
-}
-
 pub(super) fn failed(error: impl ToString) -> Value {
     json!({"success":false,"error":error.to_string()})
 }

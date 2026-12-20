@@ -28,7 +28,7 @@ macOS 与 Windows 共用 Electron 内置浏览器。Agent、Chat 以及提供 As
 - `static/src/components/browser/`：标签栏、导航栏、管理页、菜单、权限弹窗和原生表面同步。
 - `static/src/stores/nativeBrowser.ts`：共享界面状态、连接与布局序号。
 - `AppShell.vue` 共用挂载；`ConversationSidebar.vue` 在桌面浏览器桥存在时显示入口。
-- `desktop/src-tauri/src/browser/`：保留的旧 Windows WebView2 manager、事件、裁剪与旧密码库；Chrome 导入入口已退役。
+- 旧 Windows WebView2 源码已退役，历史实现见提交 `89f08d6f`。用户磁盘上的旧浏览器资料不在源码迁移范围内。
 
 macOS 与 Windows Electron 网页均使用同一 `BaseWindow` 的原生 `WebContentsView`，开启 sandbox、contextIsolation 和 webSecurity；网站不注入可信应用桥。旧 Windows 壳的 raw WebView2 实现保留作历史记录。两平台均不使用 iframe、截图或视频流替代真实网页。
 
@@ -125,7 +125,7 @@ Electron 壳启动时读取已保存的主题键，可信页面切换主题时�
 
 Chromium 会为 `text/plain`、`application/json`、脚本源码等响应生成 `<pre>` 文档。Electron 在 `dom-ready` 检查 `document.contentType`，排除 `text/html`、`application/xhtml+xml`、`image/svg+xml` 和 `application/pdf`，并要求 `body` 有直接的 `<pre>` 子元素。命中后在 CSSOM 中逐项设置 `html` 的 `background`、`color-scheme` 与 `body` 的 `color`。原先插入的 `<style>` 会被严格 CSP 拦截。逐项设置保留响应的 CSP，也能应用 Astrion 配色。主题变化会刷新已命中的标签。
 
-`astrionBrowser.theme()` 与 layout 载荷的 `surfaceColor` 和 `textColor` 取自 `useBrowserSurface.ts` 中的 `--surface-base` 和 `--text-primary`。macOS 和 Windows Electron 共用 `desktop-electron/src/browser/text-documents.js` 与 `geometry.js`。旧 Windows WebView2 的注入入口仍在 `desktop/src-tauri/src/browser/text_document.rs`、`views.rs::loaded` 和 `layout.rs::apply_theme`，文本识别条件与配色规则一致。
+`astrionBrowser.theme()` 与 layout 载荷的 `surfaceColor` 和 `textColor` 取自 `useBrowserSurface.ts` 中的 `--surface-base` 和 `--text-primary`。macOS 和 Windows Electron 共用 `desktop-electron/src/browser/text-documents.js` 与 `geometry.js`。
 
 **Windows Electron 0.10.2 标题栏主题修复**：theme 与 layout 载荷增加 `chromeColor`，来自 `--chrome-bar-bg`；`surfaceColor` 仍只表示内容表面。独立窗口创建时使用缓存的 `chromeColor`/`textColor` 设置 Window Controls Overlay，运行中主题变化通过 `BaseWindow.setTitleBarOverlay` 同步全部存活独立窗口（背景为标签栏色、图标为主题文字色）。标签栏色单独变化必须触发上报和原生更新，不得受 surfaceColor 相等的提前返回影响；无效颜色不覆盖已验证缓存。macOS 保持红绿灯，不调用 Windows API。回归位于 `test/2026-11-13_Windows浏览器标题栏配色/`，实际视觉由用户验收。
 
@@ -157,7 +157,7 @@ macOS Electron 回归覆盖启动配色、三主题切换、普通网页画布�
 ### Windows Chrome 导出文件
 
 - Chrome 导出的 UTF-8 密码 CSV 和 Astrion 扩展导出的 Cookie JSON 由 `BrowserImportFile.vue` 交给同一预览与确认流程。
-- `desktop/browser-migration-extension/` 是用户手动加载的 Chrome MV3 扩展：在用户点击并授予指定网站权限后，通过 Chrome Cookie API 导出本地 `astrion-cookie-export` v1 JSON。包括普通与分区 Cookie，保留 hostOnly、session、SameSite、HttpOnly、过期时间、topLevelSite 和 hasCrossSiteAncestor；不连接网络、不直连 Astrion、不读密码。权限默认不全站授予，网站范围变化需重新明确同意；扩展权限可由用户撤销或移除扩展。
+- `desktop-electron/browser-migration-extension/` 是用户手动加载的 Chrome MV3 扩展：在用户点击并授予指定网站权限后，通过 Chrome Cookie API 导出本地 `astrion-cookie-export` v1 JSON。包括普通与分区 Cookie，保留 hostOnly、session、SameSite、HttpOnly、过期时间、topLevelSite 和 hasCrossSiteAncestor；不连接网络、不直连 Astrion、不读密码。权限默认不全站授予，网站范围变化需重新明确同意；扩展权限可由用户撤销或移除扩展。
 - 用户主动导出的 CSV/JSON 是明文敏感文件，导入后需删除。迁移不含 localStorage/IndexedDB/设备密钥，Cookie 写入成功不保证网站登录仍有效。历史读取把非 HTTP(S)、无效 URL、无效访问时间分开统计。
 
 设备模式是 Chromium 尺寸模拟，不代表真实手机、网络或传感器环境。无移动端 viewport 声明的网站可能仍使用 980px 布局视口，不得把它误判为设备屏幕参数没有生效。
@@ -244,7 +244,7 @@ macOS Electron 回归覆盖启动配色、三主题切换、普通网页画布�
 - 22 个工具定义放新增 `tools_definition/browser_tools.py`，描述只写本工具参数与规则，通用规则不在各工具重复。
 - `prompts/main_agent/dynamic/desktop_links.txt` 说明桌面端点击网页链接时优先使用内置浏览器。手动点击与 Agent 操作工具的开关独立。网页交付和 Web 端预览说明见 [预览面板](agents_details/preview_panel.md#164-prompt)。
 - 自动审核：`modules/approval_policy.py` 的 `APPROVAL_SYSTEM_PROMPT` 补充浏览器动作判断（付款、发布、删除、改账户、提交凭据为高风险）。
-- 不改 `main_system.txt`、权限模式与运行模式提示词；各模式下的浏览器能力写在浏览器段内。
+- 主 Agent 的固定浏览器规则在 `prompts/main_agent/static.txt`，启动状态在 `prompts/main_agent/dynamic/features.txt`。模式变化沿用已有通知。
 - 深压缩后清空各标签「模型最后看到的快照」基线，压缩后首次动作返回完整快照。
 - 工具结果显示遵守 AGENTS.md §5.6（meta 只放参数、content 只放结果、统一拼装件）。
 
@@ -279,7 +279,7 @@ macOS Electron 回归覆盖启动配色、三主题切换、普通网页画布�
 
 界面视觉、真实网站登录、鼠标键盘、输入法、长期运行、打印和系统媒体权限仍需实机验收；本轮自动回归不等于完整浏览器产品验收。
 
-## Windows WebView2（2026-11-09）
+## Windows WebView2 历史实现（2026-11-09，已退役）
 
 - 每个用户名独立 `ICoreWebView2Environment`；网站资料位于 `<desktopDataRoot>/browser/<profileHash>/webview2/`，元数据仍为同目录 `metadata.json`，密码为 `passwords.dpapi`。隐藏资料 controller 使只有内部管理页时也能清理 Cookie/缓存或导入 Cookie。
 - 可信主视图只安装 `main-bridge.js`；顶层 WebMessageReceived 校验来源与当前主页面 URL、精确后端 origin、聊天路由、文档 ID 和 lease。消息必须是 JSON 字符串，与 Wry 自身监听器兼容。网页 controller 不挂这条通道。

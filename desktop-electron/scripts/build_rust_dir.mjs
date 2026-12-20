@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stageRustBackend } from '../../desktop/scripts/prepare_rust_backend.mjs';
+import { stageRustBackend } from './prepare_rust_backend.mjs';
 
 const windows = process.platform === 'win32';
 if (process.platform !== 'darwin' && !(windows && process.arch === 'x64')) {
@@ -41,7 +41,7 @@ const extraResources = [{ from: runtime, to: 'runtime/rust' }];
 if (windows) {
   execFileSync(process.execPath, [path.join(desktop, 'scripts/build_quick_native.mjs')], { cwd: desktop, env, stdio: 'inherit', windowsHide: true });
   extraResources.push({ from: '.cache/astrion-windows-helper.exe', to: 'astrion-windows-helper.exe' });
-  extraResources.push({ from: '../desktop/browser-migration-extension', to: 'browser-migration-extension' });
+  extraResources.push({ from: 'browser-migration-extension', to: 'browser-migration-extension' });
 }
 
 const require = createRequire(import.meta.url);
@@ -68,8 +68,8 @@ fs.writeFileSync(config, JSON.stringify({
   files: ['src/**', '!src/windows/*.py', 'package.json'],
   extraResources,
   extraMetadata: { astrionBuildId: buildId },
-  mac: { identity: null, notarize: false, icon: '../desktop/src-tauri/icons/icon.icns' },
-  win: { signAndEditExecutable: false, executableName: 'astrion-rust-experiment', icon: '../desktop/src-tauri/icons/icon.ico' }
+  mac: { identity: null, notarize: false, icon: 'assets/icon.icns' },
+  win: { signAndEditExecutable: false, executableName: 'astrion-rust-experiment', icon: 'assets/icon.ico' }
 }));
 await build({
   projectDir: desktop,

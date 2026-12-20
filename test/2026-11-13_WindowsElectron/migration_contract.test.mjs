@@ -7,8 +7,8 @@
 // 这些用例验证的是"真实模块的真实分支"，不是源码字符串：
 //   - platform.js                 : 返回对象直接喂给 BaseWindow 的选项，
 //   - backend-transport.js        : 实际调用 write(child)，检查写入落到 stdin 还是 fd 3，
-//   - windows/backend-guardian.js : 检查拼出的 command/args 是否真的把 guardian 放在
-//                                   python 之前，且不修改入参,
+//   - windows/rust-guardian.js    : 检查 Windows 后端启动参数和其他平台直启行为，
+//                                   不实际创建子进程。
 //   - updater-install-windows.js  : 用假 updater/app/定时器跑完整 prepare 状态机。
 //
 // 注意：被测模块在 vm 上下文里创建对象，其原型与测试进程不同；deepStrictEqual 会因此
@@ -155,66 +155,52 @@ test('凭据: token 不得以明文形式留在任何环境变量里', async () 
   }
 });
 
-// ──────────────── windows/backend-guardian.js（Windows 启动包装） ────────────────
+const command = 'C:\\Program Files\\Astrion\\runtime\\rust\\astrion-headless.exe';
+const guardian = 'C:\\Program Files\\Astrion\\astrion-windows-helper.exe';
+const args = Object.freeze(['--web', '--port', '8123', '--path', 'D:\\Astrion Data\\工作区 --x']);
+const { rustGuardianLaunch } = await load('windows/rust-guardian.js');
 
-const PYTHON = 'C:\\Program Files\\Astrion\\runtime\\python\\astrion-backend.exe';
-const HELPER = 'C:\\Program Files\\Astrion\\runtime\\python\\backend_guardian.py';
-const BACKEND_ARGS = ['-m', 'server.app', '--port', '8123', '--path', 'C:\\Users\\me'];
-
-test('guardian: Windows 下 guardian 必须排在真实 python 之前', async () => {
-  const { backendLaunch } = exportsOf(await load('windows/backend-guardian.js'), 'backendLaunch');
-  const launch = backendLaunch({
-    platform: 'win32', python: PYTHON, args: BACKEND_ARGS, shellPid: 4321, helperPath: HELPER
-  });
-  assert.equal(launch.command, PYTHON);
-  assert.deepEqual(plain(launch.args), ['-u', '-B', HELPER, '4321', '--', PYTHON, ...BACKEND_ARGS]);
-  // 关键不变量：helper 在 python 之前，且 '--' 把原后端参数完整隔开。
-  assert.ok(launch.args.indexOf(HELPER) < launch.args.indexOf(PYTHON));
-  assert.equal(launch.args[launch.args.indexOf(HELPER) + 2], '--');
-  assert.equal(launch.args.at(-1), BACKEND_ARGS.at(-1));
+test('guardian: Windows 原生助手负责启动 Rust Host', () => {
+  const launch = rustGuardianLaunch({ command, args, guardian, shellPid: 4321 });
+  assert.equal(launch.command, guardian);
+  assert.deepEqual(plain(launch.args), ['guard-backend', '4321', '--', command, ...args]);
+  assert.equal(launch.env.ASTRION_DESKTOP_STOP_STDIN, '1');
 });
 
-test('guardian: Windows 下 shellPid 必须是安全正整数', async () => {
-  const { backendLaunch } = exportsOf(await load('windows/backend-guardian.js'), 'backendLaunch');
-  const launch = backendLaunch({ platform: 'win32', python: PYTHON, args: [], shellPid: 4321, helperPath: HELPER });
-  assert.equal(launch.args[3], '4321');
-  assert.equal(launch.args[0], '-u');
-  assert.equal(launch.args[1], '-B');
-  // 0 会被 Python 侧当成“当前进程组”语义，字符串 pid 无法比较——都必须在壳侧拒绝。
-  for (const shellPid of [0, '4321']) {
-    assert.throws(
-      () => backendLaunch({ platform: 'win32', python: PYTHON, args: [], shellPid, helperPath: HELPER }),
-      /invalid_backend_guardian/,
-      `shellPid=${String(shellPid)} 应被拒绝`
-    );
+test('guardian: Windows 下 shellPid 必须是安全正整数', () => {
+  for (const shellPid of [0, -1, '4321', 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => rustGuardianLaunch({ command, args, guardian, shellPid }), /invalid_rust_backend_guardian/);
   }
 });
 
-test('guardian: 非 Windows 原样启动 python，不插入 helper', async () => {
-  const { backendLaunch } = exportsOf(await load('windows/backend-guardian.js'), 'backendLaunch');
-  for (const platform of ['darwin', 'linux']) {
-    const launch = backendLaunch({ platform, python: '/usr/bin/python3', args: BACKEND_ARGS, shellPid: 99, helperPath: '/tmp/guardian.py' });
-    assert.equal(launch.command, '/usr/bin/python3', platform);
-    assert.deepEqual(plain(launch.args), BACKEND_ARGS, platform);
-    assert.equal(launch.args.includes('/tmp/guardian.py'), false, platform);
-  }
-});
-
-test('guardian: 不修改调用方传入的 args 数组', async () => {
-  const { backendLaunch } = exportsOf(await load('windows/backend-guardian.js'), 'backendLaunch');
-  const args = Object.freeze([...BACKEND_ARGS]);
-  const launch = backendLaunch({ platform: 'win32', python: PYTHON, args, shellPid: 1, helperPath: HELPER });
-  assert.deepEqual([...args], BACKEND_ARGS);
+test('guardian: 不修改调用方的数组和环境', () => {
+  const env = Object.freeze({ LANG: 'zh' });
+  const launch = rustGuardianLaunch({ command, args, env, guardian, shellPid: 7 });
   assert.notEqual(launch.args, args);
+  assert.notEqual(launch.env, env);
+  assert.deepEqual(env, { LANG: 'zh' });
 });
 
-test('guardian: Windows 参数中的空格与内嵌连字符原样透传', async () => {
-  const { backendLaunch } = exportsOf(await load('windows/backend-guardian.js'), 'backendLaunch');
-  const args = ['-m', 'server.app', '--path', 'D:\\Astrion Data\\工作区 --x'];
-  const launch = backendLaunch({ platform: 'win32', python: PYTHON, args, shellPid: 7, helperPath: HELPER });
-  const tail = launch.args.slice(launch.args.indexOf('--') + 1);
-  assert.deepEqual(plain(tail), [PYTHON, ...args]);
-});
+for (const platform of ['win32', 'darwin', 'linux']) {
+  test(`guardian: ${platform} 的后端启动路径与含空格参数`, async () => {
+    const binary = platform === 'win32' ? command : '/Applications/Astrion Test/astrion-headless';
+    const spawn = (file, argv) => Object.assign(new EventEmitter(), {
+      file, argv, stdin: new EventEmitter(), stdout: new EventEmitter(), pid: 42
+    });
+    const { spawnRustBackend } = await load('backend.js', { platform, mocks: {
+      'node:child_process': { synthetic: { spawn } },
+      './windows/native-helper.js': { synthetic: { windowsHelper: () => guardian } },
+      './rust-backend.js': { synthetic: {
+        rustDesktopLaunch: () => ({ command: binary, args, env: {} }), isRustBackendReady: () => true
+      } },
+      './update-policy.js': 'export const desktopUpdateIdentity = () => ({});'
+    } });
+    const child = spawnRustBackend({}, {});
+    assert.equal(child.file, platform === 'win32' ? guardian : binary);
+    assert.deepEqual(plain(child.argv), platform === 'win32'
+      ? ['guard-backend', String(process.pid), '--', binary, ...args] : [...args]);
+  });
+}
 
 // ─────────────── updater-install-windows.js（Windows 更新安装状态机） ───────────────
 

@@ -1,5 +1,4 @@
 // @ts-nocheck
-import { useChatActionStore } from '../stores/chatActions';
 import { useSandboxSetupStore } from '../stores/sandboxSetup';
 import { normalizeScrollLock } from '../composables/useScrollControl';
 import {
@@ -14,23 +13,6 @@ import {
 import { debugLog } from './methods/common';
 
 const mountedHosts = new WeakSet<object>();
-
-export function created() {
-  const actionStore = useChatActionStore();
-  actionStore.registerDependencies({
-    pushToast: (payload) => this.uiPushToast(payload),
-    autoResizeInput: () => this.autoResizeInput(),
-    focusComposer: () => {
-      const inputEl = this.getComposerElement('stadiumInput');
-      if (inputEl && typeof inputEl.focus === 'function') {
-        inputEl.focus();
-      }
-    },
-    isConnected: () => this.isConnected,
-    executeCommand: async (command) => this.executeSystemCommand(command, { showToast: false }),
-    downloadResource: (url, filename) => this.downloadResource(url, filename)
-  });
-}
 
 export async function mounted() {
   mountedHosts.add(this);
@@ -77,7 +59,6 @@ export async function mounted() {
   this.startStatusIdleRefresh?.();
   this.fetchTerminalCount();
   this.startTerminalCountIdleRefresh();
-  this.checkTutorialPrompt();
   // Windows 宿主机模式下检测沙箱环境，缺失时弹出居中的安装向导（不分 sandbox/direct 执行环境）
   void useSandboxSetupStore().autoCheck();
   if (initialDataPromise && typeof initialDataPromise.then === 'function') {
@@ -86,8 +67,6 @@ export async function mounted() {
         if (!mountedHosts.has(this)) return;
         // 初始数据加载完成后再刷新 git 摘要，确保 workspace/project_path 已就绪
         this.refreshProjectGitSummary?.();
-        // 避免在初始加载阶段被覆盖，加载完成后再兜底检查一次
-        this.checkTutorialPrompt();
       })
       .finally(() => {
         if (!mountedHosts.has(this)) return;

@@ -421,3 +421,5 @@ async fn execution_root_is_rebound_without_changing_workspace_ownership() {
 }
 
 include!("../2026-12-07_RemotePermissionsNavigation/runtime_evidence.rs");
+
+include!("../2026-12-20_主动审核与清理/review_scope.rs");

@@ -11,15 +11,6 @@ use serde_json::{Map, Value, json};
 use crate::knowledge::storage::{open_canonical_dir, publish};
 
 static WRITES: Mutex<()> = Mutex::new(());
-const CONNECTION_FIELDS: [&str; 7] = [
-    "transport",
-    "command",
-    "args",
-    "cwd",
-    "env",
-    "url",
-    "headers",
-];
 const CACHE_FIELDS: [&str; 3] = ["tools_cache", "tools_cache_updated_at", "last_error"];
 
 #[derive(Clone)]

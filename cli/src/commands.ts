@@ -38,8 +38,6 @@ export interface CommandDef {
   panel?: PanelKind;
 }
 
-export const COMMAND_GROUPS = ['会话', '模型', '边界', '上下文', '智能体', '流程', '系统'] as const;
-
 export const COMMANDS: CommandDef[] = [
   // ── 会话 ──
   { name: 'new', desc: '开始新对话', group: '会话', action: 'exec' },
@@ -93,14 +91,4 @@ export function filterCommands(query: string): CommandDef[] {
   }
   // 精确命中排最前（如 /mode 不会再被 /model 抢先），其余前缀项跟随后面（分支互斥不重复）
   return [...exact, ...starts, ...substr, ...descHit];
-}
-
-/** 按分组组织（保持 COMMAND_GROUPS 顺序；过滤后组可能为空则跳过） */
-export function groupCommands(list: CommandDef[]): Array<{ group: string; items: CommandDef[] }> {
-  const out: Array<{ group: string; items: CommandDef[] }> = [];
-  for (const g of COMMAND_GROUPS) {
-    const items = list.filter((c) => c.group === g);
-    if (items.length > 0) out.push({ group: g, items });
-  }
-  return out;
 }

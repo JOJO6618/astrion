@@ -105,7 +105,9 @@ function settingsFixture(cache) {
     '@/utils/theme': { applyThemeKey: noop }, '@/utils/saveQueue': {},
     '@/utils/conversationFontSize': {
       conversationFontSize: { value: 15 }, hydrateConversationFontSize: noop,
-      readConversationFontSizeCache: () => null
+      readConversationFontSizeCache: () => null,
+      conversationFontFamily: { value: 'serif' }, hydrateConversationFontFamily: noop,
+      readConversationFontFamilyCache: () => null
     },
     '@/utils/sendShortcut': { DEFAULT_SEND_SHORTCUT: 'mod_enter', normalizeSendShortcut: () => 'mod_enter' }
   }, { window: { localStorage: { getItem: key => storage.get(key) ?? null,

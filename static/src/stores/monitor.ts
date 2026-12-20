@@ -55,7 +55,6 @@ interface MonitorState {
   queue: MonitorEvent[];
   playing: boolean;
   awaitingTools: Record<string, string>;
-  lastTreeSnapshot: string[];
   lastSpeechAt: number;
   thinkingActive: boolean;
   pendingResults: Record<string, PendingResultEntry>;
@@ -133,7 +132,6 @@ export const useMonitorStore = defineStore('monitor', {
     queue: [],
     playing: false,
     awaitingTools: {},
-    lastTreeSnapshot: [...DEFAULT_ROOTS],
     lastSpeechAt: 0,
     thinkingActive: false,
     pendingResults: {},
@@ -155,7 +153,7 @@ export const useMonitorStore = defineStore('monitor', {
     registerDriver(driver: MonitorDriver) {
       this.driver = driver;
       this.driver.resetScene({
-        desktopRoots: this.lastTreeSnapshot,
+        desktopRoots: [...DEFAULT_ROOTS],
         preserveBubble: this.bubbleActive,
         preservePointer: false, // 初次挂载重置指针
         preserveWindows: false
@@ -181,19 +179,6 @@ export const useMonitorStore = defineStore('monitor', {
       }
       this.driver = null;
       this.playing = false;
-    },
-    syncDesktopFromTree(tree: Array<{ type: string; name: string }> | null) {
-      if (!Array.isArray(tree) || !tree.length) {
-        this.lastTreeSnapshot = [...DEFAULT_ROOTS];
-        this.driver?.setDesktopRoots(this.lastTreeSnapshot, { immediate: true });
-        return;
-      }
-      const folders = tree
-        .filter((node) => node && node.type === 'folder')
-        .map((node) => node.name)
-        .filter(Boolean);
-      this.lastTreeSnapshot = folders.length ? folders : [...DEFAULT_ROOTS];
-      this.driver?.setDesktopRoots(this.lastTreeSnapshot);
     },
     resetVisualState(options?: {
       preserveBubble?: boolean;
@@ -235,7 +220,7 @@ export const useMonitorStore = defineStore('monitor', {
       this.pendingProgressScene = null;
       this.progressIndicator = { id: null, label: '', scene: null };
       this.driver?.resetScene({
-        desktopRoots: this.lastTreeSnapshot,
+        desktopRoots: [...DEFAULT_ROOTS],
         preserveBubble,
         preservePointer,
         preserveWindows

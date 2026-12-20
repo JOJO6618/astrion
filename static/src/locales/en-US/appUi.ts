@@ -96,7 +96,6 @@ export default {
   stoppedSubAgentCount: 'Processed {n} sub-agents',
 
   // ── Panels / permission / execution environment / network permission (panel.ts / permission.ts) ──
-  policyBlockedFocusPanel: 'The focus panel has been disabled by the administrator',
   policyBlockedTokenPanel: 'Usage statistics have been disabled by the administrator',
   switchPermissionFailed: 'Failed to switch permission',
   permissionUpdated: 'Permission updated',
@@ -158,7 +157,6 @@ export default {
   workspaceBootstrapMessage:
     'Click the "Workspace" button in the sidebar to create your first workspace',
   statusApiRequestFailed: 'Status API request failed: {status}',
-  hostModeFileTreeUnavailable: 'The file tree is unavailable in host mode',
 
   // ── Upload (entries.ts / picker.ts / process.ts / quick.ts) ──
   uploadingTitle: 'Uploading',
@@ -187,10 +185,8 @@ export default {
   tooManyVideosTitle: 'Too many videos',
   onlyOneVideoMessage: 'Only one video can be selected at a time; the first one was used',
 
-  // ── System / tutorial / terminal / work mode (system.ts / tutorial.ts / terminal.ts / workMode.ts) ──
+  // ── System / terminal / work mode (system.ts / terminal.ts / workMode.ts) ──
   blankWelcomeDefault: 'How can I help you?',
-  updateTutorialStatusFailed: 'Failed to update tutorial status',
-  tutorialSaveFailedMessage: 'Failed to save tutorial status, please try again later',
   policyBlockedTerminal: 'The realtime terminal has been disabled by the administrator',
   workModeRunningMessage:
     'Conversation is running; wait for the current task to finish before switching run modes',

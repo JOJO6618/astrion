@@ -113,65 +113,6 @@ pub(super) fn write_topic(paths: &ChatPaths, payload: &Value) -> Result<Value, C
     Ok(json!({"success": true, "name": name}))
 }
 
-pub(super) fn read_topic(paths: &ChatPaths, name: &str) -> Result<Value, ChatError> {
-    let memory = load(paths)?;
-    memory["topics"]
-        .get(name)
-        .cloned()
-        .filter(|value| !value.is_null())
-        .ok_or_else(|| ChatError::not_found("Chat memory not found"))
-}
-
-pub(super) fn search(
-    paths: &ChatPaths,
-    keywords: &[String],
-    limit: usize,
-) -> Result<Vec<Value>, ChatError> {
-    let memory = load(paths)?;
-    let mut ranked = Vec::new();
-    if let Some(topics) = memory["topics"].as_object() {
-        for topic in topics.values() {
-            let haystack = format!(
-                "{}\n{}\n{}",
-                topic["name"].as_str().unwrap_or_default(),
-                topic["description"].as_str().unwrap_or_default(),
-                topic["content"].as_str().unwrap_or_default(),
-            )
-            .to_lowercase();
-            let score = keywords
-                .iter()
-                .filter(|keyword| haystack.contains(keyword.as_str()))
-                .count();
-            if score > 0 {
-                ranked.push((
-                    score,
-                    json!({
-                        "name": topic["name"],
-                        "description": topic["description"],
-                        "snippet": topic["content"]
-                            .as_str()
-                            .unwrap_or_default()
-                            .chars()
-                            .take(400)
-                            .collect::<String>(),
-                    }),
-                ));
-            }
-        }
-    }
-    ranked.sort_by(|left, right| {
-        right
-            .0
-            .cmp(&left.0)
-            .then_with(|| left.1["name"].as_str().cmp(&right.1["name"].as_str()))
-    });
-    Ok(ranked
-        .into_iter()
-        .take(limit.clamp(1, 10))
-        .map(|(_, value)| value)
-        .collect())
-}
-
 /// Prompt read path used by the Chat worker. It reads the same file under the
 /// Chat storage gate but does not write or provision defaults.
 pub(super) fn prompt_sections(root: &Path) -> Result<(Vec<String>, Vec<(String, String)>), ChatError> {

@@ -75,14 +75,6 @@ export default {
   readFailed: '阅读失败',
   noDisplayContent: '未返回可显示内容',
   defaultDocPath: '文档',
-  defaultFilePath: '文件',
-  statusFocusingFile: '正在聚焦文件',
-  focusFailed: '聚焦文件失败',
-  loadingContent: '正在加载文件内容...',
-  focusedReady: '文件已聚焦，可在右侧聚焦面板查看',
-  statusProcessing: '正在处理',
-  unfocusFailed: '取消聚焦失败',
-  unfocused: '已取消聚焦',
   statusExtracting: '正在提取',
   ocrFailed: 'OCR 失败',
   ocrReady: 'OCR 内容就绪',
@@ -95,7 +87,6 @@ export default {
   defaultTodoSummary: '待办摘要',
   todoEmptySummary: '暂无摘要',
   statusAdjustingTodo: '正在调整待办',
-  statusFinishingTask: '正在完成任务',
   statusRemovingTodo: '正在移除待办',
 
   // 终端场景 / 等待

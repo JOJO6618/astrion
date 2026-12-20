@@ -13,11 +13,11 @@ module.exports = {
     { from: '../static/src/locales/en-US/updatePolicy.json', to: 'update-policy-locales/en-US.json' },
     { from: '.cache/windows-rust-backend', to: 'runtime/rust' },
     { from: '.cache/astrion-windows-helper.exe', to: 'astrion-windows-helper.exe' },
-    { from: '../desktop/src-tauri/icons/icon.ico', to: 'icon.ico' },
-    { from: '../desktop/browser-migration-extension', to: 'browser-migration-extension' }
+    { from: 'assets/icon.ico', to: 'icon.ico' },
+    { from: 'browser-migration-extension', to: 'browser-migration-extension' }
   ],
   win: {
-    icon: '../desktop/src-tauri/icons/icon.ico',
+    icon: 'assets/icon.ico',
     executableName: 'astrion-desktop',
     target: [{ target: 'nsis', arch: ['x64'] }],
     artifactName: 'Astrion-${version}-windows-x64-setup.${ext}'
@@ -32,7 +32,7 @@ module.exports = {
     allowToChangeInstallationDirectory: true,
     deleteAppDataOnUninstall: false,
     include: 'build/installer-windows.nsh',
-    installerIcon: '../desktop/src-tauri/icons/icon.ico',
+    installerIcon: 'assets/icon.ico',
     uninstallDisplayName: 'Astrion',
     shortcutName: 'Astrion'
   },

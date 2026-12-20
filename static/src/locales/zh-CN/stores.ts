@@ -24,29 +24,6 @@ export default {
   generatingRethinking: '让我再捋一捋…',
   generatingKnowledgeSearch: '知识库检索中…',
 
-  // ── chatActions：复制 / 应用 / 执行命令 / 下载（toast 瞬时文案） ──
-  commandChannelUnavailable: '命令通道不可用',
-  copyContentNotFound: '未找到可复制的内容',
-  blockCopied: '片段 {id} 已复制到剪贴板',
-  contentCopied: '内容已复制到剪贴板',
-  copyBlockedByBrowser: '浏览器阻止了复制操作，请手动选择文本后复制。',
-  codeBlockNotFound: '未找到对应的代码块',
-  codeContentEmpty: '代码内容为空',
-  codeCopied: '代码已复制到剪贴板',
-  copyBlockedManual: '浏览器阻止了复制操作，请手动复制。',
-  applyFailed: '无法应用',
-  applyContentMissing: '缺少可应用的内容',
-  filled: '已填充',
-  checkContentBeforeSend: '请检查内容后发送以应用这些修改。',
-  cannotExecute: '无法执行',
-  commandContentMissing: '没有可执行的命令内容',
-  connectionLost: '连接已断开',
-  reconnectAndRetry: '请重新连接后再试。',
-  commandFailed: '命令执行失败',
-  commandExecuted: '命令已执行',
-  downloadTargetMissing: '没有可下载的目标文件',
-  downloadPathInvalid: '没有提供有效的文件路径',
-
   // ── backgroundCommand / subAgent：参数校验错误 ──
   commandIdRequired: 'command_id 不能为空',
   taskIdRequired: 'task_id 不能为空',
@@ -63,7 +40,6 @@ export default {
   eventWindowGap: '消息同步缺口',
   eventWindowGapReload: '部分实时更新已被裁剪，正在重新同步对话内容',
   requestFailed: '请求失败',
-  fileTreeUnavailableHostMode: '宿主机模式下文件树不可用',
   unlimited: '未限制',
 
   // ── ui：confirm 弹窗默认文案 ──

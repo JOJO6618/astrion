@@ -1,0 +1,500 @@
+语言	扫描路径（c14aef0a）	原行号	符号	复核意见
+py	agentskills/docx/scripts/comment.py	148	_has_relationship	首轮已删，统一用 ensure 函数去重
+py	agentskills/docx/scripts/comment.py	156	_has_content_type	首轮已删，统一用 ensure 函数去重
+py	agentskills/manimce-best-practices/examples/3d_visualization.py	14	Basic3DScene	Manim 示例 ThreeDScene，随示例保留
+py	agentskills/manimce-best-practices/examples/3d_visualization.py	73	ParametricSurfaceExample	Manim 示例 ThreeDScene，随示例保留
+py	agentskills/manimce-best-practices/examples/3d_visualization.py	102	SphereVisualization	Manim 示例 ThreeDScene，随示例保留
+py	agentskills/manimce-best-practices/examples/3d_visualization.py	128	Function3DPlot	Manim 示例 ThreeDScene，随示例保留
+py	agentskills/manimce-best-practices/examples/3d_visualization.py	159	VectorField3D	Manim 示例 ThreeDScene，随示例保留
+py	agentskills/manimce-best-practices/examples/3d_visualization.py	198	CameraMovement3D	Manim 示例 ThreeDScene，随示例保留
+py	agentskills/manimce-best-practices/examples/3d_visualization.py	231	Line3DExample	Manim 示例 ThreeDScene，随示例保留
+py	agentskills/manimce-best-practices/examples/3d_visualization.py	265	TextIn3D	Manim 示例 ThreeDScene，随示例保留
+py	agentskills/manimce-best-practices/examples/3d_visualization.py	300	AnimatedSurface	Manim 示例 ThreeDScene，随示例保留
+py	agentskills/manimce-best-practices/examples/3d_visualization.py	338	MultipleObjects3D	Manim 示例 ThreeDScene，随示例保留
+py	agentskills/manimce-best-practices/examples/attention/helpers.py	54	get_paragraph	Manim 示例 函数，随示例保留
+py	agentskills/manimce-best-practices/examples/attention/helpers.py	407	RandomizeMatrixEntries	Manim 示例 Animation，随示例保留
+py	agentskills/manimce-best-practices/examples/attention/scenes.py	24	AttentionPatterns	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/attention/scenes.py	138	QueryKeyValueExplanation	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/attention/scenes.py	220	AttentionMatrixVisualization	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/attention/scenes.py	299	MultiHeadedAttention	Manim 示例 ThreeDScene，随示例保留
+py	agentskills/manimce-best-practices/examples/attention/scenes.py	522	SelfAttentionDemo	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/attention/scenes.py	608	ScaledDotProductAttention	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/attention/scenes.py	697	PositionalEncoding	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/attention/scenes.py	782	WhatIsAttention	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/basic_animations.py	11	ShapeCreation	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/basic_animations.py	36	TextAnimations	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/basic_animations.py	60	LaggedAnimations	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/basic_animations.py	95	AnimationComposition	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/basic_animations.py	129	PathAnimations	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/basic_animations.py	157	ColorTransitions	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/basic_animations.py	185	GroupOperations	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/graph_plotting.py	14	BasicAxes	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/graph_plotting.py	38	FunctionPlotting	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/graph_plotting.py	66	MultipleFunctions	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/graph_plotting.py	159	ParametricCurve	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/graph_plotting.py	265	RiemannSum	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/graph_plotting.py	303	ImplicitFunction	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/graph_plotting.py	329	CoordinateLabeling	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/graph_plotting.py	373	PolarPlot	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/lorenz_attractor.py	118	LorenzAttractorSimple	Manim 示例 ThreeDScene，随示例保留
+py	agentskills/manimce-best-practices/examples/math_visualization.py	13	ColorCodedEquation	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/math_visualization.py	41	EquationDerivation	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/math_visualization.py	85	MatrixTransformation	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/math_visualization.py	123	IntegralVisualization	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/math_visualization.py	159	SummationNotation	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/math_visualization.py	188	FunctionNotation	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/math_visualization.py	218	LimitNotation	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/math_visualization.py	243	DerivativeChainRule	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/math_visualization.py	280	TexHighlighting	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/updater_patterns.py	14	BasicUpdater	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/updater_patterns.py	38	ValueTrackerBasics	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/updater_patterns.py	69	CircleRadiusTracker	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/updater_patterns.py	100	RotatingUpdater	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/updater_patterns.py	154	SineWaveTracker	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/updater_patterns.py	195	ArrowUpdater	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/updater_patterns.py	235	ParametricCurveTracer	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/updater_patterns.py	275	MultipleTrackers	Manim 示例 Scene，随示例保留
+py	agentskills/manimce-best-practices/examples/updater_patterns.py	310	SpringMassSimulation	Manim 示例 Scene，随示例保留
+py	agentskills/scientific-visualization/assets/color_palettes.py	247	apply_palette	科学可视化技能提供给使用者调用的函数，保留
+py	agentskills/scientific-visualization/scripts/figure_export.py	399	check_figure_size	科学可视化技能提供给使用者调用的函数，保留
+py	agentskills/scientific-visualization/scripts/figure_export.py	466	save_for_journal	科学可视化技能提供给使用者调用的函数，保留
+py	agentskills/scientific-visualization/scripts/figure_export.py	544	verify_font_embedding	科学可视化技能提供给使用者调用的函数，保留
+py	agentskills/scientific-visualization/scripts/style_presets.py	254	set_color_palette	科学可视化技能提供给使用者调用的函数，保留
+py	agentskills/scientific-visualization/scripts/style_presets.py	317	configure_for_journal	科学可视化技能提供给使用者调用的函数，保留
+py	agentskills/scientific-visualization/scripts/style_presets.py	408	reset_to_default	科学可视化技能提供给使用者调用的函数，保留
+py	test/2026-10-04_子智能体智能程度/test_intelligence.py	23	IntelligenceTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-04_对话压缩/test_compression_lifecycle.py	38	CompressionLifecycleTest	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-10-04_对话压缩/test_runtime_service.py	53	RuntimeContextModelTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-04_对话压缩/test_runtime_service.py	114	RuntimeServiceAdmissionTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-04_快捷模式/test_quick_runtime.py	16	QuickRuntimeTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-05_Windows快捷窗Esc/test_quick_settings_proxy.py	11	QuickSettingsProxyTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-06_极简扫光_03/test_intent_stream.py	16	CompleteIntentTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-06_极简扫光_03/test_intent_stream.py	39	CompleteArgumentsTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-06_极简扫光_03/test_intent_stream.py	46	IntentEventTest	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-10-07_子智能体权限与单次完全访问/test_approval_authority.py	22	ApprovalTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-10-07_子智能体权限与单次完全访问/test_command_start.py	23	BackgroundStartTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-10-07_子智能体权限与单次完全访问/test_command_start.py	116	CommandDispatchTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-10-07_子智能体权限与单次完全访问/test_scoped_files.py	22	ScopedFilesTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-07_桌面端更新安装退出闸门/test_updater_exit_gate.py	33	UpdaterStateModuleTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-07_桌面端更新安装退出闸门/test_updater_exit_gate.py	57	CloseGateTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-07_桌面端更新安装退出闸门/test_updater_exit_gate.py	108	BridgeInstallFlowTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-07_运行对话快照/projector_tests.py	22	ProjectionTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-07_运行对话快照/snapshot_tests.py	106	SnapshotTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-08_Host密码保护/test_bearer.py	13	BearerTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-08_Host密码保护/test_storage_script.py	19	StorageTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-08_Host密码保护/test_web_auth.py	16	WebAuthTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-08_Host密码保护_02/test_scrypt_compatibility.py	20	ScryptCompatibilityTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-08_Linux_host沙箱适配/test_linux_sandbox.py	26	SchemaTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-08_Linux_host沙箱适配/test_setup_api.py	9	SetupApiTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-08_主子费用/test_costs.py	34	PricingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-08_主子费用/test_costs.py	130	LedgerTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-08_主子费用/test_costs.py	304	ExchangeRateTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-09_QQBridge/test_bridge.py	24	BridgeTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-09_QQWebhook测试/test_webhook.py	19	WebhookTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-09_对话标签运行态判据/test_conversation_tabs_running.py	61	NormalizedIdsTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-09_对话标签运行态判据/test_conversation_tabs_running.py	151	ActiveRunConversationIdsTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-09_对话状态与标题同步/test_metadata.py	13	MetadataTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-12_工作区切换重构/backend.py	88	SkillTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-12_工作区切换重构/backend.py	179	DisplayTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-12_工作区切换重构/integration.py	31	DataIntegrationTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-12_工作区切换重构/layout.py	29	LegacyLayoutTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-13_项目Git/test_api.py	12	GitApiTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-13_项目Git/test_project_git.py	133	ReviewLaunchTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-14_CrossPet接入/test_crosspet.py	134	ObserverTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-15_前端产物hash化/test_entry_assets.py	51	StripContentHashTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-15_前端产物hash化/test_entry_assets.py	72	InjectTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-15_前端产物hash化/test_entry_assets.py	136	ServeEntryHtmlTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-16_新对话初始化/backend.py	68	InitializationTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-17_目标模式重构/test_api.py	13	ControlTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-17_目标模式重构/test_review.py	14	ReviewTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-10-19_MCP浏览器对话隔离/test_runtime_scope.py	27	RuntimeScopeTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-19_Responses输出速度/test_responses_speed.py	20	OutputTimerTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-19_Responses输出速度/test_statistics.py	45	StatisticsTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-19_Responses输出速度/test_statistics.py	98	StreamingTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-10-22_子智能体统一/test_communication.py	13	CommunicationTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-10-22_子智能体统一/test_dispatch.py	9	AdmissionTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-22_子智能体统一/test_manager.py	15	ManagerTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-22_子智能体统一/test_notifications.py	15	NotificationTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-10-22_子智能体统一/test_python39_creation.py	19	PublicCreationTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-22_子智能体统一/test_rounds.py	115	PublicContractTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-22_子智能体统一/test_scope_mcp.py	18	DirectoryScopeTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-22_子智能体统一/test_scope_mcp.py	71	PluginTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-10-23_子智能体即时停止/test_native_command.py	13	NativeStopTests	测试类，基类 StopCase，按测试套件保留
+py	test/2026-10-23_子智能体即时停止/test_stop.py	11	ImmediateStopTests	测试类，基类 StopCase，按测试套件保留
+py	test/2026-10-23_子智能体容量设置/test_settings.py	24	SettingsTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-23_子智能体数量与入口/test_capacity.py	16	CapacityTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-23_子智能体查询合并/test_status_query.py	21	StatusQueryTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-23_对话草稿与运行引导/test_backend.py	109	GuidanceTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-23_桌面导航重构/test_navigation.py	15	NavigationTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-23_运行中压缩与状态边界/test_boundaries.py	104	AsyncBoundaryTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-10-24_QQ指令/test_commands.py	64	RenderTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-24_QQ指令/test_commands.py	112	WorkerTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-24_内置技能升级/test_accept_changes.py	25	AcceptChangesTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-25_Chat模式/test_compression.py	17	CompressionTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-10-25_Chat模式/test_duplicate.py	11	DuplicateTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-25_Chat模式/test_handoff.py	16	HandoffTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-25_Chat模式/test_lifecycle.py	14	LifecycleTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-25_Chat模式/test_shared_loop.py	46	SharedLoopTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-10-25_Chat模式/test_storage.py	23	ChatStorageTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-25_Chat模式/test_tasks.py	30	TaskTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-25_Chat模式/test_tasks.py	142	ChatSettingsEffortTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-26_Chat共用能力修复/test_session_headers.py	12	SessionHeadersTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-27_Chat交接标签/test_handoff_state.py	196	EndpointTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-27_对话迁移/test_boundaries.py	21	TransferBoundaryTests	测试类，基类 TransferFixture，按测试套件保留
+py	test/2026-10-27_对话迁移/test_chat_transfer.py	18	ChatTransferTests	测试类，基类 TransferFixture，按测试套件保留
+py	test/2026-10-27_对话迁移/test_http.py	14	TransferHttpTests	测试类，基类 TransferFixture，按测试套件保留
+py	test/2026-10-27_对话迁移/test_transfer.py	72	TransferTests	测试类，基类 TransferFixture，按测试套件保留
+py	test/2026-10-27_对话迁移_02/native_stream.py	9	NativeStreamTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-27_对话迁移_02/test_upload.py	31	UploadStreamTests	测试类，基类 TransferFixture，按测试套件保留
+py	test/2026-10-29_提供商多账号/test_chat_reasoning_isolation.py	53	ChatReasoningIsolationTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-29_提供商多账号/test_codex_accounts.py	43	CodexAccountStoreTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-29_提供商多账号/test_codex_api.py	27	CodexApiTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-29_提供商多账号/test_codex_api.py	180	LoginSerialTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-29_提供商多账号/test_codex_routing.py	28	CodexRoutingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-29_提供商多账号/test_oauth_cancel_boundary.py	63	OAuthCancelBoundaryTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-29_提供商多账号/test_provider_multi.py	23	ProviderMultiConnectionTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-30_ChatGPT高速模式/test_inheritance.py	12	InheritanceTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-30_ChatGPT高速模式/test_requests.py	83	CapabilityTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-30_ChatGPT高速模式/test_settings.py	20	SettingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-31_ChatGPT额度/test_api.py	17	UsageApiTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-31_ChatGPT额度/test_subscription.py	18	QueryTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-10-31_ChatGPT额度/test_subscription.py	101	RefreshTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-03_压缩与回顾修复/test_compression_and_review.py	27	AdaptiveContextTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-03_压缩与回顾修复/test_compression_and_review.py	62	HybridGuideMessageTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-03_压缩与回顾修复/test_compression_and_review.py	87	ExportToleranceTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-03_压缩与回顾修复/test_compression_and_review.py	128	ReviewPreviewTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-04_对话级压缩阈值/test_conversation_compress_limit.py	42	ResolveTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-04_对话级压缩阈值/test_conversation_compress_limit.py	73	ConfiguredAndSnapshotTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-04_自适应压缩开关/test_adaptive_switch.py	31	AdaptiveSwitchTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-05_完全访问审批/test_direct_approval.py	58	ManagerDualApprovalTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-05_完全访问审批/test_direct_approval.py	192	ApprovalScopeBindingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-05_完全访问审批/test_direct_approval.py	302	ConversationModeTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-05_完全访问审批/test_execution_paths.py	37	PolicyTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-05_完全访问审批/test_execution_paths.py	101	TabApprovalTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-05_完全访问审批/test_review_execution.py	21	ReviewExecutionTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-11-06_审核智能体计费/test_review_billing.py	74	ReviewCallerTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_审核智能体计费/test_review_billing.py	178	BillingIdentityTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_审核智能体计费/test_review_billing.py	209	ConfigTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_用量统计页/test_usage_stats.py	51	RollupTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_用量统计页/test_usage_stats.py	83	ReportTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_用量统计页/test_usage_stats.py	138	CacheAndSourceTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_history.py	32	UserClassificationTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_history.py	141	QuestionAndToolPairingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_history.py	256	FixedEntryTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_history_details.py	36	CompactedHistoryTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_history_details.py	56	ReadHistoryTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_history_details.py	113	PlainTextRenderingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_history_details.py	181	DeepCopyIsolationTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_review_flow.py	133	AgentTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_review_flow.py	188	ServiceTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_review_hardening.py	101	FingerprintGuardTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_review_hardening.py	148	DuplicateCallIdTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_review_hardening.py	181	VerifiedProducerTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_review_hardening.py	218	AskAnswerStatusTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_review_hardening.py	259	FullBodyPreservedTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-06_自动审核上下文/test_review_hardening.py	303	ContextOverflowTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_background_cleanup.py	36	BackgroundCleanupTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_binary_files.py	62	HostBinaryWriteTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_container_environment.py	13	LegacyContainerResourceTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_environment_routing.py	36	DeepTreeRoutingTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_environment_routing.py	107	ExecutorEnvironmentDisplayTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_fake.py	140	FileProtocolTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_fake.py	295	TerminalAndBackgroundTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_files.py	80	LocalFileSystemHostTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_local.py	65	LocalBackendTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_media_routing.py	131	ContextMediaRoutingTests	测试类，基类 MediaRoutingBase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_media_routing.py	284	OCRRoutingTests	测试类，基类 MediaRoutingBase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_process_cleanup.py	39	PersistentTerminalCleanupTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_read_routing.py	52	ReadToolRoutingTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_read_routing.py	236	PromptRoutingTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_read_routing.py	285	ProjectStructureRoutingTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_read_routing.py	338	SingleFacePolicyTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_scope_routing.py	80	FullAccessBackendValidationTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_scope_routing.py	209	ChildExecutionAssemblyTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_scope_routing.py	319	MediaReadRoutingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_server_routing.py	43	BackgroundRoutingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_server_routing.py	146	ApprovalPreviewRoutingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_server_routing.py	191	ConversationEndpointRoutingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_server_routing.py	270	RealManagerNotifyTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_server_routing.py	371	WiringSourceTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_server_routing_plan.py	38	PlanFlowRoutingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_server_routing_plan.py	107	CheckpointRestoreRoutingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_server_routing_plan.py	158	PlanFlowSourceTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_tool_dispatch.py	48	ReadRoutingTest	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_tool_dispatch.py	82	WriteRoutingTest	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_tool_dispatch.py	189	TerminalRoutingTest	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_tool_dispatch.py	271	MediaRoutingTest	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_tool_dispatch.py	291	IntegrationRoutingTest	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_tool_dispatch.py	337	CrossToolPoisonSweepTest	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-11-07_公共执行层/test_tool_dispatch.py	368	HarnessSanityTest	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-11-07_审批与审核修复/test_approval_projection.py	22	ApprovalProjectionTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_审批与审核修复/test_retry_policy.py	9	RetryPolicyTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_审批与审核修复/test_retry_policy.py	34	ReviewAgentConfigTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_审批与审核修复/test_review_retry.py	26	ReviewRetryTest	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-11-07_无限制单次完全访问/test_unrestricted.py	44	RequirementTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-07_无限制单次完全访问/test_unrestricted.py	71	ToolLoopTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-11-07_私有项目记忆/test_integration.py	14	ChildAndGuardTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-09_审批人工与残留修复/test_human_decision.py	32	FullAccessHumanDecisionTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-09_浏览器授权迁移/test_exports.py	17	ExportTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-10_Responses原生摘要/run_checks.py	39	TranslateSummaryTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-10_Responses原生摘要/run_checks.py	89	NativeSummaryBlockTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-10_Responses原生摘要/run_checks.py	121	StreamLoopFieldTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-10_浏览器回收/test_http.py	23	ResponseTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-10_浏览器回收/test_retention.py	11	RetentionTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-12_系统提示词统一冻结/test_recovery.py	15	RecoveryTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-12_系统提示词统一冻结/test_snapshot.py	17	SystemSnapshotTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-12_系统提示词统一冻结/test_templates.py	14	TemplateTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-12_系统提示词统一冻结/test_transport.py	23	TransportAndCompressionTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-13_无工作区默认工作区/test_default_workspace.py	27	EnsureDefaultWorkspaceTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-13_无工作区默认工作区/test_default_workspace.py	79	ReconcileNoWorkspaceTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-13_无工作区默认工作区/test_default_workspace.py	93	DefaultModelKeyTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-14_Git工作树/test_carry_and_binding.py	18	CarryAndBindingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-14_Git工作树/test_children.py	19	ChildBindingTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-14_Git工作树/test_children.py	117	RunningBoundaryTests	测试类，基类 unittest.IsolatedAsyncioTestCase，按测试套件保留
+py	test/2026-11-14_Git工作树/test_creation.py	23	CreationTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-14_Git工作树/test_notices.py	11	NoticeTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-14_Git工作树/test_recovery.py	16	RecoveryTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-14_Git工作树/test_worktree.py	216	SchemaTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-14_桌面多视图/test_navigation_v3.py	115	TabTests	测试类，基类 Base，按测试套件保留
+py	test/2026-11-14_桌面多视图/test_navigation_v3.py	309	OwnershipTests	测试类，基类 Base，按测试套件保留
+py	test/2026-11-14_桌面多视图/test_navigation_v3.py	351	ReceiptAndFocusTests	测试类，基类 Base，按测试套件保留
+py	test/2026-11-14_桌面多视图/test_navigation_v3.py	391	ReconcileTests	测试类，基类 Base，按测试套件保留
+py	test/2026-11-14_桌面多视图/test_navigation_v3.py	419	RetentionNavigationTests	测试类，基类 Base，按测试套件保留
+py	test/2026-11-15_存储空间统计/test_storage_stats.py	30	ClassifyTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-15_存储空间统计/test_storage_stats.py	52	ScanTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-15_存储空间统计/test_storage_stats.py	98	CleanLogsTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-15_存储空间统计/test_storage_stats.py	132	CleanBackupsTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-15_存储空间统计/test_storage_stats.py	186	CacheTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-15_工作树外部路径/test_external_worktrees.py	63	ExternalWorktreeTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_clock.py	19	InstantHelpersTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_clock.py	41	NormalizeScheduleTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_clock.py	143	DailyAndWeeklyTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_clock.py	166	MonthlyTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_clock.py	182	IntervalTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_clock.py	213	OnceTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_clock.py	229	DstTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_clock.py	250	CronTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_clock.py	326	NextDatesTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_notifications.py	45	PendingTest	测试类，基类 NotificationCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_notifications.py	86	AckTest	测试类，基类 NotificationCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_runtime_adapter.py	105	tearDownModule	unittest 模块清理回调，按测试套件保留
+py	test/2026-11-16_定时任务/test_runtime_adapter.py	441	StartHandoffTest	测试类，基类 RuntimeCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_runtime_adapter.py	622	ObserveTest	测试类，基类 RuntimeCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_runtime_adapter.py	774	CancelTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_schedule_tools.py	86	ScheduleToolsCase	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_schedules_api.py	116	ScheduleApiCase	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_schema.py	56	NormalizeTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_schema.py	280	StrictYamlTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_service.py	91	BusyTest	测试类，基类 ServiceCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_service.py	161	StopTest	测试类，基类 ServiceCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_service.py	210	ApprovalTimeoutTest	测试类，基类 ServiceCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_service.py	249	ServiceNotificationTest	测试类，基类 ServiceCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_service.py	281	TickQueuedMergeTest	测试类，基类 ServiceCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_service.py	312	AdmissionCancellationTest	测试类，基类 ServiceCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_service.py	339	ObserveResourceFailureTest	测试类，基类 ServiceCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_service.py	359	StopBackgroundStoppingTest	测试类，基类 ServiceCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_service.py	385	StartupTest	测试类，基类 ServiceCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_store.py	49	PutAndVersionTest	测试类，基类 StoreCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_store.py	119	OwnerIsolationTest	测试类，基类 StoreCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_store.py	151	ClaimTest	测试类，基类 StoreCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_store.py	274	ManualRunTest	测试类，基类 StoreCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_store.py	382	UpdateAndRecoverTest	测试类，基类 StoreCase，按测试套件保留
+py	test/2026-11-16_定时任务/test_store.py	451	ConcurrencyTest	测试类，基类 StoreCase，按测试套件保留
+py	test/2026-11-18_macOS沙箱本机监听/test_restricted_listen.py	84	ProfileTextTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-18_提供商自动刷新/test_provider_auto_refresh.py	19	ProviderRefreshAllTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-18_文件链接绝对路径/test_open_file_absolute_path.py	48	ResolveWorkspaceFileForOpenTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-18_自动保存与限流/test_rate_limit_host_exempt.py	35	RateLimitHostExemptTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-19_MCP工具schema清洗/test_schema_sanitize.py	41	SchemaSanitizeTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-19_instructions改走input前缀/test_developer_prompt.py	49	DeveloperPromptTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-19_技能检索/test_search_skills.py	71	BuildSkillsListTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-19_技能检索/test_search_skills.py	93	SearchSkillsTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-19_技能检索/test_search_skills.py	157	RegistrationTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-19_技能检索/test_search_skills.py	175	PromptTextTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-19_桌面对话通知/test_activity.py	23	ConversationActivityTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-19_项目记忆迁移/test_migration_api.py	15	MigrationApiTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-19_项目记忆迁移/test_project_memory_migration.py	18	MigrationTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-21_Host主仓拆分/test_entrypoints.py	12	HostEntrypointsTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-21_MCP设置/test_mcp_settings.py	99	SettingsApiTests	测试类，基类 RegistryCase，按测试套件保留
+py	test/2026-11-21_OAuth重连与模型切换/test_model_continuity.py	19	ModelContinuityTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-21_OAuth重连与模型切换/test_model_continuity.py	55	OAuthContinuityTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-21_浏览器下载状态/test_downloads.py	19	DownloadToolsTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-23_浏览器整组回收/test_switch.py	15	BrowserSwitchTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-24_Rust后端/catalog_model_limits_test.py	22	CatalogModelLimitsTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-24_Rust后端/navigation_assembled.py	21	AssembledContract	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-24_子智能体步骤详情性能/activity_paging_test.py	30	ActivityPagingBoundaryTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-25_RustChatGPT快速模式/fast_mode_roundtrip.py	172	FastModeTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-25_Rust桌面壳桥接/desktop_bridge_roundtrip.py	124	DesktopBridgeTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-25_Rust账户偏好并发/preferences_web_roundtrip.py	248	AccountPreferencesHttp	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-25_Rust项目存储/project_storage_roundtrip.py	117	ProjectStorageTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-26_Rust订阅生命周期/contract_snapshot.py	126	StatusContractTests	测试类，基类 LifecycleBase，按测试套件保留
+py	test/2026-11-26_Rust订阅生命周期/contract_snapshot.py	193	LogoutContractTests	测试类，基类 LifecycleBase，按测试套件保留
+py	test/2026-11-26_Rust订阅生命周期/contract_snapshot.py	273	LoginContractTests	测试类，基类 LifecycleBase，按测试套件保留
+py	test/2026-11-26_Rust订阅生命周期/contract_snapshot.py	365	QuotaContractTests	测试类，基类 LifecycleBase，按测试套件保留
+py	test/2026-11-29_检查点版本冲突/test_checkpoint_triggers.py	60	CheckpointTriggerTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-11-29_检查点版本冲突/test_checkpoint_triggers.py	154	LegacyUpgradeTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/2026-12-15_文件链接工作区校验/open_file_http.py	24	NativeFileTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_api_client_multimodal_sanitize.py	8	APIClientMultimodalSanitizeTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_codex_models_discovery.py	43	CodexModelDiscoveryTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_command_blocking.py	19	TestModulePathsAndDefaults	测试类，基类 _CommandBlockingCase，按测试套件保留
+py	test/历史测试_日期不明/test_command_blocking.py	83	TestModuleMergeAndSemantics	测试类，基类 _CommandBlockingCase，按测试套件保留
+py	test/历史测试_日期不明/test_command_blocking.py	164	TestModuleFailureModes	测试类，基类 _CommandBlockingCase，按测试套件保留
+py	test/历史测试_日期不明/test_command_blocking.py	221	TestModuleSharingAndIsolation	测试类，基类 _CommandBlockingCase，按测试套件保留
+py	test/历史测试_日期不明/test_command_blocking_api.py	22	CommandBlockingApiTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_command_blocking_execution.py	19	TestTerminalOperatorBinding	测试类，基类 _CommandBlockingCase，按测试套件保留
+py	test/历史测试_日期不明/test_command_blocking_execution.py	87	TestTerminalManagerValidator	测试类，基类 _CommandBlockingCase，按测试套件保留
+py	test/历史测试_日期不明/test_command_blocking_execution.py	147	TestBackgroundCommandEntry	测试类，基类 _CommandBlockingCase，按测试套件保留
+py	test/历史测试_日期不明/test_command_blocking_execution.py	205	TestMainTerminalEntryCheck	测试类，基类 _CommandBlockingCase，按测试套件保留
+py	test/历史测试_日期不明/test_command_blocking_routes.py	19	TestCommandBlockingApi	测试类，基类 _CommandBlockingCase，按测试套件保留
+py	test/历史测试_日期不明/test_command_blocking_routes.py	133	TestHeadlessRegistration	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_config_paths_resolution.py	12	ConfigPathsResolutionTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_conversation_model_persistence.py	28	TestApplyWorkspacePersonalizationPreferences	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_conversation_model_persistence.py	90	TestLoadConversationRestoreModel	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_conversation_workspace_storage.py	44	ConversationWorkspaceStorageTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_desktop_bridge_proxy.py	42	DesktopBridgeProxyTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_file_manager_read_empty_file.py	8	FileManagerReadEmptyFileTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_host_workspace_manager.py	13	HostWorkspaceManagerTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_media_store_and_mcp_content.py	15	MediaStoreAndMCPContentTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_personalization_content_preferences.py	15	ContentPreferenceTests	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_preview_targets.py	21	ScanTextTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_preview_targets.py	101	ScanStreamTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_preview_targets.py	119	NormalizeSelfHealTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_preview_targets.py	149	LabelTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_runtime_identity_resources.py	16	GetUserResourcesIdentityTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_runtime_standalone_lifecycle.py	41	StandaloneRuntimeLifecycleTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_runtime_standalone_lifecycle.py	48	ProtocolSmokeChainTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_runtime_standalone_lifecycle.py	55	ExecutionPlaneFakeBackendTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_runtime_standalone_lifecycle.py	62	ApprovalWaitChainTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_server_refactor_smoke.py	7	ServerRefactorSmokeTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_shallow_versioning.py	32	ShallowVersioningPairingTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_shallow_versioning.py	208	ShallowVersioningFirstEditDiffBaseTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_skills_manager.py	24	SkillsManagerTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_skills_manager.py	104	WaitSkillFileReadyTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_token_usage_extractor.py	8	TokenUsageExtractorTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_tool_loading.py	22	RegistryIntegrityTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_tool_loading.py	81	StateParsingTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_tool_loading.py	107	StateTransitionTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_tool_loading.py	124	ToolStubTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_tool_loading.py	164	CatalogRenderTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_tool_loading.py	183	PersonalizationFieldsTest	测试类，基类 unittest.TestCase，按测试套件保留
+py	test/历史测试_日期不明/test_tool_result_formatter.py	6	ToolResultFormatterTest	测试类，基类 unittest.TestCase，按测试套件保留
+rs	backend-rust/remote-device/src/catalog.rs	103	clear_grants	公开语义独立，讨论后决定是否保留
+rs	backend-rust/src/chat_mode/memory.rs	116	read_topic	首轮已删，见首轮 README
+rs	backend-rust/src/chat_mode/tree.rs	627	register_presentation	首轮已删，见首轮 README
+rs	backend-rust/src/conversation_db/checkpoint_versions.rs	18	checkpoint_anchor	首轮已删，见首轮 README
+rs	backend-rust/src/goals/mod.rs	287	blocks_background	无仓内调用，建议删包装，保留实际功能
+rs	backend-rust/src/goals/retry.rs	33	from_details	公开语义独立，讨论后决定是否保留
+rs	backend-rust/src/goals/review.rs	53	with_evidence	主动审核取证未接入，保留并建议补接
+rs	backend-rust/src/mcp/registry.rs	14	CONNECTION_FIELDS	首轮已删，见首轮 README
+rs	backend-rust/src/net.rs	48	display_url	无仓内调用，建议删包装，保留实际功能
+rs	backend-rust/src/net.rs	213	describe_current	无仓内调用，建议删包装，保留实际功能
+rs	backend-rust/src/project_git/mod.rs	131	from_request_parts	trait 回调或隐式解引用，保留
+rs	backend-rust/src/runtime.rs	308	with_price_identity	无仓内调用，建议删包装，保留实际功能
+rs	backend-rust/src/runtime.rs	595	create_task_scoped	无仓内调用，建议删包装，保留实际功能
+rs	backend-rust/src/runtime/store.rs	136	IndexRepair	首轮已删，见首轮 README
+rs	backend-rust/src/runtime/workflow.rs	51	with_review_evidence	主动审核取证未接入，保留并建议补接
+rs	backend-rust/src/schedules/yaml.rs	103	visit_bool	trait 回调或隐式解引用，保留
+rs	backend-rust/src/schedules/yaml.rs	106	visit_i64	trait 回调或隐式解引用，保留
+rs	backend-rust/src/schedules/yaml.rs	109	visit_u64	trait 回调或隐式解引用，保留
+rs	backend-rust/src/schedules/yaml.rs	112	visit_f64	trait 回调或隐式解引用，保留
+rs	backend-rust/src/schedules/yaml.rs	115	visit_str	trait 回调或隐式解引用，保留
+rs	backend-rust/src/schedules/yaml.rs	118	visit_unit	trait 回调或隐式解引用，保留
+rs	backend-rust/src/schedules/yaml.rs	122	visit_seq	trait 回调或隐式解引用，保留
+rs	backend-rust/src/schedules/yaml.rs	127	visit_map	trait 回调或隐式解引用，保留
+rs	backend-rust/src/sub_agents/execution.rs	42	deref	trait 回调或隐式解引用，保留
+rs	backend-rust/src/sub_agents/execution.rs	46	deref_mut	trait 回调或隐式解引用，保留
+rs	backend-rust/src/sub_agents/protocol.rs	125	record_name	首轮已删，见首轮 README
+rs	backend-rust/src/tools/web/extract.rs	231	process_token	trait 回调或隐式解引用，保留
+rs	test/2026-11-24_Rust后端/assets_contract.rs	869	production_payload_entries_and_all_vite_artifacts_load_over_http	Rust 测试入口，保留
+rs	test/2026-11-24_Rust后端/storage_stats_contract.rs	691	matches_python_storage_blueprint_on_the_same_fixture	Rust 测试入口，保留
+rs	test/2026-11-26_Rust运行资源/process_resources.rs	163	native_seatbelt_runs_readonly_write_and_terminal_scopes	Rust 测试入口，保留
+rs	test/2026-11-26_Rust运行资源/process_resources.rs	207	native_background_cancel_reaps_the_owned_process_and_suppresses_notices	Rust 测试入口，保留
+rs	test/2026-11-26_Rust运行资源/process_resources.rs	243	native_command_approval_binds_single_operation	Rust 测试入口，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	53	setup	p5 生命周期回调，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	70	draw	p5 生命周期回调，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	92	Entity	模板示例，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	132	hexToRgb	模板示例，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	141	colorFromPalette	模板示例，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	146	mapRange	模板示例，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	150	easeInOutCubic	模板示例，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	155	wrapAround	模板示例，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	165	updateParameter	模板示例，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	171	regenerate	模板示例，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	183	fadeBackground	模板示例，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	190	getNoiseValue	模板示例，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	195	vectorFromAngle	模板示例，保留
+js	agentskills/algorithmic-art/templates/generator_template.js	203	exportImage	模板示例，保留
+js	agentskills/impeccable/scripts/live-browser.js	306	cssId	第三方注入脚本，建议随上游维护，详见 README
+js	agentskills/impeccable/scripts/live-browser.js	1383	configureModifierPillStyle	第三方注入脚本，建议随上游维护，详见 README
+js	agentskills/impeccable/scripts/live-browser.js	1430	bindConfigureModifierPillHover	第三方注入脚本，建议随上游维护，详见 README
+js	agentskills/impeccable/scripts/live-browser.js	3129	paramsPanelInner	第三方注入脚本，建议随上游维护，详见 README
+js	agentskills/impeccable/scripts/live-browser.js	5451	scopeCssBlock	第三方注入脚本，建议随上游维护，详见 README
+js	agentskills/impeccable/scripts/live-browser.js	7004	prevTarget	第三方注入脚本，建议随上游维护，详见 README
+js	agentskills/impeccable/scripts/live-browser.js	9509	commitAcceptedVariantToDom	第三方注入脚本，建议随上游维护，详见 README
+js	agentskills/impeccable/scripts/live-browser.js	10328	loadPickPref	第三方注入脚本，建议随上游维护，详见 README
+js	agentskills/impeccable/scripts/live-browser.js	10332	savePickPref	第三方注入脚本，建议随上游维护，详见 README
+js	agentskills/impeccable/scripts/live-browser.js	13553	highlightBold	第三方注入脚本，建议随上游维护，详见 README
+js	backend-rust/src/native_actions/macos_workspace.js	40	run	macOS JXA 入口，保留
+js	desktop-electron/src/main.js	21	quickEnabled	首轮已删，见首轮 README
+js	desktop-electron/src/quick/controller.js	5	os	首轮已删，见首轮 README
+js	desktop-electron/src/window.js	24	quickEnabled	首轮已删，见首轮 README
+js	desktop/src-tauri/src/browser/ai-platform.js	5	tabCalls	首轮已删，见首轮 README
+js	desktop/src-tauri/src/browser/ai-platform.js	91	synchronize	首轮跨脚本保留，本轮随 WebView2 退役
+js	desktop/src-tauri/src/browser/ai-platform.js	113	platform	首轮跨脚本保留，本轮随 WebView2 退役
+js	test/2026-10-12_工作区切换重构/frontend.cjs	3	noop	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-12_工作区切换重构/frontend.cjs	6	plain	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-23_子智能体数量与入口/frontend.cjs	5	noop	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-north/js/core.js	171	y	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-north/tools/check-page.cjs	46	bound	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	t	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	r	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	s	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	a	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	l	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	u	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	c	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	d	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	f	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	h	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	p	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	m	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	y	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	g	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	v	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	b	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	j	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	x	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	w	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	S	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	E	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	M	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	T	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	I	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/p5.min.js	2	D	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/js/painter.js	16	LATIN	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/tests/check-html.cjs	11	allJs	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/tests/check-painter.cjs	27	clampCheck	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/tests/check-painter.cjs	196	stress	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照/runs/art-south/tests/check-ui.cjs	72	objectUrlRevoked	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照_02/runs/ui-copper/js/app.js	295	unread	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-24_技能能力对照_02/runs/ui-copper/js/app.js	383	statusOptions	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-25_Chat分支原型/tree.test.mjs	5	selectBranch	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-10-25_Chat模式/browser_checks.js	1	runChatRegression	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-07_内置浏览器可行性/electron-harness.cjs	2	session	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-08_浏览器快照差异实验/real.mjs	5	lines	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-10_浏览器深色绿色诊断/native.cjs	1	WebContentsView	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-10_浏览器深色绿色诊断/record.js	2	recordDiagnosticWindow	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-11_未结束长任务切换实测/switch_probe_ff.mjs	7	base	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-11_未结束长任务切换实测/switch_probe_ff.mjs	7	flags	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-11_未结束长任务切换实测/switch_probe_ff.mjs	8	interval	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-11_未结束长任务切换实测/switch_probe_ff.mjs	9	maxMs	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-11_未结束长任务切换实测/switch_probe_ff.mjs	39	busy	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-11_未结束长任务切换实测/switch_probe_ff.mjs	46	busyDelta	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-11_未结束长任务切换实测/switch_probe_ff.mjs	146	outFile	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-11_未结束长任务切换实测/switch_probe_shell.mjs	7	base	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-14_桌面多视图/frontend/fixture.cjs	52	ack	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-24_Rust后端/web_conversations_e2e.test.mjs	3	readFile	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-26_Rust目录包/electron_acceptance.mjs	15	workspaceId	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-26_Rust预览/preview_web.test.mjs	5	readFile	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-27_Rust审批快照/review_bootstrap.mjs	59	mock	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-27_Rust审批快照/review_bootstrap.mjs	62	consent	历史测试、实验或 vendor，按套件保留，不据单个告警删文件
+js	test/2026-11-27_Rust桌面浏览器预览/desktop_tools.test.mjs	147	dataDir	历史测试、实验或 vendor，按套件保留，不据单个告警删文件

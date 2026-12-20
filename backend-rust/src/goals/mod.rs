@@ -284,10 +284,6 @@ impl Goals {
         self.store.transaction(&run.conversation_id, |transaction| Ok(run.active(&transaction.state)))
     }
 
-    pub fn blocks_background(&self, conversation_id: &str) -> Result<bool, GoalError> {
-        self.store.transaction(conversation_id, |transaction| Ok(transaction.state.status.resumable()))
-    }
-
     pub fn interaction_denied(&self, run: &GoalRun, name: &str, args: &Value, automatic_full_access: bool) -> Result<bool, GoalError> {
         if !rejects_interaction(name, args, automatic_full_access) { return Ok(false); }
         self.is_active(run)

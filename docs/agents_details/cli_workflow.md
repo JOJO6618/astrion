@@ -13,7 +13,7 @@
 - 类型检查：`cd cli && ./node_modules/.bin/tsc --noEmit`
 - 可执行命令名：`astrion`（已装到 `/opt/homebrew/bin/astrion` → `cli/bin/astrion` symlink，bun wrapper 支持 symlink 解析；`--version`/`--help` 快速退出不启 TUI；后续 `bun build --compile` 单文件分发）
 - 依赖安装：沙箱网络受限时不跑 npm/bun install，从 `cli-redesign-demo/node_modules` 铺平（版本以 `cli/package.json` 为准）
-- 前端框架：`cli/src/` 为 opentui（Zig 内核 + Yoga）+ React 19（2026-09-11 起正式替代 Ink 版；旧 Ink 实现存档于 `cli/legacy-ink-src/`，仅作字段参考）
+- `cli/src/` 使用 opentui（Zig 内核 + Yoga）与 React 19。旧 Ink 版仅保留在 Git 历史，需要核对时查阅 `14a7b8b5`。
 
 ## B) CLI 最小可复现验证（原 §3）
 

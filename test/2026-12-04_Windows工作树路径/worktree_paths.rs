@@ -26,7 +26,7 @@ async fn worktree_tools_create_enter_and_exit_with_native_workspace_root() {
     let conversation = fixture.admit("switch", HOST,
         json!({"default_work_mode":"execute","default_permission_mode":"unrestricted"}), json!({}));
     {
-        let mut store = runtime.store().unwrap();
+        let store = runtime.store().unwrap();
         let mut raw = store.read("workspace", &conversation).unwrap().into_raw();
         raw["metadata"]["git_worktree_enabled"] = json!(true);
         store.persist("workspace", crate::runtime::LegacyDocument::from_value(raw).unwrap(), false).unwrap();

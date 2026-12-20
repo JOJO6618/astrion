@@ -4,17 +4,8 @@ export default {
   // ── ConfirmDialog: default texts (overridable by callers) ──
   confirmOperation: 'Confirm action',
 
-  // ── FileContextMenu: file/folder context menu ──
-  downloadFile: 'Download file',
-  downloadArchive: 'Download archive',
-
-  // ── QuotaToast / ToastStack: notification close button ──
+  // ── ToastStack: notification close button ──
   closeNotification: 'Close notification',
-
-  // ── FocusPanel: focused files panel ──
-  focusFilesCount: 'Focused files ({n}/3)',
-  closeFocusPanel: 'Close focus panel',
-  noFocusFiles: 'No focused files',
 
   // ── GitChangesPanel: Git changes panel ──
   closeGitPanel: 'Close Git changes panel',

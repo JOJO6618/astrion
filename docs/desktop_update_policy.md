@@ -4,7 +4,7 @@
 
 ## 共用实现与启动顺序
 
-两平台桌面壳均位于 `desktop-electron/`，版本和发布说明仍独立维护。策略客户端为 `src/update-policy.js`，启动门槛为 `src/update-policy-window.js`，启动编排为 `src/lifecycle.js`。`desktop/` 中保留的运行时准备、图标和 Windows 原生模块不因此删除。
+两平台桌面壳均位于 `desktop-electron/`，版本和发布说明仍独立维护。策略客户端为 `src/update-policy.js`，启动门槛为 `src/update-policy-window.js`，启动编排为 `src/lifecycle.js`。运行时装配、图标和 Windows 原生模块分别位于该目录的 `scripts/prepare_rust_backend.mjs`、`assets/` 和 `native/windows-helper/src/`。旧版 Windows 客户端的补签工具独立放在 `legacy-updater/`，发布要求见 [Windows Electron](windows_electron.md)。
 
 正式包先显示启动窗口并尝试启动本机控制桥，再请求并裁定更新策略。命中强制更新时，由独立更新窗口处理。启动门槛放行后，按需迁移数据，启动 Rust Host，接着初始化快捷对话与通知并打开主窗口。强制更新期间，应用激活和第二实例优先聚焦更新窗口，关闭更新窗口即退出。策略解除到正常建窗之间保留退出保护。正式包不接受 `--quick-debug`，未打包开发态不请求远端策略。
 

@@ -5,7 +5,7 @@ import { registerHooks } from 'node:module';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { stageRustBackend, stageRustResources } from '../../desktop/scripts/prepare_rust_backend.mjs';
+import { stageRustBackend, stageRustResources } from '../../desktop-electron/scripts/prepare_rust_backend.mjs';
 import { isRustBackendReady, resolveDesktopBackend, rustDesktopLaunch } from '../../desktop-electron/src/rust-backend.js';
 import { GatewayClient } from '../../cli/src/gateway.ts';
 import { pythonFixture } from './cli_in_place_fixture.mjs';
@@ -43,7 +43,7 @@ function installShellMocks(shell) {
     './quick/controller.js': normal('startQuickEntry'),
     './schedule-notifications.js': normal('startScheduleNotifications'),
     './conversation-notifications.js': normal('startConversationNotifications'),
-    './update-policy-window.js': [normal('enforceStartupUpdatePolicy', 'true'), normal('finishUpdatePolicyTransition')].join('\n'),
+    './update-policy-window.js': normal('enforceStartupUpdatePolicy', 'true'),
     './update-policy.js': 'export const desktopUpdateIdentity = () => globalThis.astrionTestShell.identity;',
     './browser/index.js': 'export const setBrowserDataRoot = root => globalThis.astrionTestShell.browserRoot = root;',
     './window.js': 'export const { setMainWindowBackend, showStartupWindow, focusMainWindow } = globalThis.astrionTestShell; export const isManagedView = () => false; export const conversationNotificationWindows = () => [];'

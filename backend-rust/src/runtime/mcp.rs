@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use crate::{legacy::LegacyKind, mcp, workspace_catalog::RegisteredWorkspace};
+use crate::{mcp, workspace_catalog::RegisteredWorkspace};
 
 use super::{Runtime, RuntimeError, Status, goals::verify_conversation_root, store::Store, verify_workspace_binding};
 

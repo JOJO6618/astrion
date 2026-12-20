@@ -8,7 +8,6 @@ import { dialogMethods } from './dialog';
 import { workspaceTaskMethods } from './workspaceTask';
 import { hostWorkspaceMethods } from './hostWorkspace';
 import { workspaceMethods } from './workspace';
-import { tutorialMethods } from './tutorial';
 import { modeMethods } from './mode';
 import { modelMethods } from './model';
 import { permissionMethods } from './permission';
@@ -41,7 +40,6 @@ export const uiMethods = {
   ...workspaceTaskMethods,
   ...hostWorkspaceMethods,
   ...workspaceMethods,
-  ...tutorialMethods,
   ...modeMethods,
   ...modelMethods,
   ...permissionMethods,

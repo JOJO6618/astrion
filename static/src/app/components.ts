@@ -30,12 +30,6 @@ const PlanApprovalDialog = defineAsyncComponent(
 const SandboxSetupDialog = defineAsyncComponent(
   () => import('../components/overlay/SandboxSetupDialog.vue')
 );
-const TutorialOverlay = defineAsyncComponent(
-  () => import('../components/overlay/TutorialOverlay.vue')
-);
-const NewUserTutorialPrompt = defineAsyncComponent(
-  () => import('../components/overlay/NewUserTutorialPrompt.vue')
-);
 const GoalProgressDialog = defineAsyncComponent(
   () => import('../components/overlay/GoalProgressDialog.vue')
 );
@@ -68,8 +62,6 @@ export const appComponents = {
   UserQuestionDialog,
   PlanApprovalDialog,
   SandboxSetupDialog,
-  TutorialOverlay,
-  NewUserTutorialPrompt,
   GoalProgressDialog,
   WorkflowDemoShell,
   SettingsShell,

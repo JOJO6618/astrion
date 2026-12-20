@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readDocument, migrate } from '../2026-11-27_Rust对话格式迁移/fixture.mjs';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { startGatewayFixture } from './gateway_harness.mjs';

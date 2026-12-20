@@ -371,7 +371,6 @@
               <button
                 type="button"
                 class="stadium-btn add-btn"
-                data-tutorial="quick-menu-open"
                 @click.stop="$emit('toggle-quick-menu')"
                 :disabled="!isConnected"
                 :aria-label="$t('input.quickMenuAriaLabel')"
@@ -867,7 +866,6 @@ const emit = defineEmits([
   'toggle-settings',
   'update-tool-category',
   'realtime-terminal',
-  'toggle-focus-panel',
   'toggle-token-panel',
   'compress-conversation',
   'toggle-approval-panel',
@@ -953,7 +951,6 @@ const props = defineProps<{
   blockUpload?: boolean;
   blockToolToggle?: boolean;
   blockRealtimeTerminal?: boolean;
-  blockFocusPanel?: boolean;
   blockTokenPanel?: boolean;
   blockCompressConversation?: boolean;
   blockConversationReview?: boolean;

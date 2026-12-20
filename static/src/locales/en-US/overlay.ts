@@ -60,16 +60,6 @@ export default {
   imagePreview: 'Image preview',
   closePreview: 'Close preview',
 
-  // ── NewUserTutorialPrompt ──
-  tutorialPromptAriaLabel: 'New user tutorial prompt',
-  welcome: 'Welcome',
-  newUserTitle: 'New user {name}',
-  user: 'User',
-  tutorialPromptDesc: 'Would you like a quick tutorial to get familiar with this system?',
-  processing: 'Processing...',
-  startTutorial: "Let's start!",
-  noMorePrompt: "Don't ask again",
-
   // ── PathAuthorizationDialog ──
   pathAuthTitle: 'Path Authorization',
   pathAuthScopeWorkspace: 'This workspace',
@@ -108,16 +98,6 @@ export default {
   stateCalling: 'Calling',
   stateCancelled: 'Cancelled',
   stateInProgress: 'In progress',
-
-  // ── TutorialOverlay ──
-  tutorialExit: 'Exit',
-  tutorialFallbackTitle: 'Tutorial',
-  tutorialWaitingTarget: 'Target element not found. Retry later or skip this step.',
-  tutorialMustClickHint: 'Click the highlighted target to continue.',
-  tutorialComplete: 'Finish',
-  tutorialClickFirst: 'Click the highlighted target first',
-  tutorialNextSkip: 'Next (skip)',
-  tutorialNext: 'Next',
 
   // ── UserQuestionDialog ──
   userQuestionAriaLabel: 'Your answer is needed',

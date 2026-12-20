@@ -24,15 +24,6 @@
   --asta-tint-teal: #dff1ef;
   --asta-ink-teal: #2a7470;
 
-  /* 装饰色（主题无关，固定品牌色）：macOS 风格窗口关闭红绿灯 */
-  --mac-close: #ff5f57;
-  --mac-close-hover: #ff3b30;
-  --mac-close-border: #e0443e;
-  /* 媒体上的文字可读性阴影（主题无关，需固定强暗影压住任意底图） */
-  --text-shadow-legible: rgba(0, 0, 0, 0.8);
-  /* 彩蛋装饰色（主题无关，固定festive色） */
-  --decorative-gold: #ffd700;
-  --decorative-pink: #ff69b4;
   /* 玻璃质感/实验视觉装饰光斑（主题无关，固定品牌渐变色，刻意不随主题变） */
   --glass-tint-blue: rgba(104, 147, 255, 0.2);
   --glass-tint-blue-soft: rgba(128, 183, 255, 0.18);
@@ -47,8 +38,6 @@
 
   /* 图片大图预览浮层（主题无关，固定在深色遮罩之上） */
   --lightbox-text: #ffffff;
-  --lightbox-btn-bg: rgba(0, 0, 0, 0.45);
-  --lightbox-btn-bg-hover: rgba(0, 0, 0, 0.65);
 
   /* 文件类型身份色（主题无关，固定功能指示色）：文件附加块 FileChips 类型图标底色 */
   --file-kind-word: #5b7fc4;
@@ -83,7 +72,6 @@
   --theme-surface-strong: var(--surface-raised);
   --theme-surface-soft: var(--surface-soft);
   --theme-surface-muted: var(--surface-muted);
-  --theme-card-border-strong: var(--border-card-strong);
   --theme-chip-border: var(--chip-border);
   --theme-tab-active: var(--tab-active);
   --theme-chip-bg: var(--chip-bg);
@@ -93,8 +81,6 @@
   --theme-shadow-mid: var(--shadow-mid);
   --theme-shadow-strong: var(--shadow-strong);
   --theme-overlay-scrim: var(--overlay-scrim);
-  --theme-mobile-menu: var(--mobile-menu);
-  --theme-mobile-menu-shadow: var(--mobile-menu-shadow);
   --git-diff-add-text: var(--diff-add-text);
   --git-diff-del-text: var(--diff-del-text);
   /* 合并项：下列旧名与上面某新名同值，统一指向合并后的语义 token */
@@ -544,7 +530,6 @@
 
 // Quick entry uses its own approved silver palette, independent of app themes.
 :root {
-  --quick-metal-white: #fff;
   --quick-metal-black: #000;
   --quick-metal-0: #fdfdfe;
   --quick-metal-1: #f3f4f6;

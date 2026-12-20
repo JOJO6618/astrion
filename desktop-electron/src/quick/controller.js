@@ -2,7 +2,6 @@ import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen,
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { QuickGateway } from './gateway.js';
 import { startQuickAssets } from './assets.js';
@@ -34,7 +33,6 @@ export function broadcastQuickConversationFont(kind, value) {
   }
 }
 
-export function quickEnabled() { return config.enabled; }
 export async function startQuickEntry({ debug = false, port, dataRoot, dataDir, staticRoot, workspacePath, openMain, isManagedView } = {}) {
   try { config = patchQuickConfig(config, JSON.parse(await fs.readFile(settingsPath, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   if (debug) config.enabled = true;
@@ -189,7 +187,7 @@ export async function startQuickEntry({ debug = false, port, dataRoot, dataDir, 
   });
   await quickWindow.loadURL(assets.url);
   const trayImage = process.platform === 'win32'
-    ? nativeImage.createFromPath(app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.resolve(here, '../../../desktop/src-tauri/icons/icon.ico'))
+    ? nativeImage.createFromPath(app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.resolve(here, '../../assets/icon.ico'))
     : nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
   tray = new Tray(trayImage);
   if (process.platform === 'darwin') tray.setTitle('⬡');

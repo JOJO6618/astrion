@@ -1,0 +1,14 @@
+{
+  "identifier": "com.astrion.desktop",
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZBRjE0RkE1Rjg3RjgxMUYKUldRZmdYLzRwVS94K2tMV2Jscmx4Ny9ZeUdocUNQa1JDMytEbFZvVUsyNFgyVVhNSmt6VGFFWjMK",
+      "endpoints": [
+        "https://astrion.cyjai.com/downloads/latest-{{target}}-{{arch}}.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

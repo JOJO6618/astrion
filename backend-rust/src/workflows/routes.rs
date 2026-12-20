@@ -154,8 +154,9 @@ async fn activate(
                 .as_str()
                 .map(str::trim)
                 .filter(|id| !id.is_empty());
-            app.runtime
-                .activate_workflow(workspace(&principal)?, conversation_id, name)
+            let Extension(principal) = principal
+                .ok_or_else(|| WorkflowError::new(400, "请先选择工作区"))?;
+            app.runtime.activate_workflow(&principal, conversation_id, name)
         },
         false,
     )

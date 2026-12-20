@@ -103,7 +103,7 @@ function rustResourceRoot(dataRoot: string, experimental: boolean, env: NodeJS.P
   const configured = cliResourceDir(env);
   if (!isAbsolute(configured) || !existsSync(resolve(configured, 'config/providers_catalog.json'))) {
     throw new GatewayError(experimental
-      ? 'Prepare the Rust resources with node desktop/scripts/prepare_rust_backend.mjs, or set ASTRION_RUST_RESOURCE_ROOT'
+      ? 'Prepare the Rust resources with node desktop-electron/scripts/prepare_rust_backend.mjs, or set ASTRION_RUST_RESOURCE_ROOT'
       : 'Astrion source resources not found. Set ASTRION_RUST_RESOURCE_ROOT to the resource directory.');
   }
   const root = realpathSync(configured);

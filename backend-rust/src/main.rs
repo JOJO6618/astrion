@@ -213,8 +213,7 @@ async fn serve() -> io::Result<()> {
             config
                 .static_root
                 .unwrap_or_else(|| paths.resources.join("static")),
-        )?
-        .with_host_data(&config.data);
+        )?;
         host_web::routes(auth, &gateway, &config.data, &paths, &assets, &navigation)?
             .merge(remote.routes(auth, gateway.runtime.clone()))
             .merge(auth.protect_api(providers))

@@ -38,7 +38,7 @@ mac:
     NSMicrophoneUsageDescription: 使用麦克风将你的语音输入当前对话，停止听写后释放麦克风。
     NSSpeechRecognitionUsageDescription: 将口述内容转换为文字。默认在本机识别，关闭仅本机识别后音频可能发送给 Apple。
   category: public.app-category.productivity
-  icon: ../desktop/src-tauri/icons/icon.icns
+  icon: assets/icon.icns
   # 签名身份：electron-updater 的 mac 更新验签走 codesign（不像 tauri 用 minisign），
   # 只接受有效（受信任）身份——Tauri 时代的自签名证书 "Astrion Local Sign"
   # （CSSMERR_TP_NOT_TRUSTED）会被 electron-builder 跳过导致包未签名、自动更新不可用。
@@ -50,7 +50,7 @@ mac:
   # 隐藏标题栏 + 红绿灯悬浮所需的窗口特性在主进程 window.js 配置，此处无需 entitlements
 
 win:
-  icon: ../desktop/src-tauri/icons/icon.ico
+  icon: assets/icon.ico
   target:
     - nsis
 

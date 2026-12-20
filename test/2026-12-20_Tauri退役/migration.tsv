@@ -1,0 +1,76 @@
+旧路径（89f08d6f）	原 Git 对象	处理	现路径	说明
+desktop/.gitignore	0c65ad4c1da6dd3cecd106e18dbeb23818dbea20	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/DESKTOP_CHANGELOG.md	ef7e772aee128f2b08a316453a221bcdb8c12078	迁移	desktop-electron/legacy-updater/DESKTOP_CHANGELOG.md	逐字节一致
+desktop/README.md	59b731b0ed6825c32a9a9f162da3886fb1a14961	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/browser-migration-extension/README.md	5b05fa98b22b61a7dd0e2bb4725fc16beb73e2c6	迁移	desktop-electron/browser-migration-extension/README.md	逐字节一致
+desktop/browser-migration-extension/app.js	ea69e9237be88adce20473a3e090f0a64958c936	迁移	desktop-electron/browser-migration-extension/app.js	逐字节一致
+desktop/browser-migration-extension/export.js	1310240db82d154bebbe87636d8cd2546fecf02a	迁移	desktop-electron/browser-migration-extension/export.js	逐字节一致
+desktop/browser-migration-extension/index.html	ef98a72f221e67aa90d3f91a1a5cac384e887ce7	迁移	desktop-electron/browser-migration-extension/index.html	逐字节一致
+desktop/browser-migration-extension/manifest.json	864d95decd57f6a48282555d32454db0d6c55b89	迁移	desktop-electron/browser-migration-extension/manifest.json	逐字节一致
+desktop/browser-migration-extension/style.css	ba8e60c2c2ef881945b59c72c086e6ee0a3b46cc	迁移	desktop-electron/browser-migration-extension/style.css	逐字节一致
+desktop/package-lock.json	e16808386ecdddc84b35bb7703276ac3b12c7378	迁移	desktop-electron/legacy-updater/package-lock.json	调整为 Electron 装配入口或独立旧版补签包
+desktop/package.json	2a04b28e6fa7216e84917475cf8649d253b1a321	迁移	desktop-electron/legacy-updater/package.json	调整为 Electron 装配入口或独立旧版补签包
+desktop/scripts/prepare_rust_backend.mjs	63eaf0a1a8b6b95439d0ac119e5af3bbe989da89	迁移	desktop-electron/scripts/prepare_rust_backend.mjs	调整为 Electron 装配入口或独立旧版补签包
+desktop/src-tauri/Cargo.lock	019613d3df7fe480bc7597e1ca00e1d5dfc59a2e	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/src-tauri/Cargo.toml	b2f5d8e8c204337ed8c34e7f67377ed0cb20c5bf	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/src-tauri/build.rs	d860e1e6a7cac333c3cc0bc9cb67faf286b07d69	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/src-tauri/capabilities/default.json	7761cb75472b04aabce707fd1aa3f0c1edcb49af	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/src-tauri/examples/quick_probe.rs	cda952c7cbd3c7b28c20ace0525275ed4ea16692	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/src-tauri/examples/quick_smoke.rs	40096283c71a6ed8778e7d563bbc681294adcd18	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/src-tauri/gen/schemas/acl-manifests.json	ec614012e58a2583c83c8436f5888cf574a2bdc9	退役	—	旧壳生成的 Schema 和能力元数据
+desktop/src-tauri/gen/schemas/capabilities.json	de6aa75626396914ccab0e72e24061efa9f6efc9	退役	—	旧壳生成的 Schema 和能力元数据
+desktop/src-tauri/gen/schemas/desktop-schema.json	185f6b509562d8c31eb4d0c07a906b4c7a530982	退役	—	旧壳生成的 Schema 和能力元数据
+desktop/src-tauri/gen/schemas/macOS-schema.json	185f6b509562d8c31eb4d0c07a906b4c7a530982	退役	—	旧壳生成的 Schema 和能力元数据
+desktop/src-tauri/gen/schemas/windows-schema.json	185f6b509562d8c31eb4d0c07a906b4c7a530982	退役	—	旧壳生成的 Schema 和能力元数据
+desktop/src-tauri/icons/icon-full-bleed.png	adce571559ed72bda4c4648fe930d82bc275ef6d	迁移	desktop-electron/assets/icon-full-bleed.png	逐字节一致
+desktop/src-tauri/icons/icon.icns	31d60648ebe299570eccf8285373244ac134d548	迁移	desktop-electron/assets/icon.icns	逐字节一致
+desktop/src-tauri/icons/icon.ico	fee435aa1b7603579013782ecc581d2ad570bc8e	迁移	desktop-electron/assets/icon.ico	逐字节一致
+desktop/src-tauri/icons/icon.png	1c1c521b4b61c59cd33d9a0adccd0990dd8a36ad	迁移	desktop-electron/assets/icon.png	逐字节一致
+desktop/src-tauri/src/backend.rs	6716cd1369c57ee4ec79cb42e08e78efe1dc57d3	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/src-tauri/src/bridge.rs	6d9b8525db3de2d03a17c058508d22320509e0d9	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/src-tauri/src/browser/actions.rs	20a82f5a50608cdfc3146d2119af6c03a252fef0	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/ai-platform.js	abf9ea644be4b7a9985aa05fc5fba7756641716d	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/ai-runtime.js	d8564e0651a71b55c3f7baa1cfdafa24b59bb0a9	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/ai.rs	f931274e733f76c29591a8052921d8ad8541e27d	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/ai_capture.rs	5a16f8f9f2abb62752249b864eb984cd345680f5	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/ai_http.rs	d85b964a908e686a8d30166268087664b8e9b36e	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/ai_native.rs	44f9d5c8f0379d393ccb373a1d69337f3c5974e1	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/ai_script.rs	5b25267cd68daf4c6ff66269a57d32b8bb2eaeff	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/clipboard.rs	fc66d3f261cda5ec14778d05868c129856d91112	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/credential_dom.rs	3c3d8c7ee1d5451ad600ea767e3d511769508f35	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/credentials.rs	21034341abd60661fe0e24e66f0457a4e650cd8b	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/features.rs	e93edfd6a0136498d52692f9d57db8e3ffe41cab	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/layout.rs	9f89b4d1f9188a4b592a7755a388fce48018847c	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/main-bridge.js	49e4079358fe145e0d19d6d29db197f74a95b333	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/manager.rs	a5220df963966263b6508d63d4daf24753b1ec61	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/mod.rs	64f29aa58b34afc6d786178fdec53bb43ec7a5ea	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/model.rs	ecdb8695f3c142fa8ed0236128a691fbef32341b	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/owner.rs	f673df610fe03d3bac196efaa1bc6a7377330e19	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/page_features.rs	19d49f36bf49fa2b4ae8b73c5f17a9d3d114c80c	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/password_adapter.rs	38370d0683f22059f054771647dfa090311f9eeb	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/policy.rs	1f0428b14861afaed7fc73f083babc2bb43c5cc7	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/retention.rs	31ba1f21253f2bed82d722ee84b9a06a64f9ce04	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/storage.rs	d14dd4f9c9a969232f9731167cea3f03268cbbbe	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/text_document.rs	92363ff2267249529e63420537238e403c6b3d2e	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/vault.rs	ceda585a731438a743b36a2e06daeec12727e759	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/view_hooks.rs	d027af4c1b02fd0fa8b2f2acd18feb7b887f741d	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/browser/views.rs	8bcf6e663f61491f7ed746b06d99b590130ef4e7	退役	—	历史 WebView2 实现，现行浏览器在 desktop-electron/src/browser/
+desktop/src-tauri/src/main.rs	e8a661a1aedb9ade75a6cce2842bac3985d11eef	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/src-tauri/src/quick/assets.rs	107f6cbaacee423c416d749e20ff7d6e40b5e9e1	退役	—	旧快捷窗口集成层，四个共用模块单列
+desktop/src-tauri/src/quick/capture/image.rs	699a8c215117a588d42ca1a23c53095bda9bd070	迁移	desktop-electron/native/windows-helper/src/image.rs	逐字节一致
+desktop/src-tauri/src/quick/capture/mod.rs	a6b8cd0ab89f6ea99c10fcf98a096766baf6419d	退役	—	旧快捷窗口集成层，四个共用模块单列
+desktop/src-tauri/src/quick/capture/wgc.rs	6d75a2a93a6fa0275d37de7c54b3cc5ce1077103	迁移	desktop-electron/native/windows-helper/src/wgc.rs	逐字节一致
+desktop/src-tauri/src/quick/capture/windows.rs	9893c75f83421e78d51e72294edc14f693a23858	迁移	desktop-electron/native/windows-helper/src/capture_windows.rs	逐字节一致
+desktop/src-tauri/src/quick/config.rs	819736fc5fba89a47cb9e77b3fb1209ac0ac372a	退役	—	旧快捷窗口集成层，四个共用模块单列
+desktop/src-tauri/src/quick/diagnostics.rs	b183200b1ca40a4f3219f5ee5ba26f15092da799	退役	—	旧快捷窗口集成层，四个共用模块单列
+desktop/src-tauri/src/quick/gateway.rs	0f1dc0337c4e4a2bdd9b43e1bfecf38698a4da9f	退役	—	旧快捷窗口集成层，四个共用模块单列
+desktop/src-tauri/src/quick/input.rs	dfdfc0328c5a9ef316f6e795b85cc5c94ed2c539	退役	—	旧快捷窗口集成层，四个共用模块单列
+desktop/src-tauri/src/quick/keyboard.rs	2667d3a45ac2b085412a6a0ab2229148dcd95e18	迁移	desktop-electron/native/windows-helper/src/keyboard.rs	逐字节一致
+desktop/src-tauri/src/quick/mod.rs	603d3a403c436b3969f1604028175d6136cb2d05	退役	—	旧快捷窗口集成层，四个共用模块单列
+desktop/src-tauri/src/quick/tray.rs	baac558a3488d8ecaaf3cff922738f8f4f9ac95d	退役	—	旧快捷窗口集成层，四个共用模块单列
+desktop/src-tauri/src/quick/window.rs	88e2d3c51ba15063cd4c67f3081b2c0d54e7f6b4	退役	—	旧快捷窗口集成层，四个共用模块单列
+desktop/src-tauri/src/rundata.rs	cf5d55188f148ab9dab9c67d034a9434c086c46a	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/src-tauri/src/shell_env.rs	7543efee53ff7d28e46e195d11e7fd9a4b3a3853	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/src-tauri/src/single_instance.rs	b4d13a37a9e6089eed5e8a6c1266721a9e3aff0a	退役	—	旧壳实现或构建文件，按快照查阅
+desktop/src-tauri/tauri.conf.json	ceb64cbadb2e186753dd9b6bde549625f305d471	退役并提取配置	—	标识和 updater 配置保存在 desktop-electron/legacy-updater/updater.json
+desktop/src-tauri/windows/hooks.nsh	4c8a9cc20f8ca838d4cbc310c5b84ed7b84a666f	退役	—	旧壳实现或构建文件，按快照查阅

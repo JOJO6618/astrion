@@ -110,8 +110,7 @@ async function browserDownloadUrl(
 }
 
 /**
- * 下载/另存工作区文件。所有下载入口（文件卡片、download:// 链接、快捷 dock、
- * 文件树右键、chatActions）都应调用本函数。
+ * 下载/另存工作区文件。文件卡片、download:// 链接和快捷 dock 共用。
  */
 export async function downloadWorkspaceFile(
   options: WorkspaceDownloadOptions

@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
   await inspect(quick, `window.unsubscribe()`);
   await main.loadURL(origin + '/chat/new');
   assert.equal(await inspect(main, `window.astrionSpeech.request('preferences').then(r => r.preferences.language)`), 'zh-CN');
-  await main.loadURL(origin + '/terminal');
+  await main.loadURL(origin + '/untrusted-test-page');
   await assert.rejects(inspect(main, `window.astrionSpeech.request('preferences')`), /Untrusted speech sender/);
   console.info(JSON.stringify({ preloads: 2, languages: info.languages.length, localChinese: updated.local, preferencesBroadcast: true, routeIsolation: true }));
   main.destroy(); quick.destroy(); clearTimeout(timeout); app.quit();

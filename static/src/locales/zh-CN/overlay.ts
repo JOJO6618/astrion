@@ -61,16 +61,6 @@ export default {
   imagePreview: '图片预览',
   closePreview: '关闭预览',
 
-  // ── NewUserTutorialPrompt：新手教程提示 ──
-  tutorialPromptAriaLabel: '新手教程提示',
-  welcome: '欢迎',
-  newUserTitle: '新用户 {name}',
-  user: '用户',
-  tutorialPromptDesc: '是否需要通过新手教程来快速认识这个系统？',
-  processing: '处理中...',
-  startTutorial: '开始吧！',
-  noMorePrompt: '不再提示',
-
   // ── PathAuthorizationDialog：路径授权 ──
   pathAuthTitle: '路径授权',
   pathAuthScopeWorkspace: '当前工作区',
@@ -107,16 +97,6 @@ export default {
   stateCalling: '调用中',
   stateCancelled: '已取消',
   stateInProgress: '进行中',
-
-  // ── TutorialOverlay：新手教程浮层 ──
-  tutorialExit: '退出',
-  tutorialFallbackTitle: '新手教程',
-  tutorialWaitingTarget: '未找到目标元素，可稍后重试或跳过当前步骤。',
-  tutorialMustClickHint: '请点击高亮目标继续。',
-  tutorialComplete: '完成',
-  tutorialClickFirst: '请先点击高亮目标',
-  tutorialNextSkip: '下一步（跳过）',
-  tutorialNext: '下一步',
 
   // ── UserQuestionDialog：用户提问弹窗 ──
   userQuestionAriaLabel: '需要你回答一个问题',

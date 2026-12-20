@@ -23,14 +23,17 @@ function fixture() {
   const timers = new Map(), notifications = [], routes = [];
   let serial = 0;
   const api = {
+    operationId: () => `fixture-${++serial}`,
     loadView: async () => current,
     chatApi: async route => { routes.push(route); return route.startsWith('/tasks/') ? current : []; }
   };
   const { useChat } = compile('static/src/chat/useChat.ts', {
-    vue: { ...vue, onBeforeUnmount() {} }, './api': api, './types': types,
+    vue: { ...vue, onBeforeUnmount() {} }, './api': { ...api, ChatApiError: Error, releasePresentation: async () => {} }, './types': types,
+    '@/locales': locale, '@/stores/model': { useModelStore: () => ({ allModels: [] }) },
+    '@/stores/conversationStorageMigration': { requiresConversationMigration: () => false },
     '@/utils/generatingLabel': labels
-  }, { window: { setTimeout(fn) { timers.set(++serial, fn); return serial; }, clearTimeout(id) { timers.delete(id); } } });
-  return { chat: useChat(data => notifications.push(errors.taskErrorToast(data))), notifications, routes,
+  }, { window: { addEventListener() {}, removeEventListener() {}, setTimeout(fn) { timers.set(++serial, fn); return serial; }, clearTimeout(id) { timers.delete(id); } } });
+  return { chat: useChat(data => notifications.push(errors.taskErrorToast(data)), 'conv_test'), notifications, routes,
     set(value) { current = value; },
     async poll() { const [id, fn] = [...timers][0]; timers.delete(id); fn(); await tick(); }, timers };
 }
@@ -58,13 +61,14 @@ async function settingsRender() {
 async function settingsLifecycle() {
   const noop = () => {};
   const { mounted } = compile('static/src/app/lifecycle.ts', {
-    '../stores/chatActions': {}, '../stores/sandboxSetup': {},
+    '../stores/sandboxSetup': {},
     '../composables/useScrollControl': { normalizeScrollLock: noop },
+    '../composables/useModelCatalogAutoRefresh': { startModelCatalogAutoRefresh: noop, stopModelCatalogAutoRefresh: noop },
     './bootstrap': { setupShowImageObserver: noop, setupImagePreviewDelegation: noop },
     './methods/common': { debugLog: noop }
   }, { window: { addEventListener: noop } });
   let restored = false;
-  await mounted.call({ settingsRoute: 'settings/chat', setupMobileViewportWatcher: noop,
+  await mounted.call({ settingsRoute: 'settings/chat', setupMobileViewportWatcher: noop, setupNarrowLayoutGuard: noop,
     bootstrapRoute: async () => {}, $nextTick: fn => fn(), ensureScrollListener: noop,
     restoreConversationTabView: async () => { restored = true; },
     loadInitialData() { throw Error('Settings initialized Agent resources'); } });
@@ -79,7 +83,8 @@ async function settingsLifecycle() {
   assert.equal(second[0].generatingLabel, first[0].generatingLabel);
   const variants = new Set(Array.from({ length: 150 }, () => labels.randomGeneratingLabel()));
   assert.ok(variants.size > 1, 'Multiple original waiting labels remain available');
-  const f = fixture(); await f.chat.load('conv_test');
+  const navigation = { owner: () => true, showFailure: true };
+  const f = fixture(); await f.chat.load('conv_test', navigation);
   const stableLabel = f.chat.display.value.messages[0].generatingLabel;
   f.set({ view: view('running', 3), status: 'running', events: [{ idx: 2, type: 'error',
     data: { retry: true, message: 'MissingSessionID', attempt: 1, max_attempts: 5, retry_in: 10 } }] });
@@ -97,7 +102,7 @@ async function settingsLifecycle() {
   assert.equal(f.notifications[1].type, 'error');
   assert.equal(f.notifications[1].duration, 8000);
   assert.equal(f.timers.size, 0);
-  const failed = fixture(); failed.set(view('failed', 5)); await failed.chat.load('conv_test');
+  const failed = fixture(); failed.set(view('failed', 5)); await failed.chat.load('conv_test', navigation);
   failed.set({ view: view('failed', 5), status: 'failed', error: 'Already failed', events: [] });
   await failed.poll();
   assert.equal(failed.notifications.length, 1, 'Failure before initial bootstrap remains visible');

@@ -2,6 +2,8 @@
 
 基线：远程 main `40d3c5a9`，叠加本轮 Windows Tauri + WebView2 适配。生产浏览器代码在 `desktop/src-tauri/src/browser/`；AI 复用 `desktop-electron/src/browser/ai/` 的控制器、驱动、隔离世界及快照，不依赖用户安装 Node。
 
+旧壳退役后，完整 WebView2 探针（含 `host.py`、`test_ui.cjs` 和 `production-probe`）在历史快照 `89f08d6f` 中复现。独立 `native-probe` 的 WGC 引用已随原生助手迁移。
+
 ## 已执行结果
 
 | 验证 | 本机结果 |

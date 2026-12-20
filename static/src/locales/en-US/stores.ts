@@ -24,29 +24,6 @@ export default {
   generatingRethinking: 'Let me think it through…',
   generatingKnowledgeSearch: 'Searching the knowledge base…',
 
-  // ── chatActions: copy / apply / run command / download (transient toasts) ──
-  commandChannelUnavailable: 'Command channel unavailable',
-  copyContentNotFound: 'No content to copy',
-  blockCopied: 'Block {id} copied to clipboard',
-  contentCopied: 'Content copied to clipboard',
-  copyBlockedByBrowser: 'Your browser blocked the copy. Select the text and copy manually.',
-  codeBlockNotFound: 'Code block not found',
-  codeContentEmpty: 'Code content is empty',
-  codeCopied: 'Code copied to clipboard',
-  copyBlockedManual: 'Your browser blocked the copy. Please copy manually.',
-  applyFailed: 'Cannot apply',
-  applyContentMissing: 'No content to apply',
-  filled: 'Filled in',
-  checkContentBeforeSend: 'Review the content and send it to apply the changes.',
-  cannotExecute: 'Cannot run',
-  commandContentMissing: 'No command content to run',
-  connectionLost: 'Connection lost',
-  reconnectAndRetry: 'Reconnect and try again.',
-  commandFailed: 'Command failed',
-  commandExecuted: 'Command executed',
-  downloadTargetMissing: 'No file to download',
-  downloadPathInvalid: 'No valid file path provided',
-
   // ── backgroundCommand / subAgent: argument validation errors ──
   commandIdRequired: 'command_id is required',
   taskIdRequired: 'task_id is required',
@@ -63,7 +40,6 @@ export default {
   eventWindowGap: 'Sync gap detected',
   eventWindowGapReload: 'Some live updates were trimmed; resyncing conversation content',
   requestFailed: 'Request failed',
-  fileTreeUnavailableHostMode: 'File tree unavailable in host mode',
   unlimited: 'Unlimited',
 
   // ── ui: confirm dialog defaults ──

@@ -8,17 +8,8 @@ export default {
   // ── ConfirmDialog：确认弹窗默认文案（调用方可覆盖） ──
   confirmOperation: '确认操作',
 
-  // ── FileContextMenu：文件/文件夹右键菜单 ──
-  downloadFile: '下载文件',
-  downloadArchive: '下载压缩包',
-
-  // ── QuotaToast / ToastStack：通知关闭按钮 ──
+  // ── ToastStack：通知关闭按钮 ──
   closeNotification: '关闭通知',
-
-  // ── FocusPanel：聚焦文件面板 ──
-  focusFilesCount: '聚焦文件 ({n}/3)',
-  closeFocusPanel: '关闭聚焦面板',
-  noFocusFiles: '暂无聚焦文件',
 
   // ── GitChangesPanel：Git 变更面板 ──
   closeGitPanel: '关闭 Git 变更面板',

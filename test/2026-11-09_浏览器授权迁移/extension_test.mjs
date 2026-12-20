@@ -9,7 +9,7 @@ import { manualNavigationURL, navigationURL, isLocalFile } from '../../desktop-e
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const artifact = path.join(root, '_experiments/windows-browser-20261109');
 const run = fs.mkdtempSync(path.join(artifact, 'extension-'));
-const source = path.join(root, 'desktop/browser-migration-extension');
+const source = path.join(root, 'desktop-electron/browser-migration-extension');
 const ext = path.join(run, 'extension');
 fs.cpSync(source, ext, { recursive: true });
 const manifest = JSON.parse(fs.readFileSync(path.join(ext, 'manifest.json')));

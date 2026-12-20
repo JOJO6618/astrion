@@ -295,6 +295,7 @@ impl<'a> Transaction<'a> {
 
     /// The caller must authorize this canonical historical root and the destination
     /// for both reads and writes before handing the plan to the transaction.
+    #[cfg(test)]
     pub fn change_checked_root(
         &mut self,
         root: &Path,

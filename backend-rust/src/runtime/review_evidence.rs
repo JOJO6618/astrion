@@ -1,7 +1,7 @@
-//! Approval evidence is pinned to the reviewed execution target, never to a fallback Host.
-use super::{Runtime, process_approval_scope};
+//! Review evidence is pinned to the reviewed execution target, never to a fallback Host.
+use super::{Runtime, Store, TaskStatus, process_approval_scope, task_scope};
 use crate::{
-    approval::Approval,
+    approval::{Approval, TaskScope},
     process_runtime::{ExecutionMode, Invocation, Network, Owner, SandboxAccess, Scope},
     workflows::ReviewEvidence,
 };
@@ -17,7 +17,8 @@ use uuid::Uuid;
 
 pub(super) struct Evidence {
     runtime: Runtime,
-    approval: Approval,
+    scope: TaskScope,
+    approval: Option<Approval>,
     binding: Option<Binding>,
     workspace: String,
     root: PathBuf,
@@ -25,7 +26,65 @@ pub(super) struct Evidence {
     review: Uuid,
 }
 
+fn review_scope(store: &Store, task_id: &str) -> Result<TaskScope, String> {
+    let task = store
+        .tasks
+        .get(task_id)
+        .filter(|task| task.status == TaskStatus::Running && !task.cancel_requested)
+        .ok_or("Task stopped")?;
+    if task.approval.is_some() {
+        return task_scope(store, task_id).map(|(scope, _)| scope);
+    }
+    // A workflow started by the browser has no main-agent process authority.
+    let principal = task
+        .review_principal
+        .as_ref()
+        .filter(|p| p.workspace_id() == task.workspace_id && p.username() == "host")
+        .ok_or("审核任务缺少已认证的工作区身份。")?;
+    let root = store
+        .workspaces
+        .get(&task.workspace_id)
+        .ok_or("Workspace unavailable")?;
+    TaskScope::new(
+        principal.clone(),
+        &task.conversation_id,
+        task_id,
+        &task.start.id,
+        task.execution_root.as_ref().unwrap_or(root).clone(),
+        crate::approval::ExecutionMode::Sandbox,
+    )
+    .map_err(|e| e.to_string())
+}
+
 impl Evidence {
+    pub(super) fn for_task(
+        runtime: &Runtime,
+        task: &str,
+        workspace_root: &Path,
+    ) -> Result<Self, String> {
+        let scope = {
+            let store = runtime.store().map_err(|e| e.message)?;
+            review_scope(&store, task)?
+        };
+        if scope.workspace_root() != workspace_root {
+            return Err("审核的任务执行目录已变更。".into());
+        }
+        let (workspace, root, conversation) = runtime.remote_location(task)?;
+        let binding = runtime.remote_binding(task)?;
+        let evidence = Self {
+            runtime: runtime.clone(),
+            scope,
+            approval: None,
+            binding,
+            workspace,
+            root,
+            conversation,
+            review: Uuid::new_v4(),
+        };
+        evidence.check()?;
+        Ok(evidence)
+    }
+
     pub(super) fn new(runtime: &Runtime, approval: &Approval) -> Result<Self, String> {
         let task = approval.scope().task_id();
         let (workspace, root, conversation) = runtime.remote_location(task)?;
@@ -50,7 +109,8 @@ impl Evidence {
         };
         Ok(Self {
             runtime: runtime.clone(),
-            approval: approval.clone(),
+            scope: approval.scope().clone(),
+            approval: Some(approval.clone()),
             binding,
             workspace,
             root,
@@ -59,40 +119,66 @@ impl Evidence {
         })
     }
 
-    fn check(&self) -> Result<(), String> {
-        let store = self.runtime.store().map_err(|e| e.message)?;
-        let (scope, _) = process_approval_scope(
-            &store,
-            self.approval.scope().task_id(),
-            self.approval.request(),
-        )?;
-        if &scope != self.approval.scope() {
+    fn check_scope(&self, store: &Store) -> Result<(), String> {
+        let task = self.scope.task_id();
+        let scope = match &self.approval {
+            Some(item) => process_approval_scope(store, task, item.request())?.0,
+            None => review_scope(store, task)?,
+        };
+        if scope != self.scope || store.workspaces.get(&self.workspace) != Some(&self.root) {
             return Err("审核的任务执行目录或环境已变更。".into());
-        }
-        drop(store);
-        if let Some(binding) = &self.binding {
-            if self
-                .runtime
-                .remote_binding(self.approval.scope().task_id())?
-                .as_ref()
-                != Some(binding)
-            {
-                return Err("审核的远程执行位置已变更。".into());
-            }
         }
         Ok(())
     }
 
+    fn check(&self) -> Result<(), String> {
+        let store = self.runtime.store().map_err(|e| e.message)?;
+        self.check_scope(&store)?;
+        drop(store);
+        if (self.approval.is_none() || self.binding.is_some())
+            && self.runtime.remote_binding(self.scope.task_id())? != self.binding
+        {
+            return Err("审核的远程执行位置已变更。".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn local_scope(&self, store: &Store) -> Result<Scope, String> {
+        if self.binding.is_some() {
+            return Err("远程审核不能在本机取证。".into());
+        }
+        self.check_scope(store)?;
+        Ok(Scope {
+            owner: Owner {
+                user: self.scope.principal().username().into(),
+                workspace_id: self.workspace.clone(),
+                workspace: self.root.clone(),
+                conversation: self.conversation.clone(),
+                actor: Some(format!("review-{}", self.review)),
+            },
+            execution_root: self.scope.workspace_root().into(),
+            access: SandboxAccess {
+                write: false,
+                network: Network::Restricted,
+            },
+            mode: ExecutionMode::Sandbox,
+            approval_required: false,
+        })
+    }
+
     async fn command(&self, command: &str) -> Result<Value, String> {
         self.check()?;
-        self.runtime.emit(
-            self.approval.scope().task_id(),
-            "auto_approval_progress",
-            json!({
-                "approval_id":self.approval.approval_id,"conversation_id":self.conversation,
-                "progress":{"stage":"run_command","command":command}
-            }),
-        )?;
+        // Goal and workflow reviewers emit their own progress before dispatch.
+        if let Some(item) = &self.approval {
+            self.runtime.emit(
+                self.scope.task_id(),
+                "auto_approval_progress",
+                json!({
+                    "approval_id":item.approval_id,"conversation_id":self.conversation,
+                    "progress":{"stage":"run_command","command":command}
+                }),
+            )?;
+        }
         let call = json!({"command":command,"timeout":60});
         if let Some(binding) = &self.binding {
             if !binding.process_available {
@@ -115,8 +201,13 @@ impl Evidence {
                 job,
                 finished: false,
             };
+            let owner = self
+                .approval
+                .as_ref()
+                .map(|item| item.approval_id.clone())
+                .unwrap_or_else(|| self.review.to_string());
             let mut reply = self.runtime.send_signed_remote_operation(&self.workspace, &self.root, &self.conversation,
-                binding, &format!("review/{}/{job}", self.approval.approval_id), "remote_process",
+                binding, &format!("review/{owner}/{job}"), "remote_process",
                 &json!({"tool":"run_command","call":call,"job":job,"write":false,"review_id":review}), FileVersion::Missing).await?;
             while reply["pending"] == true {
                 tokio::time::sleep(Duration::from_millis(200)).await;
@@ -152,27 +243,11 @@ impl Evidence {
         }
         let started = {
             let mut store = self.runtime.store().map_err(|e| e.message)?;
-            let scope = self.approval.scope();
-            let owner = Owner {
-                user: scope.principal().username().into(),
-                workspace_id: self.workspace.clone(),
-                workspace: self.root.clone(),
-                conversation: self.conversation.clone(),
-                actor: Some(format!("review-{}", self.review)),
-            };
+            let scope = self.local_scope(&store)?;
             store
                 .process_resources
                 .start_child(
-                    Scope {
-                        owner,
-                        execution_root: scope.workspace_root().into(),
-                        access: SandboxAccess {
-                            write: false,
-                            network: Network::Restricted,
-                        },
-                        mode: ExecutionMode::Sandbox,
-                        approval_required: false,
-                    },
+                    scope,
                     Invocation::parse("run_command", &call).map_err(str::to_owned)?,
                     None,
                     None,
@@ -209,10 +284,16 @@ impl Drop for Evidence {
 impl ReviewEvidence for Evidence {
     fn run<'a>(
         &'a self,
-        _workspace: &'a Path,
+        workspace: &'a Path,
         command: &'a str,
     ) -> Pin<Box<dyn Future<Output = Value> + Send + 'a>> {
         Box::pin(async move {
+            // macOS may spell the same temporary root as /var or /private/var.
+            // Execution always uses the original pinned path, never the supplied alias.
+            let pinned = self.scope.workspace_root();
+            if workspace != pinned && workspace.canonicalize().ok().as_deref() != Some(pinned) {
+                return json!({"success":false,"error":"审核执行目录与任务不一致。"});
+            }
             self.command(command)
                 .await
                 .unwrap_or_else(|error| json!({"success":false,"error":error}))
