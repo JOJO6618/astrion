@@ -1,0 +1,59 @@
+{
+  "calls": [
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 1531,
+      "error": false,
+      "count": 0,
+      "degraded": true,
+      "budget": 1000,
+      "web": 0
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 2750,
+      "error": false,
+      "count": 163,
+      "degraded": false,
+      "budget": 7500,
+      "web": 2
+    },
+    {
+      "op": "click",
+      "mode": "background",
+      "ms": 546,
+      "error": false,
+      "effect": "unverifiable",
+      "code": null,
+      "route": "accessibility",
+      "recommendation": null
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 1578,
+      "error": false,
+      "count": 0,
+      "degraded": true,
+      "budget": 1000,
+      "web": 0
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 2094,
+      "error": false,
+      "count": 666,
+      "degraded": false,
+      "budget": 7500,
+      "web": 2
+    }
+  ],
+  "wts": "locked",
+  "new_window": true,
+  "list_items": 518,
+  "range_font_equal": true,
+  "body_equal": true
+}

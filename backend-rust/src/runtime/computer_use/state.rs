@@ -74,7 +74,9 @@ fn change(meta: &Value, state: bool) -> Option<Value> {
     if meta[BASELINE].as_bool() == Some(state) {
         return None;
     }
-    let content = if state {
+    let content = if state && cfg!(target_os = "windows") {
+        "【电脑操作】本对话已开启 computer_use。核对授权和范围。优先后台，必要时可短暂使用前台键鼠。"
+    } else if state {
         "【电脑操作】本对话已开启 computer_use。使用前请核对应用授权和窗口范围，默认后台操作。"
     } else {
         "【电脑操作】本对话已关闭 computer_use。请停止调用，直到收到开启通知。"

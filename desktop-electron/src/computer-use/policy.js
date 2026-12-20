@@ -74,6 +74,12 @@ export function request(row, nested = false) {
     'permission',
     'approval',
     'element_token',
+    'admin_target',
+    'adminSession',
+    'elevated',
+    'higher_integrity',
+    'astrion_guard',
+    'astrion_exe_cwd',
     'instance',
     'op',
     '__proto__',
@@ -87,7 +93,29 @@ export function request(row, nested = false) {
 export function appKey(app) {
   requireExternal(app);
   if (!app?.bundle || !app.path) fail('untrusted_application');
+  if (app.aumid && /^[\w.-]+![\w.-]+$/.test(app.aumid))
+    return JSON.stringify(['aumid', app.aumid.toLowerCase()]);
+  if (app.argv?.length) return JSON.stringify([app.bundle, app.path, app.fingerprint]);
   return JSON.stringify([app.bundle, app.path]);
+}
+// Existing grants carry no elevated authority. Bind new administrator decisions
+// to the native executable identity in addition to the ordinary application key.
+export function adminIdentity(app) {
+  if (!app.admin_target) return null;
+  try {
+    const stat = fs.statSync(app.path, { bigint: true });
+    if (stat.isFile())
+      return JSON.stringify([
+        app.path,
+        String(stat.dev),
+        String(stat.ino),
+        String(stat.size),
+        String(stat.mtimeNs)
+      ]);
+  } catch {
+    /* Unavailable image cannot be authorized. */
+  }
+  fail('application_changed');
 }
 export class Policy {
   constructor(file, ask) {
@@ -146,7 +174,14 @@ export class Policy {
       animation,
       clickEffect,
       enabled: defaults.at(-1)?.enabled === true,
-      grants: grants.map(({ id, name, bundle, owner }) => ({ id, name, bundle, owner }))
+      grants: grants.map(({ id, name, bundle, owner, kind, displayNumber }) => ({
+        id,
+        name,
+        bundle,
+        owner,
+        ...(kind && { kind }),
+        ...(displayNumber && { displayNumber })
+      }))
     };
   }
   update({ scope, enabled, animation, clickEffect, revoke }) {
@@ -159,26 +194,45 @@ export class Policy {
       this.data.grants = this.data.grants.filter((g) => g.id !== revoke);
     this.save();
   }
+  storeGrant(grant) {
+    const before = this.data.grants;
+    this.data.grants = [...before.filter((g) => g.id !== grant.id), grant];
+    try {
+      this.save();
+    } catch (error) {
+      this.data.grants = before;
+      throw error;
+    }
+  }
   allowed(key, app) {
     const target = appKey(app);
     return this.data.grants.some(
-      (g) => g.target === target && (g.owner === key || g.owner === '*')
+      (g) =>
+        g.kind !== 'desktopAccess' &&
+        g.target === target &&
+        (g.owner === key || g.owner === '*') &&
+        (!app.admin_target || (g.kind === 'adminAccess' && g.image === adminIdentity(app)))
     );
   }
   async permit(key, app, signal) {
     check(signal);
     if (this.allowed(key, app)) return;
-    const answer = await this.ask(app, signal, key);
+    const target = appKey(app);
+    const image = adminIdentity(app);
+    const answer = await this.ask(image ? { ...app, kind: 'adminAccess' } : app, signal, key);
     check(signal);
     if (![1, 2].includes(answer)) fail('application_denied');
-    this.data.grants.push({
-      id: randomUUID(),
-      owner: answer === 2 ? '*' : key,
-      target: appKey(app),
+    if (appKey(app) !== target || adminIdentity(app) !== image) fail('application_changed');
+    const owner = answer === 2 ? '*' : key;
+    const previous = this.data.grants.find((g) => g.owner === owner && g.target === target);
+    this.storeGrant({
+      id: previous?.id ?? randomUUID(),
+      owner,
+      target,
+      ...(image && { kind: 'adminAccess', image }),
       name: app.name,
       bundle: app.bundle
     });
-    this.save();
   }
   checkWindow(key, w, approved = true) {
     requireExternal(w?.app);

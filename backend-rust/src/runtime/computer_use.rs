@@ -8,9 +8,9 @@ use std::{path::PathBuf, time::Duration};
 pub(super) mod state;
 pub(super) const NAME: &str = "computer_use";
 // Tool declaration, initial state and session cleanup must use the same target.
-pub(super) const PLATFORM_SUPPORTED: bool = cfg!(all(
-    target_os = "macos",
-    any(target_arch = "aarch64", target_arch = "x86_64")
+pub(super) const PLATFORM_SUPPORTED: bool = cfg!(any(
+    all(target_os = "macos", any(target_arch = "aarch64", target_arch = "x86_64")),
+    all(target_os = "windows", target_arch = "x86_64")
 ));
 
 const ACTIONS: [&str; 30] = [
@@ -46,19 +46,31 @@ const ACTIONS: [&str; 30] = [
     "perform_action",
 ];
 fn schema() -> Value {
-    json!({"type":"function","function":{
+    let mut spec = json!({"type":"function","function":{
     "name":NAME,"description":"在本机 macOS 应用窗口操作。先 read_skill computer-use 查看参数。list 获取窗口引用，connect 选择，snapshot 获取控件。除非用户明确允许使用前台，或当前操作确实必须在前台完成，否则一律省略 delivery 或用 background。虚拟屏也共享焦点，后台失败先重新观察，不得据此切前台。网页沿用浏览器工具。未经确认不要重复输入。",
     "parameters":{"type":"object","additionalProperties":false,"required":["action","arguments"],"properties":{
         "intent":{"type":"string","description":"简短说明本次操作目的"},
         "action":{"type":"string","enum":ACTIONS},"arguments":{"type":"object","description":"操作参数对象，无参数传空对象。使用窗口、控件或截图引用，不能传 PID、原生窗口号或会话标识。"},
         "delivery":{"type":"string","enum":["background","foreground"],"description":"省略或填 background。仅用户明确允许前台或本次操作必须用前台时才可填 foreground。run_steps 和 run_script 整批沿用此值，必须前台的步骤单独调用，后续恢复后台。"}
-    }}}})
+    }}}});
+    if cfg!(target_os = "windows") {
+        let function = &mut spec["function"];
+        function["description"] = json!("在本机 Windows 应用窗口操作。先 read_skill computer-use。list 获取窗口引用，connect 选择，snapshot 获取控件。优先用控件，操作后回读。只悬停、不点击用 move_pointer，hover_ms 为到达后停留时间。桌面观察用 list_displays 后 take_screenshot 传 display_ref。桌面键鼠传 display_ref、最新 capture_ref 和目标 window_ref。应用搜索加 include_installed，用 launch_ref 启动。网页操作沿用浏览器工具。");
+        let props = &mut function["parameters"]["properties"];
+        props["delivery"]["description"] = json!("通常省略。优先后台，明确未派发且驱动建议前台时可对该步短暂使用键鼠。用户明确要求仅后台时填 background。显式 foreground 只用于确实需要前台的操作。结果未确认时先回读，勿重复执行。");
+        props["action"]["enum"] = json!(ACTIONS.iter().filter(|a| supports_action(a)).collect::<Vec<_>>());
+    }
+    spec
+}
+fn supports_action(action: &str) -> bool {
+    ACTIONS.contains(&action) && !(cfg!(target_os = "windows") && matches!(action,
+        "virtual_display" | "run_script" | "select_text"))
 }
 fn valid(v: &Value) -> bool {
     v.as_object().is_some_and(|o| {
         o.keys()
             .all(|k| matches!(k.as_str(), "action" | "arguments" | "delivery" | "intent"))
-    }) && v["action"].as_str().is_some_and(|a| ACTIONS.contains(&a))
+    }) && v["action"].as_str().is_some_and(supports_action)
         && v["arguments"].is_object()
         && v.get("delivery")
             .is_none_or(|d| d == "background" || d == "foreground")

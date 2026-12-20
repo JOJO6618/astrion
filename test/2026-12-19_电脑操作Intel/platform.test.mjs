@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
+import { register } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -17,7 +17,8 @@ const platforms = [
   ['darwin', 'arm64', true],
   ['darwin', 'x64', true],
   ['darwin', 'ia32', false],
-  ['win32', 'x64', false],
+  ['win32', 'x64', true],
+  ['win32', 'arm64', false],
   ['linux', 'x64', false]
 ];
 
@@ -74,16 +75,16 @@ test('Intel registers the actual management handler and retains trust and driver
   const shell = `data:text/javascript,${encodeURIComponent(`
     export const app = { isPackaged: true, getPath: () => process.resourcesPath, once() {} };
     export const ipcMain = { handle(name, callback) { this[name] = callback; } };
-    export const shell = {}, BrowserWindow = {}, nativeImage = {}, screen = {};
+    export const globalShortcut = {}, shell = {}, BrowserWindow = {}, nativeImage = {}, screen = {};
   `)}`;
-  const hooks = registerHooks({
-    resolve(name, context, next) {
+  // The test runner isolates this file in its own process. Node 22.14 supports async loaders.
+  register(`data:text/javascript,${encodeURIComponent(`
+    export async function resolve(name, context, next) {
       if (name === 'electron' && context.parentURL?.includes('/src/computer-use/'))
-        return { shortCircuit: true, url: shell };
+        return { shortCircuit: true, url: ${JSON.stringify(shell)} };
       return next(name, context);
     }
-  });
-  t.after(() => hooks.deregister());
+  `)}`);
   const { ipcMain } = await import(shell);
   const { registerComputer, handleComputer } =
     await import('../../desktop-electron/src/computer-use/index.js');

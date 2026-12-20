@@ -79,19 +79,70 @@ function sourceRoot() {
     );
     if (git('-C', 'upstream', 'rev-parse', 'HEAD').trim() !== revision)
       throw Error('Unexpected Cua revision');
-    git(
-      '-C',
-      'upstream',
-      'archive',
-      '--format=tar',
-      '--output=../inputs.tar',
-      revision,
-      '--',
-      ...inputs
-    );
-    const extracted = path.join(tmp, 'inputs');
-    fs.mkdirSync(extracted);
-    execFileSync('tar', ['-xf', '../inputs.tar'], { cwd: extracted });
+    let extracted;
+    if (process.platform === 'win32') {
+      // git archive may fetch the entire partial clone on Windows. Materialize
+      // only the verified build inputs, preserving the original LF bytes.
+      const source = path.join(tmp, 'upstream');
+      const options = { cwd: source, encoding: 'utf8', windowsHide: true };
+      const rows = execFileSync('git', ['ls-tree', '-r', revision, '--', ...inputs], options);
+      const ids = [
+        ...new Set(
+          rows
+            .trim()
+            .split('\n')
+            .map((row) => row.split(/\s+/)[2])
+        )
+      ];
+      if (!ids.length || ids.some((id) => !/^[a-f0-9]{40}$/.test(id)))
+        throw Error('Invalid Cua tree');
+      for (let i = 0; i < ids.length; i += 120) {
+        execFileSync(
+          'git',
+          [
+            'fetch',
+            '--refetch',
+            '--no-filter',
+            '--no-tags',
+            '--no-write-fetch-head',
+            '--recurse-submodules=no',
+            '--stdin',
+            'origin'
+          ],
+          { ...options, input: ids.slice(i, i + 120).join('\n') + '\n' }
+        );
+      }
+      git(
+        '-C',
+        'upstream',
+        '-c',
+        'core.autocrlf=false',
+        '-c',
+        'core.longpaths=true',
+        'restore',
+        '--source=HEAD',
+        '--worktree',
+        '--',
+        ...inputs
+      );
+      extracted = path.join(tmp, 'inputs');
+      fs.mkdirSync(extracted);
+      if (copyInputs(source, extracted) !== upstream) throw Error('Unexpected Cua source');
+    } else {
+      git(
+        '-C',
+        'upstream',
+        'archive',
+        '--format=tar',
+        '--output=../inputs.tar',
+        revision,
+        '--',
+        ...inputs
+      );
+      extracted = path.join(tmp, 'inputs');
+      fs.mkdirSync(extracted);
+      execFileSync('tar', ['-xf', '../inputs.tar'], { cwd: extracted });
+    }
     if (copyInputs(extracted) !== upstream) throw Error('Unexpected Cua source');
     fs.renameSync(extracted, target);
     return target;
@@ -100,7 +151,7 @@ function sourceRoot() {
   }
 }
 
-export function prepareCuaSource(root = sourceRoot()) {
+export function prepareCuaSource(root = sourceRoot(), windows = false) {
   fs.mkdirSync(cache, { recursive: true });
   const tmp = fs.mkdtempSync(path.join(cache, 'cua-prepare-'));
   try {
@@ -111,12 +162,21 @@ export function prepareCuaSource(root = sourceRoot()) {
       [
         'apply',
         '--whitespace=error',
-        `--directory=${path.relative(repo, crates)}`,
-        path.join(changes, 'driver.patch')
+        `--directory=${path.relative(repo, crates).split(path.sep).join('/')}`,
+        '-'
       ],
-      { cwd: repo, stdio: 'inherit' }
+      {
+        cwd: repo,
+        stdio: ['pipe', 'inherit', 'inherit'],
+        input: fs
+          .readFileSync(path.join(changes, windows ? 'windows.patch' : 'driver.patch'), 'utf8')
+          .replaceAll('\r\n', '\n')
+      }
     );
-    for (const [src, dest] of Object.entries(modules)) {
+    for (const [src, dest] of Object.entries(windows ? {
+      'windows_guard.rs': 'platform-windows/src/windows_guard.rs',
+      'windows_hover.rs': 'platform-windows/src/windows_hover.rs'
+    } : modules)) {
       fs.mkdirSync(path.dirname(path.join(crates, dest)), { recursive: true });
       fs.copyFileSync(path.join(changes, src), path.join(crates, dest), fs.constants.COPYFILE_EXCL);
     }

@@ -13,6 +13,10 @@ import { input } from '../../desktop-electron/src/computer-use/input.js';
 // Hold the final reply at the native pipe. Exercise the real desktop request,
 // permission guard, message parser and preview subscriber together.
 function pipe(t, { support = 1, hidden = false } = {}) {
+  // These pipe messages model the macOS press-notification extension only.
+  const original = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { value: 'darwin' });
+  t.after(() => Object.defineProperty(process, 'platform', original));
   const child = Object.assign(new EventEmitter(), {
     stdin: new PassThrough(),
     stdout: new PassThrough(),

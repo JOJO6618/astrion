@@ -72,7 +72,7 @@ usePersonalizationContext(activeSection);
 // ── 导航 ──
 const isAdmin = computed(() => settingsStore.isAdmin);
 const quickChatSupported = isDesktopShell() && Boolean(window.astrionQuickSettings);
-const computerSupported = isMacDesktopShell() && Boolean(window.astrionComputer);
+const computerSupported = isDesktopShell() && Boolean(window.astrionComputer);
 const canShowSection = (section: SettingsSection) =>
   (section !== 'computer' || computerSupported) &&
   (section !== 'voice' || (isMacDesktopShell() && Boolean(window.astrionSpeech))) &&

@@ -104,7 +104,7 @@
           </div>
           <template v-if="computer.showPanel && !computer.showDockCard">
             <DisplayCreator
-              v-if="computer.info.enabled"
+              v-if="computer.info.enabled && isMacDesktopShell()"
               :key="computer.epoch"
               v-slot="{ choosing, toggle }"
             >
@@ -378,6 +378,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { useComputerStore } from '@/stores/computerUse';
+import { isMacDesktopShell } from '@/utils/desktopPlatform';
 import DisplayCreator from '@/components/computer-use/DisplayCreator.vue';
 import ComputerStatusError from '@/components/computer-use/ComputerStatusError.vue';
 import WindowActions from '@/components/computer-use/WindowActions.vue';

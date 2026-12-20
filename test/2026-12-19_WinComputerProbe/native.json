@@ -1,0 +1,205 @@
+{
+  "os": "Windows-11-10.0.26300-SP0",
+  "helper": "desktop-electron/.cache/astrion-windows-helper.exe",
+  "dpi": 96,
+  "screens": 1,
+  "remote_session": false,
+  "same_title": true,
+  "window_rect": [
+    90,
+    80,
+    606,
+    439
+  ],
+  "dwm_bounds": [
+    97,
+    80,
+    599,
+    432
+  ],
+  "button_rect": [
+    118,
+    175,
+    246,
+    215
+  ],
+  "uia": [
+    "nodes=10 edit=2 password=1 button=1 foreground=False",
+    "valuePattern=True readback=True",
+    "invoke=True center=182,195",
+    "foregroundAfter=False"
+  ],
+  "uia_independent": {
+    "count": 1,
+    "text": true,
+    "behind": false
+  },
+  "covered": {
+    "ms": 505.9,
+    "size": [
+      502,
+      352
+    ],
+    "rgb": [
+      17,
+      119,
+      187
+    ]
+  },
+  "overlay_before": {
+    "ms": 534.6,
+    "size": [
+      10,
+      10
+    ],
+    "rgb": [
+      221,
+      51,
+      68
+    ]
+  },
+  "affinity_ok": "True",
+  "overlay_after": {
+    "ms": 485.1,
+    "size": [
+      10,
+      10
+    ],
+    "rgb": [
+      17,
+      119,
+      187
+    ]
+  },
+  "excluded_window": {
+    "ms": 5502.9,
+    "error": "[astrion-native] WGC: \u7531\u4e8e\u8d85\u65f6\u65f6\u95f4\u5df2\u8fc7\uff0c\u8be5\u64cd\u4f5c\u8fd4\u56de\u3002 (0x800705B4)"
+  },
+  "samples": [
+    {
+      "ms": 467.9,
+      "size": [
+        502,
+        352
+      ],
+      "rgb": [
+        17,
+        119,
+        187
+      ]
+    },
+    {
+      "ms": 445.9,
+      "size": [
+        502,
+        352
+      ],
+      "rgb": [
+        17,
+        119,
+        187
+      ]
+    },
+    {
+      "ms": 461.6,
+      "size": [
+        502,
+        352
+      ],
+      "rgb": [
+        17,
+        119,
+        187
+      ]
+    },
+    {
+      "ms": 432.3,
+      "size": [
+        502,
+        352
+      ],
+      "rgb": [
+        17,
+        119,
+        187
+      ]
+    },
+    {
+      "ms": 458.1,
+      "size": [
+        502,
+        352
+      ],
+      "rgb": [
+        17,
+        119,
+        187
+      ]
+    },
+    {
+      "ms": 520.8,
+      "size": [
+        502,
+        352
+      ],
+      "rgb": [
+        17,
+        119,
+        187
+      ]
+    }
+  ],
+  "median_ms": 459.85,
+  "ctrl_a_selected": 0,
+  "unicode_exact": false,
+  "input_error": "cancelled: cursor changed",
+  "moved_bounds": [
+    169,
+    137,
+    739,
+    539
+  ],
+  "resized": {
+    "ms": 527.9,
+    "size": [
+      570,
+      402
+    ],
+    "rgb": [
+      17,
+      119,
+      187
+    ]
+  },
+  "iconic": true,
+  "min_uia": [
+    "nodes=10 edit=2 password=1 button=1 foreground=False",
+    "valuePattern=True readback=True",
+    "invoke=True center=-31916,-31916",
+    "foregroundAfter=False"
+  ],
+  "min_capture": {
+    "ms": 5425.2,
+    "error": "[astrion-native] WGC: \u7531\u4e8e\u8d85\u65f6\u65f6\u95f4\u5df2\u8fc7\uff0c\u8be5\u64cd\u4f5c\u8fd4\u56de\u3002 (0x800705B4)"
+  },
+  "restored": {
+    "ms": 460.0,
+    "size": [
+      570,
+      402
+    ],
+    "rgb": [
+      17,
+      119,
+      187
+    ]
+  },
+  "stale": {
+    "ms": 31.0,
+    "error": "[astrion-native] Selected window is no longer available"
+  },
+  "pid_mismatch": {
+    "ms": 34.0,
+    "error": "[astrion-native] Selected window is no longer available"
+  }
+}

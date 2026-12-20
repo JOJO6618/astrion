@@ -6,6 +6,7 @@ import UiSelect from '@/components/ui/UiSelect.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
 import { isViewVisible, onViewVisibilityChange } from '@/app/methods/ui/viewVisibility';
 import { computerRequest } from '@/stores/computerUse';
+import { isWindowsDesktopShell } from '@/utils/desktopPlatform';
 import { createSaveQueue } from '@/utils/saveQueue';
 import { t } from '@/locales';
 import '@/components/computer-use/computer.scss';
@@ -16,9 +17,17 @@ interface Config {
   clickEffect: 'rays' | 'ring';
   scope: 'full' | 'limited';
   detached: { id: string; name: string; count: number }[];
-  grants: { id: string; name: string; bundle: string; owner: string }[];
+  grants: {
+    id: string;
+    name: string;
+    bundle: string;
+    owner: string;
+    kind?: 'adminAccess' | 'desktopAccess';
+    displayNumber?: number;
+  }[];
 }
 const props = defineProps<{ active: boolean }>();
+const windows = isWindowsDesktopShell();
 const permissions = [
   { field: 'accessibility', kind: 'ax', title: 'computer.ax' },
   { field: 'screen_recording', kind: 'screen', title: 'computer.screen' }
@@ -108,6 +117,7 @@ function permissionLabel(field: Permission['field']) {
   );
 }
 async function checkPermissions() {
+  if (windows) return;
   if (!props.active || !isViewVisible() || document.hidden || disposed) return;
   const current = ++checkRevision;
   checking.value = true;
@@ -200,7 +210,9 @@ onBeforeUnmount(() => {
       <div class="stg-toggle-row">
         <span class="stg-row-copy">
           <span class="stg-row-title">{{ $t('computer.defaultOn') }}</span>
-          <span class="stg-row-desc">{{ $t('computer.defaultDesc') }}</span>
+          <span class="stg-row-desc">{{
+            $t(windows ? 'computer.windowsDesc' : 'computer.defaultDesc')
+          }}</span>
         </span>
         <UiSwitch
           v-if="config"
@@ -231,14 +243,18 @@ onBeforeUnmount(() => {
       </div>
       <div class="stg-toggle-row">
         <span class="stg-row-copy">
-          <span class="stg-row-title">{{ $t('computer.animation') }}</span>
-          <span class="stg-row-desc">{{ $t('computer.animationDesc') }}</span>
+          <span class="stg-row-title">{{
+            $t(windows ? 'computer.pointerAnimation' : 'computer.animation')
+          }}</span>
+          <span class="stg-row-desc">{{
+            $t(windows ? 'computer.pointerAnimationDesc' : 'computer.animationDesc')
+          }}</span>
         </span>
         <UiSwitch
           v-if="config"
           :checked="config.animation"
           :disabled="saving"
-          :label="$t('computer.animation')"
+          :label="$t(windows ? 'computer.pointerAnimation' : 'computer.animation')"
           @toggle="configure({ animation: !config.animation })"
         />
       </div>
@@ -258,7 +274,7 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
-    <div class="stg-section-divider">
+    <div v-if="!windows" class="stg-section-divider">
       <span class="stg-section-divider__label cu-feedback-title">
         <span>{{ $t('computer.permission') }}</span>
         <UiErrorIndicator
@@ -269,7 +285,7 @@ onBeforeUnmount(() => {
         />
       </span>
     </div>
-    <div class="stg-card">
+    <div v-if="!windows" class="stg-card">
       <div
         v-for="item in permissions"
         :key="item.field"
@@ -293,7 +309,9 @@ onBeforeUnmount(() => {
     </div>
     <UiNotice :message="operationError" />
     <div class="stg-section-divider">
-      <span class="stg-section-divider__label">{{ $t('computer.grants') }}</span>
+      <span class="stg-section-divider__label">{{
+        $t(windows ? 'computer.accessGrants' : 'computer.grants')
+      }}</span>
     </div>
     <div class="stg-card">
       <div v-if="!config?.grants.length" class="stg-toggle-row">
@@ -304,11 +322,18 @@ onBeforeUnmount(() => {
       <div v-for="g in config?.grants" :key="g.id" class="stg-action-row">
         <span class="stg-row-copy cu-grant">
           <span class="cu-summary-line">
-            <span class="stg-row-title" dir="auto">{{ g.name }}</span>
+            <span class="stg-row-title" dir="auto">{{
+              g.kind === 'desktopAccess'
+                ? $t('computer.displayName', { number: g.displayNumber })
+                : g.name
+            }}</span>
             <span class="stg-row-desc">{{
               $t(g.owner === '*' ? 'computer.always' : 'computer.session')
             }}</span>
           </span>
+          <span v-if="g.kind" class="stg-row-desc">{{
+            $t(g.kind === 'adminAccess' ? 'computer.adminLevel' : 'computer.desktopLevel')
+          }}</span>
           <span class="stg-row-desc" dir="auto">{{ g.bundle }}</span>
           <span v-if="g.owner !== '*'" class="stg-row-desc" dir="auto">{{
             grantSource(g.owner)

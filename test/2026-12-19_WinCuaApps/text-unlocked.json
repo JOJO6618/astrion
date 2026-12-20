@@ -1,0 +1,54 @@
+{
+  "wts": "unlocked",
+  "calls": [
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 110,
+      "error": false,
+      "count": 6,
+      "degraded": false,
+      "budget": 1000,
+      "web": 0
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 47,
+      "error": false,
+      "count": 9,
+      "degraded": false,
+      "budget": 2500,
+      "web": 3
+    },
+    {
+      "op": "type_text",
+      "mode": "background",
+      "ms": 16,
+      "error": true,
+      "effect": "refused",
+      "code": "background_unavailable",
+      "route": null,
+      "recommendation": "foreground"
+    },
+    {
+      "op": "type_text",
+      "mode": "foreground",
+      "wts": "unlocked",
+      "ms": 109,
+      "error": false,
+      "effect": "unverifiable",
+      "code": null,
+      "route": "global_input",
+      "recommendation": null
+    }
+  ],
+  "reply": {
+    "done": true,
+    "error": false,
+    "delivery": "foreground",
+    "reason": "background_unavailable"
+  },
+  "exact": false,
+  "same_foreground_after_exit": true
+}

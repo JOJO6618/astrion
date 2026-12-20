@@ -19,7 +19,7 @@ fn computer_use_target_matches_supported_desktop_cpus() {
     let target = (std::env::consts::OS, std::env::consts::ARCH);
     assert_eq!(
         PLATFORM_SUPPORTED,
-        matches!(target, ("macos", "aarch64" | "x86_64"))
+        matches!(target, ("macos", "aarch64" | "x86_64") | ("windows", "x86_64"))
     );
 }
 

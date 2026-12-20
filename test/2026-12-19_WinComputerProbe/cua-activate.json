@@ -1,0 +1,140 @@
+[
+  {
+    "calls": [
+      {
+        "op": "get_window_state",
+        "ms": 106,
+        "error": false,
+        "elements": 6,
+        "buttons": 0,
+        "edits": 0,
+        "protected": 0,
+        "complete": true,
+        "format": "PNG",
+        "size": [
+          524,
+          351
+        ]
+      },
+      {
+        "op": "get_window_state",
+        "ms": 42,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "bring_to_front",
+        "ms": 83,
+        "error": true,
+        "reason": "bring_to_front: exact target hwnd 0xe0b4c was raised in z-order, but Windows kept foreground on hwnd 0x1a0b3a; foreground activation failed.\nNext: The wind"
+      },
+      {
+        "op": "get_window_state",
+        "ms": 40,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      }
+    ],
+    "skipped": "not foreground"
+  },
+  {
+    "calls": [
+      {
+        "op": "get_window_state",
+        "ms": 103,
+        "error": false,
+        "elements": 6,
+        "buttons": 0,
+        "edits": 0,
+        "protected": 0,
+        "complete": true,
+        "format": "PNG",
+        "size": [
+          524,
+          351
+        ]
+      },
+      {
+        "op": "get_window_state",
+        "ms": 40,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "bring_to_front",
+        "ms": 84,
+        "error": true,
+        "reason": "bring_to_front: exact target hwnd 0x2e0b3c was raised in z-order, but Windows kept foreground on hwnd 0x1a0b3a; foreground activation failed.\nNext: The win"
+      },
+      {
+        "op": "get_window_state",
+        "ms": 48,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      }
+    ],
+    "skipped": "not foreground"
+  },
+  {
+    "calls": [
+      {
+        "op": "get_window_state",
+        "ms": 131,
+        "error": false,
+        "elements": 6,
+        "buttons": 0,
+        "edits": 0,
+        "protected": 0,
+        "complete": true,
+        "format": "PNG",
+        "size": [
+          524,
+          351
+        ]
+      },
+      {
+        "op": "get_window_state",
+        "ms": 41,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "bring_to_front",
+        "ms": 83,
+        "error": true,
+        "reason": "bring_to_front: exact target hwnd 0x220b28 was raised in z-order, but Windows kept foreground on hwnd 0x1a0b3a; foreground activation failed.\nNext: The win"
+      },
+      {
+        "op": "get_window_state",
+        "ms": 52,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      }
+    ],
+    "skipped": "not foreground"
+  }
+]

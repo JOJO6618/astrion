@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, existsSync, copyFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, existsSync, copyFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSpeech } from './build_speech.mjs';
@@ -30,7 +31,15 @@ if (process.platform === 'darwin') {
   const installedCargo = path.join(process.env.USERPROFILE || '', '.cargo/bin/cargo.exe');
   const cargo = existsSync(installedCargo) ? installedCargo : 'cargo';
   const target = path.join(desktop, '.cache/windows-native-target');
-  execFileSync(cargo, ['build', '--locked', '--release', '--manifest-path', path.join(desktop, 'native/windows-helper/Cargo.toml'), '--target-dir', target], { stdio: 'inherit', windowsHide: true });
+  const { buildWindowsDriver } = await import('./build_computer_windows.mjs');
+  buildWindowsDriver();
+  const digest = (file) => createHash('sha256').update(readFileSync(path.join(desktop, '.cache/computer-use', file))).digest('hex');
+  const env = {
+    ...process.env,
+    ASTRION_ADMIN_DRIVER_SHA256: digest('cua-driver.exe'),
+    ASTRION_ADMIN_UIA_SHA256: digest('cua-driver-uia.exe')
+  };
+  execFileSync(cargo, ['build', '--locked', '--release', '--manifest-path', path.join(desktop, 'native/windows-helper/Cargo.toml'), '--target-dir', target], { env, stdio: 'inherit', windowsHide: true });
   copyFileSync(path.join(target, 'release/astrion-windows-helper.exe'), path.join(desktop, '.cache/astrion-windows-helper.exe'));
 } else {
   throw new Error(`Desktop native build is unsupported on ${process.platform}; Windows artifacts must be built on Windows.`);

@@ -1,7 +1,17 @@
+import { hoverDelay } from './windows-hover.js';
+import { rememberLaunch, pendingLaunchResult } from './windows-launch.js';
+import { desktopInput, snapshotDesktop } from './windows-desktop.js';
+import {
+  resolveWindows,
+  matchesWindows,
+  verifyEntry,
+  verifyPackage,
+  presenceTarget
+} from './windows-apps.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
-import { check, fail } from './platform.js';
+import { check, fail, requireInputIntegrity } from './platform.js';
 import { isHostProcess, requireExternal } from './self-protection.js';
 import { identity, reads, request, layout } from './policy.js';
 import { Windows, nativeTarget, screenRow } from './windows.js';
@@ -72,10 +82,12 @@ export class Controller extends Windows {
       signal,
       root: info.root,
       delivery: info.request.delivery ?? 'background',
+      explicitDelivery: info.request.delivery !== undefined,
       readonly: info.readonly !== false,
       verify: (w) => {
         check(signal);
         if (!this.policy.state(s.key).enabled) fail('computer_disabled');
+        if (this.desktopHeld) fail('user_in_control');
         if (c.readonly) fail('readonly_denied');
         if (w) this.policy.checkWindow(s.key, w);
       },
@@ -83,11 +95,33 @@ export class Controller extends Windows {
         c.verify(w);
         c.sent = true;
       },
-      authorize: async (w) => {
+      authorize: async (w, input = true) => {
         c.verify();
         this.policy.checkWindow(s.key, w, false);
         await this.policy.permit(s.key, w.app, signal);
         c.verify(w);
+        if (input && this.platform.windows && w.app.admin_target) {
+          const latest = await this.inventory(s, signal);
+          const live = this.window(s, latest, w.ref);
+          if (
+            !latest.ready ||
+            !live.app.admin_target ||
+            live.key !== w.key ||
+            live.version !== w.version
+          )
+            fail('window_changed');
+          c.verify(live);
+          const started = await this.platform.ensureAdmin(signal);
+          c.verify(live);
+          if (started) {
+            // Never forward a UIA token or screenshot ID across drivers or UAC.
+            this.invalidate();
+            for (const session of this.sessions.values()) session.desktopFrame = null;
+            fail('admin_ready_reobserve', '已取得管理员权限。请重新观察目标后再操作。', {
+              reobserve_required: true
+            });
+          }
+        }
       }
     };
     return c;
@@ -97,6 +131,7 @@ export class Controller extends Windows {
     if (this.cancelled.delete(info.id) || this.calls.has(info.id)) fail('cancelled');
     if (!this.policy.state(key).enabled) fail('computer_disabled');
     const row = request(info.request);
+    if (this.platform.windows && row.action === 'run_script') fail('unsupported_action');
     const abort = new AbortController();
     abort.key = key;
     this.calls.set(info.id, abort);
@@ -141,6 +176,7 @@ export class Controller extends Windows {
       completed.push({
         action: row.action,
         dispatch: result.dispatch,
+        delivery: result.delivery,
         condition: result.condition
       });
       if (row.action === 'wait_for' && result.condition !== 'satisfied') fail('condition_not_met');
@@ -193,8 +229,32 @@ export class Controller extends Windows {
     check(signal);
     c.sent = false;
     if (!this.policy.state(s.key).enabled) fail('computer_disabled');
+    if (
+      this.platform.windows &&
+      (['run_script', 'virtual_display', 'select_text'].includes(action) ||
+        (action === 'control_window' && ['fullscreen', 'exit_fullscreen'].includes(a.operation)))
+    )
+      fail('unsupported_action');
+    if (this.platform.windows && action === 'move_pointer') hoverDelay(a);
     const read = reads.has(action);
     if (!read) c.verify();
+    if (
+      this.platform.windows &&
+      a.display_ref &&
+      ![
+        'snapshot',
+        'take_screenshot',
+        'click',
+        'move_pointer',
+        'scroll',
+        'drag',
+        'type',
+        'press_key',
+        'control_window',
+        'set_window_frame'
+      ].includes(action)
+    )
+      fail('invalid_desktop_action');
     const out = await this.dispatch(c, action, a);
     if (out.png && s.capture && !a.display_ref) {
       const { png, ...mapping } = s.capture;
@@ -227,6 +287,11 @@ export class Controller extends Windows {
   }
   connect(s, w) {
     requireExternal(w.app);
+    if (s.previewDesktop) {
+      if (this.desktopHeld === s.key) fail('user_in_control');
+      // Switch the preview, retaining this conversation's display and input grants.
+      s.previewDesktop = s.desktopFrame = s.capture = null;
+    }
     if (s.current !== w.ref) {
       s.elements.clear();
       s.tree = null;
@@ -238,41 +303,115 @@ export class Controller extends Windows {
   }
   async launch(c, a) {
     const { s, signal } = c;
-    if (typeof a.bundle_id !== 'string' || !a.bundle_id) fail('bundle_id_required');
-    const resolved = await this.platform.native('resolve', { bundle: a.bundle_id }, signal);
+    if (
+      !(this.platform.windows && typeof a.launch_ref === 'string' && a.launch_ref) &&
+      (typeof a.bundle_id !== 'string' || !a.bundle_id)
+    )
+      fail('bundle_id_required');
+    const windows = this.platform.windows;
+    const resolved = windows
+      ? await resolveWindows(this, c, a.bundle_id, a.launch_ref)
+      : await this.platform.native('resolve', { bundle: a.bundle_id }, signal);
+    const matchesApp = (app) =>
+      windows ? matchesWindows(app, resolved) : app.bundle === resolved.bundle;
     requireExternal(resolved);
     const files = (a.files ?? []).map((file) => localFile(c.root, file));
     const checkRunning = async () => {
       const inv = await this.inventory(s, signal);
-      for (const app of inv.apps.filter((app) => app.bundle === resolved.bundle))
-        this.checkApp(c, inv, app, false);
+      for (const app of inv.apps.filter(matchesApp)) this.checkApp(c, inv, app, false);
       return inv;
     };
-    await checkRunning();
+    const initial = await checkRunning();
+    if (windows && initial.ready === false) fail('desktop_unavailable');
+    if (windows && resolved.argv?.length && files.length) fail('unsupported_launch_files');
     await this.policy.permit(s.key, resolved, signal);
+    if (windows && resolved.aumid) await verifyPackage(resolved, signal);
     const before = await checkRunning();
-    const args = {
-      bundle_id: resolved.bundle,
-      creates_new_application_instance: a.new_instance !== false
-    };
-    if (files.length) args.urls = files;
+    if (windows && resolved.aumid && files.length) fail('unsupported_launch_files');
+    let started;
+    const args = windows
+      ? resolved.aumid
+        ? { aumid: resolved.aumid }
+        : { path: resolved.path }
+      : {
+          bundle_id: resolved.bundle,
+          creates_new_application_instance: a.new_instance !== false
+        };
+    if (windows && resolved.cwd) args.astrion_exe_cwd = true;
+    if (windows && resolved.argv?.length) args.additional_arguments = resolved.argv;
+    if (files.length) args[windows ? 'additional_arguments' : 'urls'] = files;
     const { data } = await this.platform.cua(s.key, 'launch_app', args, signal, () => {
+      if (windows) {
+        verifyEntry(resolved);
+        if (before.ready === false) fail('desktop_unavailable');
+        s.pendingLaunch = null;
+        started = Date.now();
+      }
       if (!this.policy.allowed(s.key, resolved)) fail('application_not_authorized');
       c.guard();
     });
-    for (let i = 0; i < 16; i++) {
-      await delay(180);
-      const inv = await this.inventory(s, signal);
-      const app = inv.apps.find(
-        (t) => t.pid === data.pid && t.bundle === resolved.bundle && t.path === resolved.path
-      );
+    if (windows) rememberLaunch(s, resolved, data, before, started);
+    let observed;
+    const attempts = windows ? 40 : 16;
+    // A brief secure desktop pauses verification, never replays launch_app.
+    const waitUntil = Date.now() + 15000;
+    for (let i = 0; i < attempts; ) {
+      await delay(180, undefined, { signal });
+      const inv = await this.inventory(s, signal).catch((error) => {
+        if (
+          windows &&
+          ['screens_unavailable', 'inventory_failed'].includes(error.code) &&
+          Date.now() < waitUntil
+        )
+          return { ready: false };
+        throw error;
+      });
+      check(signal);
+      if (windows && inv.ready === false) {
+        if (Date.now() >= waitUntil)
+          return { verified: false, reason: 'waiting_for_user_desktop', reobserve_required: true };
+        continue;
+      }
+      i++;
+      const matching = inv.apps.filter(matchesApp);
+      if (
+        windows &&
+        (!matching.some((app) => app.pid === data.pid) ||
+          !inv.windows.some((w) => matching.includes(w.app) && w.onScreen && !w.minimized))
+      ) {
+        const handoff = await pendingLaunchResult(this, s, inv, signal);
+        if (handoff) return handoff;
+      }
+      let app = matching.find((t) => t.pid === data.pid && (windows || t.path === resolved.path));
+      if (windows && !app && matching.length === 1) {
+        const candidate = matching[0];
+        if (
+          candidate.started_ms >= started ||
+          inv.windows.some(
+            (w) =>
+              w.app === candidate &&
+              w.foreground &&
+              !before.windows.some((b) => b.key === w.key && b.foreground)
+          )
+        )
+          app = candidate;
+      }
       if (!app) continue;
       requireExternal(app);
-      const created = app.known && !before.apps.some((t) => t.instance === app.instance);
+      if (windows) {
+        observed = app.ref;
+        if (inv.windows.some((w) => w.app === app && this.policy.data.held[w.key]))
+          fail('user_in_control');
+        if (!inv.windows.some((w) => w.app === app && w.onScreen && !w.minimized)) continue;
+      }
+      const created =
+        app.known &&
+        (!windows || (app.pid === data.pid && app.started_ms >= started)) &&
+        !before.apps.some((t) => t.instance === app.instance);
       const ax = await this.platform
         .native('window_ids', { pid: app.pid, instance: app.instance }, signal)
         .catch(() => null);
-      if (!ax?.windows.length && i < 15) continue;
+      if (!ax?.windows.length && i < attempts) continue;
       const targets = inv.windows.filter((w) => {
         if (w.app !== app) return false;
         const native = ax?.windows.find((v) => v.id === w.id);
@@ -283,7 +422,12 @@ export class Controller extends Windows {
         }
         return true;
       });
-      if (!targets.length && i < 15) continue;
+      if (!targets.length && i < attempts) continue;
+      if (
+        windows &&
+        !targets.some((w) => w.onScreen && !w.minimized && ax?.windows.some((v) => v.id === w.id))
+      )
+        continue;
       if (created) {
         this.instances.set(app.instance, s.key);
         // A restored document set has ambiguous ownership. Never claim it wholesale.
@@ -306,12 +450,25 @@ export class Controller extends Windows {
           this.connect(s, w);
         }
       }
+      if (windows) s.pendingLaunch = null;
       return {
         verified: true,
         app_ref: app.ref,
         created,
         windows: targets.map((w) => this.row(s, w))
       };
+    }
+    if (windows) {
+      const evidence = await this.platform
+        .native(
+          'presence',
+          { targets: [presenceTarget(resolved)], parent: data.pid, since: started },
+          signal
+        )
+        .catch(() => null);
+      check(signal);
+      if (observed || evidence?.running?.[0])
+        return { verified: false, reason: 'instance_without_confirmed_window', app_ref: observed };
     }
     return { verified: false, reason: 'relist_application' };
   }
@@ -328,9 +485,38 @@ export class Controller extends Windows {
       return clipboard(this, c, a, action === 'clipboard_write');
     if (action === 'launch_app') return this.launch(c, a);
     const inv = await this.inventory(s, signal);
-    if (action === 'list') return this.list(s, inv, a, signal);
+    if (this.platform.windows && inv.ready === false && !reads.has(action) && !a.display_ref)
+      fail('desktop_unavailable');
+    if (action === 'list') {
+      const result = await this.list(s, inv, a, signal);
+      if (this.platform.windows && s.pendingLaunch) {
+        const pending = await pendingLaunchResult(this, s, inv, signal);
+        if (pending) result.pending_launch = pending;
+      }
+      return result;
+    }
     if (action === 'list_displays')
       return { displays: inv.screens.map((d) => screenRow(d, s.key)) };
+    if (
+      this.platform.windows &&
+      a.display_ref &&
+      [
+        'snapshot',
+        'take_screenshot',
+        'move_pointer',
+        'click',
+        'scroll',
+        'drag',
+        'type',
+        'press_key'
+      ].includes(action)
+    ) {
+      if (action === 'snapshot' || action === 'take_screenshot')
+        return snapshotDesktop(this, c, inv, a);
+      return desktopInput(this, c, inv, action, a);
+    }
+    if (this.platform.windows && action === 'get_cursor_position' && !inv.cursor)
+      fail('cursor_unavailable');
     if (action === 'get_cursor_position')
       return {
         ...inv.cursor,
@@ -377,15 +563,22 @@ export class Controller extends Windows {
       (action === 'press_key' && (a.keys?.length > 1 || String(a.key).includes('+')));
     if (wide) this.checkApp(c, inv, w.app, false);
     this.policy.checkWindow(s.key, w, false);
+    const windowsInput =
+      this.platform.windows && !['control_window', 'set_window_frame'].includes(action);
+    if (windowsInput) requireInputIntegrity(w);
     this.connect(s, w);
-    await c.authorize(w);
+    await c.authorize(w, windowsInput);
     const fresh = await this.inventory(s, signal),
       now = this.window(s, fresh, w.ref);
-    if (now.version !== w.version) fail('window_changed');
+    if (now.version !== w.version || now.app.admin_target !== w.app.admin_target)
+      fail('window_changed');
     c.verify(now);
+    if (windowsInput) requireInputIntegrity(now);
     if (
       action === 'set_window_frame' ||
-      (action === 'control_window' && ['move_to_display', 'maximize'].includes(a.operation))
+      (action === 'control_window' &&
+        (a.operation === 'move_to_display' ||
+          (!this.platform.windows && a.operation === 'maximize')))
     ) {
       const result = await this.move(
         c,
@@ -403,6 +596,7 @@ export class Controller extends Windows {
         return { verified: true, marked: op };
       }
       if (
+        !(this.platform.windows && op === 'maximize') &&
         !['activate', 'minimize', 'restore', 'fullscreen', 'exit_fullscreen', 'close'].includes(op)
       )
         fail('invalid_window_operation');
@@ -416,7 +610,8 @@ export class Controller extends Windows {
       const info = await this.platform.native('inspect', nativeTarget(after), signal);
       return {
         verified: {
-          activate: after.app.front,
+          activate: after.foreground ?? after.app.front,
+          maximize: info.maximized,
           minimize: info.minimized,
           restore: !info.minimized,
           fullscreen: info.fullscreen,

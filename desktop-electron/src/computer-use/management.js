@@ -1,3 +1,5 @@
+import { revokeDesktop } from './windows-grants.js';
+import { stopDesktop } from './windows-desktop.js';
 import { fail } from './platform.js';
 import { isHostProcess } from './self-protection.js';
 import { nativeTarget, screenRow } from './windows.js';
@@ -5,12 +7,19 @@ import { nativeTarget, screenRow } from './windows.js';
 // The only entry point for user-only state transitions. Never pass requests
 // from the agent bridge here, even if the payload claims a user identity.
 export async function manage(d, s, op, args) {
+  if (d.platform.windows && ['open', 'create', 'remove'].includes(op)) fail('unsupported_action');
   const prefs = d.policy.state(s.key);
   if (op === 'enabled' || op === 'pip') {
     if (typeof args.value !== 'boolean') fail('invalid_switch');
     d.policy.data.sessions[s.key] = { ...prefs, [op]: args.value };
     d.policy.save();
     if (op === 'enabled' && !args.value) {
+      if (d.platform.windows) {
+        stopDesktop(d, s);
+        s.catalog = null;
+        s.pendingLaunch = null;
+        if (d.desktopHeld === s.key) d.desktopHeld = null;
+      }
       d.interrupt(s.key);
       d.platform.close(s.key);
       s.elements.clear();
@@ -22,13 +31,66 @@ export async function manage(d, s, op, args) {
     return { ok: true };
   }
   const held = d.policy.data.held;
+  if (d.platform.windows && op === 'stopDesktop') {
+    const target = s.share?.target;
+    try {
+      revokeDesktop(d, s);
+    } finally {
+      for (const other of d.sessions.values()) {
+        if (other === s || (target && other.share?.target === target)) stopDesktop(d, other);
+      }
+    }
+    if (d.desktopHeld === s.key) d.desktopHeld = null;
+    return { ok: true };
+  }
+  if (
+    d.platform.windows &&
+    (op === 'takeover' || op === 'giveBack') &&
+    s.previewDesktop &&
+    s.previewDesktop.ref === args.ref
+  ) {
+    if (op === 'takeover') {
+      if (d.desktopHeld && d.desktopHeld !== s.key) fail('user_in_control');
+      d.desktopHeld = s.key;
+      d.interrupt();
+      for (const other of d.sessions.values()) other.desktopFrame = null;
+    } else if (d.desktopHeld === s.key) d.desktopHeld = null;
+    else fail('user_in_control');
+    for (const other of d.sessions.values()) d.view.update(other);
+    return { ok: true };
+  }
   if (op === 'summary') {
+    if (d.platform.windows && s.previewDesktop) {
+      const { screen, ref, bounds } = s.previewDesktop;
+      return {
+        ...prefs,
+        desktop: true,
+        displayNumber: screen.number,
+        desktopBusy: !!s.desktopBusy,
+        desktopHeld: !!d.desktopHeld,
+        current: ref,
+        displays: [],
+        windows: [
+          {
+            window_ref: ref,
+            display_ref: ref,
+            display_kind: 'desktop',
+            bounds,
+            app: screen.name,
+            title: screen.name,
+            taken: !!d.desktopHeld
+          }
+        ]
+      };
+    }
     const active = !!(
       s.target ||
       [...d.virtual.values()].some((l) => l.owner === s.key) ||
       Object.values(held).includes(s.key)
     );
-    if (!active) return { ...prefs, windows: [], displays: [] };
+    const retained = () =>
+      d.platform.windows && s.share && !s.previewDesktop ? { desktopGranted: true } : {};
+    if (!active) return { ...prefs, ...retained(), windows: [], displays: [] };
     const inv = await d.inventory(s);
     const target = inv.windows.find((w) => w.ref === s.current && !isHostProcess(w.app));
     if (target?.key !== s.target?.key || target?.version !== s.target?.version) {
@@ -46,6 +108,7 @@ export async function manage(d, s, op, args) {
     }
     return {
       ...prefs,
+      ...retained(),
       windows: inv.windows
         .filter((w) => !isHostProcess(w.app))
         .filter((w) => w === target || held[w.key] === s.key || managed.has(w))
@@ -59,6 +122,8 @@ export async function manage(d, s, op, args) {
     if (!saved) fail('window_changed');
     // Set the fence synchronously, including while the dispatcher waits for consent.
     if (op === 'takeover') {
+      if (d.platform.windows)
+        for (const other of d.sessions.values()) if (other.share) stopDesktop(d, other);
       held[saved] = s.key;
       d.policy.save();
     }

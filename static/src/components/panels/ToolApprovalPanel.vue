@@ -16,10 +16,17 @@
       <div class="approval-tool-column">
         <div class="approval-tool-content" aria-live="polite">
           <strong class="approval-application-name">
-            {{ $t('computer.ask', { app: application.name || application.bundle }) }}
+            {{
+              $t(application.kind ? `computer.${application.kind}` : 'computer.ask', {
+                app:
+                  application.kind === 'desktopAccess'
+                    ? $t('computer.displayName', { number: application.displayNumber })
+                    : application.name || application.bundle
+              })
+            }}
           </strong>
           <div class="approval-path" dir="auto">{{ application.bundle }}</div>
-          <div class="approval-path" dir="auto">{{ application.path }}</div>
+          <div v-if="application.path" class="approval-path" dir="auto">{{ application.path }}</div>
         </div>
         <div class="approval-actions">
           <button
@@ -53,7 +60,9 @@
             {{ $t('browser.aiApprovalSite') }}: {{ browserSite }}
           </div>
           <div v-if="remoteSource" class="approval-path">{{ remoteSource }}</div>
-          <div v-if="remoteSource && current.preview?.browser_url" class="approval-path">{{ current.preview.browser_url }}</div>
+          <div v-if="remoteSource && current.preview?.browser_url" class="approval-path">
+            {{ current.preview.browser_url }}
+          </div>
           <div v-if="filePath" class="approval-path">{{ filePath }}</div>
           <div v-if="editLines.length" class="approval-preview approval-diff">
             <div
@@ -103,7 +112,11 @@
               humanApproved
                 ? $t('shell.humanDecision.approved')
                 : $t(
-                    remoteWorkspace ? 'shell.allowWorkspaceOnce' : isFullAccessApproval(current) ? 'shell.allowFullAccessExecution' : 'shell.allow'
+                    remoteWorkspace
+                      ? 'shell.allowWorkspaceOnce'
+                      : isFullAccessApproval(current)
+                        ? 'shell.allowFullAccessExecution'
+                        : 'shell.allow'
                   )
             }}
           </button>
@@ -204,7 +217,10 @@ const busy = computed(
 );
 const panelTitle = computed(() => {
   void currentLocale.value;
-  if (props.application) return t('computer.grants');
+  if (props.application)
+    return t(
+      props.application.kind === 'desktopAccess' ? 'computer.desktopPermission' : 'computer.grants'
+    );
   return t(
     historical.value
       ? 'shell.reviewRecords'
@@ -228,8 +244,12 @@ const editLines = computed(() => {
     const replacements = current.value?.arguments?.replacements;
     if (!remoteSource.value || !Array.isArray(replacements)) return [];
     return replacements.flatMap(({ old_string, new_string }) => [
-      ...String(old_string ?? '').split('\n').map(content => ({ kind: 'remove', prefix: '−', content })),
-      ...String(new_string ?? '').split('\n').map(content => ({ kind: 'add', prefix: '+', content }))
+      ...String(old_string ?? '')
+        .split('\n')
+        .map((content) => ({ kind: 'remove', prefix: '−', content })),
+      ...String(new_string ?? '')
+        .split('\n')
+        .map((content) => ({ kind: 'add', prefix: '+', content }))
     ]);
   }
   return [
@@ -407,6 +427,9 @@ const reviewLines = computed(() => {
   line-height: 20px;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+.approval-application .approval-path {
+  white-space: pre-line;
 }
 .approval-application .approval-actions {
   overflow-x: auto;

@@ -1,0 +1,405 @@
+{
+  "sha256": "78d3264a196da0f16cb71673bf8cf2ac0d36f5e2ed1be6ec32bfa3a6f3b96362",
+  "screen": [
+    2560,
+    1440
+  ],
+  "guard_would_block": true,
+  "exclude_ok": true,
+  "excluded_still_hit": true,
+  "include_ok": true,
+  "frames": {
+    "cold": {
+      "size": [
+        2560,
+        1440
+      ],
+      "ms": 336.0,
+      "bytes": 81006,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "overlay": {
+        "status": "not_present"
+      },
+      "dpi_scale": 1.0
+    },
+    "warm0": {
+      "size": [
+        2560,
+        1440
+      ],
+      "ms": 204.6,
+      "bytes": 81001,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "overlay": {
+        "status": "not_present"
+      },
+      "dpi_scale": 1.0
+    },
+    "warm1": {
+      "size": [
+        2560,
+        1440
+      ],
+      "ms": 175.3,
+      "bytes": 81001,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "overlay": {
+        "status": "not_present"
+      },
+      "dpi_scale": 1.0
+    },
+    "warm2": {
+      "size": [
+        2560,
+        1440
+      ],
+      "ms": 181.2,
+      "bytes": 81001,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "overlay": {
+        "status": "not_present"
+      },
+      "dpi_scale": 1.0
+    },
+    "warm3": {
+      "size": [
+        2560,
+        1440
+      ],
+      "ms": 181.8,
+      "bytes": 81006,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "overlay": {
+        "status": "not_present"
+      },
+      "dpi_scale": 1.0
+    },
+    "half": {
+      "size": [
+        1280,
+        720
+      ],
+      "ms": 268.3,
+      "bytes": 25797,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "overlay": {
+        "status": "not_present"
+      },
+      "dpi_scale": 1.0
+    },
+    "window": {
+      "size": [
+        1567,
+        881
+      ],
+      "ms": 203.6,
+      "bytes": 38392,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "elements": 2
+    },
+    "half_again": {
+      "size": [
+        1280,
+        720
+      ],
+      "ms": 283.7,
+      "bytes": 25797,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "overlay": {
+        "status": "not_present"
+      },
+      "dpi_scale": 1.0
+    },
+    "before_cover": {
+      "size": [
+        2560,
+        1440
+      ],
+      "ms": 169.1,
+      "bytes": 81027,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "overlay": {
+        "status": "not_present"
+      },
+      "dpi_scale": 1.0
+    },
+    "covered": {
+      "size": [
+        2560,
+        1440
+      ],
+      "ms": 51.3,
+      "bytes": 81057,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "cover",
+      "overlay": {
+        "status": "not_present"
+      },
+      "dpi_scale": 1.0,
+      "masked_no_red": true
+    },
+    "window_under_cover": {
+      "size": [
+        1567,
+        881
+      ],
+      "ms": 156.3,
+      "bytes": 38488,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "elements": 3
+    },
+    "excluded": {
+      "size": [
+        2560,
+        1440
+      ],
+      "ms": 43.1,
+      "bytes": 81022,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "overlay": {
+        "status": "not_present"
+      },
+      "dpi_scale": 1.0
+    },
+    "included": {
+      "size": [
+        2560,
+        1440
+      ],
+      "ms": 43.8,
+      "bytes": 81057,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "cover",
+      "overlay": {
+        "status": "not_present"
+      },
+      "dpi_scale": 1.0
+    },
+    "after_hide": {
+      "size": [
+        2560,
+        1440
+      ],
+      "ms": 167.8,
+      "bytes": 81027,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "overlay": {
+        "status": "not_present"
+      },
+      "dpi_scale": 1.0
+    }
+  },
+  "actions": {
+    "old_after_refresh": {
+      "error": false,
+      "code": null,
+      "unchanged_pointer": false,
+      "delta": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "explicit_background": {
+      "error": true,
+      "code": "background_unavailable",
+      "unchanged_pointer": true,
+      "delta": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "physical_no_ref": {
+      "error": false,
+      "code": null,
+      "unchanged_pointer": true,
+      "delta": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "half_ref": {
+      "error": false,
+      "code": null,
+      "unchanged_pointer": true,
+      "delta": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "half_no_ref": {
+      "error": false,
+      "code": null,
+      "unchanged_pointer": true,
+      "delta": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "window_ref_as_desktop": {
+      "error": true,
+      "code": "capture_target_mismatch",
+      "unchanged_pointer": true,
+      "delta": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "desktop_ref_after_window": {
+      "error": true,
+      "code": "capture_not_found",
+      "unchanged_pointer": true,
+      "delta": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "wheel_div2": {
+      "error": false,
+      "code": null,
+      "unchanged_pointer": true,
+      "delta": [
+        0,
+        0,
+        120,
+        0,
+        0
+      ],
+      "wheel_x": 700
+    },
+    "drag_div2": {
+      "error": false,
+      "code": null,
+      "unchanged_pointer": true,
+      "delta": [
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "down_xy_dx": [
+        700,
+        460,
+        120
+      ]
+    },
+    "wheel_div1": {
+      "error": false,
+      "code": null,
+      "unchanged_pointer": true,
+      "delta": [
+        0,
+        0,
+        120,
+        0,
+        0
+      ],
+      "wheel_x": 1400
+    },
+    "drag_div1": {
+      "error": false,
+      "code": null,
+      "unchanged_pointer": true,
+      "delta": [
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "down_xy_dx": [
+        1400,
+        920,
+        240
+      ]
+    },
+    "key": {
+      "error": false,
+      "code": null,
+      "unchanged_pointer": true,
+      "delta": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "editor_equals_7": true
+    },
+    "old_after_cover": {
+      "error": false,
+      "code": null,
+      "unchanged_pointer": true,
+      "delta": [
+        0,
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    "covered_wheel": {
+      "error": false,
+      "code": null,
+      "unchanged_pointer": true,
+      "delta": [
+        0,
+        0,
+        0,
+        120,
+        0
+      ],
+      "wheel_x": 700
+    }
+  },
+  "overlay_absent": true,
+  "pointer_restored": true,
+  "foreground_restored": true
+}

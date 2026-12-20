@@ -1,4 +1,21 @@
-# Astrion Computer Use（macOS）
+# Astrion Computer Use
+
+## Windows x64
+
+本机桌面 Agent 和 Asta 可在输入栏开启电脑操作。授权、只读、接管、会话隔离和逐步执行与 macOS 共用。Windows 系统权限由当前登录会话决定。锁屏、最小化或身份失效时停止对应窗口输入。浏览器沿用独立工具。
+
+- [原生助手](../desktop-electron/native/windows-helper/src/computer_use.rs)通过进程创建时间、路径、PID 和 HWND 绑定目标，排除本实例进程及所属窗口。显示器与 DWM 边界使用物理像素。WGC 单窗预览持续核对身份，OCR 使用本机语言包。窗口截图由定制 Cua 提供，禁用桌面裁剪和显示器复制回退。
+- [投递逻辑](../desktop-electron/src/computer-use/windows-delivery.js)默认尝试后台。只有明确拒绝且代码为 `background_unavailable` 或 `background_occluded`、建议前台时，才复核并尝试一次前台。显式模式不改投。可能短暂移动指针、切换焦点。前台滚轮在控制器及驱动派发前都核对落点。若用户已切走或接管，不抢回前台。未确认效果的操作需要回读。
+- [应用目录](../desktop-electron/src/computer-use/windows-apps.js)合并 Cua、当前用户的开始菜单、AppsFolder、包清单、用户和公共桌面及程序菜单的本地链接和运行实例。固定的只读 PowerShell 查询不拼接模型内容。目录缓存 90 秒，支持刷新、来源错误、分页和独立启动引用。包入口须有完整 AUMID 和公开注册证据。普通 exe 使用核验后的实际路径。只允许有限格式的简单参数以及空目录或 exe 所在目录。复杂链接、维护入口和无法核验的入口不可直接启动。拒绝直接传 `.lnk`。转交候选不能授予所有权。
+- [桌面操作](../desktop-electron/src/computer-use/windows-desktop.js)使用 `display_ref` 选择物理显示器，WGC 连续预览和独立按需快照共用[原生遮罩](../desktop-electron/native/windows-helper/src/computer_use/desktop.rs)。桌面观察和键鼠合并授权，支持本对话或以后都允许。许可与显示器接口、布局和获准的应用身份绑定，新应用仅在刷新扩大范围或获得应用许可后可见。遮罩在宿主原生进程内部、编码前执行，并非操作系统级排除。画面变化时清除缓存。关闭共享或撤权终止预览。浏览器窗口按常见程序名遮罩，网页继续走浏览器工具。
+- 桌面操作仍须核对具体应用许可。只接受新鲜的一次性 `capture_ref` 和具体窗口引用，裁剪图坐标按原点还原后只换算一次。控制器串行派发，动作前复核显示器、布局、控制范围、局部图像、命中或键盘焦点。定制 Cua 在输入线程验证原生实例、子句柄和物理坐标。桌面键鼠操作时 Esc 可接管。派发时在本机临时目录创建随机命名的空目录，只在本动作有效。撤销时移除，驱动在各次投递前检查，拖动取消后先松开按键。未确认动作回读后再决定下一步。锁屏或系统切换导致光标读取失败时仍允许获取窗口清单，禁止真实桌面输入。
+- 同一会话切换到单窗会停止桌面预览并作废截图，保留已批准的桌面观察和键鼠许可。单窗面板可撤销桌面授权。停止共享同时撤销该显示器对当前对话生效的桌面许可，包括该显示器的长期许可。关闭工具会终止活动共享，设置中可单独撤销持久授权。`refresh:true` 仅在请求扩大共享范围时再次询问。重叠矩形仅用于限定候选，实际命中由 `WindowFromPoint` 与根窗口决定。授权前后核对重叠点的子窗口和实例，随后交由 Cua 执行。
+- Windows 启动后优先核对 Cua 的进程和窗口回执。桌面暂时不可用时在回执后 15 秒内等候恢复，超过时限可继续 `list` 或 `wait_for`。本会话保留最近一次未确认启动的线索两分钟。新建进程的同目录线索仅供观察，不确认启动成功或授予控制权。运行窗口按名称、exe、包标识、标题和已缓存的目录别名搜索。`input_blocked: elevation_required` 表示目标完整性级别高于当前内嵌驱动，跨权限输入停止，用户本人操作。原始驱动错误只透传已知诊断码。单纯发现或激活已有窗口不能证明之前的双击生效。
+- 管理员窗口标记 `administrator:true`。管理员应用授权包含该应用普通操作，普通授权不能升级。许可绑定可执行文件路径和文件身份，文件更换后重新确认。首次受权输入由 [Windows 助手](../desktop-electron/native/windows-helper/src/computer_use/elevation.rs) 请求 Windows 系统确认。只能由用户操作 UAC。被拒绝时返回 `uac_cancelled`，`admin_ready_reobserve` 表示本步未派发。单窗输入（含直接按键和文本）要求当前管理员会话已取得目标窗口相同版本的快照，桌面输入要求重新获取一次性截图。仅支持同一 Windows 用户 SID 的提升。仅观察不拉起高权限驱动。后续按对话隔离 Cua 会话，每次复验应用权限、控制范围和实际窗口。管理员级操作限同一窗口，普通程序仍走普通驱动。主程序完全退出或中继断开时回收独立驱动。
+- `move_pointer` 仅移动和停留。单窗接受控件或截图坐标，桌面绑定一次性截图和窗口。设置中的「指针动画」决定悬停移动时间（开 175 ms，关 0 ms），与预览是否可见无关。预览在派发时同步启动。`hover_ms` 为到达后停留时间，默认 500 ms，允许 0–5000 的整数。后台沿用 Cua 的子窗口定位和 `WM_MOUSEMOVE`，前台与桌面复用 `move_cursor_desktop`。真实路径只投递落在目标窗口内且连续可达的末段，途中接管、遮挡或窗口变化时停止。到达后不移回，不发鼠标按键。回读窗口或桌面后再判断是否出现新菜单。见[悬停回归](../test/2026-12-20_WinHover/README.md)。
+- Windows 支持 `run_steps`、单窗拖动和同屏桌面拖动。不开放虚拟屏、跨屏拖动、切换全屏、`run_script` 和 `select_text`。详见 [Windows Electron](windows_electron.md)、[单窗验证](../test/2026-12-19_WinComputerIntegration/README.md) 与 [桌面验证](../test/2026-12-19_WinDesktopIntegration/README.md)。
+
+## macOS
 
 本页记录本机 macOS 桌面版（Apple Silicon 和 Intel）的使用方法、权限边界和实现决定。产品验收见[集成报告](../test/2026-12-17_ComputerUse集成/README.md)，模型调用参数见[内置技能](../agentskills/computer-use/SKILL.md)。[设计评审稿](../test/2026-12-16_ComputerUse驱动对测/computer-use-full-design.md)保留方案形成时的状态与上游接口映射。
 

@@ -12,6 +12,7 @@ module.exports = {
     { from: '../static/src/locales/zh-CN/updatePolicy.json', to: 'update-policy-locales/zh-CN.json' },
     { from: '../static/src/locales/en-US/updatePolicy.json', to: 'update-policy-locales/en-US.json' },
     { from: '.cache/windows-rust-backend', to: 'runtime/rust' },
+    { from: '.cache/computer-use', to: 'computer-use', filter: ['cua-driver.exe', 'cua-driver-uia.exe', 'cua-cursor-theme.exe', 'driver.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md'] },
     { from: '.cache/astrion-windows-helper.exe', to: 'astrion-windows-helper.exe' },
     { from: '../desktop/src-tauri/icons/icon.ico', to: 'icon.ico' },
     { from: '../desktop/browser-migration-extension', to: 'browser-migration-extension' }
