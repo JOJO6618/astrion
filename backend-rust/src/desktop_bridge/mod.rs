@@ -2,6 +2,10 @@
 
 mod update;
 
+#[cfg(test)]
+#[path = "../../../test/2026-12-20_RunDataError/bridge.rs"]
+mod rundata_tests;
+
 use crate::web_assets::personalization::english;
 use axum::{
     Json, Router,
@@ -104,6 +108,10 @@ impl DesktopBridge {
             .route("/api/desktop/update/install", post(update_install))
             .route("/api/desktop/update/progress", get(update_progress))
             .route("/api/desktop/rundata/info", get(rundata_info))
+            .route(
+                "/api/desktop/rundata/dismiss-error",
+                post(rundata_dismiss_error),
+            )
             .route("/api/desktop/rundata/choose", post(rundata_choose))
             .route("/api/desktop/rundata/apply", post(rundata_apply))
             .route("/api/desktop/rundata/restart", post(rundata_restart))
@@ -347,6 +355,23 @@ async fn rundata_info(State(bridge): State<Arc<Bridge>>) -> Response {
         bridge.request(Method::GET, "/rundata/info", 10, None).await,
         &bridge,
     )
+}
+
+async fn rundata_dismiss_error(
+    State(bridge): State<Arc<Bridge>>,
+    Json(body): Json<Value>,
+) -> Response {
+    let Some(id) = body["error_id"]
+        .as_str()
+        .filter(|id| !id.is_empty() && id.len() <= 128)
+    else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let payload = json!({"error_id": id});
+    let result = bridge
+        .request(Method::POST, "/rundata/dismiss-error", 10, Some(payload))
+        .await;
+    Reply::Raw(StatusCode::OK).send(result, &bridge)
 }
 
 async fn rundata_choose(State(bridge): State<Arc<Bridge>>) -> Response {

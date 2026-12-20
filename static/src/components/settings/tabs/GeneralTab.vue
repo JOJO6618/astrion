@@ -94,6 +94,14 @@ const runDataErrorMessage = computed(() =>
 );
 const restartPending = ref(false);
 const restarting = ref(false);
+const dismissingMigrationError = ref(false);
+const dismissFailed = ref(false);
+const migrationHistory = computed(() => {
+  const raw = runDataInfo.value?.last_error;
+  if (!raw) return '';
+  const detail = knownRunDataErrors.has(raw) ? t(`settings.runDataError.${raw}`) : raw;
+  return dismissFailed.value ? `${detail}\n${t('settings.runDataDismissFailed')}` : detail;
+});
 
 const runDataDirty = computed(() => {
   const next = runDataPath.value.trim();
@@ -187,14 +195,40 @@ async function loadRunDataInfo() {
     const payload = await requestRunData('/api/desktop/rundata/info');
     runDataInfo.value = payload;
     runDataPath.value = payload.configured_path || payload.active_path || '';
-    // 上一次启动时的迁移失败原因（迁移发生在启动早期，用户当时看不到结果）
-    if (payload.last_error) {
-      setRunDataError({ message: payload.last_error });
-    } else if (!runDataBusy.value) {
-      clearRunDataError();
-    }
+    dismissFailed.value = false;
+    if (!runDataBusy.value) clearRunDataError();
   } catch (error: any) {
     setRunDataError(error);
+  }
+}
+
+async function dismissMigrationError() {
+  const info = runDataInfo.value;
+  if (!info?.last_error_id || dismissingMigrationError.value || runDataBusy.value) return;
+  dismissingMigrationError.value = true;
+  dismissFailed.value = false;
+  try {
+    const result = await requestRunData('/api/desktop/rundata/dismiss-error', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ error_id: info.last_error_id })
+    });
+    if (runDataInfo.value !== info) return;
+    if (result?.dismissed === true) {
+      info.last_error = null;
+      info.last_error_id = null;
+    } else {
+      // Another window changed the record. Refresh only the notice, preserving typed paths.
+      const latest = await requestRunData('/api/desktop/rundata/info');
+      if (runDataInfo.value !== info) return;
+      dismissFailed.value = latest.last_error_id === info.last_error_id;
+      info.last_error = latest.last_error;
+      info.last_error_id = latest.last_error_id;
+    }
+  } catch {
+    if (runDataInfo.value === info) dismissFailed.value = true;
+  } finally {
+    dismissingMigrationError.value = false;
   }
 }
 
@@ -541,10 +575,19 @@ onMounted(() => {
     </div>
 
     <div v-if="runDataSupported" class="stg-section-divider">
-      <span class="stg-section-divider__label"
-        >{{ $t('settings.runDataTitle')
-        }}<UiErrorIndicator :message="runDataDialogOpen ? '' : runDataErrorMessage"
-      /></span>
+      <span class="stg-section-divider__label">
+        {{ $t('settings.runDataTitle') }}
+        <UiErrorIndicator :message="runDataDialogOpen ? '' : runDataErrorMessage" />
+        <UiErrorIndicator
+          v-if="!runDataDialogOpen && !runDataErrorMessage && migrationHistory"
+          silent
+          :label="$t('settings.runDataPreviousFailure')"
+          :message="migrationHistory"
+          :busy="dismissingMigrationError || runDataBusy"
+          :dismiss="runDataInfo?.last_error_id ? dismissMigrationError : undefined"
+          :dismiss-label="$t('settings.runDataDismiss')"
+        />
+      </span>
     </div>
     <div v-if="runDataSupported" class="stg-card">
       <div v-if="runDataSupported" class="stg-textarea-row">

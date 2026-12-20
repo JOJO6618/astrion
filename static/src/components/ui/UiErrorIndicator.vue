@@ -14,6 +14,8 @@ const props = defineProps<{
   /** The caller already owns the notification, or validation happens on each keystroke. */
   silent?: boolean;
   retry?: () => void;
+  dismiss?: () => void;
+  dismissLabel?: string;
   busy?: boolean;
 }>();
 const ui = useUiStore();
@@ -130,6 +132,9 @@ onBeforeUnmount(() => close());
         "
       >
         {{ $t('common.retry') }}
+      </button>
+      <button v-else-if="dismiss && dismissLabel" type="button" :disabled="busy" @click="dismiss()">
+        {{ dismissLabel }}
       </button>
     </div>
   </UiPopover>
