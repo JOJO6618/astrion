@@ -591,6 +591,7 @@ onBeforeUnmount(() => {
 /* ===== 容器：一级 / 二级同一套浮层外观 ===== */
 .quick-menu,
 .quick-submenu {
+  --quick-menu-icon-color: var(--text-secondary);
   display: flex;
   flex-direction: column;
   gap: 2px; /* 行间留缝，相邻 hover 底色不粘连 */
@@ -648,6 +649,7 @@ onBeforeUnmount(() => {
   align-items: center;
   flex: none;
   border-radius: 8px;
+  transition: background 0.12s ease;
 }
 .quick-menu__computer > .quick-menu__item {
   flex: 1;
@@ -674,10 +676,8 @@ onBeforeUnmount(() => {
     > button:hover,
     > button:focus-visible
   ) {
+  --quick-menu-icon-color: var(--text-primary);
   background: var(--hover-bg);
-}
-.quick-menu__computer > .quick-menu__item:is(:hover, :focus-visible) {
-  background: transparent;
 }
 .quick-menu__view :deep(.cu-create .cu-row) {
   padding: 0 8px;
@@ -714,9 +714,12 @@ onBeforeUnmount(() => {
   outline: none;
 }
 
-.quick-menu__item:focus-visible,
-.quick-menu__item:hover:not(:disabled),
-.quick-menu__item.is-open {
+/* The computer row paints one background for its button and switch. */
+.quick-menu__item:not(.quick-menu__computer > *):is(
+    :focus-visible,
+    :hover:not(:disabled),
+    .is-open
+  ) {
   background: var(--hover-bg);
 }
 
@@ -731,7 +734,7 @@ onBeforeUnmount(() => {
 .quick-menu__icon {
   --icon-size: 16px;
   flex: none;
-  color: var(--text-secondary);
+  color: var(--quick-menu-icon-color);
 }
 
 .quick-menu__item:hover:not(:disabled) .quick-menu__icon,
@@ -928,6 +931,7 @@ onBeforeUnmount(() => {
   .quick-menu:not(.is-mobile).qm-pop-leave-active .quick-submenu,
   .qm-view-fwd-enter-active,
   .qm-view-back-enter-active,
+  .quick-menu__computer,
   .quick-menu__item,
   .quick-menu__switch,
   .quick-menu__switch::after {
