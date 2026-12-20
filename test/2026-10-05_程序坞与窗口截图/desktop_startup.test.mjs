@@ -15,19 +15,24 @@ Object.assign(app, {
   requestSingleInstanceLock: () => true,
   whenReady: () => ready.promise,
   setActivationPolicy: policy => calls.push(['activation', policy]),
-  quit() {}, exit() {}, getPath: () => '/test', setPath() {}
+  setName() {}, quit() { calls.push(['quit']); }, exit(code) { calls.push(['exit', code]); },
+  getPath: () => '/test', setPath() {}
 });
 globalThis.__desktopStartup = { app, calls, backend };
 const mocks = {
   electron: 'export const app = globalThis.__desktopStartup.app; export const protocol = {registerSchemesAsPrivileged() {}};',
-  './lifecycle.js': 'export const startBackendAndCreateWindow = async () => { globalThis.__desktopStartup.calls.push(["backend-start"]); await globalThis.__desktopStartup.backend.promise; }; export const shutdownBackend = () => {};',
+  './lifecycle.js': 'export const startBackendAndCreateWindow = async () => { globalThis.__desktopStartup.calls.push(["backend-start"]); await globalThis.__desktopStartup.backend.promise; }; export const shutdownBackend = () => globalThis.__desktopStartup.calls.push(["stop"]);',
+  './notification-permissions.js': 'export const setWindowsNotificationIdentity = () => {};',
+  './rust-backend.js': 'export const resolveDesktopBackend = () => ({experimental:false});',
+  './update-policy-window.js': 'export const focusUpdatePolicyWindow = () => false;',
   './menu.js': 'export const installAppMenu = () => {};',
   './window.js': 'export const focusMainWindow = () => globalThis.__desktopStartup.calls.push(["focus-intent"]);',
-  './quick/controller.js': 'export const quickEnabled = () => true; export const showQuickEntry = () => {}; export const startQuickEntry = async () => {};'
+  './quick/controller.js': 'export const showQuickEntry = () => {}; export const startQuickEntry = async () => {};'
 };
 const bundled = await build({ entryPoints: ['desktop-electron/src/main.js'], bundle: true, write: false, format: 'esm', platform: 'node',
   plugins: [{ name: 'isolated-startup', setup(builder) {
-    builder.onResolve({ filter: /^electron$|^\.\/(lifecycle|menu|window)\.js$|^\.\/quick\/controller\.js$/ }, args => ({ path: args.path, namespace: 'mock' }));
+    builder.onResolve({ filter: /^electron$|^\.\// }, args =>
+      Object.hasOwn(mocks, args.path) ? { path: args.path, namespace: 'mock' } : undefined);
     builder.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents: mocks[args.path] }));
   } }]
 });
@@ -53,7 +58,15 @@ test('a second launch requests the main window while the backend is starting', (
   assert.equal(calls.filter(item => item[0] === 'focus-intent').length, before + 1);
 });
 
-test('normal macOS startup keeps a regular application identity', () => {
+test('normal startup stays resident until explicit quit', async () => {
   if (process.platform === 'darwin') assert.ok(calls.some(item => item[0] === 'activation' && item[1] === 'regular'));
+  const start = calls.length;
+  assert.equal(app.emit('window-all-closed'), true);
   backend.resolve();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(app.emit('window-all-closed'), true);
+  assert.deepEqual(calls.slice(start), []);
+  app.emit('will-quit', { preventDefault: () => calls.push(['defer']) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.slice(start), [['defer'], ['stop'], ['exit', 0]]);
 });

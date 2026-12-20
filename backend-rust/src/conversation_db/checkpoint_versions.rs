@@ -15,30 +15,6 @@ pub(crate) struct MessageRevision {
 }
 
 impl Database {
-    pub(crate) fn checkpoint_anchor(
-        &self,
-        conversation: &str,
-        known_id: Option<&str>,
-        timestamp: &str,
-        message: &str,
-    ) -> Result<Option<(usize, Option<String>)>, String> {
-        let anchor = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?));
-        if let Some(id) = known_id {
-            let row = self.conn.query_row(
-                "SELECT seq,message_id FROM messages WHERE conversation=? AND role='user' AND message_id=? ORDER BY seq LIMIT 1",
-                params![conversation, id], anchor,
-            ).optional().map_err(error)?;
-            if row.is_some() {
-                return Ok(row);
-            }
-        }
-        self.conn.query_row(
-            "SELECT seq,message_id FROM messages WHERE conversation=? AND role='user'
-             AND json_extract(body,'$.timestamp')=? AND json_extract(body,'$.content')=? ORDER BY seq LIMIT 1",
-            params![conversation, timestamp, message], anchor,
-        ).optional().map_err(error)
-    }
-
     pub(crate) fn capture_checkpoint(
         &mut self,
         workspace: &str,

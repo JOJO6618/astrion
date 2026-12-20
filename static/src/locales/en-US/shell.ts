@@ -11,11 +11,6 @@ export default {
   // ── QuotaToast / ToastStack: notification close button ──
   closeNotification: 'Close notification',
 
-  // ── FocusPanel: focused files panel ──
-  focusFilesCount: 'Focused files ({n}/3)',
-  closeFocusPanel: 'Close focus panel',
-  noFocusFiles: 'No focused files',
-
   // ── GitChangesPanel: Git changes panel ──
   closeGitPanel: 'Close Git changes panel',
   loadingGitChanges: 'Loading Git changes...',

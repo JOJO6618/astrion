@@ -259,7 +259,7 @@ export class ChatRuntime {
       case 'tool_start': {
         const id = String(data.preparing_id ?? data.id ?? '');
         const name = String(data.name ?? 'tool');
-        const params = toolParamLines(name, data.arguments);
+        const params = toolParamLines(data.arguments);
         const existing = this.toolBlocks.get(id);
         if (existing === undefined) {
           this.toolBlocks.set(id, api.startTool({ title: this.toolLabel(name), params }));
@@ -356,7 +356,7 @@ export class ChatRuntime {
       toolLabel: this.toolLabel(toolName),
       previewTitle: this.cb.tr('approval.params'),
       previewLines: item.arguments === undefined ? previous?.previewLines ?? []
-        : toolParamLines(toolName, approvalArguments(item.arguments, state.approvalType)),
+        : toolParamLines(approvalArguments(item.arguments, state.approvalType)),
       ...state,
     };
     this.cb.onApprovalRequired(this.pendingApproval);
@@ -385,7 +385,7 @@ function extractText(content: any): string {
 }
 
 /** 工具参数逐行展示（审批/工具块共用）：每个参数一行，多行值展开原样 */
-function toolParamLines(toolName: string, args: any): string[] {
+function toolParamLines(args: any): string[] {
   if (!args || typeof args !== 'object') return [];
   const lines: string[] = [];
   for (const [key, value] of Object.entries(args)) {

@@ -43,7 +43,7 @@ function installShellMocks(shell) {
     './quick/controller.js': normal('startQuickEntry'),
     './schedule-notifications.js': normal('startScheduleNotifications'),
     './conversation-notifications.js': normal('startConversationNotifications'),
-    './update-policy-window.js': [normal('enforceStartupUpdatePolicy', 'true'), normal('finishUpdatePolicyTransition')].join('\n'),
+    './update-policy-window.js': normal('enforceStartupUpdatePolicy', 'true'),
     './update-policy.js': 'export const desktopUpdateIdentity = () => globalThis.astrionTestShell.identity;',
     './browser/index.js': 'export const setBrowserDataRoot = root => globalThis.astrionTestShell.browserRoot = root;',
     './window.js': 'export const { setMainWindowBackend, showStartupWindow, focusMainWindow } = globalThis.astrionTestShell; export const isManagedView = () => false; export const conversationNotificationWindows = () => [];'

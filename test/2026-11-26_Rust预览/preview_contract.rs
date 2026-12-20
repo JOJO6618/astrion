@@ -20,7 +20,6 @@ const LEGACY_TOKEN: &str = "original-python-preview-token-451";
 
 struct Fixture {
     root: PathBuf,
-    data: PathBuf,
     workspace: RegisteredWorkspace,
     runtime: Runtime,
     present: Arc<AtomicBool>,
@@ -60,7 +59,6 @@ impl Fixture {
             .unwrap();
         Self {
             root,
-            data,
             runtime,
             workspace,
             present: Arc::new(AtomicBool::new(true)),

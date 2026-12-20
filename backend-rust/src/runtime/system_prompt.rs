@@ -10,7 +10,9 @@ pub(super) use sections::{execution_section, permission_section, work_section};
 
 use std::{collections::HashSet, path::Path};
 
-use serde_json::{Map, Value, json};
+#[cfg(test)]
+use serde_json::json;
+use serde_json::{Map, Value};
 
 use crate::knowledge::{Knowledge, prompt::workspace_name};
 
@@ -160,7 +162,6 @@ fn legacy_body(metadata: &Map<String, Value>) -> Option<String> {
 
 /// Stage invalidation inside a successful compression document update.
 /// The caller must commit it atomically with the changed history.
-#[allow(dead_code, reason = "The Rust runtime has no compression commit yet")]
 pub(super) fn invalidate_after_compression(metadata: &mut Map<String, Value>) {
     for key in std::iter::once(KEY).chain(LEGACY_KEYS) {
         metadata.insert(key.into(), Value::Null);

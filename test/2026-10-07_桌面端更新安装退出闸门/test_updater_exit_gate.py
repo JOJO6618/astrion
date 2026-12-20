@@ -64,8 +64,10 @@ class CloseGateTest(unittest.TestCase):
         body = gate.group(0)
         self.assertIn("isUpdaterInstalling()", body)
         self.assertIn("appQuitting", body)
-        self.assertIn("quickEnabled()", body)
+        self.assertIn("if (!appQuitting && !isUpdaterInstalling())", body)
         self.assertIn("preventDefault()", body)
+        self.assertIn("mainWindow.hide()", body)
+        self.assertIn("views?.hideDetached()", body)
 
     def test_quick_window_close_gate(self):
         src = read("quick/controller.js")

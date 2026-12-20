@@ -34,14 +34,6 @@ export function isSystemAutoUserMessagePayload(data: any): boolean {
   );
 }
 
-export function isRuntimeModeNoticePayload(data: any): boolean {
-  if (!data || typeof data !== 'object') {
-    return false;
-  }
-  const meta = data.metadata || {};
-  return !!(data.runtime_mode_notice || meta.runtime_mode_notice);
-}
-
 export function resolveUserMessageSource(data: any): string {
   if (!data || typeof data !== 'object') {
     return 'user';

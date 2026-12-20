@@ -198,7 +198,6 @@ export interface WorkflowMock {
   desc: string;
   stages: number;
 }
-export const WORKFLOWS: WorkflowMock[] = [];
 
 // ── 版本回溯检查点（/rewind 面板；后续接 versioning API） ──
 export interface CheckpointMock {

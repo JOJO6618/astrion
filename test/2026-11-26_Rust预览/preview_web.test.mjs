@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { migrate, readDocument } from '../2026-11-27_Rust对话格式迁移/fixture.mjs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer, get as httpGet } from 'node:http';
 import { join, resolve } from 'node:path';
 import test from 'node:test';

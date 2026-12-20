@@ -1,6 +1,5 @@
 use std::{path::Path, sync::Arc};
 
-use cap_fs_ext::DirExt;
 use serde_json::{Value, json};
 
 use super::{

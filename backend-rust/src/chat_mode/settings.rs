@@ -44,10 +44,6 @@ fn defaults() -> Value {
     })
 }
 
-pub(super) fn preferences_path(mode: &ChatMode) -> std::path::PathBuf {
-    mode.preferences_dir.join("personalization.json")
-}
-
 /// Read the personalization object without provisioning or normalizing Agent
 /// defaults. Chat only needs its own keys, and PATCH must leave everything else
 /// byte-for-structure untouched.

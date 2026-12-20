@@ -18,10 +18,10 @@ import path from 'node:path';
 import { startBackendAndCreateWindow, shutdownBackend } from './lifecycle.js';
 import { installAppMenu } from './menu.js';
 import { setWindowsNotificationIdentity } from './notification-permissions.js';
-import { startQuickEntry, quickEnabled, showQuickEntry } from './quick/controller.js';
+import { startQuickEntry, showQuickEntry } from './quick/controller.js';
 import { focusMainWindow } from './window.js';
 import { isUpdaterInstalling } from './updater-state.js';
-import { focusUpdatePolicyWindow, updatePolicyTransitioning } from './update-policy-window.js';
+import { focusUpdatePolicyWindow } from './update-policy-window.js';
 import { resolveDesktopBackend } from './rust-backend.js';
 import { resolveStartupBackend, writeStartupFailure } from './startup-diagnostics.js';
 
@@ -89,12 +89,9 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
-  app.on('window-all-closed', () => {
-    // Rechecking can release the update gate before the normal window exists.
-    if (updatePolicyTransitioning()) return;
-    // 关窗保留调度；托盘菜单或应用菜单的显式退出仍走 will-quit。
-    // 更新策略窗口关闭流程由 updatePolicyTransitioning 管理。
-  });
+  // 保留监听以阻止 Electron 在最后一个窗口关闭时默认退出。
+  // 关窗后继续调度，更新窗口切换期间也可能暂时没有窗口。显式退出仍走 will-quit。
+  app.on('window-all-closed', () => {});
 
   let backendShutdown;
   app.on('will-quit', (event) => {

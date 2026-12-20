@@ -17,7 +17,6 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use super::{
-    Knowledge,
     browser::{
         BrowserError, BrowserKind, BrowserMode, BrowserObservation, BrowserPending,
         BrowserPreferences, BrowserRuntime, BrowserScope,

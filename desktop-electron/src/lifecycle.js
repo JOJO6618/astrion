@@ -31,7 +31,7 @@ import { startAstaNotifications } from './asta-notifications.js';
 import { startScheduleNotifications } from './schedule-notifications.js';
 import { setBrowserDataRoot } from './browser/index.js';
 import { desktopSupported } from './platform.js';
-import { enforceStartupUpdatePolicy, finishUpdatePolicyTransition } from './update-policy-window.js';
+import { enforceStartupUpdatePolicy } from './update-policy-window.js';
 import { productionRustPaths } from './rust-backend.js';
 
 export { shutdownBackend };
@@ -97,7 +97,6 @@ export async function startBackendAndCreateWindow(rust) {
       throw new Error('migration_progress_unavailable');
     }
     migrationWindow = await createMigrationWindow(bridgePort);
-    finishUpdatePolicyTransition();
     migrationWindow.on('closed', () => {
       migrationWindowClosed = true;
     });
@@ -139,7 +138,6 @@ export async function startBackendAndCreateWindow(rust) {
   // Quick Chat is enabled. Closing it can still keep Quick Chat running.
   focusMainWindow();
   if (desktopSupported()) startConversationNotifications(port, conversationNotificationWindows);
-  finishUpdatePolicyTransition();
   backendReady = true;
 
   const migration = getMigrationProgress();

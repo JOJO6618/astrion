@@ -206,7 +206,6 @@ export class MonitorDirector implements MonitorDriver {
   private folderIcons = new Map<string, HTMLElement>();
   // 用于控制编辑器动画全局加速（根据本次补丁的总体改动量动态调整）
   private editorSpeedBoost = 1;
-  private pythonRunToken = 0;
   private pendingDesktopFolders = new Set<string>();
   private pendingCreateEntries = new Set<string>();
   private fileIcons = new Map<string, HTMLElement>();
@@ -245,23 +244,15 @@ export class MonitorDirector implements MonitorDriver {
   private progressBubbleTimer: number | null = null;
   private progressBubbleBase: string | null = null;
   private progressSceneName: string | null = null;
-  private latestMemoryScroll = 0;
   private desktopRenderLocked = false;
   private pendingDesktopRoots: string[] | null = null;
   private thinkingBubbleTimer: number | null = null;
-  private thinkingBubblePhase = 0;
   private waitingBubbleTimer: number | null = null;
-  private waitingBubbleBase: string | null = null;
   private progressBubbleActive = false;
-  private secondaryMenu: HTMLElement | null = null;
-  private waitDigits: HTMLElement[] = [];
   private waitOverlayTimer: number | null = null;
   // 当实际执行进度快于动画播放时，用于压制“正在 xxx”提示
   private playbackLagging = false;
-  // 记录最近一次 Python 执行的ID，用于丢弃过期动画/结果
-  private latestPythonExecutionId: string | number | null = null;
   private lastTerminalSessionId: string | null = null;
-  private terminalLastFocusedAt = 0;
 
   private refreshScreenRect() {
     const prev = this.screenRect;
@@ -371,7 +362,6 @@ export class MonitorDirector implements MonitorDriver {
       this.terminalSessionTitleMap.clear();
       this.terminalContextSessionId = null;
       this.activeTerminalSessionId = null;
-      this.terminalLastFocusedAt = 0;
       this.elements.readerLines.innerHTML = '';
       this.elements.readerOcr.innerHTML = '';
       this.elements.todoSummary.textContent = '';
@@ -747,7 +737,6 @@ export class MonitorDirector implements MonitorDriver {
       if (this.waitingBubbleTimer) {
         clearTimeout(this.waitingBubbleTimer);
         this.waitingBubbleTimer = null;
-        this.waitingBubbleBase = null;
       }
       bubble.classList.remove('progress');
       bubble.removeAttribute('data-progress');
@@ -816,7 +805,6 @@ export class MonitorDirector implements MonitorDriver {
       clearInterval(this.thinkingBubbleTimer);
       this.thinkingBubbleTimer = null;
     }
-    this.thinkingBubblePhase = 0;
   }
 
   showWaitingBubble(text = t('monitor.waitingReply')) {
@@ -826,7 +814,6 @@ export class MonitorDirector implements MonitorDriver {
     bubble.classList.add('info');
     this.elements.bubbleIconSlot.classList.remove('show');
     this.elements.bubbleIconSlot.innerHTML = '';
-    this.waitingBubbleBase = text;
     let phase = 0;
     const tick = () => {
       const dots = '.'.repeat(phase);
@@ -1494,7 +1481,6 @@ export class MonitorDirector implements MonitorDriver {
     this.activeTerminalSessionId = null;
     this.lastTerminalSessionId = null;
     this.terminalContextSessionId = null;
-    this.terminalLastFocusedAt = 0;
     if (this.elements.terminalBody) {
       this.elements.terminalBody.innerHTML = '';
     }
@@ -1517,14 +1503,6 @@ export class MonitorDirector implements MonitorDriver {
 
   private generateNewSessionId() {
     return `session-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  }
-
-  private isTerminalWindowOnTop(instance: TerminalShell | null) {
-    if (!instance?.element) {
-      return false;
-    }
-    const top = this.windowOrder[this.windowOrder.length - 1] || null;
-    return top === instance.element;
   }
 
   private resetCommandWindow(
@@ -1610,65 +1588,6 @@ export class MonitorDirector implements MonitorDriver {
     this.elements.commandOutput.scrollTop = this.elements.commandOutput.scrollHeight;
   }
 
-  private resetPythonWindow(title = 'Python') {
-    if (this.elements.pythonTitle) {
-      this.elements.pythonTitle.textContent = title;
-    }
-    if (this.elements.pythonInput) {
-      this.elements.pythonInput.textContent = '';
-    }
-    if (this.elements.pythonOutput) {
-      this.elements.pythonOutput.innerHTML = '';
-    }
-  }
-
-  private appendPythonOutput(label: string, content: string) {
-    if (!this.elements.pythonOutput) return;
-    const wrapper = document.createElement('div');
-    wrapper.className = 'python-block output';
-    const title = document.createElement('div');
-    title.className = 'python-block-title';
-    title.textContent = label;
-    const pre = document.createElement('pre');
-    pre.textContent = content;
-    wrapper.appendChild(title);
-    wrapper.appendChild(pre);
-    this.elements.pythonOutput.innerHTML = '';
-    this.elements.pythonOutput.appendChild(wrapper);
-    this.scrollPythonToResult();
-  }
-
-  private async revealPythonWindow(title = 'Python') {
-    await this.movePointerToApp('python');
-    await this.click();
-    this.resetPythonWindow(title);
-    this.showWindow(this.elements.pythonWindow);
-  }
-
-  private async focusPythonInput() {
-    if (!this.elements.pythonInput) return;
-    await this.movePointerToElement(this.elements.pythonInput, { duration: 360 });
-    await this.click();
-  }
-
-  private async typePythonCode(
-    code: string,
-    options: { deletePrevious?: boolean; animate?: boolean } = {}
-  ) {
-    if (!this.elements.pythonInput) return;
-    const { deletePrevious = true, animate = true } = options;
-    const target = this.elements.pythonInput;
-    if (deletePrevious) {
-      target.textContent = '';
-    }
-    await this.focusPythonInput();
-    if (!animate) {
-      target.textContent = code;
-      return;
-    }
-    await this.typeSmartText(target, code);
-  }
-
   /**
    * 根据长度自动选择“逐字符”或“逐行”动画的输入方式。
    * 过长内容按行填充，避免动画过慢。
@@ -1689,19 +1608,6 @@ export class MonitorDirector implements MonitorDriver {
     for (const ch of chars) {
       target.textContent = (target.textContent || '') + ch;
       await sleep(18);
-    }
-  }
-
-  private scrollPythonToTop() {
-    if (this.elements.pythonBody) {
-      this.elements.pythonBody.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  }
-
-  private scrollPythonToResult() {
-    if (this.elements.pythonBody && this.elements.pythonOutput) {
-      const top = this.elements.pythonOutput.offsetTop - this.elements.pythonBody.offsetTop;
-      this.elements.pythonBody.scrollTo({ top, behavior: 'smooth' });
     }
   }
 
@@ -1779,7 +1685,6 @@ export class MonitorDirector implements MonitorDriver {
     const target = body.scrollHeight;
     body.scrollTo({ top: target, behavior: 'smooth' });
     await this.waitForScrollSettled(body, target);
-    this.latestMemoryScroll = Date.now();
     if (waitMs > 0) {
       await sleep(waitMs);
     }
@@ -1793,7 +1698,6 @@ export class MonitorDirector implements MonitorDriver {
     const clamped = Math.max(0, targetTop);
     body.scrollTo({ top: clamped, behavior: 'smooth' });
     await this.waitForScrollSettled(body, clamped);
-    this.latestMemoryScroll = Date.now();
     if (waitMs > 0) {
       await sleep(waitMs);
     }
@@ -1811,11 +1715,9 @@ export class MonitorDirector implements MonitorDriver {
     if (cardBottom > bodyBottom - 4) {
       const delta = cardBottom - bodyBottom + 12;
       body.scrollTop = bodyTop + delta;
-      this.latestMemoryScroll = Date.now();
     } else if (cardTop < bodyTop) {
       // 若顶部超出，滚回顶部
       body.scrollTop = Math.max(0, cardTop - 8);
-      this.latestMemoryScroll = Date.now();
     }
   }
 
@@ -1959,34 +1861,6 @@ export class MonitorDirector implements MonitorDriver {
     if (instance.titleEl) {
       instance.titleEl.textContent = t('monitor.terminalTitle');
     }
-    this.terminalLastFocusedAt = Date.now();
-  }
-
-  private async focusTerminalHeader(instance: TerminalShell, options: { force?: boolean } = {}) {
-    if (!instance?.element) {
-      return;
-    }
-    const header = instance.element.querySelector('.window-header') as HTMLElement | null;
-    const needFocus = options.force || !this.isTerminalWindowOnTop(instance);
-    if (header && needFocus) {
-      await this.movePointerToElement(header, { duration: 360 });
-      await this.click();
-      this.terminalLastFocusedAt = Date.now();
-      return;
-    }
-    // 窗口本就在最前，保持层级即可
-    this.raiseWindowForTarget(instance.element);
-  }
-
-  private async focusTerminalPrompt(sessionId: string, instance: TerminalShell | null) {
-    this.ensurePromptLine(sessionId);
-    const promptEl = (instance?.bodyEl?.lastElementChild as HTMLElement | null) || null;
-    if (promptEl) {
-      await this.movePointerToElement(promptEl, { duration: 520, offsetX: -6 });
-      await this.click();
-      this.terminalLastFocusedAt = Date.now();
-    }
-    return promptEl;
   }
 
   private getTerminalHistory(sessionId: string): TerminalLine[] {
@@ -2017,16 +1891,6 @@ export class MonitorDirector implements MonitorDriver {
     const history = this.getTerminalHistory(sessionId);
     if (!history.length || history[history.length - 1].role !== 'prompt') {
       history.push({ text: '➜ ', role: 'prompt' });
-    }
-    this.renderTerminalHistory(sessionId);
-  }
-
-  private updatePromptText(sessionId: string, text: string) {
-    const history = this.getTerminalHistory(sessionId);
-    if (!history.length || history[history.length - 1].role !== 'prompt') {
-      history.push({ text: text, role: 'prompt' });
-    } else {
-      history[history.length - 1].text = text;
     }
     this.renderTerminalHistory(sessionId);
   }
@@ -2210,7 +2074,6 @@ export class MonitorDirector implements MonitorDriver {
     this.renderTerminalHistory(sessionId);
     this.showWindow(element);
     bodyEl.scrollTop = bodyEl.scrollHeight;
-    this.terminalLastFocusedAt = Date.now();
     return record;
   }
 
@@ -4282,77 +4145,8 @@ export class MonitorDirector implements MonitorDriver {
       menu.classList.remove('visible');
       menu.querySelectorAll('button').forEach((btn) => btn.classList.remove('active'));
     });
-    this.hideSecondaryMenu();
     this.hideWaitOverlay();
     this.terminalContextSessionId = null;
-  }
-
-  private hideSecondaryMenu() {
-    if (this.secondaryMenu && this.secondaryMenu.parentElement) {
-      this.secondaryMenu.parentElement.removeChild(this.secondaryMenu);
-    }
-    this.secondaryMenu = null;
-  }
-
-  private showSecondaryMenu(
-    anchorMenu: HTMLElement | null,
-    items: Array<{ label: string; action: string }>
-  ) {
-    this.hideSecondaryMenu();
-    if (!anchorMenu || !items.length) {
-      return null;
-    }
-    const menu = document.createElement('div');
-    menu.className = 'context-menu secondary-menu visible';
-    items.forEach((item) => {
-      const btn = document.createElement('button');
-      btn.textContent = item.label;
-      btn.dataset.action = item.action;
-      menu.appendChild(btn);
-    });
-    this.elements.screen.appendChild(menu);
-    const rect = anchorMenu.getBoundingClientRect();
-    const left = rect.right - this.screenRect.left + 10;
-    const top = rect.top - this.screenRect.top + 4;
-    const { x, y } = this.clampToScreen(
-      left,
-      top,
-      menu.offsetWidth || 180,
-      menu.offsetHeight || 60
-    );
-    menu.style.left = `${x}px`;
-    menu.style.top = `${y}px`;
-    this.secondaryMenu = menu;
-    monitorLifecycleDebug('secondaryMenu:show', {
-      items: items.map((item) => item.action),
-      anchorRect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-      pos: { x, y }
-    });
-    return menu;
-  }
-
-  private async chooseSecondaryMenuAction(action: string) {
-    const btn =
-      this.secondaryMenu?.querySelector<HTMLButtonElement>(`button[data-action="${action}"]`) ||
-      null;
-    if (!btn) {
-      monitorLifecycleDebug('secondaryMenu:missing-btn', { action, hasMenu: !!this.secondaryMenu });
-      return false;
-    }
-    monitorLifecycleDebug('secondaryMenu:choose', {
-      action,
-      rect: btn.getBoundingClientRect().toJSON
-        ? btn.getBoundingClientRect().toJSON()
-        : btn.getBoundingClientRect()
-    });
-    await this.movePointerToElement(btn, { duration: 320 });
-    btn.classList.add('active');
-    await sleep(200);
-    btn.classList.remove('active');
-    await this.click();
-    await sleep(140);
-    this.hideSecondaryMenu();
-    return true;
   }
 
   private async highlightMenu(type: ContextMenuType, action: string): Promise<boolean> {
@@ -4648,12 +4442,6 @@ export class MonitorDirector implements MonitorDriver {
     if (this.activeFolder === folderName) {
       this.renderFolderEntries(folderName, false);
     }
-  }
-
-  private closeFolder() {
-    this.activeFolder = null;
-    this.elements.folderWindow.classList.remove('visible');
-    this.refreshFolderIconStates();
   }
 
   private renameFolderEntry(
@@ -5393,14 +5181,6 @@ export class MonitorDirector implements MonitorDriver {
     return [];
   }
 
-  private async typeEditorLines(lines: string[], options?: { highlight?: 'diff' }) {
-    if (options?.highlight === 'diff') {
-      await this.animateEditorTransition(lines);
-      return;
-    }
-    this.prepareEditorScene(lines);
-  }
-
   /**
    * 根据本次补丁的总体字符量与操作数，返回动画加速倍数。
    * - 插入/替换字符越多，加速越明显
@@ -6091,13 +5871,6 @@ export class MonitorDirector implements MonitorDriver {
     return [];
   }
 
-  private addMemoryCard(text: string) {
-    const card = this.createMemoryCard(text);
-    this.elements.memoryList.appendChild(card);
-    requestAnimationFrame(() => card.classList.add('visible'));
-    this.updateMemoryMeta();
-  }
-
   private getTodoItems(): HTMLElement[] {
     if (!this.elements.todoList) return [];
     return Array.from(this.elements.todoList.children) as HTMLElement[];
@@ -6163,16 +5936,6 @@ export class MonitorDirector implements MonitorDriver {
     item.appendChild(body);
     item.appendChild(check);
     return item;
-  }
-
-  private renderTodoItems(items: Array<{ text: string; done?: boolean }>) {
-    if (!this.elements.todoList) return;
-    this.elements.todoList.innerHTML = '';
-    items.forEach((task) => {
-      const card = this.createTodoItem(task.text, !!task.done);
-      card.classList.add('visible');
-      this.elements.todoList.appendChild(card);
-    });
   }
 
   private resetTodoBoard(options: { summary?: boolean; list?: boolean } = {}) {

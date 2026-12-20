@@ -15,11 +15,6 @@ export default {
   // ── QuotaToast / ToastStack：通知关闭按钮 ──
   closeNotification: '关闭通知',
 
-  // ── FocusPanel：聚焦文件面板 ──
-  focusFilesCount: '聚焦文件 ({n}/3)',
-  closeFocusPanel: '关闭聚焦面板',
-  noFocusFiles: '暂无聚焦文件',
-
   // ── GitChangesPanel：Git 变更面板 ──
   closeGitPanel: '关闭 Git 变更面板',
   loadingGitChanges: '正在加载 Git 变更...',

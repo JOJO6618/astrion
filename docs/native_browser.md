@@ -244,7 +244,7 @@ macOS Electron 回归覆盖启动配色、三主题切换、普通网页画布�
 - 22 个工具定义放新增 `tools_definition/browser_tools.py`，描述只写本工具参数与规则，通用规则不在各工具重复。
 - `prompts/main_agent/dynamic/desktop_links.txt` 说明桌面端点击网页链接时优先使用内置浏览器。手动点击与 Agent 操作工具的开关独立。网页交付和 Web 端预览说明见 [预览面板](agents_details/preview_panel.md#164-prompt)。
 - 自动审核：`modules/approval_policy.py` 的 `APPROVAL_SYSTEM_PROMPT` 补充浏览器动作判断（付款、发布、删除、改账户、提交凭据为高风险）。
-- 不改 `main_system.txt`、权限模式与运行模式提示词；各模式下的浏览器能力写在浏览器段内。
+- 主 Agent 的固定浏览器规则在 `prompts/main_agent/static.txt`，启动状态在 `prompts/main_agent/dynamic/features.txt`。模式变化沿用已有通知。
 - 深压缩后清空各标签「模型最后看到的快照」基线，压缩后首次动作返回完整快照。
 - 工具结果显示遵守 AGENTS.md §5.6（meta 只放参数、content 只放结果、统一拼装件）。
 

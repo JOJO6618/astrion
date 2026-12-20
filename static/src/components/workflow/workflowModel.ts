@@ -101,9 +101,6 @@ export type WorkflowNodeDef =
   | WorkflowReviewDef
   | WorkflowBranchDef;
 
-/** 有出线的节点（start/stage/review/branch） */
-export type WorkflowSourceNodeDef = Exclude<WorkflowNodeDef, WorkflowEndDef>;
-
 export interface WorkflowDef {
   name: string;
   description: string;

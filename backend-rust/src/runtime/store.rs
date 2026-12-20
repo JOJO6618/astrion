@@ -23,7 +23,6 @@ const EVENT_WINDOW: usize = 20_000;
 
 pub(crate) struct Store {
     pub data_dir: PathBuf,
-    runtime_dir: PathBuf,
     pub(super) attachment_key: ring::hmac::Key,
     _lock: File,
     pub(super) crosspet: Option<crate::crosspet::CrossPetEvents>,
@@ -132,12 +131,6 @@ pub(crate) struct TokenStats {
     cache_cold_start_pending: Option<bool>,
 }
 
-#[derive(Serialize, Deserialize)]
-struct IndexRepair {
-    workspace_id: String,
-    conversation_id: String,
-}
-
 impl Store {
     pub fn open(data_dir: &Path) -> Result<Self, RuntimeError> {
         fs::create_dir_all(data_dir).map_err(RuntimeError::storage)?;
@@ -165,7 +158,6 @@ impl Store {
         let store = Self {
             data_dir,
             attachment_key: super::file_attachments::key(&runtime_dir.join("attachment-key.json"))?,
-            runtime_dir,
             _lock: lock,
             crosspet: None,
             search_sentences: HashMap::new(),
@@ -413,6 +405,7 @@ impl Store {
         Ok(injected)
     }
 
+    #[cfg(test)]
     pub fn finish(
         &mut self,
         id: &str,

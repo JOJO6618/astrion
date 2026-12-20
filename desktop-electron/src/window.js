@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cancelSpeech } from './speech/controller.js';
-import { broadcastQuickConversationFont, quickEnabled } from './quick/controller.js';
+import { broadcastQuickConversationFont } from './quick/controller.js';
 import { isUpdaterInstalling } from './updater-state.js';
 import { NativeBrowser } from './browser/index.js';
 import { setBrowserSurfaceColor } from './browser/geometry.js';

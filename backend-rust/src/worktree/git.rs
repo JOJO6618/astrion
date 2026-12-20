@@ -1,5 +1,5 @@
 use std::{
-    ffi::{OsStr, OsString},
+    ffi::OsStr,
     fs,
     path::{Path, PathBuf},
     time::Duration,
@@ -140,12 +140,6 @@ pub(super) fn run_edit(
 ) -> Result<Vec<u8>> {
     let command = command(path).with_config(filters);
     Ok(command.read(args)?)
-}
-
-pub(super) fn argument(prefix: &str, value: &Path) -> OsString {
-    let mut arg = OsString::from(prefix);
-    arg.push(value);
-    arg
 }
 
 /// Keep the checkout's forward pointer usable by both Windows Git and WSL Git.

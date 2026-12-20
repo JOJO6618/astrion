@@ -2,7 +2,6 @@ import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen,
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { QuickGateway } from './gateway.js';
 import { startQuickAssets } from './assets.js';
@@ -34,7 +33,6 @@ export function broadcastQuickConversationFont(kind, value) {
   }
 }
 
-export function quickEnabled() { return config.enabled; }
 export async function startQuickEntry({ debug = false, port, dataRoot, dataDir, staticRoot, workspacePath, openMain, isManagedView } = {}) {
   try { config = patchQuickConfig(config, JSON.parse(await fs.readFile(settingsPath, 'utf8'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   if (debug) config.enabled = true;

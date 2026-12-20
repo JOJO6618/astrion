@@ -2,7 +2,6 @@
 let rpcSequence = 0;
 const waiting = new Map();
 const activeCalls = new Map();
-const tabCalls = new Map();
 const outgoing = new Set();
 const post = value => chrome.webview.postMessage(JSON.stringify(value));
 function rpc(type, tab, data = {}) {

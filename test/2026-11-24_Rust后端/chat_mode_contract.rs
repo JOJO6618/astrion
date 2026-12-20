@@ -824,8 +824,7 @@ async fn http_routes_read_edit_and_run_tasks() {
     let task_id = body["data"]["task_id"].as_str().unwrap().to_owned();
 
     let deadline = Instant::now() + Duration::from_secs(8);
-    let mut final_body = Value::Null;
-    loop {
+    let final_body = loop {
         let response = app
             .clone()
             .oneshot(
@@ -839,12 +838,11 @@ async fn http_routes_read_edit_and_run_tasks() {
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_json(response).await;
         if body["data"]["status"] == "succeeded" {
-            final_body = body;
-            break;
+            break body;
         }
         assert!(Instant::now() < deadline, "{body}");
         tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    };
     server.join().unwrap();
     assert_eq!(final_body["data"]["conversation_kind"], "chat");
     assert!(final_body["data"]["view"]["document"]["messages"].is_array());

@@ -57,5 +57,3 @@ export function useSecondaryPass() {
     verify
   };
 }
-
-export type SecondaryPassState = ReturnType<typeof useSecondaryPass>;
