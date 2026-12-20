@@ -239,7 +239,7 @@ const SEARCH_ENTRIES: SearchEntry[] = [
   ...entries('computer', [
     'computer.defaultOn',
     'computer.scope',
-    'computer.animation',
+    ['computer.pointerAnimation', 'computer.pointerAnimationDesc'],
     ['computer.clickEffect', 'computer.clickEffectDesc'],
     'computer.ax',
     'computer.screen',

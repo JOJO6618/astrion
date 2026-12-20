@@ -47,7 +47,7 @@ const ACTIONS: [&str; 30] = [
 ];
 fn schema() -> Value {
     let mut spec = json!({"type":"function","function":{
-    "name":NAME,"description":"在本机 macOS 应用窗口操作。先 read_skill computer-use 查看参数。list 获取窗口引用，connect 选择，snapshot 获取控件。除非用户明确允许使用前台，或当前操作确实必须在前台完成，否则一律省略 delivery 或用 background。虚拟屏也共享焦点，后台失败先重新观察，不得据此切前台。网页沿用浏览器工具。未经确认不要重复输入。",
+    "name":NAME,"description":"在本机 macOS 应用窗口操作。先 read_skill computer-use。list 加 include_installed 查应用，用 launch_ref 启动。pending_launch 仅提供线索，先核实实际窗口，不重复启动。connect 选窗口，snapshot 读控件。move_pointer 只移动并悬停，hover_ms 指到达后停留时间，只有显式 foreground 移动真实鼠标。默认后台，虚拟屏也共享焦点，后台失败先重新观察，不得据此切前台。用户接管后等待交还。网页沿用浏览器工具。未经确认不要重复输入。",
     "parameters":{"type":"object","additionalProperties":false,"required":["action","arguments"],"properties":{
         "intent":{"type":"string","description":"简短说明本次操作目的"},
         "action":{"type":"string","enum":ACTIONS},"arguments":{"type":"object","description":"操作参数对象，无参数传空对象。使用窗口、控件或截图引用，不能传 PID、原生窗口号或会话标识。"},

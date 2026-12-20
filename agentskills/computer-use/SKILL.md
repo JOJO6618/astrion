@@ -18,6 +18,13 @@ description: Observe and operate local Windows x64 and macOS desktop application
 5. macOS 一律省略 `delivery` 或使用 `background`。只有用户明确允许使用前台，或当前操作确实必须在前台完成，才可对该次调用指定 `foreground`。用户要求全程后台时，遇到必须前台的操作就说明限制并停下该操作。
 6. macOS 后台失败先重新观察，核对窗口、焦点、选区和回执。操作方便、窗口在虚拟屏、一次失败或驱动建议前台都不能作为切换依据。不要反复 `activate`。没有证据时不要重发点击、提交或输入。
 
+## macOS 应用和指针
+
+- `list` 加 `include_installed:true`，用 `app` 搜索中英文名、可执行文件名或 Bundle ID。核对同名应用的版本和路径。下一页沿用查询并传 `cursor`，值取上次的 `next_cursor`。部分来源不可用时检查 `complete` 和 `errors`。`refresh:true` 会使旧目录引用失效。
+- 优先用所选应用的 `launch_ref` 调用 `launch_app`，不要自行传入可执行路径。只启动一次。`instance_without_confirmed_window` 表示找到进程但未确认窗口。`possible_handoff` 表示入口可能转交给其他程序。用 `list` 或 `wait_for` 查看 `pending_launch`，核实 `candidates` 的应用、标题、`evidence` 和实际画面。时间相近的候选可能无关。候选不继承许可或窗口归属，不自动重启或选中第一个候选。
+- `move_pointer` 不按鼠标。默认在窗口内定向悬停，只有显式 `delivery:"foreground"` 才移动真实指针。省略 `real`，不传动画控制参数。到达后默认停留 500 毫秒，`hover_ms` 可设 0–5000 的整数。到达只确认位置，菜单或提示是否出现须重新观察。`drag` 继续用于按住鼠标拖动。
+- 用户按 Esc 接管时停止该窗口及关联动作，不自动交还、重发旧动作或切换前台。`pointer_changed`、`button_down` 表示鼠标受到干预，停止当前移动。要求全程后台时，即使在虚拟屏也不得切前台。
+
 ## Windows x64
 
 - 通常省略 `delivery`。后台明确拒绝且建议前台时，桌面端可对该步重新核验后尝试一次前台。确实需要键鼠时可单独指定 `foreground`。若用户要求仅后台，显式传 `background`。`run_steps` 各步独立判断。遇到超时、接管、目标变化或 `dispatched_unverified` 时先回读，禁止盲目重发。
@@ -55,7 +62,7 @@ description: Observe and operate local Windows x64 and macOS desktop application
 |`status`|`{}`，无提示诊断。|
 |`list`|可传 `app`、`title`、`visible_only` 或 `include_installed`。读每窗的 `display_ref`、`display_kind`、`intersects`、`is_on_screen` 和归属。|
 |`connect`|`{"window_ref":"w…","snapshot":true}`，只切换目标。|
-|`launch_app`|`{"bundle_id":"com.apple.TextEdit","new_instance":true,"files":["notes.txt"]}`。文件仅限当前执行根。看 `created` 和各窗 `owned`，不要将启动请求当成归属证明。|
+|`launch_app`|用目录中的 `launch_ref` 或明确的 `bundle_id`。macOS 示例 `{"bundle_id":"com.apple.TextEdit","new_instance":true,"files":["notes.txt"]}`。文件仅限当前执行根。看 `created` 和各窗 `owned`，不要将启动请求当成归属证明。|
 |`quit_app`|指定 `app_ref` 或窗口，正常请求退出，检查 `exited`、保存提示和阻塞。|
 |`force_quit_app`|同上，可能丢失全部未保存更改，必须有用户明确的强退意图。|
 |`control_window`|`operation` 可选 `activate`（需前台）、`minimize`、`restore`、`maximize`、`fullscreen`、`exit_fullscreen`、`close`、`delivered`、`continue` 或 `move_to_display`。后者还需 `target_display`，可填 `virtual`、`physical`、具体屏幕引用。|
@@ -67,7 +74,7 @@ description: Observe and operate local Windows x64 and macOS desktop application
 |`take_screenshot`|默认单窗，指定 `display_ref` 取该屏，可用 `region` 对象按原图像素裁剪（`x,y,width,height`）。屏幕截图仅用于观察。|
 |`wait_for`|`{"text":"已完成","timeout_ms":3000}` 或按 `app,title` 等窗口。`exists:false` 等待消失。0 为立即验证，区分 `satisfied`、`not_satisfied`、`unknown`。|
 |`get_cursor_position`|`{}` 返回真实系统指针的桌面逻辑点。|
-|`move_pointer`|传 `element_ref` 或单窗截图的 `capture_ref,x,y`。默认尝试定向悬停。显式 `real:true` 还需前台且命中实际可见窗口。指针动画不等于应用收到悬停。|
+|`move_pointer`|传 `element_ref` 或单窗截图的 `capture_ref,x,y`。可选 `hover_ms`。真实移动须显式前台且命中已授权窗口，效果用新快照确认。|
 |`click`|传 `element_ref` 或 `capture_ref,x,y`。可指定 `count`、`button`（`left/right/middle`）、`modifiers` 数组。|
 |`drag`|`capture_ref,from_x,from_y,to_x,to_y`，可选 `duration_ms`。跨窗需 `to_window_ref,to_capture_ref`，两端真实可见，显式前台。|
 |`scroll`|`direction` 为 `up/down/left/right`，可传 `amount`、`by`（`line/page`）及控件或截图坐标。|

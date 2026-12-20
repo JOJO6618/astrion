@@ -119,9 +119,16 @@ function prepare(output) {
     '5',
     '-module-cache-path',
     path.join(cache, 'cu-modules'),
-    ...['Host', 'Screen', 'Script', 'Drag', 'PermissionPanel', 'SelfProtection'].map(
-      (n) => src + n + '.swift'
-    ),
+    ...[
+      'Host',
+      'Screen',
+      'Script',
+      'Drag',
+      'Pointer',
+      'Applications',
+      'PermissionPanel',
+      'SelfProtection'
+    ].map((n) => src + n + '.swift'),
     '-o',
     path.join(output, 'host')
   );

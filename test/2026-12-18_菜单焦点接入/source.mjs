@@ -6,7 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { revision } from '../../desktop-electron/scripts/cua_driver.mjs';
 
-const expected = 'cc8c289083d20950ebdfc456c95f8769448c4f0c2c053d10494527b58666bf0e';
+const expected = 'c4af10ba8128da7647967a51651dbf54f8597356c0d5390cb085ac8bae1a9e2d';
 const desktop = path.resolve('desktop-electron');
 const cache = path.join(desktop, '.cache');
 fs.mkdirSync(cache, { recursive: true });
@@ -16,7 +16,11 @@ const source = path.join(isolated, '.cache/cua-source', revision);
 const online = process.argv.includes('--online');
 try {
   execFileSync('git', ['init', '--quiet', root]);
-  for (const name of ['scripts/cua_driver.mjs', 'native/computer-use/cua']) {
+  for (const name of [
+    'scripts/cua_driver.mjs',
+    'scripts/mac_target.mjs',
+    'native/computer-use/cua'
+  ]) {
     fs.cpSync(path.join(desktop, name), path.join(isolated, name), { recursive: true });
   }
   if (!online) {

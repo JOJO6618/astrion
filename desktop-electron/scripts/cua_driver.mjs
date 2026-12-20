@@ -157,22 +157,23 @@ export function prepareCuaSource(root = sourceRoot(), windows = false) {
   try {
     if (copyInputs(root, tmp) !== upstream) throw Error('Unexpected Cua source');
     const crates = path.join(tmp, 'libs/cua-driver/rust/crates');
-    execFileSync(
-      'git',
-      [
-        'apply',
-        '--whitespace=error',
-        `--directory=${path.relative(repo, crates).split(path.sep).join('/')}`,
-        '-'
-      ],
-      {
-        cwd: repo,
-        stdio: ['pipe', 'inherit', 'inherit'],
-        input: fs
-          .readFileSync(path.join(changes, windows ? 'windows.patch' : 'driver.patch'), 'utf8')
-          .replaceAll('\r\n', '\n')
-      }
-    );
+    const patches = windows ? ['windows.patch'] : ['driver.patch', 'mac-input.patch'];
+    for (const patch of patches) {
+      execFileSync(
+        'git',
+        [
+          'apply',
+          '--whitespace=error',
+          `--directory=${path.relative(repo, crates).split(path.sep).join('/')}`,
+          '-'
+        ],
+        {
+          cwd: repo,
+          stdio: ['pipe', 'inherit', 'inherit'],
+          input: fs.readFileSync(path.join(changes, patch), 'utf8').replaceAll('\r\n', '\n')
+        }
+      );
+    }
     for (const [src, dest] of Object.entries(windows ? {
       'windows_guard.rs': 'platform-windows/src/windows_guard.rs',
       'windows_hover.rs': 'platform-windows/src/windows_hover.rs'
