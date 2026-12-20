@@ -1,5 +1,5 @@
 <template>
-  <AppShell :download-file="unavailableDownload" :download-folder="unavailableDownload">
+  <AppShell>
     <ProjectMemoryMigrationDialog />
     <ConversationStorageMigrationDialog
       :check-on-mount="!persistentDesktopSidebar"
@@ -264,7 +264,6 @@
             :selected-files="[]"
             :block-tool-toggle="true"
             :block-realtime-terminal="true"
-            :block-focus-panel="true"
             :block-compress-conversation="true"
             :block-conversation-review="true"
             current-permission-mode="unrestricted"
@@ -459,7 +458,6 @@ const ribbon = ref<HTMLElement>();
 const iconStyle = (key: string) => iconSrcStyle(key in ICONS ? (key as IconKey) : 'chatBubble');
 const noop = () => {};
 const emptyMarkdown = () => '';
-const unavailableDownload = async () => {};
 function getToolStatusText(tool: any) {
   return baseGetToolStatusText(tool, {
     intentEnabled: personalization.form.tool_intent_enabled ?? true

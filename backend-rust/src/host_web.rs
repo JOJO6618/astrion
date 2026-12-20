@@ -5,7 +5,7 @@ use astrion_headless::workspace_catalog::{RegisteredWorkspace, default_workspace
 use astrion_headless::{
     project_git::ProjectGit,
     storage_stats, usage,
-    web_assets::{TerminalPolicy, WebAssets},
+    web_assets::WebAssets,
     web_auth::WebAuth,
     web_status::{self, WebStatusConfig},
     workflows,
@@ -21,7 +21,7 @@ use axum::{
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::{
-    fs, io,
+    io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
@@ -68,10 +68,7 @@ pub fn routes(
     navigation: &astrion_headless::navigation::Navigation,
 ) -> io::Result<Router> {
     let runtime = &gateway.runtime;
-    let policy_path = Arc::new(data.join("admin_policy.json"));
-    let pages = assets
-        .router()
-        .route_layer(middleware::from_fn_with_state(policy_path, terminal_policy));
+    let pages = assets.router();
     let catalog_paths = paths.clone();
     let navigation_routes = navigation.host_router(
         runtime.clone(),
@@ -263,49 +260,4 @@ pub(crate) async fn health() -> Json<Value> {
     Json(
         json!({"success":true,"status":"ok","backend":"rust","pid":std::process::id(),"server_time_ms":SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis()}),
     )
-}
-
-async fn terminal_policy(
-    State(policy): State<Arc<PathBuf>>,
-    mut req: Request,
-    next: Next,
-) -> Response {
-    if matches!(req.uri().path(), "/terminal" | "/static/terminal.html") {
-        let value = tokio::task::spawn_blocking(move || load_terminal_policy(&policy)).await;
-        if let Ok(Ok(policy)) = value {
-            req.extensions_mut().insert(policy);
-        }
-    }
-    next.run(req).await
-}
-fn load_terminal_policy(path: &Path) -> io::Result<TerminalPolicy> {
-    let doc: Value = match fs::read(path) {
-        Ok(v) => serde_json::from_slice(&v)?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(TerminalPolicy::Allowed),
-        Err(e) => return Err(e),
-    };
-    if !doc.is_object() {
-        return Err(io::Error::other("Invalid host admin policy"));
-    }
-    let mut blocked = false;
-    for scope in [
-        &doc["global"],
-        &doc["roles"]["admin"],
-        &doc["invites"][""],
-        &doc["users"]["host"],
-    ] {
-        if let Some(value) = scope
-            .get("ui_blocks")
-            .and_then(|b| b.get("block_realtime_terminal"))
-        {
-            blocked = value
-                .as_bool()
-                .ok_or_else(|| io::Error::other("Invalid terminal policy"))?;
-        }
-    }
-    Ok(if blocked {
-        TerminalPolicy::Blocked
-    } else {
-        TerminalPolicy::Allowed
-    })
 }

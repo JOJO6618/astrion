@@ -43,13 +43,6 @@ pub struct ProxyConfig {
     pub source: ProxySource,
 }
 
-impl ProxyConfig {
-    /// 给界面展示的代理地址。
-    pub fn display_url(&self) -> &str {
-        &self.url
-    }
-}
-
 /// 解析当前应该使用的代理。
 ///
 /// 通用配置低于环境变量、高于系统代理。Codex 的显式开关由其设置模块先处理。
@@ -207,11 +200,6 @@ pub fn fingerprint(proxy: Option<&ProxyConfig>) -> String {
         ),
         None => String::new(),
     }
-}
-
-/// 当前生效代理的可读描述（界面/日志用）。
-pub fn describe_current() -> Option<String> {
-    resolve(None).map(|proxy| format!("{}({})", proxy.url, proxy.source.label()))
 }
 
 /// 把 reqwest 错误展开成可诊断的文本：分类 + 底层 cause 链。

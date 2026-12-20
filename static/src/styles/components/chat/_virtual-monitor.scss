@@ -327,95 +327,6 @@
     color: #16a34a;
 }
 
-.virtual-monitor-surface .python-window {
-    width: 520px;
-    height: 320px;
-    top: 120px;
-    left: 520px;
-    display: flex;
-    flex-direction: column;
-    background: #f9fbff;
-    color: #0f172a;
-    border: 1px solid rgba(15, 23, 42, 0.08);
-    box-sizing: border-box;
-}
-
-.virtual-monitor-surface .python-body {
-    flex: 1;
-    background: #f1f5fb;
-    color: #0f172a;
-    font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
-    font-size: 13px;
-    padding: 10px 12px;
-    display: grid;
-    grid-template-rows: auto 1fr;
-    gap: 10px;
-    border-top: 1px solid rgba(15, 23, 42, 0.06);
-    box-sizing: border-box;
-    scrollbar-width: none;
-    min-height: 0; /* 防止子元素撑开导致整体溢出 */
-}
-
-.virtual-monitor-surface .python-body::-webkit-scrollbar {
-    width: 0;
-    height: 0;
-}
-
-.virtual-monitor-surface .python-input {
-    background: #ffffff;
-    border: 1px solid rgba(15, 23, 42, 0.08);
-    border-radius: 12px;
-    padding: 12px 14px;
-    min-height: 64px;
-    max-height: 180px;
-    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
-    line-height: 1.55;
-    white-space: pre-wrap;
-    word-break: break-word;
-    overflow-y: auto;
-    width: 100%;
-    box-sizing: border-box;
-    scrollbar-width: none;
-}
-.virtual-monitor-surface .python-input::-webkit-scrollbar {
-    width: 0;
-    height: 0;
-}
-
-.virtual-monitor-surface .python-output {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    padding: 0;
-    box-shadow: none;
-    overflow-y: auto;
-    min-height: 140px;
-    scrollbar-width: none;
-}
-.virtual-monitor-surface .python-output::-webkit-scrollbar {
-    width: 0;
-    height: 0;
-}
-
-.virtual-monitor-surface .python-block {
-    background: #f6f8fe;
-    border: 1px solid rgba(15, 23, 42, 0.06);
-    border-radius: 10px;
-    padding: 10px 12px;
-}
-
-.virtual-monitor-surface .python-block-title {
-    font-weight: 600;
-    color: #1d4ed8;
-    margin-bottom: 6px;
-}
-
-.virtual-monitor-surface .python-block pre {
-    margin: 0;
-    white-space: pre-wrap;
-    line-height: 1.55;
-}
-
 .virtual-monitor-surface .reader-window {
     width: 360px;
     height: 320px;
@@ -1055,10 +966,6 @@
 
 .virtual-monitor-surface .terminal-output pre:last-child {
     margin-bottom: 0;
-}
-
-.virtual-monitor-surface .reader-window.focused {
-    box-shadow: 0 0 0 2px rgba(47, 129, 247, 0.35), 0 18px 40px rgba(15, 23, 42, 0.35);
 }
 
 .virtual-monitor-surface .ocr-panel {

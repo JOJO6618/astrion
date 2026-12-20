@@ -4,7 +4,7 @@ import { t } from '@/locales';
 
 type SceneHandler = (payload: Record<string, any>, runtime: MonitorSceneRuntime) => Promise<void>;
 
-type ContextMenuType = 'desktop' | 'folder' | 'file' | 'browser' | 'terminal' | 'focus';
+type ContextMenuType = 'desktop' | 'folder' | 'file' | 'browser' | 'terminal';
 type TerminalMenuAction = 'snapshot' | 'reset' | 'close';
 
 interface MonitorAssets {
@@ -43,11 +43,6 @@ export interface MonitorElements {
   commandTitle: HTMLElement;
   commandInput: HTMLElement;
   commandOutput: HTMLElement;
-  pythonWindow: HTMLElement;
-  pythonTitle: HTMLElement;
-  pythonBody: HTMLElement;
-  pythonInput: HTMLElement;
-  pythonOutput: HTMLElement;
   readerWindow: HTMLElement;
   readerTitle: HTMLElement;
   readerLines: HTMLElement;
@@ -67,7 +62,6 @@ export interface MonitorElements {
   desktopMenu: HTMLElement;
   folderMenu: HTMLElement;
   fileMenu: HTMLElement;
-  focusMenu: HTMLElement;
   browserMenu: HTMLElement;
   terminalMenu: HTMLElement;
   speechBubble: HTMLElement;
@@ -206,7 +200,6 @@ export class MonitorDirector implements MonitorDriver {
   private folderIcons = new Map<string, HTMLElement>();
   // 用于控制编辑器动画全局加速（根据本次补丁的总体改动量动态调整）
   private editorSpeedBoost = 1;
-  private pendingDesktopFolders = new Set<string>();
   private pendingCreateEntries = new Set<string>();
   private fileIcons = new Map<string, HTMLElement>();
   private browserResultMap = new Map<string, HTMLLIElement>();
@@ -370,23 +363,21 @@ export class MonitorDirector implements MonitorDriver {
       this.fileIcons.clear();
     }
     if (Array.isArray(options?.desktopRoots) && options?.desktopRoots.length) {
-      this.setDesktopRoots(options.desktopRoots, { immediate: true });
+      this.setDesktopRoots(options.desktopRoots);
     } else if (this.desktopRoots.length) {
       // 保持当前根目录重新渲染，避免在重置后桌面空白
-      this.setDesktopRoots(this.desktopRoots, { immediate: true });
+      this.setDesktopRoots(this.desktopRoots);
     }
     this.renderTerminalTabs();
   }
 
-  setDesktopRoots(roots: string[], options?: { immediate?: boolean }) {
+  private setDesktopRoots(roots: string[]) {
     if (this.desktopRenderLocked) {
-      this.pendingDesktopRoots = Array.isArray(roots) ? [...roots] : [];
+      this.pendingDesktopRoots = [...roots];
       monitorLifecycleDebug('setDesktopRoots:locked', { pending: this.pendingDesktopRoots.length });
       return;
     }
-    const nextRoots = Array.isArray(roots) ? [...roots] : [];
-    const previousRoots = [...this.desktopRoots];
-    this.desktopRoots = nextRoots;
+    this.desktopRoots = [...roots];
     if (!this.desktopRoots.length) {
       this.folderEntries.clear();
     } else {
@@ -403,25 +394,6 @@ export class MonitorDirector implements MonitorDriver {
         }
       });
       this.folderEntries = preserved;
-    }
-    if (options?.immediate) {
-      this.pendingDesktopFolders.clear();
-    } else {
-      const previousSet = new Set(previousRoots);
-      this.desktopRoots.forEach((folder) => {
-        if (!previousSet.has(folder)) {
-          const existing = this.folderIcons.get(folder);
-          if (existing && !existing.classList.contains('pending-reveal')) {
-            return;
-          }
-          this.pendingDesktopFolders.add(folder);
-        }
-      });
-      Array.from(this.pendingDesktopFolders).forEach((folder) => {
-        if (!this.desktopRoots.includes(folder)) {
-          this.pendingDesktopFolders.delete(folder);
-        }
-      });
     }
     this.renderDesktopFolders();
     this.refreshFolderIconStates();
@@ -997,7 +969,7 @@ export class MonitorDirector implements MonitorDriver {
     if (this.pendingDesktopRoots) {
       const pending = this.pendingDesktopRoots;
       this.pendingDesktopRoots = null;
-      this.setDesktopRoots(pending, { immediate: true });
+      this.setDesktopRoots(pending);
     }
   }
 
@@ -1262,9 +1234,7 @@ export class MonitorDirector implements MonitorDriver {
     if (!grid) {
       return;
     }
-    const desiredRoots = this.desktopRoots.filter(
-      (folder) => !this.pendingDesktopFolders.has(folder) && !this.isCreationPending(folder)
-    );
+    const desiredRoots = this.desktopRoots.filter((folder) => !this.isCreationPending(folder));
     const knownRoots = new Set(this.desktopRoots);
 
     // 清理已不存在的图标
@@ -1284,7 +1254,7 @@ export class MonitorDirector implements MonitorDriver {
         icon = this.createDesktopFolderIcon(folder);
         this.folderIcons.set(folder, icon);
       }
-      if (this.pendingDesktopFolders.has(folder) || this.isCreationPending(folder)) {
+      if (this.isCreationPending(folder)) {
         icon.classList.remove('visible');
         icon.classList.add('pending-reveal');
         if (icon.parentElement === grid) {
@@ -2345,7 +2315,6 @@ export class MonitorDirector implements MonitorDriver {
     this.windowAnchors.set(this.elements.editorWindow, { x: 0.62, y: 0.58 });
     this.windowAnchors.set(this.elements.terminalWindow, { x: 0.18, y: 0.42 });
     this.windowAnchors.set(this.elements.commandWindow, { x: 0.2, y: 0.7 });
-    this.windowAnchors.set(this.elements.pythonWindow, { x: 0.52, y: 0.16 });
     this.windowAnchors.set(this.elements.readerWindow, { x: 0.42, y: 0.05 });
     this.windowAnchors.set(this.elements.memoryWindow, { x: 0.28, y: 0.32 });
     this.windowAnchors.set(this.elements.todoWindow, { x: 0.5, y: 0.32 });
@@ -2601,7 +2570,7 @@ export class MonitorDirector implements MonitorDriver {
           if (!this.desktopRoots.includes(finalName)) {
             this.desktopRoots.push(finalName);
           }
-          this.setDesktopRoots(this.desktopRoots, { immediate: true });
+          this.setDesktopRoots(this.desktopRoots);
           const icon = await this.revealDesktopFolderIcon(finalName, { fallbackSpawn: true });
           if (icon) {
             icon.style.opacity = '1';
@@ -2905,37 +2874,6 @@ export class MonitorDirector implements MonitorDriver {
       await sleep(400);
     };
 
-    this.sceneHandlers.wait = async (payload, runtime) => {
-      this.applySceneStatus(runtime, 'wait', t('monitor.statusWaiting'));
-      const duration =
-        Number(
-          payload?.arguments?.duration ||
-            payload?.arguments?.seconds ||
-            payload?.seconds ||
-            payload?.duration
-        ) || 5;
-      await this.movePointerToDesktop();
-      await this.click({ right: true });
-      this.showContextMenu('desktop');
-      await sleep(200);
-      const highlighted = await this.highlightMenu('desktop', 'wait');
-      if (!highlighted) {
-        const btn = this.elements.desktopMenu.querySelector<HTMLButtonElement>(
-          'button[data-action="wait"]'
-        );
-        if (btn) {
-          await this.movePointerToElement(btn, { duration: 320 });
-        }
-      }
-      await this.click();
-      this.hideContextMenus();
-      await sleep(140); // 等菜单完全收起后再出现等待提示
-      const waitPromise = runtime
-        .waitForResult(payload.executionId || payload.id)
-        .catch(() => null);
-      await this.playWaitCountdown(duration, waitPromise);
-    };
-
     this.sceneHandlers.appendFile = async (payload, runtime) => {
       this.applySceneStatus(runtime, 'appendFile', t('monitor.statusEditing'));
       const rawPath = payload?.arguments?.path || payload?.argumentSnapshot?.path || 'file.txt';
@@ -3163,84 +3101,6 @@ export class MonitorDirector implements MonitorDriver {
       await sleep(500);
     };
 
-    this.sceneHandlers.focus = async (payload, runtime) => {
-      this.applySceneStatus(runtime, 'focus', t('monitor.statusFocusingFile'));
-      const targetPath =
-        payload?.arguments?.path || payload?.result?.path || t('monitor.defaultFilePath');
-      const entry = await this.revealFileTarget(targetPath, { spawnDesktopFile: true });
-      if (entry?.element) {
-        await this.click({ right: true });
-        this.showContextMenu('focus');
-        await sleep(160);
-        await this.highlightMenu('focus', 'focus');
-        await this.click();
-        this.hideContextMenus();
-      } else {
-        await this.movePointerToDesktop();
-      }
-      const completion = await runtime
-        .waitForResult(payload.executionId || payload.id)
-        .catch((error) => {
-          console.warn('[MonitorDirector] focus waitForResult error', error);
-          return null;
-        });
-      if (!this.ensureSuccessOrErrorBubble(completion, payload, t('monitor.focusFailed'))) {
-        return;
-      }
-      this.showWindow(this.elements.readerWindow);
-      this.elements.readerTitle.textContent = targetPath;
-      this.renderReaderMessage(t('monitor.loadingContent'));
-      let rendered = false;
-      if (completion?.result) {
-        const lines = this.extractReaderLines(completion.result);
-        if (lines.length) {
-          this.renderReaderLines(completion.result);
-          rendered = true;
-        }
-      }
-      if (!rendered && targetPath) {
-        const fallbackLines = await this.fetchEditorFileLines(targetPath);
-        if (fallbackLines?.length) {
-          this.renderReaderLines(fallbackLines);
-          rendered = true;
-        }
-      }
-      if (!rendered) {
-        this.renderReaderMessage(t('monitor.focusedReady'));
-      }
-      this.elements.readerWindow.classList.add('focused');
-      await sleep(400);
-    };
-
-    this.sceneHandlers.unfocus = async (payload, runtime) => {
-      this.applySceneStatus(runtime, 'unfocus', t('monitor.statusProcessing'));
-      const targetPath =
-        payload?.arguments?.path || payload?.result?.path || t('monitor.defaultFilePath');
-      const entry = await this.revealFileTarget(targetPath, { spawnDesktopFile: true });
-      if (entry?.element) {
-        await this.click({ right: true });
-        this.showContextMenu('focus');
-        await sleep(160);
-        await this.highlightMenu('focus', 'unfocus');
-        await this.click();
-        this.hideContextMenus();
-      } else {
-        await this.movePointerToDesktop();
-      }
-      await runtime.waitForResult(payload.executionId || payload.id).catch((error) => {
-        console.warn('[MonitorDirector] unfocus waitForResult error', error);
-        return null;
-      });
-      if (!this.ensureSuccessOrErrorBubble(null, payload, t('monitor.unfocusFailed'))) {
-        return;
-      }
-      this.showWindow(this.elements.readerWindow);
-      this.elements.readerTitle.textContent = targetPath;
-      this.elements.readerWindow.classList.remove('focused');
-      this.renderReaderMessage(t('monitor.unfocused'));
-      await sleep(400);
-    };
-
     this.sceneHandlers.ocr = async (payload, runtime) => {
       await this.sceneHandlers.reader(payload, runtime);
       this.applySceneStatus(runtime, 'ocr', t('monitor.statusExtracting'));
@@ -3317,22 +3177,6 @@ export class MonitorDirector implements MonitorDriver {
       await this.toggleTodoItem(targetText, !!completed, targetIndex);
       await sleep(260);
     };
-
-    this.sceneHandlers.todoFinish = async (_payload, runtime) => {
-      this.applySceneStatus(runtime, 'todoFinish', t('monitor.statusFinishingTask'));
-      const redDot = this.elements.todoWindow.querySelector(
-        '.traffic-dot.red'
-      ) as HTMLElement | null;
-      if (redDot) {
-        await this.movePointerToElement(redDot, { duration: 420 });
-        await this.click();
-      }
-      this.closeWindow(this.elements.todoWindow);
-      this.resetTodoBoard({ summary: true, list: true });
-      await sleep(320);
-    };
-
-    this.sceneHandlers.todoFinishConfirm = this.sceneHandlers.todoFinish;
 
     this.sceneHandlers.todoDelete = async (payload, runtime) => {
       this.applySceneStatus(runtime, 'todoDelete', t('monitor.statusRemovingTodo'));
@@ -3507,8 +3351,6 @@ export class MonitorDirector implements MonitorDriver {
         .catch(() => null);
       await this.playWaitCountdown(duration, waitPromise);
     };
-
-    this.sceneHandlers.sleep = this.sceneHandlers.wait;
 
     this.sceneHandlers.webSave = async (_payload, runtime) => {
       this.applySceneStatus(runtime, 'webSave', t('monitor.statusSavingWeb'));
@@ -4116,8 +3958,7 @@ export class MonitorDirector implements MonitorDriver {
       folder: this.elements.folderMenu,
       file: this.elements.fileMenu,
       browser: this.elements.browserMenu,
-      terminal: this.elements.terminalMenu,
-      focus: this.elements.focusMenu
+      terminal: this.elements.terminalMenu
     };
     const menu = map[type];
     if (!menu) {
@@ -4138,7 +3979,6 @@ export class MonitorDirector implements MonitorDriver {
       this.elements.desktopMenu,
       this.elements.folderMenu,
       this.elements.fileMenu,
-      this.elements.focusMenu,
       this.elements.browserMenu,
       this.elements.terminalMenu
     ].forEach((menu) => {
@@ -4155,8 +3995,7 @@ export class MonitorDirector implements MonitorDriver {
       folder: this.elements.folderMenu,
       file: this.elements.fileMenu,
       browser: this.elements.browserMenu,
-      terminal: this.elements.terminalMenu,
-      focus: this.elements.focusMenu
+      terminal: this.elements.terminalMenu
     };
     const menu = map[type];
     const btn = menu?.querySelector<HTMLButtonElement>(`button[data-action="${action}"]`);
@@ -4338,7 +4177,6 @@ export class MonitorDirector implements MonitorDriver {
     this.elements.desktopGrid.appendChild(icon);
     requestAnimationFrame(() => icon.classList.add('visible'));
     this.folderIcons.set(name, icon);
-    this.pendingDesktopFolders.delete(name);
     if (!this.folderEntries.has(name)) {
       this.folderEntries.set(name, []);
     }
@@ -4366,7 +4204,6 @@ export class MonitorDirector implements MonitorDriver {
     if (!icon) {
       return null;
     }
-    this.pendingDesktopFolders.delete(name);
     icon.classList.remove('pending-reveal');
     this.renderDesktopFolders();
     if (!icon.classList.contains('visible')) {

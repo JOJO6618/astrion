@@ -34,7 +34,8 @@
   - `desktop-electron/browser-migration-extension/` 是用户主动加载的 Chrome Cookie 授权导出扩展，HTML/CSS/JS 分离，不连接网络；Windows 通过共享导入界面选择 CSV/JSON 并复用预览/提交。两平台手动 file 网址入口独立于 AI 的网页网址与密码 origin 校验。
 - **前端目录**
   - `static/src/`: Vue 3 + TS 前端；`app/methods/ui/workspaceNavigation.ts` 统一导航，`workspaceSelection.ts` 排序选择写入，`workspaceStartup.ts` 解析初始真实身份，`composerDrafts.ts` 绑定可见对话草稿，`draftStorage.ts` 管理本地持久化和远端重试，`message/guidance.ts` 提交运行中引导，`navigationRefresh.ts` 负责一次辅助刷新。`workspaceRequestScope.ts` 为同源API捕获派发身份，`stores/workspaceConversationCache.ts` 按工作区维护单份列表缓存及请求身份，不分对话类型。
-  - `cli/src/`: opentui（Zig 内核 + Yoga）+ React 19 CLI 前端（2026-09-11 起正式替代 Ink 版；旧 Ink 实现存档于 `cli/legacy-ink-src/` 仅作字段参考）
+  - `cli/src/` 使用 opentui（Zig 内核 + Yoga）与 React 19。旧 Ink 版仅保留在 Git 历史。
+  - 移动布局示例与 Web Speech 诊断页位于 `test/2026-12-20_主动审核与清理/demos/`，不随产品部署。终端保留会话内 `TerminalPanel.vue` 和 REST 轮询。
   - 监控动画相关核心文件：
     - `static/src/components/chat/monitor/MonitorDirector.ts`
     - `static/src/stores/monitor.ts`

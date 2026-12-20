@@ -8,11 +8,7 @@ export default {
   // ── ConfirmDialog：确认弹窗默认文案（调用方可覆盖） ──
   confirmOperation: '确认操作',
 
-  // ── FileContextMenu：文件/文件夹右键菜单 ──
-  downloadFile: '下载文件',
-  downloadArchive: '下载压缩包',
-
-  // ── QuotaToast / ToastStack：通知关闭按钮 ──
+  // ── ToastStack：通知关闭按钮 ──
   closeNotification: '关闭通知',
 
   // ── GitChangesPanel：Git 变更面板 ──

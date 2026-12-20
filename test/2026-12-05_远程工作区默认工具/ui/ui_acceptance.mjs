@@ -51,7 +51,7 @@ async function openToolMenu(page) {
   if (await opening.count()) {
     await opening.waitFor({ state: 'hidden', timeout: 30000 });
   }
-  const open = page.locator('[data-tutorial="quick-menu-open"]').first();
+  const open = page.locator('button.stadium-btn.add-btn').first();
   await open.waitFor({ state: 'visible', timeout: 30000 });
   await open.click();
   const tools = page.locator('[data-submenu="tools"]').first();
@@ -131,7 +131,7 @@ let loginEvidence = null;
 try {
   loginEvidence = await loginWithHttpFixture(context, page, base);
   await page.goto(`${base}/new`, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('[data-tutorial="quick-menu-open"]', { state: 'visible', timeout: 30000 });
+  await page.waitForSelector('button.stadium-btn.add-btn', { state: 'visible', timeout: 30000 });
   check('loopback login reached /new', new URL(page.url()).pathname === '/new' || new URL(page.url()).pathname === '/', page.url());
 
   await page.goto(`${base}/settings/tools`, { waitUntil: 'domcontentloaded' });

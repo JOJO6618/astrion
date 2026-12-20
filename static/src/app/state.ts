@@ -309,11 +309,6 @@ export function dataState() {
     reviewListOffset: 0,
     reviewListLimit: 20,
 
-    // 新手教程首次引导弹窗
-    tutorialPromptVisible: false,
-    tutorialPromptLoading: false,
-    tutorialPromptUsername: '',
-
     // 拖拽上传状态
     dragOverActive: false,
 

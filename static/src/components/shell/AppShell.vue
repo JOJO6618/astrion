@@ -5,13 +5,11 @@
     :style="browserVisible ? { '--native-browser-width': `${browser.width}px` } : undefined"
   >
     <DetachedTopBar />
-    <QuotaToast />
     <ToastStack />
     <ConfirmDialog />
     <slot />
     <NativeBrowserHost v-if="browserAvailable" />
     <EasterEggOverlay />
-    <FileContextMenu :download-file="downloadFile" :download-folder="downloadFolder" />
   </div>
 </template>
 
@@ -22,9 +20,7 @@ import { useAstaNotifications } from '@/composables/useAstaNotifications';
 import { useScheduleNotifications } from '@/composables/useScheduleNotifications';
 import ConfirmDialog from '@/components/shell/ConfirmDialog.vue';
 import EasterEggOverlay from '@/components/shell/EasterEggOverlay.vue';
-import FileContextMenu from '@/components/shell/FileContextMenu.vue';
 import DetachedTopBar from '@/components/shell/DetachedTopBar.vue';
-import QuotaToast from '@/components/shell/QuotaToast.vue';
 import ToastStack from '@/components/shell/ToastStack.vue';
 import NativeBrowserHost from '@/components/browser/NativeBrowserHost.vue';
 import { useNativeBrowserStore, nativeBrowserAvailable } from '@/stores/nativeBrowser';
@@ -42,11 +38,6 @@ const browserAvailable = nativeBrowserAvailable();
 const browserVisible = computed(
   () => browser.open && browserAvailable && browserConversationPage(browserLocation.pathname)
 );
-
-defineProps<{
-  downloadFile: (path: string) => void;
-  downloadFolder: (path: string) => void;
-}>();
 </script>
 
 <style scoped>

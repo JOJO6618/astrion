@@ -8,7 +8,6 @@ import settings from './en-US/settings';
 import chatMode from './en-US/chatMode';
 import toolResults from './en-US/toolResults';
 import input from './en-US/input';
-import tutorial from './en-US/tutorial';
 import monitor from './en-US/monitor';
 import workflow from './en-US/workflow';
 import adminPolicy from './en-US/adminPolicy';
@@ -58,7 +57,6 @@ const enUS: DeepString<typeof zhCN> = {
   chatMode,
   toolResults,
   input,
-  tutorial,
   monitor,
   workflow,
   adminPolicy,

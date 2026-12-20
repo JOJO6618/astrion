@@ -9,12 +9,6 @@ export const panelMethods = {
     }
     this.uiToggleSidebar();
   },
-  toggleFocusPanel() {
-    this.rightCollapsed = !this.rightCollapsed;
-    if (!this.rightCollapsed && this.rightWidth < this.minPanelWidth) {
-      this.rightWidth = this.minPanelWidth;
-    }
-  },
   toggleApprovalPanel() {
     this.approvalPanelCollapsed = !this.approvalPanelCollapsed;
     if (!this.approvalPanelCollapsed) this.fetchPendingToolApprovals();
@@ -36,15 +30,6 @@ export const panelMethods = {
   },
   closeTerminalPanel() {
     this.terminalPanelOpen = false;
-  },
-  handleFocusPanelToggleClick() {
-    if (!this.isConnected) {
-      return;
-    }
-    if (this.isPolicyBlocked('block_focus_panel', t('appUi.policyBlockedFocusPanel'))) {
-      return;
-    }
-    this.toggleFocusPanel();
   },
   handleApprovalPanelToggleClick() {
     this.toggleApprovalPanel();

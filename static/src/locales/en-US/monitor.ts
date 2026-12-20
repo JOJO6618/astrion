@@ -74,14 +74,6 @@ export default {
   readFailed: 'Read failed',
   noDisplayContent: 'No displayable content',
   defaultDocPath: 'Document',
-  defaultFilePath: 'File',
-  statusFocusingFile: 'Focusing file',
-  focusFailed: 'Failed to focus file',
-  loadingContent: 'Loading file content...',
-  focusedReady: 'File focused — view it in the focus panel',
-  statusProcessing: 'Processing',
-  unfocusFailed: 'Failed to unfocus',
-  unfocused: 'Unfocused',
   statusExtracting: 'Extracting',
   ocrFailed: 'OCR failed',
   ocrReady: 'OCR content ready',
@@ -94,7 +86,6 @@ export default {
   defaultTodoSummary: 'Todo summary',
   todoEmptySummary: 'No summary',
   statusAdjustingTodo: 'Adjusting to-dos',
-  statusFinishingTask: 'Finishing task',
   statusRemovingTodo: 'Removing to-do',
 
   // Terminal scenes / waiting

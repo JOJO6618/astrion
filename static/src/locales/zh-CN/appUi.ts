@@ -91,7 +91,6 @@ export default {
   stoppedSubAgentCount: '已处理 {n} 个子智能体',
 
   // ── 面板/权限/执行环境/网络权限（panel.ts / permission.ts） ──
-  policyBlockedFocusPanel: '聚焦面板已被管理员禁用',
   policyBlockedTokenPanel: '用量统计已被管理员禁用',
   switchPermissionFailed: '切换权限失败',
   permissionUpdated: '权限已更新',
@@ -152,7 +151,6 @@ export default {
   workspaceBootstrapTitle: '尚未创建工作区',
   workspaceBootstrapMessage: '请点击侧边栏的「工作区」按钮创建第一个工作区',
   statusApiRequestFailed: '状态接口请求失败: {status}',
-  hostModeFileTreeUnavailable: '宿主机模式下文件树不可用',
 
   // ── 上传（entries.ts / picker.ts / process.ts / quick.ts） ──
   uploadingTitle: '上传中',
@@ -181,10 +179,8 @@ export default {
   tooManyVideosTitle: '视频数量过多',
   onlyOneVideoMessage: '一次只能选择 1 个视频，已使用第一个',
 
-  // ── 系统/教程/终端/工作模式（system.ts / tutorial.ts / terminal.ts / workMode.ts） ──
+  // ── 系统/终端/工作模式（system.ts / terminal.ts / workMode.ts） ──
   blankWelcomeDefault: '有什么可以帮忙的？',
-  updateTutorialStatusFailed: '更新新手教程状态失败',
-  tutorialSaveFailedMessage: '保存新手教程状态失败，请稍后重试',
   policyBlockedTerminal: '实时终端已被管理员禁用',
   workModeRunningMessage: '对话运行中，请等待当前任务结束后再切换运行模式',
   switchRunModeFailed: '切换运行模式失败',

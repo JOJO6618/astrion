@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia';
 import { t } from '@/locales';
 import { useUiStore } from './ui';
-import { useFileStore } from './file';
 import { usePolicyStore } from './policy';
 
 function deriveFilenameFromType(mimeType: string | undefined): string | null {
@@ -83,7 +82,6 @@ export const useUploadStore = defineStore('upload', {
         });
         return [];
       }
-      const fileStore = useFileStore();
       const results: UploadResult[] = [];
       if (markUploading) {
         this.setUploading(true);
@@ -95,15 +93,11 @@ export const useUploadStore = defineStore('upload', {
         for (const file of list) {
           const uploaded = await this.uploadFile(file, {
             manageUploading: false,
-            refreshFileTree: false,
             skipPolicyCheck: true
           });
           if (uploaded?.path) {
             results.push(uploaded);
           }
-        }
-        if (results.length) {
-          await fileStore.fetchFileTree();
         }
       } finally {
         if (markMediaUploading) {
@@ -119,11 +113,10 @@ export const useUploadStore = defineStore('upload', {
       file: File,
       options: {
         manageUploading?: boolean;
-        refreshFileTree?: boolean;
         skipPolicyCheck?: boolean;
       } = {}
     ): Promise<UploadResult | null> {
-      const { manageUploading = true, refreshFileTree = true, skipPolicyCheck = false } = options;
+      const { manageUploading = true, skipPolicyCheck = false } = options;
       if (!file || (manageUploading && this.uploading)) {
         return null;
       }
@@ -138,7 +131,6 @@ export const useUploadStore = defineStore('upload', {
         return null;
       }
       const uiStore = useUiStore();
-      const fileStore = useFileStore();
       const isVideoFile =
         (file.type && file.type.startsWith('video/')) ||
         /\.(mp4|mov|m4v|webm|avi|mkv|flv|mpg|mpeg)$/i.test(file.name || '');
@@ -183,9 +175,6 @@ export const useUploadStore = defineStore('upload', {
         if (!response.ok || !result.success) {
           const message = result.error || result.message || t('stores.uploadFailed');
           throw new Error(message);
-        }
-        if (refreshFileTree) {
-          await fileStore.fetchFileTree();
         }
         const successMessage = t('stores.uploadSuccess', { name: result.path || file.name });
         if (toastId) {

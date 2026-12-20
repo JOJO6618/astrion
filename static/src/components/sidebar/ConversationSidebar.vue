@@ -23,7 +23,6 @@
             "
             :aria-expanded="!collapsed"
             :aria-controls="desktopRail ? 'desktop-conversation-panel' : undefined"
-            data-tutorial="conversation-menu"
             @click="$emit('toggle')"
             @pointerenter="desktopRail && $emit('toggle-pointer-enter', $event)"
           >
@@ -42,7 +41,7 @@
           :title="$t('sidebar.newConversation')"
           @click="$emit('create')"
         >
-          <span class="sidebar-nav-icon" data-tutorial="quick-new-conversation" aria-hidden="true">
+          <span class="sidebar-nav-icon" aria-hidden="true">
             <span class="icon" :style="iconSrcStyle('newConversation')"></span>
           </span>
           <span class="sidebar-nav-label">{{ $t('sidebar.newConversation') }}</span>
@@ -56,7 +55,6 @@
             :class="{ active: workspaceSwitcherOpen }"
             :title="workspaceKind === 'project' ? $t('sidebar.project') : $t('sidebar.workspace')"
             :aria-expanded="workspaceSwitcherOpen"
-            data-tutorial="workspace-toggle"
             ref="workspaceEntryBtn"
             @click="toggleWorkspaceSwitcher"
           >

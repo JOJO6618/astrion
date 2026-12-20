@@ -1,5 +1,5 @@
 <template>
-  <AppShell :download-file="downloadFile" :download-folder="downloadFolder">
+  <AppShell>
     <!-- 拖拽上传提示层 -->
     <transition name="drag-overlay-fade">
       <div v-if="dragOverActive" class="drag-upload-overlay">
@@ -248,7 +248,6 @@
               :block-tool-toggle="policyUiBlocks.block_tool_toggle"
               :block-realtime-terminal="policyUiBlocks.block_realtime_terminal"
               :terminal-count="terminalSessions ? Object.keys(terminalSessions).length : 0"
-              :block-focus-panel="policyUiBlocks.block_focus_panel"
               :block-token-panel="policyUiBlocks.block_token_panel"
               :block-compress-conversation="policyUiBlocks.block_compress_conversation"
               :block-conversation-review="policyUiBlocks.block_conversation_review"
@@ -305,7 +304,6 @@
               @toggle-settings="toggleSettings"
               @update-tool-category="updateToolCategory"
               @realtime-terminal="handleRealtimeTerminalClick"
-              @toggle-focus-panel="handleFocusPanelToggleClick"
               @toggle-token-panel="(val) => handleTokenPanelToggleClick(val)"
               @compress-conversation="handleCompressConversationClick"
               @toggle-approval-panel="handleApprovalPanelToggleClick"
@@ -527,14 +525,6 @@
         @update:tracking-mode="versioningTrackingMode = $event"
         @confirm="confirmVersioningRestore"
       />
-      <TutorialOverlay v-if="tutorialStore.running" />
-      <NewUserTutorialPrompt
-        :visible="tutorialPromptVisible"
-        :username="tutorialPromptUsername"
-        :loading="tutorialPromptLoading"
-        @start="handleNewUserTutorialStart"
-        @skip="handleNewUserTutorialSkip"
-      />
 
       <div
         v-if="isMobileViewport"
@@ -555,7 +545,6 @@
           <button
             type="button"
             class="mobile-topbar-selector"
-            data-tutorial="header-model-selector-mobile"
             data-model-picker-trigger
             aria-haspopup="dialog"
             :aria-expanded="headerMenuOpen"
@@ -745,7 +734,6 @@ import QuickDock from './components/chat/quickdock/QuickDock.vue';
 import FilePreviewPanel from './components/chat/quickdock/FilePreviewPanel.vue';
 import PreviewPanel from './components/chat/quickdock/PreviewPanel.vue';
 import CitationPopover from './components/chat/CitationPopover.vue';
-import { useTutorialStore } from './stores/tutorial';
 import { usePersonalizationStore } from './stores/personalization';
 import { useNativeBrowserStore, nativeBrowserAvailable } from './stores/nativeBrowser';
 import { useConversationTabsStore } from './stores/conversationTabs';
@@ -773,7 +761,6 @@ const CommandBlockingDialog = defineAsyncComponent(
 const commandBlockingStore = useCommandBlockingStore();
 const openCommandBlockingDialog = () => commandBlockingStore.openDialog();
 
-const tutorialStore = useTutorialStore();
 const personalizationStore = usePersonalizationStore();
 
 const mobilePanelIconStyle = iconSrcStyle('alignLeft');

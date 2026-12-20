@@ -305,11 +305,6 @@ impl ModelConfig {
         self
     }
 
-    pub fn with_price_identity(mut self, identity: PriceIdentity) -> Self {
-        self.price_identity = identity;
-        self
-    }
-
     pub async fn complete(&self, messages: &[Value], tools: &[Value], on_text: impl FnMut(&str)) -> Result<Completion, String> {
         self.complete_with_budget(messages, tools, &mut model::RoundBudget::default(), on_text).await
     }
@@ -590,13 +585,6 @@ impl Runtime {
             return Err(RuntimeError::bad_request("Reserved task message source"));
         }
         self.create_regular_task(workspace_id, None, payload, model, None, None, None)
-    }
-
-    pub fn create_task_scoped(
-        &self, workspace: &RegisteredWorkspace, payload: &Value, model: ModelConfig,
-        settings: TaskApprovalSettings, creation_metadata: Option<serde_json::Map<String, Value>>,
-    ) -> Result<Value, RuntimeError> {
-        self.create_task_scoped_with_receipt(workspace, payload, model, settings, creation_metadata, None)
     }
 
     pub fn create_task_scoped_with_receipt(

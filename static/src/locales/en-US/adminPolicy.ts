@@ -46,7 +46,6 @@ export default {
   uiBlockConversationReview: 'Block conversation review',
   uiBlockToolToggle: 'Block tool disabling',
   uiBlockRealtimeTerminal: 'Block realtime terminal',
-  uiBlockFocusPanel: 'Block focus panel',
   uiBlockTokenPanel: 'Block usage stats',
   uiBlockCompressConversation: 'Block conversation compression',
   uiBlockVirtualMonitor: 'Block virtual monitor',

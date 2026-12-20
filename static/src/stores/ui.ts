@@ -2,12 +2,7 @@ import { defineStore } from 'pinia';
 import { t } from '@/locales';
 
 type ResizingPanel = 'left' | 'right' | null;
-type MobileOverlayTarget = 'conversation' | 'focus' | 'approval' | 'quickdock' | null;
-
-interface QuotaToast {
-  message: string;
-  type?: string;
-}
+type MobileOverlayTarget = 'conversation' | 'approval' | 'quickdock' | null;
 
 interface ToastItem {
   id: number;
@@ -57,14 +52,11 @@ interface UiState {
   sidebarCollapsed: boolean;
   chatDisplayMode: 'chat' | 'monitor';
   rightWidth: number;
-  rightCollapsed: boolean;
   rightSplitRatio: number;
   isResizing: boolean;
   resizingPanel: ResizingPanel;
   minPanelWidth: number;
   maxPanelWidth: number;
-  quotaToast: QuotaToast | null;
-  quotaToastTimer: ReturnType<typeof setTimeout> | null;
   toastQueue: ToastItem[];
   nextToastId: number;
   confirmDialog: ConfirmDialogState | null;
@@ -94,14 +86,11 @@ export const useUiStore = defineStore('ui', {
     sidebarCollapsed: true,
     chatDisplayMode: 'chat',
     rightWidth: 420,
-    rightCollapsed: true,
     rightSplitRatio: 0.5,
     isResizing: false,
     resizingPanel: null,
     minPanelWidth: 350,
     maxPanelWidth: 600,
-    quotaToast: null,
-    quotaToastTimer: null,
     toastQueue: [],
     nextToastId: 1,
     confirmDialog: null,
@@ -150,9 +139,6 @@ export const useUiStore = defineStore('ui', {
     setRightWidth(width: number) {
       this.rightWidth = width;
     },
-    setRightCollapsed(collapsed: boolean) {
-      this.rightCollapsed = collapsed;
-    },
     setRightSplitRatio(ratio: number) {
       this.rightSplitRatio = Math.max(0.15, Math.min(0.85, ratio));
     },
@@ -175,22 +161,6 @@ export const useUiStore = defineStore('ui', {
     },
     closeMobileOverlay() {
       this.activeMobileOverlay = null;
-    },
-    showQuotaToastMessage(message: string, type: string = 'fast', duration = 5000) {
-      this.quotaToast = { message, type };
-      if (this.quotaToastTimer) {
-        clearTimeout(this.quotaToastTimer);
-      }
-      this.quotaToastTimer = setTimeout(() => {
-        this.dismissQuotaToast();
-      }, duration);
-    },
-    dismissQuotaToast() {
-      if (this.quotaToastTimer) {
-        clearTimeout(this.quotaToastTimer);
-        this.quotaToastTimer = null;
-      }
-      this.quotaToast = null;
     },
     pushToast(options: ToastOptions = {}) {
       const title = options.title || '';

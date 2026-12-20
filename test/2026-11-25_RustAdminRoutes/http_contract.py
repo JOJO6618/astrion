@@ -153,7 +153,7 @@ def check(binary, fixture):
         assert not primary.request('GET', STATUS)['verified']
         assert primary.request('GET', POLICY, 403)['code'] == 'secondary_required'
         assert primary.request('GET', EFFECTIVE)['success']
-        primary.request('GET', '/terminal', accept_json=False)
+        primary.request('GET', '/terminal', 404, accept_json=False)
         primary.request('POST', VERIFY, 403, payload={'password': PASSWORD}, csrf=False, origin='https://outside.invalid')
         primary.verify()
         assert primary.request('GET', STATUS)['verified']
@@ -167,7 +167,7 @@ def check(binary, fixture):
         effective = second.request('GET', EFFECTIVE)['data']
         assert effective['ui_blocks']['block_realtime_terminal'] is True
         assert effective['disabled_models'] == ['admin_fixture_model']
-        second.request('GET', '/terminal', 403, accept_json=False)
+        second.request('GET', '/terminal', 404, accept_json=False)
         assert 'custom' not in effective['categories']
         for method, path in (
             ('GET', '/admin/custom-tools'),
@@ -184,7 +184,7 @@ def check(binary, fixture):
         browser = Browser(origin)
         browser.login()
         assert not browser.request('GET', STATUS)['verified']
-        browser.request('GET', '/terminal', 403, accept_json=False)
+        browser.request('GET', '/terminal', 404, accept_json=False)
         browser.verify()
         browser.request('GET', TOOLS, 404, accept_json=False)
         assert saved.read_text() == source

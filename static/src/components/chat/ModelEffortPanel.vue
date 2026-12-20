@@ -139,7 +139,7 @@ onMounted(() => {
 
 <template>
   <div ref="root" class="mep" :class="{ 'mep--mobile': mobile }" @click.stop>
-    <div class="mep-models" data-tutorial="header-model-options">
+    <div class="mep-models">
       <label class="mep-search">
         <UiIcon name="search" />
         <input
@@ -211,7 +211,7 @@ onMounted(() => {
       </button>
     </div>
 
-    <div class="mep-reasoning" data-tutorial="header-runmode-options">
+    <div class="mep-reasoning">
       <div v-if="showSlider || showToggles" class="mep-sep" aria-hidden="true"></div>
       <div v-if="showSlider" class="mep-effort">
         <EffortSlider

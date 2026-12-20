@@ -4,11 +4,7 @@ export default {
   // ── ConfirmDialog: default texts (overridable by callers) ──
   confirmOperation: 'Confirm action',
 
-  // ── FileContextMenu: file/folder context menu ──
-  downloadFile: 'Download file',
-  downloadArchive: 'Download archive',
-
-  // ── QuotaToast / ToastStack: notification close button ──
+  // ── ToastStack: notification close button ──
   closeNotification: 'Close notification',
 
   // ── GitChangesPanel: Git changes panel ──

@@ -6,7 +6,6 @@ export const stateMethods = {
   resetAllStates(reason = 'unspecified', options: { preserveMonitorWindows?: boolean } = {}) {
     debugLog('重置所有前端状态', { reason, conversationId: this.currentConversationId });
     this.logMessageState('resetAllStates:before-cleanup', { reason });
-    this.fileHideContextMenu();
     this.monitorResetVisual({
       preserveBubble: true,
       preservePointer: true,

@@ -1,7 +1,6 @@
 // @ts-nocheck
 import { formatTokenCount } from '../../utils/formatters';
 import { t, currentLocale } from '@/locales';
-import { downloadWorkspaceFile } from '@/utils/downloadFile';
 
 export const resourceMethods = {
   formatTime(value) {
@@ -153,49 +152,6 @@ export const resourceMethods = {
         this.compressionError = '';
       }
     }
-  },
-
-  async downloadFile(path) {
-    if (!path) {
-      this.fileHideContextMenu();
-      return;
-    }
-    await this.downloadWorkspacePath(path, 'file');
-  },
-
-  async downloadFolder(path) {
-    if (!path) {
-      this.fileHideContextMenu();
-      return;
-    }
-    const segments = path.split('/').filter(Boolean);
-    const folderName = segments.length ? segments.pop() : 'folder';
-    await this.downloadWorkspacePath(path, 'folder', `${folderName}.zip`);
-  },
-
-  // 统一入口：桌面壳走宿主原生保存对话框，浏览器走 blob 下载
-  async downloadWorkspacePath(path, kind = 'file', filename = '') {
-    const outcome = await downloadWorkspaceFile({
-      path,
-      kind,
-      filename: filename || undefined
-    });
-    if (outcome.status === 'failed') {
-      this.uiPushToast({
-        title: t('common.downloadFailed'),
-        message: outcome.error || t('appTasks.cannotCompleteDownload'),
-        type: 'error'
-      });
-    }
-    this.fileHideContextMenu();
-  },
-
-  // 兼容旧调用：从 /api/download/xxx?path=... 解析出工作区路径后走统一入口
-  async downloadResource(url, filename) {
-    const match = /[?&]path=([^&]+)/.exec(url || '');
-    const path = match ? decodeURIComponent(match[1]) : '';
-    const kind = (url || '').includes('/api/download/folder') ? 'folder' : 'file';
-    await this.downloadWorkspacePath(path, kind, filename);
   },
 
   formatTokenCount

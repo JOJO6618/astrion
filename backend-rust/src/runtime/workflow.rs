@@ -117,10 +117,11 @@ impl Runtime {
 
     pub fn activate_workflow(
         &self,
-        workspace_id: &str,
+        principal: &crate::approval::ApprovalPrincipal,
         requested_id: Option<&str>,
         name: &str,
     ) -> Result<Value> {
+        let workspace_id = principal.workspace_id();
         let name = name.trim();
         if name.is_empty() {
             return Err(WorkflowError::new(400, "缺少工作流名称"));
@@ -158,6 +159,7 @@ impl Runtime {
             let mut event = snapshot.clone();
             event["conversation_id"] = json!(conversation_id);
             if let Some(task) = store.tasks.get_mut(&admitted.task_id) {
+                task.review_principal = Some(principal.clone());
                 task.emit("workflow_progress", event);
             }
         }
@@ -305,10 +307,8 @@ impl Runtime {
             let task = writable_task(&mut store, task_id).map_err(stopped)?;
             let conversation_id = task.conversation_id.clone();
             let workspace_id = task.workspace_id.clone();
-            let workspace = store
-                .workspaces
-                .get(&workspace_id)
-                .cloned()
+            let workspace = task.execution_root.clone()
+                .or_else(|| store.workspaces.get(&workspace_id).cloned())
                 .ok_or_else(|| unavailable("工作区不可用。"))?;
             let document = verified_document(&store, &workspace_id, &conversation_id)?;
             // Workflow cursors count durable messages (including the hidden
@@ -396,13 +396,26 @@ impl Runtime {
                     };
                     let audit=crate::conversation_db::reviews::Record::begin(&data_dir,"workflow_review",&conversation_id,task_id,&workspace,true)?;
                     audit.event(&json!({"request":request.payload}))?;
+                    let mut reviewer = workflow.clone();
+                    if request.mode == crate::workflows::ReviewMode::Active && reviewer.evidence.is_none() {
+                        match self.review_evidence(task_id, &workspace) {
+                            Ok(evidence) => reviewer = reviewer.with_review_evidence(evidence),
+                            Err(message) => {
+                                audit.finish("unavailable", &json!(message))?;
+                                let mut store = self.store().map_err(map_runtime)?;
+                                writable_task(&mut store, task_id).map_err(stopped)?;
+                                advance = workflow.states.resolve_review(*request, ReviewDecision::Unavailable(message))?;
+                                continue;
+                            }
+                        }
+                    }
                     let decision = run_recorded_review(
                         &request,
                         selected,
                         session.as_deref(),
                         *rounds,
                         &workspace,
-                        workflow.evidence.as_deref(),
+                        reviewer.evidence.as_deref(),
                         |data| {
                             audit.event(&data)?;
                             self.emit(task_id, "workflow_review_progress", data)

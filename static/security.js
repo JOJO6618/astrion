@@ -86,24 +86,11 @@
         return originalFetch(requestInfo, options);
     }
 
-    async function requestSocketToken() {
-        const resp = await originalFetch('/api/socket-token', { credentials: 'same-origin' });
-        if (!resp.ok) {
-            throw new Error('无法获取实时连接凭证');
-        }
-        const data = await resp.json();
-        if (!data || !data.success || !data.token) {
-            throw new Error((data && data.error) || '实时连接凭证无效');
-        }
-        return data.token;
-    }
-
     window.fetch = function (resource, init) {
         return secureFetch(resource, init);
     };
 
     window.ensureCsrfToken = fetchCsrfToken;
     window.refreshCsrfToken = () => fetchCsrfToken(true);
-    window.requestSocketToken = requestSocketToken;
     window.secureFetch = secureFetch;
 })();

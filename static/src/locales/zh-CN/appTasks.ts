@@ -76,8 +76,5 @@ export default {
   timeoutTitle: '任务超时',
   timeoutMessage: '任务执行时间过长，已自动停止',
   quotaTitle: '配额不足',
-  quotaMessage: '您的使用配额已用尽',
-
-  // ── 下载（resources.ts） ──
-  cannotCompleteDownload: '无法完成下载'
+  quotaMessage: '您的使用配额已用尽'
 } as const;

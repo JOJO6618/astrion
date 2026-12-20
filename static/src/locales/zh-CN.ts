@@ -7,7 +7,6 @@ import settings from './zh-CN/settings';
 import chatMode from './zh-CN/chatMode';
 import toolResults from './zh-CN/toolResults';
 import input from './zh-CN/input';
-import tutorial from './zh-CN/tutorial';
 import monitor from './zh-CN/monitor';
 import workflow from './zh-CN/workflow';
 import adminPolicy from './zh-CN/adminPolicy';
@@ -55,7 +54,6 @@ export default {
   chatMode,
   toolResults,
   input,
-  tutorial,
   monitor,
   workflow,
   adminPolicy,

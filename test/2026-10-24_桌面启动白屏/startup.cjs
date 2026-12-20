@@ -10,9 +10,9 @@ function fixture({ routePending = false } = {}) {
   const initial = deferred();
   const session = compile('static/src/app/methods/conversation/session.ts');
   const lifecycle = compile('static/src/app/lifecycle.ts', {
-    '../stores/chatActions': { useChatActionStore: () => ({ registerDependencies: noop }) },
     '../stores/sandboxSetup': { useSandboxSetupStore: () => ({ autoCheck: noop }) },
     '../composables/useScrollControl': { normalizeScrollLock: noop },
+    '../composables/useModelCatalogAutoRefresh': { startModelCatalogAutoRefresh: noop, stopModelCatalogAutoRefresh: noop },
     './bootstrap': {
       setupShowImageObserver: noop,
       teardownShowImageObserver: noop,
@@ -30,6 +30,7 @@ function fixture({ routePending = false } = {}) {
     titleTypingTimer: null,
     workspaces: [],
     preferencesReady: false,
+    settingsRoute: false, schedulesRoute: false, astaRoute: false,
     bootstrapRoute: () => routePending ? route.promise : Promise.resolve(),
     async loadInitialData() {
       initialCalls++;

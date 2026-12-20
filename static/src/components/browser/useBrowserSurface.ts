@@ -16,7 +16,6 @@ const floatingSelector = [
   '.qd-menu',
   '.token-drawer',
   '.app-toast',
-  '.quota-toast',
   '.context-menu',
   '.citation-popover',
   '.cost-popover',
@@ -107,7 +106,7 @@ export function useBrowserSurface(
           rect.bottom > bounds.top
         ) {
           elevated = true;
-          if (!candidate.matches('.app-toast, .quota-toast, .citation-popover, .cost-popover'))
+          if (!candidate.matches('.app-toast, .citation-popover, .cost-popover'))
             capturesInput = true;
         }
       }

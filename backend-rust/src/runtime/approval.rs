@@ -29,6 +29,14 @@ use crate::{
 #[path = "review_evidence.rs"]
 mod evidence;
 
+impl Runtime {
+    pub(super) fn review_evidence(
+        &self, task: &str, workspace: &Path,
+    ) -> Result<Arc<dyn crate::workflows::ReviewEvidence>, String> {
+        Ok(Arc::new(evidence::Evidence::for_task(self, task, workspace)?))
+    }
+}
+
 const APPROVAL_WAIT: Duration = Duration::from_secs(3600);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 

@@ -46,7 +46,6 @@ export default {
   uiBlockConversationReview: '禁止对话引用',
   uiBlockToolToggle: '禁止工具禁用',
   uiBlockRealtimeTerminal: '禁止实时终端',
-  uiBlockFocusPanel: '禁止聚焦面板',
   uiBlockTokenPanel: '禁止用量统计',
   uiBlockCompressConversation: '禁止压缩对话',
   uiBlockVirtualMonitor: '禁止虚拟显示器',

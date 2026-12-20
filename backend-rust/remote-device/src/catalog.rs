@@ -100,13 +100,8 @@ impl DeviceStore {
     fn remembered(&self, source: &str, relay: &str, ws: &RemoteWorkspace) -> io::Result<bool> {
         self.db()?.query_row("SELECT EXISTS(SELECT 1 FROM grants WHERE source=? AND relay=? AND peer_key=? AND share=?)",params![source,relay,ws.fingerprint,ws.share],|r|r.get(0)).map_err(io::Error::other)
     }
-    pub fn clear_grants(&self, source: &str) -> io::Result<()> {
-        self.db()?
-            .execute("DELETE FROM grants WHERE source=?", [source])
-            .map_err(io::Error::other)?;
-        Ok(())
-    }
 }
+
 impl Catalog {
     pub fn list(
         &mut self,

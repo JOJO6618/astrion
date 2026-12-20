@@ -76,8 +76,5 @@ export default {
   timeoutTitle: 'Task timed out',
   timeoutMessage: 'The task ran too long and was stopped automatically',
   quotaTitle: 'Quota exceeded',
-  quotaMessage: 'Your usage quota has been used up',
-
-  // ── Download (resources.ts) ──
-  cannotCompleteDownload: 'Could not complete the download'
+  quotaMessage: 'Your usage quota has been used up'
 } as const;

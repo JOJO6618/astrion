@@ -111,6 +111,8 @@ pub(super) struct Task {
     pub cancel_requested: bool,
     pub cancel: Option<oneshot::Sender<()>>,
     pub approval: Option<TaskApprovalSettings>,
+    // Browser workflow activation grants only reviewer identity, never tool permissions.
+    pub(super) review_principal: Option<crate::approval::ApprovalPrincipal>,
     pub(super) pending_host_modes: bool,
     pub(super) remote_notices: Vec<Value>,
     pub execution_root: Option<PathBuf>,
@@ -658,6 +660,7 @@ impl Task {
             cancel_requested: false,
             cancel: Some(cancel),
             approval: None,
+            review_principal: None,
             pending_host_modes: false,
             remote_notices: Vec::new(),
             execution_root: None,

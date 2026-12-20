@@ -8,7 +8,7 @@ const catalogSeeds = [
   'host_sandbox_policy.json.example', 'command_blocking_recommended.json'
 ];
 const staticPayload = [
-  'index.html', 'login.html', 'terminal.html', 'chrome.html', 'browser-window.html', 'quick.html',
+  'index.html', 'login.html', 'chrome.html', 'browser-window.html', 'quick.html',
   'apple-touch-icon.png', 'astrion-avatar.svg', 'favicon-16x16.png', 'favicon-32x32.png', 'security.js',
   'admin_policy', 'icons', 'logo', 'easter-eggs', 'quick-capture', 'dist'
 ];

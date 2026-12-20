@@ -227,46 +227,6 @@ body[data-theme='dark'] {
     min-width: 0;
 }
 
-.quota-inline {
-    display: flex;
-    gap: 24px;
-    flex-wrap: nowrap;
-    justify-content: space-between;
-    align-items: flex-end;
-}
-
-.quota-inline-item {
-    flex: 1 1 0;
-    min-width: 0;
-}
-
-.usage-quota-card {
-    margin-top: 16px;
-}
-
-.quota-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 12px;
-}
-
-.quota-label {
-    font-size: 12px;
-    color: var(--text-secondary);
-    font-weight: 500;
-}
-
-.quota-value {
-    font-weight: 600;
-    font-size: 16px;
-    color: var(--text-primary);
-}
-
-.quota-reset {
-    font-size: 12px;
-    color: var(--text-secondary);
-}
-
 .token-item {
     display: flex;
     flex-direction: column;
@@ -320,29 +280,6 @@ body[data-theme='dark'] {
     font-weight: 600;
     background: var(--badge-bg);
     color: var(--text-secondary);
-}
-
-.quota-toast {
-    position: fixed;
-    top: 24px;
-    right: 32px;
-    padding: 12px 18px;
-    border-radius: 12px;
-    background: var(--surface-base);
-    border: 1px solid var(--border-strong);
-    box-shadow: 0 12px 30px var(--shadow-color);
-    z-index: 2000;
-    max-width: 320px;
-    color: var(--text-primary);
-    font-weight: 500;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.quota-toast-label {
-    display: block;
-    flex: 1;
 }
 
 .status-pill--running {

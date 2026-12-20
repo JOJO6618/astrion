@@ -161,7 +161,14 @@ impl Runtime {
         };
         if !guidance.is_empty() { return Ok(guidance); }
         let content = assistant["content"].as_str().unwrap_or_default();
-        let result = self.goals.review_turn(run, goal_version, content, messages, self.goal_reviewer.as_ref(), &preparation, |kind, data| {
+        let prepare_reviewer = |mode| {
+            let reviewer = self.goal_reviewer.clone().ok_or("未配置目标审核智能体的模型。")?;
+            if mode == crate::goals::ReviewMode::Active {
+                return Ok(reviewer.with_evidence(self.review_evidence(&run.task_id, &preparation)?));
+            }
+            Ok(reviewer)
+        };
+        let result = self.goals.review_turn(run, goal_version, content, messages, prepare_reviewer, &preparation, |kind, data| {
             let mut store = self.store().map_err(|error| GoalError::new(error.status, error.message))?;
             let task = writable_task(&mut store, &run.task_id).map_err(|message| GoalError::new(409, message))?;
             if kind == "goal_progress" {

@@ -1,5 +1,5 @@
 use super::{
-    AssetRoot, Page, TerminalPolicy, no_store, options, public_path, read_asset, redirect, render,
+    AssetRoot, Page, no_store, options, public_path, read_asset, redirect, render,
     show,
 };
 use crate::web_auth::BrowserSession;
@@ -18,14 +18,14 @@ pub(super) async fn serve(
     RoutePath(filename): RoutePath<String>,
     method: Method,
     session: Option<Extension<BrowserSession>>,
-    policy: Option<Extension<TerminalPolicy>>,
     headers: HeaderMap,
 ) -> Response {
     if !public_path(&filename) {
         return StatusCode::NOT_FOUND.into_response();
     }
     let lower_name = filename.to_ascii_lowercase();
-    if lower_name.starts_with("custom_tools/") {
+    // Old deployments may still have the retired page on disk.
+    if lower_name == "terminal.html" || lower_name.starts_with("custom_tools/") {
         return no_store(StatusCode::NOT_FOUND);
     }
     let admin_dashboard = lower_name.starts_with("admin_dashboard");
@@ -36,9 +36,8 @@ pub(super) async fn serve(
         return options().await;
     }
     match lower_name.as_str() {
-        "index.html" => return show(Page::Main, assets, session, policy).await,
-        "terminal.html" => return show(Page::Terminal, assets, session, policy).await,
-        "admin_policy/index.html" => return show(Page::AdminPolicy, assets, session, policy).await,
+        "index.html" => return show(Page::Main, assets, session).await,
+        "admin_policy/index.html" => return show(Page::AdminPolicy, assets, session).await,
         "login.html" => return redirect("/login"),
         "chrome.html" => return render(assets, "chrome.html").await,
         "browser-window.html" => return render(assets, "browser-window.html").await,

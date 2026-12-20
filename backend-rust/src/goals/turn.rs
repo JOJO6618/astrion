@@ -35,7 +35,7 @@ impl Goals {
         expected_goal_version: u64,
         assistant_output: &str,
         messages: &[Value],
-        reviewer: Option<&GoalReviewer>,
+        prepare_reviewer: impl FnOnce(ReviewMode) -> Result<GoalReviewer, String>,
         workspace: &Path,
         publish: impl Fn(&str, Value) -> Result<(), GoalError>,
     ) -> Result<Option<ReviewedTurn>, GoalError> {
@@ -43,10 +43,13 @@ impl Goals {
             return Ok(None);
         };
         publish("goal_progress", progress)?;
+        // Bind once for this turn. Retries may not move to a new execution target.
+        let reviewer = prepare_reviewer(mode);
         let mut failures = 0;
         let verdict = loop {
-            let Some(reviewer) = reviewer else {
-                break Verdict::Blocked { reason: "configuration", message: "未配置目标审核智能体的模型。".into() };
+            let reviewer = match &reviewer {
+                Ok(reviewer) => reviewer,
+                Err(message) => break Verdict::Blocked { reason: "configuration", message: message.clone() },
             };
             let request = ReviewRequest { conversation_id: &run.conversation_id, workspace, mode, payload: &payload };
             let decision = tokio::select! {

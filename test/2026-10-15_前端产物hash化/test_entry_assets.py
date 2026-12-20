@@ -41,7 +41,7 @@ PAGES_WITH_DIST = [
     "custom_tools/guide.html",
 ]
 
-PAGES_WITHOUT_DIST = ["terminal.html"]
+PAGES_WITHOUT_DIST = ["headless.html"]
 
 
 def _app() -> Flask:

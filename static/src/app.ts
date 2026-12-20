@@ -10,7 +10,6 @@ import { useUploadStore } from './stores/upload';
 import { useFileStore } from './stores/file';
 import { useSubAgentStore } from './stores/subAgent';
 import { useBackgroundCommandStore } from './stores/backgroundCommand';
-import { useFocusStore } from './stores/focus';
 import { usePersonalizationStore } from './stores/personalization';
 import { useModelStore } from './stores/model';
 import { useMonitorStore } from './stores/monitor';
@@ -18,7 +17,7 @@ import { appComponents } from './app/components';
 import { dataState } from './app/state';
 import { computed } from './app/computed';
 import { watchers } from './app/watchers';
-import { created, mounted, beforeUnmount } from './app/lifecycle';
+import { mounted, beforeUnmount } from './app/lifecycle';
 import { conversationMethods } from './app/methods/conversation';
 import { historyMethods } from './app/methods/history';
 import { messageMethods } from './app/methods/message';
@@ -35,7 +34,6 @@ import { versioningMethods } from './app/methods/versioning';
 
 const appOptions = {
   data: dataState,
-  created,
   mounted,
   beforeUnmount,
   computed,
@@ -63,8 +61,6 @@ const appOptions = {
       uiPushToast: 'pushToast',
       uiUpdateToast: 'updateToast',
       uiDismissToast: 'dismissToast',
-      uiShowQuotaToastMessage: 'showQuotaToastMessage',
-      uiDismissQuotaToast: 'dismissQuotaToast',
       uiRequestConfirm: 'requestConfirm',
       uiResolveConfirm: 'resolveConfirm'
     }),
@@ -148,15 +144,10 @@ const appOptions = {
       uploadBatchFiles: 'uploadFiles'
     }),
     ...mapActions(useFileStore, {
-      fileFetchTree: 'fetchFileTree',
-      fileSetTreeFromResponse: 'setFileTreeFromResponse',
       fileFetchTodoList: 'fetchTodoList',
-      fileSetTodoList: 'setTodoList',
-      fileHideContextMenu: 'hideContextMenu',
-      fileMarkTreeUnavailable: 'markFileTreeUnavailable'
+      fileSetTodoList: 'setTodoList'
     }),
     ...mapActions(useMonitorStore, {
-      monitorSyncDesktop: 'syncDesktopFromTree',
       monitorResetVisual: 'resetVisualState',
       monitorResetSpeech: 'resetSpeechBuffer',
       monitorShowSpeech: 'enqueueModelSpeech',
@@ -173,10 +164,6 @@ const appOptions = {
     }),
     ...mapActions(useBackgroundCommandStore, {
       backgroundCommandFetch: 'fetchCommands'
-    }),
-    ...mapActions(useFocusStore, {
-      focusFetchFiles: 'fetchFocusedFiles',
-      focusSetFiles: 'setFocusedFiles'
     }),
     ...mapActions(usePersonalizationStore, {
       personalizationFetch: 'fetchPersonalization'

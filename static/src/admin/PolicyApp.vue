@@ -366,7 +366,6 @@ function uiBlockLabel(key: string) {
     block_conversation_review: 'uiBlockConversationReview',
     block_tool_toggle: 'uiBlockToolToggle',
     block_realtime_terminal: 'uiBlockRealtimeTerminal',
-    block_focus_panel: 'uiBlockFocusPanel',
     block_token_panel: 'uiBlockTokenPanel',
     block_compress_conversation: 'uiBlockCompressConversation',
     block_virtual_monitor: 'uiBlockVirtualMonitor'
