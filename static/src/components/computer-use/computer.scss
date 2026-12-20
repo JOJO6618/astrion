@@ -252,8 +252,7 @@
     height: 28px;
     padding: 0 8px;
     border-radius: 7px;
-    // Both actions share one hit target in either locale, including narrow previews.
-    flex: 0 1 110px;
+    flex: 0 1 auto;
     text-align: center;
     min-width: 0;
     overflow: hidden;
