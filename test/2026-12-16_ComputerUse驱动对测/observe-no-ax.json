@@ -1,0 +1,229 @@
+{
+  "macOS": "15.6.1",
+  "arch": "arm64",
+  "time": "2026-12-16 21:04:16 +0800",
+  "drivers": {
+    "cua": {
+      "version": {
+        "name": "cua-driver",
+        "version": "0.76.3"
+      },
+      "handshake_ms": 63.32,
+      "tool_count": 63,
+      "permissions": [
+        "❌ Accessibility: NOT granted.",
+        "✅ Screen Recording: granted."
+      ],
+      "found_target": true,
+      "tree": {
+        "calls": [
+          {
+            "ms": 35.96,
+            "error": false,
+            "degraded": true,
+            "elements": 0,
+            "valid": false,
+            "reason": "missing_ax"
+          }
+        ],
+        "valid": 0,
+        "warm_success": {}
+      },
+      "screen": {
+        "calls": [
+          {
+            "ms": 232.34,
+            "error": false,
+            "degraded": false,
+            "patch": "blue",
+            "width": 720,
+            "height": 436,
+            "valid": true
+          },
+          {
+            "ms": 84.69,
+            "error": false,
+            "degraded": false,
+            "patch": "red",
+            "width": 720,
+            "height": 436,
+            "valid": true
+          },
+          {
+            "ms": 81.3,
+            "error": false,
+            "degraded": false,
+            "patch": "blue",
+            "width": 720,
+            "height": 436,
+            "valid": true
+          },
+          {
+            "ms": 79.28,
+            "error": false,
+            "degraded": false,
+            "patch": "red",
+            "width": 720,
+            "height": 436,
+            "valid": true
+          },
+          {
+            "ms": 83.83,
+            "error": false,
+            "degraded": false,
+            "height": 436,
+            "patch": "blue",
+            "width": 720,
+            "valid": true
+          },
+          {
+            "ms": 130.85,
+            "error": false,
+            "degraded": false,
+            "width": 720,
+            "height": 436,
+            "patch": "red",
+            "valid": true
+          },
+          {
+            "ms": 85.74,
+            "error": false,
+            "degraded": false,
+            "width": 720,
+            "height": 436,
+            "patch": "blue",
+            "valid": true
+          }
+        ],
+        "valid": 7,
+        "warm_success": {
+          "median_ms": 84.26,
+          "ms": [
+            84.69,
+            81.3,
+            79.28,
+            83.83,
+            130.85,
+            85.74
+          ]
+        }
+      },
+      "target_after": {
+        "activations": 0,
+        "key": false,
+        "button": "Increment",
+        "window": 759,
+        "checked": false,
+        "count": 6,
+        "keyEvents": 0,
+        "enabled": true,
+        "empty": true,
+        "pid": 20537,
+        "visible": true,
+        "frontUnchanged": true,
+        "textMatches": false,
+        "active": false
+      }
+    },
+    "ocu": {
+      "version": {
+        "version": "1.1.7",
+        "name": "open-computer-use"
+      },
+      "handshake_ms": 21.09,
+      "tool_count": 12,
+      "permissions": {
+        "accessibilityTrusted": false,
+        "allGranted": false,
+        "missingPermissions": [
+          "accessibility"
+        ],
+        "platform": "macos",
+        "screenCaptureGranted": true
+      },
+      "found_target": false,
+      "tree": {
+        "calls": [
+          {
+            "ms": 20.16,
+            "error": true,
+            "degraded": false,
+            "reason": "missing_ax"
+          }
+        ],
+        "valid": 0,
+        "warm_success": {}
+      },
+      "screen": {
+        "calls": [
+          {
+            "ms": 20.77,
+            "error": true,
+            "degraded": false,
+            "reason": "missing_ax"
+          }
+        ],
+        "valid": 0,
+        "warm_success": {}
+      },
+      "target_after": {
+        "key": false,
+        "visible": true,
+        "button": "Increment",
+        "textMatches": false,
+        "enabled": true,
+        "window": 759,
+        "pid": 20537,
+        "empty": true,
+        "activations": 0,
+        "count": 0,
+        "checked": false,
+        "active": false,
+        "frontUnchanged": true,
+        "keyEvents": 0
+      }
+    }
+  },
+  "stream": [
+    {
+      "fps_limit": 15,
+      "first_frame_ms": 348.72,
+      "changes": 12,
+      "median_ms": 39.6,
+      "ms": [
+        7.46,
+        39.63,
+        39.61,
+        41.81,
+        37.51,
+        43.47,
+        38.48,
+        38.74,
+        40.78,
+        38.08,
+        39.59,
+        43.38
+      ]
+    },
+    {
+      "fps_limit": 30,
+      "first_frame_ms": 273.0,
+      "changes": 12,
+      "median_ms": 40.95,
+      "ms": [
+        35.32,
+        39.44,
+        41.71,
+        42.26,
+        37.98,
+        9.34,
+        43.68,
+        40.06,
+        44.46,
+        42.05,
+        40.18,
+        43.23
+      ]
+    }
+  ]
+}

@@ -21,6 +21,7 @@ const MAX_BYTES: u64 = 100 * 1024 * 1024;
 
 struct Assets {
     root: PathBuf,
+    direct: bool,
     data: PathBuf,
     prefix: String,
     // None means paused, revoked or destroyed; reads never extend the lease.
@@ -43,13 +44,18 @@ pub(super) struct BrowserAssets {
 }
 
 impl BrowserAssets {
-    pub(super) fn new(root: &Path, data: &Path) -> io::Result<Self> {
+    pub(super) fn matches(&self, root: &Path, direct: bool) -> bool {
+        self.state.root == root && self.state.direct == direct
+    }
+
+    pub(super) fn new(root: &Path, data: &Path, direct: bool) -> io::Result<Self> {
         let socket = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?;
         socket.set_nonblocking(true)?;
         let port = socket.local_addr()?.port();
         let listener = tokio::net::TcpListener::from_std(socket)?;
         let prefix = format!("/{}/", Uuid::new_v4().simple());
         let state = Arc::new(Assets {
+            direct,
             root: root.to_owned(),
             data: data.to_owned(),
             prefix: prefix.clone(),
@@ -138,6 +144,9 @@ fn read_asset(state: &Assets, raw: &str) -> io::Result<(Vec<u8>, String)> {
     let relative = path
         .strip_prefix(path_spelling(&state.root))
         .map_err(|_| denied())?;
+    if !state.direct && let Some(guard) = crate::process_runtime::data_guard::current() {
+        guard.check(&path)?;
+    }
     let file = open_shared_browser_file(
         &state.root,
         &state.data,

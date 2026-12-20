@@ -1,0 +1,361 @@
+--- a/libs/cua-driver/rust/crates/platform-macos/src/key_focus_guard.rs
++++ b/libs/cua-driver/rust/crates/platform-macos/src/key_focus_guard.rs
+@@ -49,6 +49,67 @@
+ 
+ use crate::focus_arbiter::{Decision, Epoch, UndoWatch};
+ use crate::input::skylight;
++
++mod dedicated;
++
++// Opt in only for a single normal window on a verified dedicated display.
++// Capture the front process and guard epoch before input. Never transfer this
++// optimization to the delayed guard tail or a competing lease.
++fn dedicated_target(pid: i32) -> bool {
++    if std::env::var_os("CUA_LAB_CONTEXT_DISPLAY").is_none() {
++        return false;
++    }
++    let windows = crate::windows::pid_on_screen_windows_any_layer(pid);
++    let mut normal = windows.iter().filter(|w| w.layer == 0 && w.is_on_screen);
++    let Some(target) = normal.next() else {
++        return false;
++    };
++    normal.next().is_none() && dedicated::allowed(pid, target.window_id)
++}
++
++fn eligible_release(
++    leases: usize,
++    epoch: Epoch,
++    front: i32,
++    current: i32,
++    target: i32,
++    holder: i32,
++) -> bool {
++    leases == 1
++        && epoch.is_current()
++        && front > 0
++        && target > 0
++        && front != target
++        && current == front
++        && holder == target
++}
++
++fn take_early(pid: i32) -> bool {
++    let (count, front, epoch) = {
++        let mut st = lock();
++        let Some((front, epoch)) = st.fast.remove(&pid) else {
++            return false;
++        };
++        let Some(&(count, _, active)) = st.guarded.get(&pid) else {
++            return false;
++        };
++        if active != epoch
++            || st.tap.as_ref().map(|tap| tap.pid) != Some(front)
++            || !st.target_taps.contains_key(&pid)
++        {
++            return false;
++        }
++        (count, front, epoch)
++    };
++    eligible_release(
++        count,
++        epoch,
++        front,
++        skylight::front_process_pid().unwrap_or(0),
++        pid,
++        skylight::key_focus_pid().unwrap_or(0),
++    )
++}
+ 
+ /// How long a guarded target's tap hides the driver's own theft after an id
+ /// lookup starts. Outside that window the notice passes: the target may be the
+@@ -435,6 +496,7 @@
+     /// Guarded pid -> (live leases, end of the tail after the last lease,
+     /// epoch when last armed).
+     guarded: HashMap<i32, (usize, Instant, Epoch)>,
++    fast: HashMap<i32, (i32, Epoch)>,
+     /// End of the window in which target taps drop the driver's own theft
+     /// notice (see [`release_target_theft`]).
+     lookup_until: Option<Instant>,
+@@ -479,6 +541,7 @@
+ 
+ impl Drop for Lease {
+     fn drop(&mut self) {
++        lock().fast.remove(&self.pid);
+         revert_self_activation(self.pid, self.front, &self.undo);
+         if !self.above_before && self.undo.epoch().is_current() {
+             restore_front_if_raised(self.pid, self.front);
+@@ -528,6 +591,7 @@
+         entry.0 += 1;
+         entry.1 = Instant::now() + TAIL;
+         entry.2 = epoch;
++        st.fast.remove(&target_pid);
+     }
+     let lease = Lease {
+         pid: target_pid,
+@@ -545,6 +609,16 @@
+     // driver's id lookup would close the target's menu.
+     if !ensure_target_tap(target_pid) {
+         tracing::warn!(target_pid, "key-focus guard: target event tap unavailable");
++    } else if dedicated_target(target_pid) && lease.undo.is_armed() {
++        let mut st = lock();
++        let epoch = lease.undo.epoch();
++        if st
++            .guarded
++            .get(&target_pid)
++            .is_some_and(|&(n, _, armed)| n == 1 && epoch == armed)
++        {
++            st.fast.insert(target_pid, (front, epoch));
++        }
+     }
+     Some(lease)
+ }
+@@ -654,20 +728,20 @@
+         NoticeAction::Pass => event,
+         NoticeAction::DropOwn => std::ptr::null_mut(),
+         NoticeAction::ReleaseAndDrop => {
+-            // Swallow the notice now, so the user's window never resigns key,
+-            // but release the theft only once the menu window is on screen.
+-            // Released earlier, AppKit orders the menu's window group to the
+-            // front, which raises the target's window over the user's.
++            // Return focus before waiting for menu rendering only when the
++            // target is isolated. Retain the original window-order check.
+             let thief_pid = thief as i32;
+             let spawned = std::thread::Builder::new()
+                 .name("cua-key-focus-release".into())
+                 .spawn(move || {
++                    let early = take_early(thief_pid);
++                    let released = early && release_target_theft();
+                     wait_for_menu_window(thief_pid, MENU_WAIT);
+                     let front = lock().tap.as_ref().map(|tap| tap.pid);
+                     if let Some(front) = front {
+                         restore_front_if_raised(thief_pid, front);
+                     }
+-                    if release_target_theft() {
++                    if released || (!early && release_target_theft()) {
+                         RELEASED.fetch_add(1, Ordering::Relaxed);
+                         tracing::debug!(thief_pid, "released a background key-focus theft");
+                     } else {
+@@ -858,6 +932,17 @@
+         assert_eq!(action, NoticeAction::ReleaseAndDrop);
+     }
+ 
++    #[test]
++    fn early_release_requires_one_current_guard_and_stable_owners() {
++        let now = Epoch::now();
++        assert!(eligible_release(1, now, 7, 7, 9, 9));
++        assert!(!eligible_release(0, now, 7, 7, 9, 9));
++        assert!(!eligible_release(2, now, 7, 7, 9, 9));
++        assert!(!eligible_release(1, now, 7, 8, 9, 9));
++        assert!(!eligible_release(1, now, 7, 7, 9, 8));
++        assert!(!eligible_release(1, now, 7, 7, 7, 7));
++    }
++
+     fn win(pid: i32, layer: i32, z_index: usize) -> crate::windows::WindowInfo {
+         crate::windows::WindowInfo {
+             window_id: z_index as u32,
+--- /dev/null
++++ b/libs/cua-driver/rust/crates/platform-macos/src/key_focus_guard/dedicated.rs
+@@ -0,0 +1,203 @@
++// SPDX-License-Identifier: MIT
++//! Lab-only exception for one explicitly nominated virtual display. A global
++//! WindowServer order alone does not establish occlusion across displays.
++use crate::windows::{overlap_area, WindowBounds as Rect, WindowInfo};
++use core_graphics::display::CGDisplay;
++use core_graphics::event::CGEvent;
++use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
++
++fn valid(r: &Rect) -> bool {
++    r.width > 0.0
++        && r.height > 0.0
++        && [r.x, r.y, r.x + r.width, r.y + r.height]
++            .into_iter()
++            .all(f64::is_finite)
++}
++
++fn contains(r: &Rect, w: &Rect) -> bool {
++    valid(r)
++        && valid(w)
++        && r.x <= w.x
++        && r.y <= w.y
++        && w.x + w.width <= r.x + r.width
++        && w.y + w.height <= r.y + r.height
++}
++
++fn isolated(
++    display: &Rect,
++    others: &[Rect],
++    windows: &[WindowInfo],
++    pid: i32,
++    wid: u32,
++    front: i32,
++) -> bool {
++    if pid == front
++        || front <= 0
++        || others.is_empty()
++        || !valid(display)
++        || others
++            .iter()
++            .any(|r| !valid(r) || overlap_area(r, display) > 0.0)
++    {
++        return false;
++    }
++    let mut target_seen = false;
++    let mut front_seen = false;
++    for w in windows.iter().filter(|w| w.is_on_screen && w.layer == 0) {
++        if !valid(&w.bounds) {
++            return false;
++        }
++        if w.window_id == wid {
++            if w.pid != pid || w.z_index.is_none() || target_seen || !contains(display, &w.bounds) {
++                return false;
++            }
++            target_seen = true;
++        } else if w.pid == pid || overlap_area(display, &w.bounds) > 0.0 {
++            // A sibling may be raised along with the application. A menu can
++            // extend well beyond its parent, so reserve the entire display.
++            return false;
++        } else if w.pid == front
++            && w.z_index.is_some()
++            && others.iter().any(|r| contains(r, &w.bounds))
++        {
++            front_seen = true;
++        }
++    }
++    target_seen && front_seen
++}
++
++fn bounds(d: CGDisplay) -> Rect {
++    let r = d.bounds();
++    Rect {
++        x: r.origin.x,
++        y: r.origin.y,
++        width: r.size.width,
++        height: r.size.height,
++    }
++}
++
++fn eligible(pid: i32, wid: u32) -> Option<bool> {
++    let spec = std::env::var("CUA_LAB_CONTEXT_DISPLAY").ok()?;
++    let (id, serial) = spec.split_once(':')?;
++    let id = id.parse::<u32>().ok()?;
++    let serial = serial.parse::<u32>().ok()?;
++    let d = CGDisplay::new(id);
++    let ids = CGDisplay::active_displays().ok()?;
++    if id == 0
++        || serial == 0
++        || !ids.contains(&id)
++        || d.is_main()
++        || d.is_builtin()
++        || !d.is_online()
++        || !d.is_active()
++        || d.is_in_mirror_set()
++        || d.serial_number() != serial
++        || d.vendor_number() != 0x4153
++        || d.model_number() != 417
++    {
++        return None;
++    }
++    let display = bounds(d);
++    let others: Vec<_> = ids
++        .into_iter()
++        .filter(|&i| i != id)
++        .map(|i| bounds(CGDisplay::new(i)))
++        .collect();
++    let front = crate::apps::frontmost_pid()?;
++    if std::env::var_os("CUA_DRIVER_DISABLE_KEY_FOCUS_GUARD").is_some()
++        || !crate::input::skylight::key_focus_theft_available()
++        || crate::input::skylight::key_focus_pid()? != front
++        || crate::focus_arbiter::user_activity().button_held
++    {
++        return None;
++    }
++    let point = CGEvent::new(CGEventSource::new(CGEventSourceStateID::CombinedSessionState).ok()?)
++        .ok()?
++        .location();
++    if !others.iter().any(|r| {
++        point.x >= r.x && point.x < r.x + r.width && point.y >= r.y && point.y < r.y + r.height
++    }) {
++        return None;
++    }
++    let windows = crate::windows::on_screen_windows_any_layer();
++    Some(
++        isolated(&display, &others, &windows, pid, wid, front)
++            && crate::apps::frontmost_pid() == Some(front),
++    )
++}
++
++pub(super) fn allowed(pid: i32, wid: u32) -> bool {
++    eligible(pid, wid).unwrap_or(false)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    fn rect(x: f64) -> Rect {
++        Rect {
++            x,
++            y: 0.,
++            width: 1000.,
++            height: 800.,
++        }
++    }
++    fn win(pid: i32, x: f64) -> WindowInfo {
++        WindowInfo {
++            window_id: pid as u32,
++            pid,
++            app_name: String::new(),
++            title: String::new(),
++            bounds: Rect {
++                x,
++                y: 5.,
++                width: 300.,
++                height: 300.,
++            },
++            layer: 0,
++            z_index: Some(pid as usize),
++            is_on_screen: true,
++            current_space_id: None,
++            on_current_space: None,
++            space_ids: None,
++        }
++    }
++    fn ok(ws: &[WindowInfo]) -> bool {
++        isolated(&rect(-1000.), &[rect(0.)], ws, 3, 3, 7)
++    }
++    #[test]
++    fn disjoint_negative_display_despite_global_order() {
++        assert!(ok(&[win(3, -800.), win(7, 1.)]));
++        assert!(ok(&[win(3, -300.), win(7, 0.)]));
++    }
++    #[test]
++    fn shared_or_spanning_windows_refuse() {
++        assert!(!ok(&[win(3, -800.), win(7, -800.)]));
++        assert!(!ok(&[win(3, -299.), win(7, 1.)]));
++        assert!(!ok(&[win(3, -800.), win(7, -1.)]));
++        assert!(!ok(&[win(3, -800.), win(7, 5.), win(9, -400.)]));
++    }
++    #[test]
++    fn reject_unknown_or_unbound() {
++        assert!(!ok(&[win(3, f64::NAN), win(7, 0.)]));
++        assert!(!ok(&[win(3, -800.), win(7, f64::INFINITY)]));
++        assert!(!ok(&[win(3, -800.)]));
++        assert!(!ok(&[win(9, -800.), win(7, 0.)]));
++        let mut t = win(3, -800.);
++        t.z_index = None;
++        assert!(!ok(&[t, win(7, 0.)]));
++    }
++    #[test]
++    fn reject_sibling_and_mirror() {
++        let mut sibling = win(3, 10.);
++        sibling.window_id = 12;
++        assert!(!ok(&[win(3, -800.), win(7, 0.), sibling]));
++        assert!(!isolated(
++            &rect(-1000.),
++            &[rect(-1.)],
++            &[win(3, -800.), win(7, 0.)],
++            3,
++            3,
++            7
++        ));
++    }
++}

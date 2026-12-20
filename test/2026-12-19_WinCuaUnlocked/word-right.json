@@ -1,0 +1,73 @@
+{
+  "session": "unlocked",
+  "calls": [
+    {
+      "op": "click",
+      "mode": "background",
+      "ms": 203,
+      "error": false,
+      "effect": "unverifiable",
+      "code": null,
+      "route": "synthetic_events",
+      "recommendation": null
+    },
+    {
+      "op": "click",
+      "mode": "background",
+      "ms": 563,
+      "error": false,
+      "effect": "unverifiable",
+      "code": null,
+      "route": "accessibility",
+      "recommendation": null
+    }
+  ],
+  "selection_size": [
+    43,
+    21
+  ],
+  "in_body": true,
+  "capture_size": [
+    1568,
+    835
+  ],
+  "right": {
+    "done": true,
+    "error": false,
+    "delivery": "background"
+  },
+  "same_front_after_right": true,
+  "same_pointer_after_right": true,
+  "popup_classes": [
+    "Net UI Tool Window",
+    "Net UI Tool Window"
+  ],
+  "font_click": {
+    "done": true,
+    "error": false,
+    "delivery": "background"
+  },
+  "menus": [
+    {
+      "class": "Net UI Tool Window",
+      "count": 0,
+      "menu_items": 0,
+      "font_items": 0
+    },
+    {
+      "class": "Net UI Tool Window",
+      "count": 0,
+      "menu_items": 0,
+      "font_items": 0
+    },
+    {
+      "class": "OpusApp",
+      "count": 204,
+      "menu_items": 45,
+      "font_items": 1
+    }
+  ],
+  "font_dialog": true,
+  "cancelled": true,
+  "document_intact": true
+}

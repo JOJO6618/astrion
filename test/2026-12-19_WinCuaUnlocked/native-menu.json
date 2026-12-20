@@ -1,0 +1,29 @@
+{
+  "session": "unlocked",
+  "calls": [
+    {
+      "op": "click",
+      "mode": "background",
+      "ms": 78,
+      "error": false,
+      "effect": "unverifiable",
+      "code": null,
+      "route": "synthetic_events",
+      "recommendation": null
+    }
+  ],
+  "right": {
+    "done": true,
+    "error": false,
+    "delivery": "background"
+  },
+  "popup_count": 1,
+  "menu_read": {
+    "items": 0,
+    "total": 0,
+    "error": true
+  },
+  "menu_closed": false,
+  "opened": 1,
+  "chosen": 0
+}

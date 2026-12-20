@@ -21,6 +21,10 @@ function authorized(header) {
 /** 返回 [status, body]。 */
 export async function handleBrowserRequest(pathname, headers, payload) {
   if (!authorized(headers['x-astrion-browser-token'])) return [403, { success: false, code: 'forbidden', error: 'forbidden' }];
+  if (pathname.startsWith('/browser/computer/')) {
+    const { handleComputer } = await import('../../computer-use/index.js');
+    return [200, await handleComputer(pathname.slice('/browser/computer/'.length),payload)];
+  }
   const browser = activeBrowser;
   if (!browser || browser.disposed) return [200, { success: false, code: 'browser_unavailable', error: '内置浏览器不可用：Astrion 主窗口未打开或不是 macOS 桌面版。' }];
   if (pathname === '/browser/cancel') return [200, { success: true, cancelled: browser.ai.cancel(String(payload?.call_id || '')) }];

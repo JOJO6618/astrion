@@ -1,0 +1,548 @@
+[
+  {
+    "wts": "unlocked",
+    "calls": [
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 125,
+        "error": false,
+        "count": 6,
+        "degraded": false,
+        "budget": 1000,
+        "web": 0
+      },
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 47,
+        "error": false,
+        "count": 9,
+        "degraded": false,
+        "budget": 2500,
+        "web": 3
+      },
+      {
+        "op": "type_text",
+        "mode": "background",
+        "ms": 16,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "type_text",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 109,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "replace": false,
+    "type_text": {
+      "reply": {
+        "done": true,
+        "error": false,
+        "delivery": "foreground",
+        "reason": "background_unavailable"
+      },
+      "same_foreground": true,
+      "started_in_background": true,
+      "same_pointer": true,
+      "readback": {
+        "exact": false,
+        "inserted": true,
+        "index": 0,
+        "original": false,
+        "length": 10,
+        "selected": 0
+      }
+    }
+  },
+  {
+    "wts": "unlocked",
+    "calls": [
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 141,
+        "error": false,
+        "count": 6,
+        "degraded": false,
+        "budget": 1000,
+        "web": 0
+      },
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 63,
+        "error": false,
+        "count": 9,
+        "degraded": false,
+        "budget": 2500,
+        "web": 3
+      },
+      {
+        "op": "hotkey",
+        "mode": "background",
+        "ms": 15,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "hotkey",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 94,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      },
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 63,
+        "error": false,
+        "count": 9,
+        "degraded": false,
+        "budget": 1000,
+        "web": 3
+      },
+      {
+        "op": "type_text",
+        "mode": "background",
+        "ms": 16,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "type_text",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 94,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "replace": true,
+    "hotkey": {
+      "reply": {
+        "done": true,
+        "error": false,
+        "delivery": "foreground",
+        "reason": "background_unavailable"
+      },
+      "same_foreground": true,
+      "started_in_background": true,
+      "same_pointer": true,
+      "readback": {
+        "exact": false,
+        "inserted": false,
+        "index": -1,
+        "original": true,
+        "length": 4,
+        "selected": 4
+      }
+    },
+    "type_text": {
+      "reply": {
+        "done": true,
+        "error": false,
+        "delivery": "foreground",
+        "reason": "background_unavailable"
+      },
+      "same_foreground": true,
+      "started_in_background": true,
+      "same_pointer": true,
+      "readback": {
+        "exact": true,
+        "inserted": false,
+        "index": 0,
+        "original": false,
+        "length": 6,
+        "selected": 0
+      }
+    }
+  },
+  {
+    "wts": "unlocked",
+    "calls": [
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 109,
+        "error": false,
+        "count": 6,
+        "degraded": false,
+        "budget": 1000,
+        "web": 0
+      },
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 62,
+        "error": false,
+        "count": 9,
+        "degraded": false,
+        "budget": 2500,
+        "web": 3
+      },
+      {
+        "op": "type_text",
+        "mode": "background",
+        "ms": 16,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "type_text",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 94,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "replace": false,
+    "type_text": {
+      "reply": {
+        "done": true,
+        "error": false,
+        "delivery": "foreground",
+        "reason": "background_unavailable"
+      },
+      "same_foreground": true,
+      "started_in_background": true,
+      "same_pointer": true,
+      "readback": {
+        "exact": false,
+        "inserted": true,
+        "index": 0,
+        "original": false,
+        "length": 10,
+        "selected": 0
+      }
+    }
+  },
+  {
+    "wts": "unlocked",
+    "calls": [
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 125,
+        "error": false,
+        "count": 6,
+        "degraded": false,
+        "budget": 1000,
+        "web": 0
+      },
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 47,
+        "error": false,
+        "count": 9,
+        "degraded": false,
+        "budget": 2500,
+        "web": 3
+      },
+      {
+        "op": "hotkey",
+        "mode": "background",
+        "ms": 15,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "hotkey",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 94,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      },
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 78,
+        "error": false,
+        "count": 9,
+        "degraded": false,
+        "budget": 1000,
+        "web": 3
+      },
+      {
+        "op": "type_text",
+        "mode": "background",
+        "ms": 31,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "type_text",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 94,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "replace": true,
+    "hotkey": {
+      "reply": {
+        "done": true,
+        "error": false,
+        "delivery": "foreground",
+        "reason": "background_unavailable"
+      },
+      "same_foreground": true,
+      "started_in_background": true,
+      "same_pointer": true,
+      "readback": {
+        "exact": false,
+        "inserted": false,
+        "index": -1,
+        "original": true,
+        "length": 4,
+        "selected": 4
+      }
+    },
+    "type_text": {
+      "reply": {
+        "done": true,
+        "error": false,
+        "delivery": "foreground",
+        "reason": "background_unavailable"
+      },
+      "same_foreground": true,
+      "started_in_background": true,
+      "same_pointer": true,
+      "readback": {
+        "exact": true,
+        "inserted": false,
+        "index": 0,
+        "original": false,
+        "length": 6,
+        "selected": 0
+      }
+    }
+  },
+  {
+    "wts": "unlocked",
+    "calls": [
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 187,
+        "error": false,
+        "count": 6,
+        "degraded": false,
+        "budget": 1000,
+        "web": 0
+      },
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 62,
+        "error": false,
+        "count": 9,
+        "degraded": false,
+        "budget": 2500,
+        "web": 3
+      },
+      {
+        "op": "type_text",
+        "mode": "background",
+        "ms": 16,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "type_text",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 109,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "replace": false,
+    "type_text": {
+      "reply": {
+        "done": true,
+        "error": false,
+        "delivery": "foreground",
+        "reason": "background_unavailable"
+      },
+      "same_foreground": true,
+      "started_in_background": true,
+      "same_pointer": true,
+      "readback": {
+        "exact": false,
+        "inserted": true,
+        "index": 0,
+        "original": false,
+        "length": 10,
+        "selected": 0
+      }
+    }
+  },
+  {
+    "wts": "unlocked",
+    "calls": [
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 156,
+        "error": false,
+        "count": 6,
+        "degraded": false,
+        "budget": 1000,
+        "web": 0
+      },
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 93,
+        "error": false,
+        "count": 9,
+        "degraded": false,
+        "budget": 2500,
+        "web": 3
+      },
+      {
+        "op": "hotkey",
+        "mode": "background",
+        "ms": 0,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "hotkey",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 125,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      },
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 78,
+        "error": false,
+        "count": 9,
+        "degraded": false,
+        "budget": 1000,
+        "web": 3
+      },
+      {
+        "op": "type_text",
+        "mode": "background",
+        "ms": 31,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "type_text",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 109,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "replace": true,
+    "hotkey": {
+      "reply": {
+        "done": true,
+        "error": false,
+        "delivery": "foreground",
+        "reason": "background_unavailable"
+      },
+      "same_foreground": true,
+      "started_in_background": true,
+      "same_pointer": true,
+      "readback": {
+        "exact": false,
+        "inserted": false,
+        "index": -1,
+        "original": true,
+        "length": 4,
+        "selected": 4
+      }
+    },
+    "type_text": {
+      "reply": {
+        "done": true,
+        "error": false,
+        "delivery": "foreground",
+        "reason": "background_unavailable"
+      },
+      "same_foreground": true,
+      "started_in_background": true,
+      "same_pointer": true,
+      "readback": {
+        "exact": true,
+        "inserted": false,
+        "index": 0,
+        "original": false,
+        "length": 6,
+        "selected": 0
+      }
+    }
+  }
+]

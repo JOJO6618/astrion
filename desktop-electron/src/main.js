@@ -15,6 +15,7 @@
 import { app, protocol } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { desktopName } from './desktop-product.js';
 import { startBackendAndCreateWindow, shutdownBackend } from './lifecycle.js';
 import { installAppMenu } from './menu.js';
 import { setWindowsNotificationIdentity } from './notification-permissions.js';
@@ -39,7 +40,7 @@ const rust = quickDebug ? null : resolveStartupBackend(
   () => resolveDesktopBackend({ resourcesPath: app.isPackaged ? process.resourcesPath : undefined }),
   reportStartupFailure,
 );
-app.setName(rust?.experimental ? 'Astrion Rust Experiment' : 'Astrion');
+app.setName(rust?.experimental ? 'Astrion Rust Experiment' : desktopName);
 setWindowsNotificationIdentity(rust?.experimental);
 const isolatedUserData = rust?.profile || process.env.ASTRION_ELECTRON_USER_DATA;
 if (isolatedUserData) {

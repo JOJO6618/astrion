@@ -69,13 +69,15 @@ pub(crate) fn virtual_machine_platform_ready() -> bool {
 pub(super) fn command(
     workspace: &Path, cwd: &Path, access: SandboxAccess, script: &str, reads: Vec<String>, writes: Vec<String>,
     fixed_write_root: Option<&Path>, attachments: &[FileMount], declared_paths: &[String],
+    masks: &[(PathBuf, bool)],
 ) -> io::Result<Command> {
-    command_argv(workspace,cwd,access,&["/bin/bash","--noprofile","--norc","-c",script],reads,writes,fixed_write_root,attachments,declared_paths)
+    command_argv(workspace,cwd,access,&["/bin/bash","--noprofile","--norc","-c",script],reads,writes,fixed_write_root,attachments,declared_paths,masks)
 }
 
 fn command_argv(
     workspace: &Path, cwd: &Path, access: SandboxAccess, argv: &[&str], reads: Vec<String>, writes: Vec<String>,
     fixed_write_root: Option<&Path>, attachments: &[FileMount], declared_paths: &[String],
+    masks: &[(PathBuf, bool)],
 ) -> io::Result<Command> {
     let wsl = system_program("wsl.exe").ok_or_else(|| denied("WSL is not installed"))?;
     let distro = distro()?;
@@ -90,8 +92,9 @@ fn command_argv(
     let workspace = map(workspace)?;
     let mapped_paths = declared_paths.iter().map(|path| map(&cwd.join(path))).collect::<io::Result<Vec<_>>>()?;
     windows_plan::verify_declared_writes(&workspace, access, &reads, &writes, fixed_write_root.as_deref(), &mapped_paths)?;
+    let masks = masks.iter().map(|(root, dir)| Ok((map(root)?, *dir))).collect::<io::Result<Vec<_>>>()?;
     let args = windows_plan::sandbox_argv(&distro, &workspace, &map(cwd)?, access, argv,
-        &reads, &writes, fixed_write_root.as_deref());
+        &reads, &writes, fixed_write_root.as_deref(), &masks);
     let mut command = Command::new(wsl);
     if attachments.is_empty() {
         command.args(args);

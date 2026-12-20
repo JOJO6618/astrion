@@ -1,0 +1,51 @@
+{
+  "os": "Windows-11-10.0.26300-SP0",
+  "helper": "desktop-electron/.cache/astrion-windows-helper.exe",
+  "dpi": 96,
+  "screens": 1,
+  "remote_session": false,
+  "same_title": true,
+  "window_rect": [
+    90,
+    80,
+    606,
+    439
+  ],
+  "dwm_bounds": [
+    97,
+    80,
+    599,
+    432
+  ],
+  "button_rect": [
+    118,
+    175,
+    246,
+    215
+  ],
+  "uia": [
+    "nodes=10 edit=2 password=1 button=1 foreground=False",
+    "valuePattern=True readback=True",
+    "invoke=True center=182,195",
+    "foregroundAfter=True"
+  ],
+  "uia_independent": {
+    "count": 1,
+    "text": true,
+    "behind": false,
+    "target_active": true
+  },
+  "ctrl_a_ms": 813,
+  "ctrl_a_selected": 0,
+  "type_ms": 811,
+  "unicode_exact": false,
+  "text_len": 6,
+  "movement": [
+    [
+      656,
+      523,
+      1009
+    ]
+  ],
+  "input_error": "cancelled: cursor changed"
+}

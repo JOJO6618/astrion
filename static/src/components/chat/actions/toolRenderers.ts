@@ -82,6 +82,34 @@ function renderByTool(
   formatSearchDomains: (filters: Record<string, any>) => string
 ): string {
   switch (name) {
+    case 'computer_use': {
+      const colon = t('toolResults.values.colon');
+      const { action, delivery, success, dispatch, screenshot_path, ...details } = result;
+      delete details.error;
+      delete details.media_ref;
+      const params = meta(
+        param(t('computer.action') + colon, args.action || action),
+        param(
+          t('computer.delivery') + colon,
+          t((args.delivery || delivery) === 'foreground' ? 'computer.fg' : 'computer.bg')
+        ),
+        param(t('computer.params') + colon, args.arguments && JSON.stringify(args.arguments)),
+        pendingStatus(result)
+      );
+      const image =
+        screenshot_path && success && !result.remote_source
+          ? withWorkspaceScope(`/api/file/content?path=${encodeURIComponent(screenshot_path)}`)
+          : '';
+      const status = ['verified', 'dispatched_unverified', 'not_dispatched'].includes(dispatch)
+        ? summary(t(`computer.${dispatch}`))
+        : '';
+      return (
+        params +
+        status +
+        (Object.keys(details).length ? preBox(JSON.stringify(details, null, 2)) : '') +
+        imageBlock(image, t('computer.preview'))
+      );
+    }
     // 网络检索类
     case 'web_search':
       return renderWebSearch(

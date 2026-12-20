@@ -1,0 +1,137 @@
+[
+  {
+    "calls": [
+      {
+        "op": "get_window_state",
+        "ms": 117,
+        "error": false,
+        "elements": 6,
+        "buttons": 0,
+        "edits": 0,
+        "protected": 0,
+        "complete": true,
+        "format": "PNG",
+        "size": [
+          524,
+          351
+        ]
+      },
+      {
+        "op": "get_window_state",
+        "ms": 48,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "click",
+        "ms": 62,
+        "error": false
+      },
+      {
+        "op": "get_window_state",
+        "ms": 47,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      }
+    ],
+    "skipped": "not foreground"
+  },
+  {
+    "calls": [
+      {
+        "op": "get_window_state",
+        "ms": 109,
+        "error": false,
+        "elements": 6,
+        "buttons": 0,
+        "edits": 0,
+        "protected": 0,
+        "complete": true,
+        "format": "PNG",
+        "size": [
+          524,
+          351
+        ]
+      },
+      {
+        "op": "get_window_state",
+        "ms": 49,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "click",
+        "ms": 64,
+        "error": false
+      },
+      {
+        "op": "get_window_state",
+        "ms": 50,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      }
+    ],
+    "skipped": "not foreground"
+  },
+  {
+    "calls": [
+      {
+        "op": "get_window_state",
+        "ms": 112,
+        "error": false,
+        "elements": 6,
+        "buttons": 0,
+        "edits": 0,
+        "protected": 0,
+        "complete": true,
+        "format": "PNG",
+        "size": [
+          524,
+          351
+        ]
+      },
+      {
+        "op": "get_window_state",
+        "ms": 50,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "click",
+        "ms": 63,
+        "error": false
+      },
+      {
+        "op": "get_window_state",
+        "ms": 45,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      }
+    ],
+    "skipped": "not foreground"
+  }
+]

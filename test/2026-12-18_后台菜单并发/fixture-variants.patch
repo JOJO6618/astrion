@@ -1,0 +1,32 @@
+--- a/Matrix.swift
++++ b/Matrix.swift
+@@ -131,10 +131,11 @@
+         editor.setSelectedRange(NSRange(location:0,length:9))
+         add(editor,"Editor417",22,42,305,70)
+         add(button("Color417",#selector(openColor)),"Color417",452,65)
+-        window.initialFirstResponder = caseName == "space" ? popup : editor
++        let keyCase = ["popup.space", "popup.up", "popup.down", "popup.return"].contains(caseName)
++        window.initialFirstResponder = keyCase ? popup : editor
+         window.orderBack(nil)
+         window.displayIfNeeded()
+-        if caseName == "space" { _ = window.makeFirstResponder(popup) }
++        if keyCase { _ = window.makeFirstResponder(popup) }
+         savePoint(toolbarButton,"Toolbar417")
+         let modes: [RunLoop.Mode] = [.default,.eventTracking,.modalPanel]
+         DispatchQueue.global().async {
+@@ -177,12 +178,14 @@
+         if line == "quit" { exit(0) }
+         if line == "cancel" { for m in menus { m.cancelTracking() } }
+         var row: [String:Any] = ["pid":pid,"id":window.windowNumber,"hits":hits,"depth":depth,"opens":opens,"closes":closes,"comboOpens":comboOpens,"popOpens":popOpens,"popover":popover.isShown,"sheet":window.attachedSheet != nil,"color":NSColorPanel.sharedColorPanelExists && NSColorPanel.shared.isVisible,"popup":popup.indexOfSelectedItem,"combo":combo.indexOfSelectedItem,"front":NSApp.isActive,"key":window.isKeyWindow]
++        row["comboTextSelected"] = combo.stringValue == "Select417"
++        row["popupResponder"] = window.firstResponder === popup
+         if line == "ready" { row["points"] = points }
+         reply(row)
+     }
+ }
+ let app = NSApplication.shared
+ let owner = Matrix()
+-app.setActivationPolicy(.accessory)
++app.setActivationPolicy(owner.caseName.hasPrefix("bar.") ? .regular : .accessory)
+ app.delegate = owner
+ app.run()

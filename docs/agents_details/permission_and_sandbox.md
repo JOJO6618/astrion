@@ -118,12 +118,19 @@
 
 用户配置来源仍为环境变量与路径授权文件；此外，`HostPolicy::configured_paths` 在 `include_memory` 为真时把当前工作区对应的 `<DATA_DIR>/memory/<namespace>` 精确目录并入可写与可读集合（`backend-rust/src/process_runtime/policy.rs`），复用三平台沙箱与原生 IO 的共同入口，不写回用户配置、不授权共享数据根。`include_memory` 由调用方按 `Owner.actor.is_none()` 传入，即**主智能体有、子智能体没有**；前台命令、后台命令与持久终端（含 reset 重建）同源。原生文件工具仍走 `HostFileRoot::ProjectMemory` 专用入口。已全文注入的主对话文件免工具预读、auto_approval 下按内置工作区资源放行，人工审批仍沿用原规则。完整说明见 `docs/workspace_memory.md`。
 
-### 运行态数据目录与部署配置目录（2026-11-29 与 Python 版对齐）
+### Astrion 数据目录访问开关（2026-12-18）
 
-**数据根（`DATA_DIR`）与部署配置目录（`DEPLOY_CONFIG_DIR`）不再被沙箱特殊拒绝。** Rust 迁移期曾在 seatbelt profile 里对两者加 `deny file-read*` / `deny file-write*`（后置于所有 allow，覆盖路径授权），并在路径授权入口由 `forbidden_path` 直接拒绝、在工作区/执行根校验里排除；现全部移除，行为回到 Python 版：
+「设置 → 工作区 → 沙箱环境 → 允许智能体访问 Astrion 数据目录」默认关闭。Host 通过受认证的 `GET /api/sandbox/data-access` 查询，`POST` 仅接受布尔字段 `allowed`。与路径授权共用写锁，原子保存 `host_sandbox_policy.json` 的 `allow_astrion_data_access`，保留其他字段。此设置不在模型个人偏好工具中。
 
-- 沙箱仍是 deny-default 白名单：数据目录不在默认白名单里，**默认照样读不到**；需要时由用户在「路径授权」中加入。
-- 路径授权可以授权数据目录 / 配置目录（`validate_paths` 只按 `macos_deny_read_paths`、`.env` 正则等策略拒绝）。
-- 工作区与执行根允许落在其中，Linux/Windows 也不再拒绝挂载这两个目录。
-- 版本管理的逐文件跟踪排除运行态数据目录，记忆授权排除 deploy 目录。版本管理细则见 [主子智能体版本管理](../actor_versioning.md)。
+`saved` 来自磁盘，`effective` 来自 [启动快照](../../backend-rust/src/process_runtime/data_guard.rs)。两者不同时显示「重启程序后生效」。普通路径授权仍按原时机更新。切换开关不会终止任务或重置已有终端，重启前新建的沙箱也使用同一生效值。
 
+关闭时只保护当前实例使用的资料。[HostPaths::sandbox_data_paths](../../backend-rust/src/host_paths.rs) 把本次解析出的运行根、日志目录和工作区注册文件连同数据目录、部署目录交给 `data_guard::initialize`。桌面端还传入 Electron 的 `userData` 和[实际使用的目录设置文件](../../desktop-electron/src/rundata.js)。独立 Runner 只登记自己的数据和部署目录。使用自定义位置后，不再额外登记未使用的默认位置。
+
+路径按组件核对，覆盖字面路径和已解析的真实位置。尚未创建的子路径从最近的现有祖先解析。两个实例共用的目录或文件在各自关闭开关时均受保护。其他实例的独立资料遵循原有路径授权，授予共同父目录读写权限也无法解除自身保护。见[双向隔离验收](../../test/2026-12-19_实例隔离/README.md)。
+
+- 全局路径、工作区、父目录、环境变量、附件和 `modified_files` 不能扩大访问。普通文件工具、子智能体工作目录、工作树、浏览器本地文件及远端目标的本地文件检查都使用所属环境的限制。归档目录还须排除其中包含受保护子树的情况。
+- macOS Seatbelt 在普通允许规则之后拒绝受保护路径的读写，并保护其祖先免遭改名。随后只按[原有内置能力](../../backend-rust/src/process_runtime/policy/protection.rs)恢复必要的访问。通用敏感文件拒绝规则仍排在最后。
+- Linux 和 Windows WSL 先绑定父目录，用空的只读视图遮蔽与当前实例保护路径重叠的部分，再按原权限挂载内置目录。用户主目录和项目里的 `.astrion` 都不按名称整体遮蔽。若单独配置的受保护目标尚不存在且必须被遮蔽，拒绝该重叠挂载，避免在真实父目录创建占位文件。Linux v2 请求只在需要时携带 `hidden_paths`。旧助手拒绝带新字段的请求，须经[安装入口](linux_host_sandbox.md)升级，禁止回退到完全访问。
+- 主智能体可读写当前项目记忆，子智能体保留专用的项目记忆读取能力。Asta 保留工作区记忆和 `asta/memory`、`asta/archives`、`chat/memory` 的原有权限，`dream/batches` 只读。Dream 只读本轮的固定输入批次。用户路径授权无法提升内置只读权限。
+
+开启并重启后，额外的数据目录限制解除，仍需满足原有文件能力和路径规则。Direct、获批的单次完全访问与索引式项目记忆等专用工具沿用原有边界。原有[版本管理](../actor_versioning.md)对运行数据的排除和项目记忆对部署目录的排除继续生效。

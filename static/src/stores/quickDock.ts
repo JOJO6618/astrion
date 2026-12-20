@@ -1,4 +1,5 @@
 import { browserLocation } from '@/utils/browserLocation';
+import { useComputerStore } from './computerUse';
 import { defineStore } from 'pinia';
 import { useFileStore } from './file';
 import { useSubAgentStore } from './subAgent';
@@ -172,8 +173,11 @@ export const useQuickDockStore = defineStore('quickDock', {
     filesSyncSeq: 0
   }),
   getters: {
-    /** 五个窗口（工作流/待办/子智能体/后台指令/文件记录）任一有内容 */
-    hasContent(state): boolean {
+    // Live windows and virtual displays cannot be inferred from a previous page's cache.
+    hasContent(): boolean {
+      return this.restorableContent || useComputerStore().showDockCard;
+    },
+    restorableContent(state): boolean {
       const fileStore = useFileStore();
       const subAgentStore = useSubAgentStore();
       const bgStore = useBackgroundCommandStore();

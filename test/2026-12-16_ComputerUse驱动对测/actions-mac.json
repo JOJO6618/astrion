@@ -1,0 +1,301 @@
+{
+  "time": "2026-12-16 21:34:01 +0800",
+  "trusted": true,
+  "drivers": {
+    "cua": {
+      "rows": [
+        {
+          "case": "click",
+          "ms": 335.0,
+          "verified": true,
+          "driver_error": false,
+          "target": {
+            "checked": false,
+            "count": 1,
+            "activations": 1,
+            "empty": true,
+            "keyEvents": 0,
+            "active": true,
+            "button": "Increment",
+            "enabled": true,
+            "frontUnchanged": true,
+            "window": 862,
+            "textMatches": false,
+            "pid": 67475,
+            "visible": true,
+            "key": false
+          },
+          "reason": ""
+        }
+      ],
+      "warm_verified_clicks": {}
+    },
+    "ocu": {
+      "rows": [
+        {
+          "case": "click",
+          "ms": 500.05,
+          "verified": true,
+          "driver_error": false,
+          "target": {
+            "key": false,
+            "pid": 67481,
+            "empty": true,
+            "button": "Increment",
+            "activations": 0,
+            "frontUnchanged": true,
+            "visible": true,
+            "count": 1,
+            "window": 865,
+            "checked": false,
+            "active": false,
+            "enabled": true,
+            "textMatches": false,
+            "keyEvents": 0
+          },
+          "reason": ""
+        },
+        {
+          "case": "click",
+          "ms": 315.59,
+          "verified": true,
+          "driver_error": false,
+          "target": {
+            "key": false,
+            "pid": 67481,
+            "empty": true,
+            "button": "Increment",
+            "activations": 0,
+            "frontUnchanged": true,
+            "visible": true,
+            "count": 1,
+            "window": 865,
+            "checked": false,
+            "active": false,
+            "enabled": true,
+            "textMatches": false,
+            "keyEvents": 0
+          },
+          "reason": ""
+        },
+        {
+          "case": "click",
+          "ms": 321.02,
+          "verified": true,
+          "driver_error": false,
+          "target": {
+            "key": false,
+            "pid": 67481,
+            "empty": true,
+            "button": "Increment",
+            "activations": 0,
+            "frontUnchanged": true,
+            "visible": true,
+            "count": 1,
+            "window": 865,
+            "checked": false,
+            "active": false,
+            "enabled": true,
+            "textMatches": false,
+            "keyEvents": 0
+          },
+          "reason": ""
+        },
+        {
+          "case": "click",
+          "ms": 317.88,
+          "verified": true,
+          "driver_error": false,
+          "target": {
+            "key": false,
+            "pid": 67481,
+            "empty": true,
+            "button": "Increment",
+            "activations": 0,
+            "frontUnchanged": true,
+            "visible": true,
+            "count": 1,
+            "window": 865,
+            "checked": false,
+            "active": false,
+            "enabled": true,
+            "textMatches": false,
+            "keyEvents": 0
+          },
+          "reason": ""
+        },
+        {
+          "case": "click",
+          "ms": 340.76,
+          "verified": true,
+          "driver_error": false,
+          "target": {
+            "key": false,
+            "pid": 67481,
+            "empty": true,
+            "button": "Increment",
+            "activations": 0,
+            "frontUnchanged": true,
+            "visible": true,
+            "count": 1,
+            "window": 865,
+            "checked": false,
+            "active": false,
+            "enabled": true,
+            "textMatches": false,
+            "keyEvents": 0
+          },
+          "reason": ""
+        },
+        {
+          "case": "click",
+          "ms": 320.07,
+          "verified": true,
+          "driver_error": false,
+          "target": {
+            "key": false,
+            "pid": 67481,
+            "empty": true,
+            "button": "Increment",
+            "activations": 0,
+            "frontUnchanged": true,
+            "visible": true,
+            "count": 1,
+            "window": 865,
+            "checked": false,
+            "active": false,
+            "enabled": true,
+            "textMatches": false,
+            "keyEvents": 0
+          },
+          "reason": ""
+        },
+        {
+          "case": "text",
+          "ms": 69.84,
+          "verified": true,
+          "driver_error": false,
+          "target": {
+            "checked": false,
+            "activations": 0,
+            "active": false,
+            "count": 0,
+            "key": false,
+            "pid": 67481,
+            "textMatches": true,
+            "enabled": true,
+            "keyEvents": 0,
+            "empty": false,
+            "button": "Increment",
+            "window": 865,
+            "visible": true,
+            "frontUnchanged": true
+          },
+          "reason": ""
+        },
+        {
+          "case": "toggle",
+          "ms": 305.4,
+          "verified": true,
+          "driver_error": false,
+          "target": {
+            "frontUnchanged": true,
+            "enabled": true,
+            "visible": true,
+            "key": false,
+            "pid": 67481,
+            "count": 0,
+            "window": 865,
+            "active": false,
+            "textMatches": false,
+            "button": "Increment",
+            "keyEvents": 0,
+            "activations": 0,
+            "empty": true,
+            "checked": true
+          },
+          "reason": ""
+        },
+        {
+          "case": "disable",
+          "ms": 1.74,
+          "verified": true,
+          "driver_error": true,
+          "target": {
+            "pid": 67481,
+            "active": false,
+            "keyEvents": 0,
+            "window": 865,
+            "checked": false,
+            "activations": 0,
+            "key": false,
+            "textMatches": false,
+            "enabled": false,
+            "visible": true,
+            "count": 0,
+            "empty": true,
+            "button": "Increment",
+            "frontUnchanged": true
+          },
+          "reason": "element 3 is disabled, so nothing was sent. Wait for it to be enabled, or act on another element."
+        },
+        {
+          "case": "rename",
+          "ms": 4.23,
+          "verified": true,
+          "driver_error": true,
+          "target": {
+            "key": false,
+            "enabled": true,
+            "window": 865,
+            "active": false,
+            "button": "Other action",
+            "checked": false,
+            "textMatches": false,
+            "activations": 0,
+            "pid": 67481,
+            "frontUnchanged": true,
+            "keyEvents": 0,
+            "visible": true,
+            "count": 0,
+            "empty": true
+          },
+          "reason": "element 3 no longer has the identity the snapshot showed, or could not be checked; call get_app_state again (nothing was sent)"
+        },
+        {
+          "case": "default_wait",
+          "ms": 321.81,
+          "verified": true,
+          "driver_error": false,
+          "target": {
+            "enabled": true,
+            "keyEvents": 0,
+            "frontUnchanged": true,
+            "empty": true,
+            "button": "Increment",
+            "checked": false,
+            "activations": 0,
+            "visible": true,
+            "pid": 67481,
+            "key": false,
+            "window": 865,
+            "count": 1,
+            "active": false,
+            "textMatches": false
+          },
+          "reason": ""
+        }
+      ],
+      "warm_verified_clicks": {
+        "median_ms": 320.07,
+        "ms": [
+          315.59,
+          321.02,
+          317.88,
+          340.76,
+          320.07
+        ]
+      }
+    }
+  }
+}

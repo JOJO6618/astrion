@@ -2,6 +2,7 @@
 import { t } from '@/locales';
 import { workspaceScopedFetch as fetch } from '../workspaceRequestScope';
 import { conversationViewEpoch } from '../conversation/session';
+import { useComputerStore } from '@/stores/computerUse';
 import { useBrowserToolsStore } from '@/stores/browserTools';
 import { useGitWorktreeStore } from '@/stores/gitWorktree';
 
@@ -33,6 +34,7 @@ export function captureNewConversationSettings(host) {
     permission_mode: host.currentPermissionMode,
     execution_mode: host.currentExecutionMode,
     network_permission: host.currentNetworkPermission,
+    computer_use_draft: useComputerStore().draft || undefined,
     browser_tools: useBrowserToolsStore().draft,
     git_worktree_target: useGitWorktreeStore().draftTarget,
     restore_modes: { ...host.newConversationRestoreModes }

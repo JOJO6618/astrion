@@ -1,0 +1,9 @@
+{
+  "check_time": "2026-12-16T21:13:18+08:00",
+  "host": "/Applications/Astrion.app",
+  "app_version": "1.0.4",
+  "codesign_verify_strict": 0,
+  "prior_accessibility_check": "2026-12-16 21:07:44.475 Failed to match existing code requirement for subject com.astrion.desktop and service kTCCServiceAccessibility",
+  "security_error": "Error: 0xFFFEFA16 -67050 code failed to satisfy specified code requirement(s)",
+  "trusted_now": false
+}

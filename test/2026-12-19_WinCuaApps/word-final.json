@@ -1,0 +1,82 @@
+{
+  "app": "word",
+  "wts": "locked",
+  "calls": [
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 1125,
+      "error": false,
+      "count": 171,
+      "degraded": false,
+      "budget": 1000,
+      "web": 9
+    },
+    {
+      "op": "click",
+      "mode": "background",
+      "ms": 31,
+      "error": false,
+      "effect": "unverifiable",
+      "code": null,
+      "route": "accessibility",
+      "recommendation": null
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 1563,
+      "error": false,
+      "count": 0,
+      "degraded": true,
+      "budget": 1000,
+      "web": 0
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 1593,
+      "error": false,
+      "count": 169,
+      "degraded": false,
+      "budget": 7500,
+      "web": 11
+    },
+    {
+      "op": "click",
+      "mode": "background",
+      "ms": 31,
+      "error": false,
+      "effect": "unverifiable",
+      "code": null,
+      "route": "accessibility",
+      "recommendation": null
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 1578,
+      "error": false,
+      "count": 0,
+      "degraded": true,
+      "budget": 1000,
+      "web": 0
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 1047,
+      "error": false,
+      "count": 169,
+      "degraded": false,
+      "budget": 7500,
+      "web": 11
+    }
+  ],
+  "checks": {
+    "font_and_size": true,
+    "bold": true,
+    "reverted": true,
+    "intact": true
+  }
+}

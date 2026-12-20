@@ -71,6 +71,10 @@ pub(super) fn read_shared(host: &RemoteHost, share: &str, args: &Value,
                 crate::tools::authorize_remote_operation(&host.store()?, share, args)?;
             }
             let execution = if name == "browser_start" || sensitive_browser {
+                if let Some(value) = args.get("environment") {
+                    let env: astrion_remote_device::session::Environment = serde_json::from_value(value.clone())?;
+                    env.check(host.store()?.policy()?)?;
+                }
                 crate::tools::shared_worktree::execution_root(&ws.path, args)?
             } else { ws.path.clone() };
             let mut browser_request;
@@ -96,6 +100,9 @@ pub(super) fn read_shared(host: &RemoteHost, share: &str, args: &Value,
             let preferences = preferences.ok_or_else(|| io::Error::other("目标 Host 的技能库不可用。"))?;
             crate::tools::shared_archive_skill(&host.store()?, share, false, args, |source| {
                 let execution = crate::tools::shared_worktree::execution_root(&ws.path, args)?;
+                if args["environment"]["execution_mode"] != "direct" && let Some(guard) = crate::process_runtime::data_guard::current() {
+                    guard.check_tree(&execution.join(source))?;
+                }
                 preferences.create_workspace_skill(&ws.path, &execution, source)
             })?
         } else {

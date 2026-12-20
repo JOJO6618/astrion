@@ -11,9 +11,12 @@
   >
     <div v-if="panelVisible" ref="panelRoot" class="composer-approval-dock">
       <ToolApprovalPanel
+        :key="displayApplication?.id || 'tools'"
+        :application="displayApplication"
         :approvals="displayApprovals"
         :deciding-approval-ids="decidingApprovalIds"
         :review-records="displayRecords"
+        @decide-application="$emit('decide-application', $event)"
         @close="$emit('collapse')"
         @approve="(id, remember) => $emit('approve', id, remember)"
         @reject="$emit('reject', $event)"
@@ -25,9 +28,11 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch, onBeforeUnmount } from 'vue';
 import ToolApprovalPanel from '@/components/panels/ToolApprovalPanel.vue';
+import type { ApplicationDecision, ApplicationPrompt } from '../computer-use/useComputerApproval';
 import type { ToolApproval, ApprovalReviewRecord } from './approvalModel';
 
 const props = defineProps<{
+  application?: ApplicationPrompt | null;
   visible: boolean;
   collapsed: boolean;
   approvals: ToolApproval[];
@@ -38,18 +43,21 @@ const emit = defineEmits<{
   (event: 'layout-change'): void;
   (event: 'transitioning', active: boolean): void;
   (event: 'collapse'): void;
+  (event: 'decide-application', decision: ApplicationDecision): void;
   (event: 'approve', approvalId: string, rememberSite?: boolean): void;
   (event: 'reject', approvalId: string): void;
 }>();
 const panelVisible = computed(() => props.visible && !props.collapsed);
 const panelTransitioning = ref(false);
 // Keep the last live content intact until the leaving DOM is removed.
+const displayApplication = shallowRef<ApplicationPrompt | null>(null);
 const displayApprovals = shallowRef<ToolApproval[]>([]);
 const displayRecords = shallowRef<ApprovalReviewRecord[]>([]);
 watch(
-  () => [panelVisible.value, props.approvals, props.reviewRecords] as const,
+  () => [panelVisible.value, props.application, props.approvals, props.reviewRecords] as const,
   () => {
     if (!panelVisible.value) return;
+    displayApplication.value = props.application ? { ...props.application } : null;
     displayApprovals.value = props.approvals.map((item) => ({ ...item }));
     displayRecords.value = (props.reviewRecords || []).map((record) => ({ ...record }));
   },

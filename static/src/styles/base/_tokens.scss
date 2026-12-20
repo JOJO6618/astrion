@@ -24,6 +24,9 @@
   --asta-tint-teal: #dff1ef;
   --asta-ink-teal: #2a7470;
 
+  /* 电脑操作指针轮廓（主题无关，在任意应用图像上统一指针轮廓） */
+  --cu-pointer-fill: #41474c;
+  --cu-pointer-edge: #fafbfc;
   /* 玻璃质感/实验视觉装饰光斑（主题无关，固定品牌渐变色，刻意不随主题变） */
   --glass-tint-blue: rgba(104, 147, 255, 0.2);
   --glass-tint-blue-soft: rgba(128, 183, 255, 0.18);

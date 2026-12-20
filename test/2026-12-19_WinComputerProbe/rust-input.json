@@ -1,0 +1,14 @@
+[
+  {
+    "api": "inactive owner=true foreground=false focus=true gui=1",
+    "before_length": 6,
+    "after_length": 6,
+    "extra_character": false
+  },
+  {
+    "api": "inactive owner=true foreground=false focus=true gui=1",
+    "before_length": 6,
+    "after_length": 6,
+    "extra_character": false
+  }
+]

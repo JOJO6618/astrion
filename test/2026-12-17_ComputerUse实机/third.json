@@ -1,0 +1,63 @@
+{
+  "before": {
+    "running": {
+      "com.apple.calculator": [],
+      "com.apple.TextEdit": [],
+      "org.astrion.test.DriverComparison": []
+    },
+    "screens": [
+      1
+    ]
+  },
+  "failed.cycle": "ask() got multiple values for argument 'name'",
+  "private_board": {
+    "write": true,
+    "read": true,
+    "paste": true
+  },
+  "launch.com.apple.TextEdit": {
+    "bundle_id": "com.apple.TextEdit",
+    "pid": 84204
+  },
+  "selection_before": {
+    "AXVisibleCharacterRangeLength": 538,
+    "AXSelectedTextRangeLength": 7,
+    "AXVisibleCharacterRange": 0,
+    "AXSelectedTextRange": 0
+  },
+  "arrow": {
+    "AXVisibleCharacterRange": 0,
+    "AXVisibleCharacterRangeLength": 538,
+    "AXSelectedTextRange": 7,
+    "AXSelectedTextRangeLength": 0
+  },
+  "select_all": {
+    "AXSelectedTextRangeLength": 3336,
+    "AXSelectedTextRange": 0,
+    "AXVisibleCharacterRangeLength": 538,
+    "AXVisibleCharacterRange": 0
+  },
+  "drag": {
+    "AXSelectedTextRangeLength": 14,
+    "AXVisibleCharacterRange": 0,
+    "AXSelectedTextRange": 28,
+    "AXVisibleCharacterRangeLength": 538
+  },
+  "scroll": {
+    "AXVisibleCharacterRangeLength": 558,
+    "AXSelectedTextRange": 28,
+    "AXVisibleCharacterRange": 214,
+    "AXSelectedTextRangeLength": 14
+  },
+  "general_types_only": true,
+  "after": {
+    "running": {
+      "com.apple.calculator": [],
+      "com.apple.TextEdit": [],
+      "org.astrion.test.DriverComparison": []
+    },
+    "screens": [
+      1
+    ]
+  }
+}

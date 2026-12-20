@@ -1,0 +1,224 @@
+[
+  {
+    "session": "unlocked",
+    "guarded": false,
+    "calls": [
+      {
+        "op": "scroll",
+        "mode": "background",
+        "ms": 0,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "scroll",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 219,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "front_at_exit": true,
+    "reply": {
+      "done": true,
+      "error": false,
+      "delivery": "foreground",
+      "reason": "background_unavailable"
+    },
+    "target": 0,
+    "cover": 120
+  },
+  {
+    "session": "unlocked",
+    "guarded": true,
+    "calls": [
+      {
+        "op": "scroll",
+        "mode": "background",
+        "ms": 0,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "scroll",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 250,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "activation_error": false,
+    "hit": true,
+    "front_at_exit": true,
+    "reply": {
+      "done": true,
+      "error": false,
+      "delivery": "foreground",
+      "reason": "background_unavailable"
+    },
+    "target": 120,
+    "cover": 0
+  },
+  {
+    "session": "unlocked",
+    "guarded": false,
+    "calls": [
+      {
+        "op": "scroll",
+        "mode": "background",
+        "ms": 15,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "scroll",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 219,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "front_at_exit": true,
+    "reply": {
+      "done": true,
+      "error": false,
+      "delivery": "foreground",
+      "reason": "background_unavailable"
+    },
+    "target": 0,
+    "cover": 120
+  },
+  {
+    "session": "unlocked",
+    "guarded": true,
+    "calls": [
+      {
+        "op": "scroll",
+        "mode": "background",
+        "ms": 0,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "scroll",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 250,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "activation_error": false,
+    "hit": true,
+    "front_at_exit": true,
+    "reply": {
+      "done": true,
+      "error": false,
+      "delivery": "foreground",
+      "reason": "background_unavailable"
+    },
+    "target": 120,
+    "cover": 0
+  },
+  {
+    "session": "unlocked",
+    "guarded": false,
+    "calls": [
+      {
+        "op": "scroll",
+        "mode": "background",
+        "ms": 0,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "scroll",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 235,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "front_at_exit": true,
+    "reply": {
+      "done": true,
+      "error": false,
+      "delivery": "foreground",
+      "reason": "background_unavailable"
+    },
+    "target": 0,
+    "cover": 120
+  },
+  {
+    "session": "unlocked",
+    "guarded": true,
+    "calls": [
+      {
+        "op": "scroll",
+        "mode": "background",
+        "ms": 0,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "scroll",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 250,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "activation_error": false,
+    "hit": true,
+    "front_at_exit": true,
+    "reply": {
+      "done": true,
+      "error": false,
+      "delivery": "foreground",
+      "reason": "background_unavailable"
+    },
+    "target": 120,
+    "cover": 0
+  }
+]

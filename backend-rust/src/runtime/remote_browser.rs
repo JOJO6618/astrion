@@ -126,6 +126,7 @@ impl Runtime {
                     let job = Uuid::new_v4();
                     let mut reply = send(&json!({
                         "operation":"browser_start","binding_id":binding.id,"job":job,
+                        "environment":binding.environment,
                         "op":op,"arguments":args,"approved_site":site,
                     }))
                     .await?;

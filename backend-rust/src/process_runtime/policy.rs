@@ -5,6 +5,11 @@ use cap_std::{ambient_authority, fs::Dir};
 use serde_json::Value;
 use crate::tools::read_file::ReadFile;
 use super::{ExecutionMode, FileMount};
+mod protection;
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-18_沙箱数据保护/policy.rs"]
+mod data_protection_tests;
 
 pub(crate) const DEFAULT_DENY_PATHS: &[&str] = &[
     "~/.ssh", "~/.aws", "~/.azure", "~/.gcp", "~/.google", "~/.kube", "~/.docker",
@@ -45,6 +50,7 @@ pub(crate) struct SandboxAccess {
 
 #[derive(Clone)]
 pub(crate) struct HostPolicy {
+    pub(super) guard: std::sync::Arc<super::data_guard::DataGuard>,
     deploy: PathBuf,
     data: PathBuf,
     isolated: bool,
@@ -70,7 +76,8 @@ fn clean_env(mut command: Command, cwd: &Path) -> Command {
 impl HostPolicy {
     pub(crate) fn new(deploy: &Path, data: &Path) -> io::Result<Self> {
         fs::create_dir_all(deploy)?;
-        Ok(Self { deploy: deploy.canonicalize()?, data: data.canonicalize()?, isolated: false, assistant_workspaces:Vec::new(),assistant_writable:Vec::new(),assistant_readable:Vec::new() })
+        let guard = super::data_guard::for_host(data, deploy)?;
+        Ok(Self { guard, deploy: deploy.canonicalize()?, data: data.canonicalize()?, isolated: false, assistant_workspaces:Vec::new(),assistant_writable:Vec::new(),assistant_readable:Vec::new() })
     }
 
     pub(crate) fn isolate(&mut self) { self.isolated = true; }
@@ -136,6 +143,7 @@ impl HostPolicy {
                 return Err(denied("A modified_files path must keep its exact file name"));
             }
             let absolute = cwd.join(&relative);
+            if mode == ExecutionMode::Sandbox { self.guard.check(&absolute)?; }
             if protected_prefix(&absolute, &self.deploy) || protected_prefix(&absolute, &self.data)
                 || forbidden_path(&absolute, policy)?
             {
@@ -201,6 +209,16 @@ impl HostPolicy {
         {
             return Err(denied("The fixed write directory is outside the sandbox scope"));
         }
+        if mode == ExecutionMode::Sandbox {
+            if self.isolated {
+                if access.write { return Err(denied("Isolated batches are read-only")); }
+            } else {
+                self.guard.check(workspace)?;
+                self.guard.check(cwd)?;
+                if let Some(root) = fixed_write_root { self.guard.check(root)?; }
+            }
+            for file in attachments { self.guard.check(&file.path)?; }
+        }
         let policy = if mode == ExecutionMode::Sandbox || !declared_paths.is_empty() {
             read_object(&self.deploy.join("host_sandbox_policy.json"))?
         } else {
@@ -214,27 +232,31 @@ impl HostPolicy {
             if mode == ExecutionMode::Direct {
                 return super::windows::direct(cwd,script);
             }
-            let (writable, readable) = self.configured_paths(&policy, workspace, include_memory)?;
+            let protection::Grants { writable, readable, .. } = self.configured_paths(&policy, workspace, include_memory)?;
             let resolve = |paths: Vec<String>| paths.iter().map(|path| {
                 let path = expand(path)?.canonicalize()?;
                 path_text(&path).map(str::to_owned)
             }).collect::<io::Result<Vec<_>>>();
             let writable = if fixed_write_root.is_some() { Vec::new() } else { resolve(writable)? };
-            return super::windows::command(workspace,cwd,access,shell_script(script),resolve(readable)?,writable,fixed_write_root,attachments,declared_paths);
+            let readable = resolve(readable)?;
+            let masks = self.guard.masks(workspace, &readable)?;
+            return super::windows::command(workspace,cwd,access,shell_script(script),readable,writable,fixed_write_root,attachments,declared_paths,&masks);
         }
         #[cfg(not(windows))]
         {
         let argv = ["/bin/bash","--noprofile","--norc","-c",shell_script(script)];
         #[cfg(target_os = "linux")]
         if mode == ExecutionMode::Sandbox {
-            let (writable, readable) = self.configured_paths(&policy, workspace, include_memory)?;
+            let protection::Grants { writable, readable, .. } = self.configured_paths(&policy, workspace, include_memory)?;
             let expand = |paths: Vec<String>| paths.iter().map(|path| {
                 let path = expand(path)?;
                 path_text(&path).map(str::to_owned)
             }).collect::<io::Result<Vec<_>>>();
             let writable = if fixed_write_root.is_some() { Vec::new() } else { expand(writable)? };
-            return super::linux::command_argv(workspace, cwd, access, &argv, expand(readable)?, writable,
-                fixed_write_root, attachments, declared_paths);
+            let readable = expand(readable)?;
+            let masks = self.guard.masks(workspace, &readable)?;
+            return super::linux::command_argv(workspace, cwd, access, &argv, readable, writable,
+                fixed_write_root, attachments, declared_paths, &masks);
         }
         let command = match mode {
             ExecutionMode::Sandbox => {
@@ -256,9 +278,9 @@ impl HostPolicy {
     }
 
     fn configured_paths(&self, policy: &Value, workspace: &Path, include_memory: bool)
-        -> io::Result<(Vec<String>, Vec<String>)> {
+        -> io::Result<protection::Grants> {
         // Fixed-input maintenance workers do not inherit account/workspace grants.
-        if self.isolated { return Ok((Vec::new(), Vec::new())); }
+        if self.isolated { return self.grants(workspace, false, Vec::new(), Vec::new()); }
         let workspaces = match policy.get("workspaces") {
             None => None,
             Some(Value::Object(workspaces)) => Some(workspaces),
@@ -270,16 +292,6 @@ impl HostPolicy {
         }
         let mut writable = strings(policy.get("macos_writable_paths"))?;
         writable.extend(strings(local.and_then(|paths| paths.get("writable")))?);
-        // Project memory is a runtime capability of the main agent (never of a
-        // child agent), matching the previous Python host_memory_roots behavior.
-        if include_memory
-            && let Ok(namespace) = crate::knowledge::workspace_namespace(workspace)
-        {
-            let memory = self.data.join("memory").join(namespace);
-            if memory.is_dir() {
-                writable.push(path_text(&memory)?.to_owned());
-            }
-        }
         if let Some(paths) = std::env::var_os("HOST_SANDBOX_MACOS_WRITABLE_PATHS") {
             let paths = paths.into_string().map_err(|_| denied("Invalid configured sandbox write paths"))?;
             writable.extend(paths.split(',').map(str::trim).filter(|path| !path.is_empty()).map(str::to_owned));
@@ -291,17 +303,13 @@ impl HostPolicy {
             let local=workspaces.and_then(|paths|root.to_str().and_then(|root|paths.get(root)));
             writable.extend(strings(local.and_then(|paths|paths.get("writable")))?);
             readable.extend(strings(local.and_then(|paths|paths.get("readable_extra")))?);
-            if let Ok(namespace)=crate::knowledge::workspace_namespace(root){let memory=self.data.join("memory").join(namespace);if memory.is_dir(){writable.push(path_text(&memory)?.into());}}
         }
-        writable.extend(self.assistant_writable.iter().map(|path|path_text(path).map(str::to_owned)).collect::<io::Result<Vec<_>>>()?);
-        readable.extend(self.assistant_readable.iter().map(|path|path_text(path).map(str::to_owned)).collect::<io::Result<Vec<_>>>()?);
-        readable.extend(writable.iter().cloned());
-        Ok((writable, readable))
+        self.grants(workspace, include_memory, writable, readable)
     }
 
     fn profile(&self, policy: &Value, workspace: &Path, access: SandboxAccess, fixed_write_root: Option<&Path>,
         include_memory: bool, attachments: &[FileMount]) -> io::Result<String> {
-        let (mut writable, mut readable) = self.configured_paths(policy, workspace, include_memory)?;
+        let protection::Grants { mut writable, mut readable, builtin } = self.configured_paths(policy, workspace, include_memory)?;
         readable.extend([
             "/bin", "/sbin", "/usr", "/lib", "/System", "/Library/Apple",
             "/Library/Developer/CommandLineTools", "/Library/Preferences", "/Applications",
@@ -375,6 +383,7 @@ impl HostPolicy {
             }
         }
         // Apply explicit denies after every allow, including workspace, authorization and temp paths.
+        self.protect_profile(&mut profile, &builtin, access, fixed_write_root.is_some())?;
         let mut denied_paths = strings(policy.get("macos_deny_read_paths"))?;
         denied_paths.extend(DEFAULT_DENY_PATHS.iter().map(|path| (*path).to_owned()));
         for item in denied_paths {

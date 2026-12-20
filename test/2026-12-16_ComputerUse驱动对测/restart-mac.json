@@ -1,0 +1,90 @@
+{
+  "cua": [
+    {
+      "pid": 69681,
+      "window": 962,
+      "existing": {
+        "located": true,
+        "error": ""
+      }
+    },
+    {
+      "pid": 69683,
+      "window": 964,
+      "existing": {
+        "located": true,
+        "error": ""
+      },
+      "window_list_has_target": true,
+      "existing_retry": {
+        "located": true,
+        "error": ""
+      },
+      "new_driver": {
+        "located": true,
+        "error": ""
+      }
+    },
+    {
+      "pid": 69686,
+      "window": 967,
+      "existing": {
+        "located": true,
+        "error": ""
+      },
+      "window_list_has_target": true,
+      "existing_retry": {
+        "located": true,
+        "error": ""
+      },
+      "new_driver": {
+        "located": true,
+        "error": ""
+      }
+    }
+  ],
+  "ocu": [
+    {
+      "pid": 69693,
+      "window": 970,
+      "existing": {
+        "located": true,
+        "error": ""
+      }
+    },
+    {
+      "pid": 69695,
+      "window": 972,
+      "existing": {
+        "located": false,
+        "error": "invalidArguments(\"window_id 972 is not a window of org.astrion.test.DriverComparison\")"
+      },
+      "window_list_has_target": false,
+      "existing_retry": {
+        "located": false,
+        "error": "invalidArguments(\"window_id 972 is not a window of org.astrion.test.DriverComparison\")"
+      },
+      "new_driver": {
+        "located": true,
+        "error": ""
+      }
+    },
+    {
+      "pid": 69698,
+      "window": 974,
+      "existing": {
+        "located": false,
+        "error": "invalidArguments(\"window_id 974 is not a window of org.astrion.test.DriverComparison\")"
+      },
+      "window_list_has_target": false,
+      "existing_retry": {
+        "located": false,
+        "error": "invalidArguments(\"window_id 974 is not a window of org.astrion.test.DriverComparison\")"
+      },
+      "new_driver": {
+        "located": true,
+        "error": ""
+      }
+    }
+  ]
+}

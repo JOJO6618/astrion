@@ -1,0 +1,24 @@
+{
+  "app": "electron",
+  "checks": {
+    "page_visible": false
+  },
+  "calls": [
+    {
+      "op": "get_window_state",
+      "ms": 125,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1000,
+      "elements_complete": true,
+      "count": 6,
+      "size": [
+        884,
+        631
+      ]
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+--- a/libs/cua-driver/rust/crates/platform-macos/src/tools/menu_raise.rs
++++ b/libs/cua-driver/rust/crates/platform-macos/src/tools/menu_raise.rs
+@@ -192,6 +192,7 @@
+     }
+     let role = unsafe { copy_string_attr(element, "AXRole") }.unwrap_or_default();
+     if role == "AXTextArea" && isolated_context::allowed(pid, window_id) {
++        crate::key_focus_guard::expect_isolated_menu(pid);
+         return None;
+     }
+     Some(refusal(
+--- a/libs/cua-driver/rust/crates/platform-macos/src/key_focus_guard.rs
++++ b/libs/cua-driver/rust/crates/platform-macos/src/key_focus_guard.rs
+@@ -50,6 +50,26 @@
+ use crate::focus_arbiter::{Decision, Epoch, UndoWatch};
+ use crate::input::skylight;
+ 
++// Diagnostic only. One expected context menu in the isolated test process.
++static ISOLATED: Mutex<Option<(i32, Instant)>> = Mutex::new(None);
++
++pub(crate) fn expect_isolated_menu(pid: i32) {
++    if let Ok(mut slot) = ISOLATED.lock() {
++        *slot = Some((pid, Instant::now() + Duration::from_secs(2)));
++    }
++}
++
++fn take_isolated_menu(pid: i32) -> bool {
++    let Ok(mut slot) = ISOLATED.lock() else {
++        return false;
++    };
++    if slot.is_some_and(|(p, until)| pid == p && Instant::now() < until) {
++        *slot = None;
++        return true;
++    }
++    false
++}
++
+ /// How long a guarded target's tap hides the driver's own theft after an id
+ /// lookup starts. Outside that window the notice passes: the target may be the
+ /// frontmost app by then, and dropping a key-focus change there leaves AppKit
+@@ -662,12 +682,15 @@
+             let spawned = std::thread::Builder::new()
+                 .name("cua-key-focus-release".into())
+                 .spawn(move || {
++                    let early = take_isolated_menu(thief_pid)
++                        && skylight::key_focus_pid() == Some(thief_pid);
++                    let released = early && release_target_theft();
+                     wait_for_menu_window(thief_pid, MENU_WAIT);
+                     let front = lock().tap.as_ref().map(|tap| tap.pid);
+                     if let Some(front) = front {
+                         restore_front_if_raised(thief_pid, front);
+                     }
+-                    if release_target_theft() {
++                    if released || (!early && release_target_theft()) {
+                         RELEASED.fetch_add(1, Ordering::Relaxed);
+                         tracing::debug!(thief_pid, "released a background key-focus theft");
+                     } else {

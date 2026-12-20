@@ -4,6 +4,7 @@ import { computed, inject, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import UiSelect from '@/components/ui/UiSelect.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
+import SandboxDataAccess from './SandboxDataAccess.vue';
 import { useSandboxSetupStore } from '@/stores/sandboxSetup';
 
 defineOptions({ name: 'WorkspaceTab' });
@@ -97,6 +98,7 @@ const workModeItems = computed(() =>
       <span class="stg-section-divider__label">{{ $t('sandbox.sectionTitle') }}</span>
     </div>
     <div class="stg-card">
+      <SandboxDataAccess />
       <div class="stg-action-row">
         <span class="stg-row-copy">
           <span class="stg-row-title">{{ $t('sandbox.sectionTitle') }}</span>

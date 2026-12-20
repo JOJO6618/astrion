@@ -1,0 +1,76 @@
+[
+  {
+    "desktops": [
+      "Default",
+      "Default"
+    ],
+    "initial_activation": false,
+    "uia": [
+      "nodes=10 edit=2 password=1 button=1 foreground=False",
+      "valuePattern=True readback=True",
+      "invoke=True center=182,195",
+      "foregroundAfter=False"
+    ],
+    "before": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6
+    ],
+    "unicode_last_event_changed": true,
+    "after": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6
+    ],
+    "absolute_last_event_changed": false,
+    "absolute_match": false,
+    "set_cursor_ok": 1,
+    "set_cursor_match": true,
+    "wheel": 0
+  },
+  {
+    "desktops": [
+      "Default",
+      "Default"
+    ],
+    "initial_activation": false,
+    "uia": [
+      "nodes=10 edit=2 password=1 button=1 foreground=False",
+      "valuePattern=True readback=True",
+      "invoke=True center=182,195",
+      "foregroundAfter=False"
+    ],
+    "before": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6
+    ],
+    "unicode_last_event_changed": true,
+    "after": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6
+    ],
+    "absolute_last_event_changed": false,
+    "absolute_match": false,
+    "set_cursor_ok": 1,
+    "set_cursor_match": true,
+    "wheel": 0
+  }
+]

@@ -51,6 +51,7 @@ pub(super) fn command_argv(
     fixed_write_root: Option<&Path>,
     attachments: &[FileMount],
     declared_paths: &[String],
+    masks: &[(PathBuf, bool)],
 ) -> io::Result<Command> {
     let program = installed_program()
         .filter(|_| supported_platform() && ordinary_user())
@@ -77,6 +78,8 @@ pub(super) fn command_argv(
         cwd: path_text(cwd)?,
         reads,
         writes: if access.write { writes } else { Vec::new() },
+        hidden_paths: masks.iter().map(|(path, directory)| Ok((path_text(path)?, *directory)))
+            .collect::<io::Result<_>>()?,
         exact_files: attachments.iter().map(|attachment| Ok((path_text(&attachment.path)?, attachment.identity)))
             .collect::<io::Result<_>>()?,
         readonly: !access.write,

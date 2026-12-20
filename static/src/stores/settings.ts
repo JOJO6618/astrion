@@ -33,6 +33,7 @@ export type SettingsSection =
   | 'mcp'
   | 'context'
   | 'files'
+  | 'computer'
   | 'browser'
   // 智能体
   | 'dream'

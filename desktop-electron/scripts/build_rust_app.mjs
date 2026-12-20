@@ -22,6 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stageRustBackend } from './prepare_rust_backend.mjs';
 import { signLocalMacApp } from './local_mac_sign.mjs';
+import { localElectronConfig, macTarget, prepareMacPackage, verifyMacBinary } from './mac_target.mjs';
 
 if (process.platform !== 'darwin') {
   throw new Error('The normal macOS Rust directory build requires native macOS.');
@@ -33,26 +34,33 @@ if (process.argv.length !== (prepareOnly ? 3 : 2))
 const executable = 'astrion-headless';
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const repo = path.dirname(path.resolve(desktop));
-const cache = path.join(desktop, '.cache/rust-app');
+const target = macTarget();
+const cache = path.join(desktop, target.stage, 'rust-app');
 const buildRoot = path.join(cache, 'build');
 const runtime = path.join(buildRoot, 'runtime');
-const cargoTarget = process.env.ASTRION_RUST_CARGO_TARGET_DIR || path.join(cache, 'cargo-target');
+const cargoTarget = path.resolve(
+  repo, process.env.ASTRION_RUST_CARGO_TARGET_DIR || path.join(cache, 'cargo-target')
+);
 const env = { ...process.env, TMPDIR: path.join(buildRoot, 'tmp') };
+const suppliedBinary = env.ASTRION_RUST_BACKEND_BIN;
+const suppliedStatic = env.ASTRION_RUST_STATIC_ROOT;
+const backend = suppliedBinary || path.join(cargoTarget, target.rustTarget, 'release', executable);
+if (suppliedBinary) verifyMacBinary(backend, target);
 fs.rmSync(buildRoot, { recursive: true, force: true });
 fs.mkdirSync(env.TMPDIR, { recursive: true });
 
-const suppliedBinary = env.ASTRION_RUST_BACKEND_BIN;
-const suppliedStatic = env.ASTRION_RUST_STATIC_ROOT;
 if (!suppliedBinary) {
   execFileSync(
     'cargo',
     [
       'build', '--locked', '--release',
       '--manifest-path', 'backend-rust/Cargo.toml',
+      '--target', target.rustTarget,
       '--target-dir', cargoTarget
     ],
     { cwd: repo, env, stdio: 'inherit' }
   );
+  verifyMacBinary(backend, target);
 }
 if (!suppliedStatic) {
   execFileSync('npm', ['run', 'build', '--silent', '--', '--emptyOutDir'], {
@@ -60,8 +68,14 @@ if (!suppliedStatic) {
   });
 }
 
+// Keep the native toolchain on the caller's TMPDIR. On macOS swift-driver
+// can trap when given the nested Rust staging directory in a worktree.
+execFileSync(process.execPath, [path.join(desktop, 'scripts/build_computer_use.mjs')], {
+  cwd: repo,
+  stdio: 'inherit'
+});
 stageRustBackend({
-  binary: suppliedBinary || path.join(cargoTarget, 'release', executable),
+  binary: backend,
   staticRoot: suppliedStatic || path.join(repo, 'static'),
   destination: runtime,
   executable
@@ -71,7 +85,8 @@ if (prepareOnly) process.exit(0);
 const require = createRequire(import.meta.url);
 const buildId = require('../build/build-id.cjs');
 const electronDist = path.join(path.dirname(require.resolve('electron/package.json')), 'dist');
-fs.accessSync(path.join(electronDist, 'Electron.app/Contents/MacOS/Electron'));
+prepareMacPackage(desktop, target);
+const electronConfig = localElectronConfig(electronDist, target);
 process.env.TMPDIR = env.TMPDIR;
 process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
 for (const key of Object.keys(process.env).filter(name => /^(CSC_|APPLE_)/.test(name) && name !== 'CSC_IDENTITY_AUTO_DISCOVERY')) {
@@ -82,7 +97,7 @@ const output = path.join(desktop, 'dist-rust');
 fs.rmSync(output, { recursive: true, force: true });
 const productName = 'Astrion';
 const config = {
-  electronDist,
+  ...electronConfig,
   npmRebuild: false,
   forceCodeSigning: false,
   directories: { output },
@@ -91,12 +106,13 @@ const config = {
 };
 await build({
   projectDir: desktop,
-  targets: Platform.MAC.createTarget('dir', Arch[process.arch]),
+  targets: Platform.MAC.createTarget('dir', Arch[target.arch]),
   publish: 'never',
   config
 });
 
-const app = path.join(output, process.arch === 'arm64' ? 'mac-arm64' : 'mac', `${productName}.app`);
+const app = path.join(output, target.appDir, `${productName}.app`);
+verifyMacBinary(path.join(app, 'Contents/MacOS', productName), target);
 const resources = path.join(app, 'Contents/Resources');
 const runtimes = fs.readdirSync(path.join(resources, 'runtime')).sort();
 if (runtimes.join(',') !== 'rust') throw new Error(`Unexpected runtime in the Rust bundle: ${runtimes.join(',')}`);

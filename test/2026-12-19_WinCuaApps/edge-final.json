@@ -1,0 +1,148 @@
+{
+  "app": "edge",
+  "wts": "locked",
+  "calls": [
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 125,
+      "error": false,
+      "count": 6,
+      "degraded": false,
+      "budget": 1000,
+      "web": 0
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 47,
+      "error": false,
+      "count": 21,
+      "degraded": false,
+      "budget": 2500,
+      "web": 14
+    },
+    {
+      "op": "click",
+      "mode": "background",
+      "ms": 62,
+      "error": false,
+      "effect": "unverifiable",
+      "code": null,
+      "route": "synthetic_events",
+      "recommendation": null
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 47,
+      "error": false,
+      "count": 23,
+      "degraded": false,
+      "budget": 1000,
+      "web": 16
+    },
+    {
+      "op": "click",
+      "mode": "background",
+      "ms": 594,
+      "error": false,
+      "effect": "unverifiable",
+      "code": null,
+      "route": "synthetic_events",
+      "recommendation": null
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 47,
+      "error": false,
+      "count": 21,
+      "degraded": false,
+      "budget": 1000,
+      "web": 14
+    },
+    {
+      "op": "click",
+      "mode": "background",
+      "ms": 469,
+      "error": true,
+      "effect": "refused",
+      "code": "background_occluded",
+      "route": null,
+      "recommendation": "foreground"
+    },
+    {
+      "op": "click",
+      "mode": "foreground",
+      "wts": "locked",
+      "blocked": "session_locked"
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 47,
+      "error": false,
+      "count": 21,
+      "degraded": false,
+      "budget": 1000,
+      "web": 14
+    },
+    {
+      "op": "click",
+      "mode": "background",
+      "ms": 312,
+      "error": false,
+      "effect": "unverifiable",
+      "code": null,
+      "route": "accessibility",
+      "recommendation": null
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 47,
+      "error": false,
+      "count": 23,
+      "degraded": false,
+      "budget": 1000,
+      "web": 16
+    },
+    {
+      "op": "press_key",
+      "mode": "background",
+      "ms": 0,
+      "error": true,
+      "effect": "refused",
+      "code": "background_unavailable",
+      "route": null,
+      "recommendation": "foreground"
+    },
+    {
+      "op": "press_key",
+      "mode": "foreground",
+      "wts": "locked",
+      "blocked": "session_locked"
+    },
+    {
+      "op": "get_window_state",
+      "mode": null,
+      "ms": 79,
+      "error": false,
+      "count": 23,
+      "degraded": false,
+      "budget": 1000,
+      "web": 16
+    }
+  ],
+  "checks": {
+    "page_ready": true,
+    "menu_open": true,
+    "menu_done": true,
+    "right_click": "session_locked",
+    "context_open": false,
+    "list_expanded": true,
+    "down": "session_locked",
+    "selection": false
+  }
+}

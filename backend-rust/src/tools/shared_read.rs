@@ -23,6 +23,13 @@ pub(super) fn relative_path<'a>(args: &'a Value, key: &str) -> io::Result<&'a st
     Ok(path)
 }
 
+pub(super) fn check_data(root: &Path, path: &str, mode: &str) -> io::Result<()> {
+    if mode != "direct" && let Some(guard) = crate::process_runtime::data_guard::current() {
+        guard.check(&root.join(path))?;
+    }
+    Ok(())
+}
+
 pub(crate) fn shared_project(
     root: &Path,
     data: &Path,
@@ -66,8 +73,11 @@ pub(crate) fn shared_project(
             .execute_shared(store, share, request, runner);
     }
     if matches!(name, "read_file" | "file_edit_precondition") && !request["binding_id"].is_null() {
+        let environment: Environment = serde_json::from_value(request["environment"].clone())?;
+        environment.check(policy)?;
         let args = &request["arguments"];
         let execution = super::shared_worktree::child_directory(root, request, false)?;
+        check_data(&execution, relative_path(args, "path")?, &environment.execution_mode)?;
         let reader = ReadFile::open_registered(&execution, data)?;
         let path = reader
             .checked_relative_path(relative_path(args, "path")?)
@@ -124,6 +134,7 @@ pub(crate) fn shared_read(
     match request["operation"].as_str() {
         Some("workspace_policy") => Ok(json!({"success":true,"policy":policy})),
         Some("workspace_info") => {
+            check_data(root, "AGENTS.md", "sandbox")?;
             let reader = ReadFile::open_registered(root, data)?;
             let rules =
                 reader.execute(&json!({"path":"AGENTS.md","type":"read","max_chars":32000}));
@@ -140,14 +151,15 @@ pub(crate) fn shared_read(
             let environment: Environment = serde_json::from_value(request["environment"].clone())?;
             environment.check(policy)?;
             let execution = super::shared_worktree::child_directory(root, request, false)?;
+            check_data(&execution, relative_path(&request["arguments"], "path")?, &environment.execution_mode)?;
             super::shared_media::chunk(&execution, data, request)
         }
         Some("read_file") => {
             let environment: Environment = serde_json::from_value(request["environment"].clone())?;
             environment.check(policy)?;
             let args = &request["arguments"];
-            relative_path(args, "path")?;
             let execution = super::shared_worktree::execution_root(root, request)?;
+            check_data(&execution, relative_path(args, "path")?, &environment.execution_mode)?;
             Ok(ReadFile::open_registered(&execution, data)?.execute(args))
         }
         _ => Err(io::Error::other("Unknown workspace operation")),

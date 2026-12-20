@@ -1,0 +1,129 @@
+--- a/cua-driver-core/src/protocol.rs
++++ b/cua-driver-core/src/protocol.rs
+@@ -348,5 +348,5 @@
+         "protocolVersion": "2025-06-18",
+         "capabilities": crate::mcp_wire::server_capabilities(),
+-        "serverInfo": { "name": "cua-driver", "version": env!("CARGO_PKG_VERSION"), "astrionMenuFocus": 1, "astrionClick": 1 },
++        "serverInfo": { "name": "cua-driver", "version": env!("CARGO_PKG_VERSION"), "astrionMenuFocus": 1, "astrionClick": 1, "astrionMacInput": 1 },
+         "instructions": agent_instructions()
+     })
+--- a/platform-macos/src/input/mod.rs
++++ b/platform-macos/src/input/mod.rs
+@@ -11,4 +11,13 @@
+ //!    public `CGEventPostToPid` to reach Catalyst/Chromium apps and trigger
+ //!    the activity-monitor tickle required for live-input detection.
++
++// A driver belongs to one conversation. Once revoked it is never reused.
++// Check only at interruptible boundaries. Never suppress an outstanding up.
++fn check_input_lease() -> anyhow::Result<()> {
++    if let Some(path) = std::env::var_os("ASTRION_CU_INPUT_LEASE") {
++        anyhow::ensure!(std::path::Path::new(&path).is_dir(), "input_cancelled");
++    }
++    Ok(())
++}
+
+ pub mod appkit_activation;
+--- a/platform-macos/src/input/keyboard.rs
++++ b/platform-macos/src/input/keyboard.rs
+@@ -111,4 +111,5 @@
+         return Ok(false);
+     }
++    super::check_input_lease()?;
+     submit_down();
+     key_gap_sleep();
+@@ -280,4 +281,5 @@
+     let mut sent = 0;
+     for ch in text.chars() {
++        super::check_input_lease()?;
+         let (down, up) = match plan_char_keys(ch, layout.as_deref()) {
+             CharKeys::Key { code, shift } => {
+@@ -318,4 +320,5 @@
+
+     for ch in text.chars() {
++        super::check_input_lease()?;
+         let (down, up) = char_key_events(&source, ch)?;
+         post_keyboard_event(pid, &down);
+@@ -352,4 +355,5 @@
+     if inter_char_delay_ms == 0 {
+         for chunk in plan_chunks(text) {
++            super::check_input_lease()?;
+             let (down, up, chars) = match chunk {
+                 TypingChunk::Text(run) => {
+@@ -376,4 +380,5 @@
+
+     for ch in text.chars() {
++        super::check_input_lease()?;
+         let (down, up) = char_key_events(&source, ch)?;
+         let submit_down = prepare_keyboard_event(pid, &down);
+@@ -407,4 +412,5 @@
+     let key_code = target_key_code(pid, key, modifiers)?;
+     let [down, up] = pid_key_press(key_code, modifier_flags(modifiers));
++    super::check_input_lease()?;
+     post_key_no_auth(pid, down.0, down.1, down.2)?;
+     key_gap_sleep();
+@@ -556,4 +562,7 @@
+     flags: CGEventFlags,
+ ) -> anyhow::Result<()> {
++    if key_down {
++        super::check_input_lease()?;
++    }
+     let event = CGEvent::new_keyboard_event(source.clone(), key_code, key_down)
+         .map_err(|_| anyhow::anyhow!("CGEvent keyboard event creation failed"))?;
+@@ -655,4 +664,5 @@
+         .map_err(|_| anyhow::anyhow!("CGEventSource::new failed"))?;
+     for ch in text.chars() {
++        super::check_input_lease()?;
+         let (down, up) = char_key_events(&source, ch)?;
+         post_hid_key(&down);
+@@ -686,4 +696,5 @@
+         .collect::<anyhow::Result<Vec<_>>>()?;
+     for events in event_groups {
++        super::check_input_lease()?;
+         let native_events = events
+             .iter()
+@@ -740,4 +751,5 @@
+         })
+         .collect::<anyhow::Result<Vec<_>>>()?;
++    super::check_input_lease()?;
+     for event in events {
+         post_hid_key(&event);
+--- a/platform-macos/src/input/mouse.rs
++++ b/platform-macos/src/input/mouse.rs
+@@ -231,4 +231,5 @@
+     // position, so without the warp the down/up can miss the target. Desktop
+     // scope is the foreground modality, so moving the visible cursor is expected.
++    super::check_input_lease()?;
+     let _ = warp_cursor(point);
+     // Re-couple cursor + mouse-delta so the synthesized click hit-tests at the
+@@ -256,4 +257,5 @@
+
+         for pair_index in 0..count.max(1) {
++            super::check_input_lease()?;
+             let down = CGEvent::new_mouse_event(source.clone(), down_ty, point, btn)
+                 .map_err(|_| anyhow::anyhow!("CGEvent::new_mouse_event(down) failed"))?;
+@@ -342,4 +344,5 @@
+     std::thread::sleep(std::time::Duration::from_millis(40));
+     for _ in 0..ticks.max(1) {
++        super::check_input_lease()?;
+         // AppKit does not reliably consume synthetic LINE-unit events posted
+         // through the global HID queue. pynput's proven macOS desktop path uses
+@@ -538,4 +541,5 @@
+
+         for pair_index in 0..count {
++            super::check_input_lease()?;
+             let click_state = (pair_index + 1) as i64;
+
+@@ -950,4 +954,7 @@
+
+     for step in route_plan {
++        if step.kind == ChromiumClickEventKind::Down {
++            super::check_input_lease()?;
++        }
+         if step.is_first_target_down() && !still_target() {
+             return Ok(false);
+@@ -2032,4 +2039,5 @@
+
+     for _ in 0..ticks.max(1) {
++        super::check_input_lease()?;
+         // Fresh source per event, matching the click primitives.
+         let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)

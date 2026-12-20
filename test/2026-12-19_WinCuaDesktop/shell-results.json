@@ -1,0 +1,33 @@
+{
+  "taskbar": {
+    "blank_title": true,
+    "code": "tool_invocation_failed",
+    "hints": [
+      "no window with window_id"
+    ],
+    "listed": false,
+    "list_error": false,
+    "tree_error": true,
+    "elements": 0,
+    "buttons": 0,
+    "listitems": 0,
+    "tray_hint": false
+  },
+  "desktop": {
+    "blank_title": false,
+    "code": null,
+    "hints": [],
+    "listed": true,
+    "list_error": false,
+    "tree_error": false,
+    "elements": 177,
+    "buttons": 0,
+    "listitems": 177,
+    "tray_hint": false
+  },
+  "system_uia": {
+    "descendants": 50,
+    "buttons": 33,
+    "tray_class_matches": 9
+  }
+}

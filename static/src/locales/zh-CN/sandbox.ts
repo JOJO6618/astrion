@@ -53,6 +53,11 @@ export default {
 
   // ── 个人空间 → 通用：沙箱环境区块 ──
   sectionTitle: '沙箱环境',
+  dataAccess: '允许智能体访问 Astrion 数据目录',
+  dataAccessDesc:
+    '关闭时，即使有路径授权，沙箱也不能读写当前实例使用的数据目录。项目记忆等内置权限不受影响。开启后仍需相应的路径权限。',
+  dataRestart: '重启程序后生效',
+  dataAccessFailed: '无法读取或保存数据目录权限，请重试。',
   sectionReady: '已就绪',
   sectionMissing: '未安装',
   sectionChecking: '检测中…',

@@ -1,5 +1,5 @@
 import { TOOL_ICON_MAP } from './icons';
-import { t } from '@/locales';
+import { i18n, t } from '@/locales';
 
 type ToolPayload = Record<string, any> | null | undefined;
 
@@ -410,6 +410,12 @@ export function getToolStateText(tool: any): string {
   const texts = getToolStatusTexts();
   const key = isMcpTool(tool) ? 'mcpTool' : resolveStatusKey(String(tool.name || ''));
 
+  if (tool.name === 'computer_use' && ['preparing', 'running', 'completed'].includes(status)) {
+    const action = tool.arguments?.action || tool.argumentSnapshot?.action;
+    if (typeof action !== 'string' || !action) return t('computer.title');
+    const label = `computer.actions.${action}`;
+    return i18n.global.te(label) ? t(label) : action;
+  }
   if (status === 'hinted') {
     return t('toolResults.sentences.hinted', { name: tool.name });
   }

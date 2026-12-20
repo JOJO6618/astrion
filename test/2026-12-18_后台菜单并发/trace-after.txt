@@ -1,0 +1,18 @@
+case editor.right
+guard count=1
+armed
+focus notice early=true released=true
+action end
+done 2875 True
+case pull.ax
+guard count=1
+armed
+focus notice early=true released=true
+action end
+done 3627 True
+case pull.point
+guard count=1
+armed
+action end
+focus notice early=true released=true
+done 3120 True

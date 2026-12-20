@@ -37,13 +37,16 @@ async function render(chatMode, approvals, collapsed) {
   const props = vue.reactive({ chatMode, toolApprovals: approvals,
     approvalPanelCollapsed: collapsed, quickMenuOpen: false });
   const scope = { props, computed: vue.computed,
+    application: vue.ref(null), appPermission: { collapsed: vue.ref(false) },
     skillSlashMenuOpen: vue.ref(false), fileAtOpen: vue.ref(false) };
+  scope.dockCollapsed = vm.runInNewContext(expression('dockCollapsed'), scope);
   const visible = vm.runInNewContext(expression('approvalDockVisible'), scope);
   const expanded = vm.runInNewContext(expression('approvalExpanded'), {
     ...scope, approvalDockVisible: visible
   });
   const state = {
     ...props, approvalDockVisible: visible.value, approvalExpanded: expanded.value,
+    dockCollapsed: scope.dockCollapsed.value, application: null, appPermission: {},
     approvalReviewRecords: [{ id: 'old-review' }],
     inputMessage: 'Ready to send', isConnected: true, inputLocked: false,
     sendButtonDisabled: false, selectedImages: [], selectedVideos: [], selectedFiles: [],

@@ -2,6 +2,7 @@
 // 迁移必须在后端启动前完成，避免运行中的日志与任务数据在复制/校验期间继续变化。
 
 import { app, dialog } from 'electron';
+import { isComputerPreview } from './desktop-product.js';
 import { randomBytes } from 'node:crypto';
 import {
   loadPreferredPort,
@@ -57,8 +58,7 @@ export async function startBackendAndCreateWindow(rust) {
     focusMainWindow();
     return;
   }
-  app.setName('Astrion');
-
+  // main.js sets the product name before acquiring the profile-specific lock.
   let migrationWindow = null;
   let migrationWindowClosed = false;
   let backendReady = false;
@@ -69,7 +69,7 @@ export async function startBackendAndCreateWindow(rust) {
     bridgePort = await startBridge({
       browserToken,
       version: app.getVersion(),
-      isPackaged: app.isPackaged,
+      isPackaged: app.isPackaged && !isComputerPreview,
       getMigrationProgress,
       onMigrationContinue: () => {
         if (backendReady) {

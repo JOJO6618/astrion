@@ -77,6 +77,49 @@
               $t('quickdock.goalDone')
             }}</span>
           </button>
+          <div v-if="computer.available" class="quick-menu__computer">
+            <button
+              :id="computerToggleId"
+              type="button"
+              class="quick-menu__item"
+              :aria-pressed="computer.info.enabled"
+              :disabled="!isConnected || (computer.busy && !computer.info.enabled)"
+              @click="computer.toggle()"
+            >
+              <span
+                class="icon quick-menu__icon"
+                :style="getIconStyle('computerUse')"
+                aria-hidden="true"
+              ></span>
+              <span class="quick-menu__label">{{ $t('computer.title') }}</span>
+            </button>
+            <ComputerStatusError v-if="!computer.showDockCard" />
+            <span v-if="showHandBack" class="quick-menu__held"><WindowActions /></span>
+            <label :for="computerToggleId" aria-hidden="true">
+              <span class="quick-menu__switch" :class="{ 'is-on': computer.info.enabled }"></span>
+            </label>
+          </div>
+          <template v-if="computer.showPanel && !computer.showDockCard">
+            <DisplayCreator
+              v-if="computer.info.enabled && isMacDesktopShell()"
+              :key="computer.epoch"
+              v-slot="{ choosing, toggle }"
+            >
+              <button
+                type="button"
+                class="quick-menu__item"
+                :aria-expanded="choosing"
+                @click="toggle"
+              >
+                <span
+                  class="icon quick-menu__icon"
+                  :style="getIconStyle('plus')"
+                  aria-hidden="true"
+                ></span>
+                <span class="quick-menu__label">{{ $t('computer.create') }}</span>
+              </button>
+            </DisplayCreator>
+          </template>
           <button
             v-if="browserTools.supported"
             type="button"
@@ -326,7 +369,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { useComputerStore } from '@/stores/computerUse';
+import { isMacDesktopShell } from '@/utils/desktopPlatform';
+import DisplayCreator from '@/components/computer-use/DisplayCreator.vue';
+import ComputerStatusError from '@/components/computer-use/ComputerStatusError.vue';
+import WindowActions from '@/components/computer-use/WindowActions.vue';
 import { useBrowserToolsStore } from '@/stores/browserTools';
 import { useUiStore } from '@/stores/ui';
 
@@ -379,6 +427,11 @@ const emit = defineEmits<{
   (event: 'toggle-goal-mode'): void;
 }>();
 
+const computer = useComputerStore();
+const computerToggleId = useId();
+const showHandBack = computed(
+  () => computer.showPanel && !computer.showDockCard && computer.info.windows.some((w) => w.taken)
+);
 const browserTools = useBrowserToolsStore();
 const browserEffective = computed(() =>
   props.currentConversationId ? browserTools.effective : browserTools.draft
@@ -531,6 +584,7 @@ onBeforeUnmount(() => {
 /* ===== 容器：一级 / 二级同一套浮层外观 ===== */
 .quick-menu,
 .quick-submenu {
+  --quick-menu-icon-color: var(--text-secondary);
   display: flex;
   flex-direction: column;
   gap: 2px; /* 行间留缝，相邻 hover 底色不粘连 */
@@ -578,6 +632,55 @@ onBeforeUnmount(() => {
 }
 
 /* ===== 行 ===== */
+.quick-menu__view .cu-create {
+  padding: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.quick-menu__computer {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border-radius: 8px;
+  transition: background 0.12s ease;
+}
+.quick-menu__computer > .quick-menu__item {
+  flex: 1;
+  min-width: 0;
+}
+.quick-menu__held {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.quick-menu__computer > label {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  padding: 0 8px;
+  cursor: pointer;
+}
+.quick-menu__computer:has(> button:disabled) > label {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.quick-menu__computer:has(> button:enabled):has(
+    > label:hover,
+    > button:hover,
+    > button:focus-visible
+  ) {
+  --quick-menu-icon-color: var(--text-primary);
+  background: var(--hover-bg);
+}
+.quick-menu__view :deep(.cu-create .cu-row) {
+  padding: 0 8px;
+  font-size: 13px;
+}
+.quick-menu__view :deep(.cu-create .cu-actions) {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
 .quick-menu__item {
   display: flex;
   align-items: center;
@@ -604,9 +707,12 @@ onBeforeUnmount(() => {
   outline: none;
 }
 
-.quick-menu__item:focus-visible,
-.quick-menu__item:hover:not(:disabled),
-.quick-menu__item.is-open {
+/* The computer row paints one background for its button and switch. */
+.quick-menu__item:not(.quick-menu__computer > *):is(
+    :focus-visible,
+    :hover:not(:disabled),
+    .is-open
+  ) {
   background: var(--hover-bg);
 }
 
@@ -621,7 +727,7 @@ onBeforeUnmount(() => {
 .quick-menu__icon {
   --icon-size: 16px;
   flex: none;
-  color: var(--text-secondary);
+  color: var(--quick-menu-icon-color);
 }
 
 .quick-menu__item:hover:not(:disabled) .quick-menu__icon,
@@ -818,6 +924,7 @@ onBeforeUnmount(() => {
   .quick-menu:not(.is-mobile).qm-pop-leave-active .quick-submenu,
   .qm-view-fwd-enter-active,
   .qm-view-back-enter-active,
+  .quick-menu__computer,
   .quick-menu__item,
   .quick-menu__switch,
   .quick-menu__switch::after {

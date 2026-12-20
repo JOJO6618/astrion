@@ -56,6 +56,11 @@ export default {
 
   // ── Personalization → General: sandbox section ──
   sectionTitle: 'Sandbox Environment',
+  dataAccess: 'Allow agents to access the Astrion data directory',
+  dataAccessDesc:
+    'When off, the sandbox cannot read or write this instance’s data directory, even with a path grant. Built-in access such as project memory is preserved. When on, normal path permissions still apply.',
+  dataRestart: 'Restart Astrion to apply this change',
+  dataAccessFailed: 'Could not load or save the data directory permission. Try again.',
   sectionReady: 'Ready',
   sectionMissing: 'Not installed',
   sectionChecking: 'Checking...',

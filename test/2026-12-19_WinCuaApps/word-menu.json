@@ -1,0 +1,71 @@
+[
+  {
+    "control": "FontSize",
+    "session": "locked",
+    "calls": [
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 1531,
+        "error": false,
+        "count": 0,
+        "degraded": true,
+        "budget": 1000,
+        "web": 0
+      },
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 2609,
+        "error": false,
+        "count": 163,
+        "degraded": false,
+        "budget": 7500,
+        "web": 2
+      },
+      {
+        "op": "click",
+        "mode": "background",
+        "ms": 156,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "accessibility",
+        "recommendation": null
+      },
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 1625,
+        "error": false,
+        "count": 0,
+        "degraded": true,
+        "budget": 1000,
+        "web": 0
+      },
+      {
+        "op": "get_window_state",
+        "mode": null,
+        "ms": 1688,
+        "error": false,
+        "count": 201,
+        "degraded": false,
+        "budget": 7500,
+        "web": 2
+      }
+    ],
+    "before": 16,
+    "new_windows": [
+      "Net UI Tool Window"
+    ],
+    "after": 53,
+    "expanded": null,
+    "field_unchanged": true,
+    "doc_intact": true,
+    "accepted": true
+  },
+  {
+    "control": "Font",
+    "error": "RuntimeError"
+  }
+]

@@ -95,6 +95,9 @@ async fn run_inner(
             for notice in runtime.apply_pending_host_modes(task_id, rounds == 1)? {
                 messages.push(json!({"role": "user", "content": notice["content"].clone()}));
             }
+            if let Some(notice) = runtime.computer_notice(task_id).await? {
+                messages.push(notice);
+            }
         }
         let tool_menu::ToolMenu {complete_schemas, round_schemas, browser_names, interaction_names, process_names, intent_enabled, mcp, mcp_snapshot, mut deferred} =
             tool_menu::for_round(runtime, task_id, tools, &model).await?;
@@ -228,6 +231,9 @@ async fn run_inner(
         };
         let calls = validated_calls(&completion.message, &mut used_ids, deferred.as_ref(), &complete_schemas, |name, arguments| {
             if disabled.contains(name) { return Ok(false); }
+            if name == super::computer_use::NAME && complete_schemas.iter().any(|s| s["function"]["name"] == name) {
+                return Ok(false);
+            }
             if tools.handles(name) {
                 return tools.validate(name, arguments).map(|_| false).map_err(ToolValidationError::Arguments);
             }
@@ -375,6 +381,13 @@ async fn run_inner(
                 error
             } else if call.interaction_denied {
                 json!({"success":false,"error_code":"goal_interaction_denied","error":INTERACTION_DENIED})
+            } else if call.name == super::computer_use::NAME {
+                if remote.is_none() && (workflow || tools.is_asta())
+                    && complete_schemas.iter().any(|s| s["function"]["name"] == super::computer_use::NAME) {
+                    runtime.execute_computer(task_id,call.arguments).await
+                } else {
+                    json!({"success":false,"error":"computer_use_unavailable"})
+                }
             } else if workflow && call.name == super::tool_loading::NAME {
                 deferred.as_mut().map(|state| state.load(&call.arguments, &complete_schemas))
                     .unwrap_or_else(|| super::tool_loading::failure("当前对话未启用工具加载。"))
@@ -605,6 +618,15 @@ async fn run_inner(
                 // Only the controller's verified media importer may attach a local blob.
                 if !media_allowed(&call.name) { fields.remove("media_ref"); }
             }
+            if call.name == super::computer_use::NAME && result["media_ref"].is_object() && model.supports_images() {
+                result["image_attached"] = json!(true);
+            } else if remote.is_none() && call.name == super::computer_use::NAME && model.supports_images()
+                && let Some(path) = result["screenshot_path"].as_str()
+                && let Some(image) = runtime.computer_image(task_id,path)
+            {
+                browser_images.push(image);
+                result["image_attached"] = json!(true);
+            }
             if remote.is_none() && call.name == "browser_take_screenshot" && model.supports_images()
                 && let Some(path) = result["screenshot_path"].as_str()
                 && let Some(image) = runtime.browser_screenshot(task_id, std::path::Path::new(path))
@@ -653,7 +675,7 @@ async fn run_inner(
         }
         messages.extend(batch);
         if !browser_images.is_empty() {
-            browser_images.insert(0, json!({"type":"text","text":"本轮浏览器工具的截图："}));
+            browser_images.insert(0, json!({"type":"text","text":"本轮工具请求的截图"}));
             messages.push(json!({"role":"user","content":browser_images}));
         }
         messages.extend(guidance);

@@ -1,0 +1,215 @@
+{
+  "sourceErrors": {
+    "links": 0,
+    "folder": 0,
+    "manifest": 1,
+    "start": 0
+  },
+  "ms": {
+    "links": 5118,
+    "folder": 785,
+    "manifest": 2715,
+    "start": 2602,
+    "cuaWithStartup": 2073
+  },
+  "raw": {
+    "rows": 371,
+    "uwp": 138,
+    "packageIds": 138,
+    "noVisibleInstance": 1,
+    "quotedWithArgs": 26
+  },
+  "current": {
+    "rows": 184,
+    "packageIds": 3,
+    "notepadInInventory": true
+  },
+  "coverage": {
+    "start": {
+      "rows": 380,
+      "packaged": 56,
+      "inCua": 50,
+      "current": 3,
+      "confirmedByManifest": 55,
+      "nonPackage": 322,
+      "nonPackageWithSameNameLink": 197
+    },
+    "folder": {
+      "rows": 380,
+      "packaged": 56,
+      "inCua": 50,
+      "current": 3,
+      "confirmedByManifest": 55,
+      "nonPackage": 322,
+      "nonPackageWithSameNameLink": 197
+    }
+  },
+  "manifestIds": 252,
+  "multiEntryFamilies": 22,
+  "links": {
+    "rows": 391,
+    "localExeExists": 333,
+    "withArgs": 76,
+    "multipleArgSets": 25,
+    "gameAndLauncherSharedExe": true
+  },
+  "candidate": {
+    "rows": 486,
+    "eligiblePackages": 55,
+    "eligibleLinks": 284,
+    "maintenance": 52
+  },
+  "samples": {
+    "记事本": {
+      "raw": 1,
+      "current": 0,
+      "simulatedNoWindows": 0,
+      "candidate": 1,
+      "top": [
+        {
+          "kind": "package",
+          "eligible": true,
+          "sources": [
+            "start",
+            "folder",
+            "cua"
+          ]
+        }
+      ]
+    },
+    "notepad": {
+      "raw": 1,
+      "current": 1,
+      "simulatedNoWindows": 0,
+      "candidate": 1,
+      "top": [
+        {
+          "kind": "package",
+          "eligible": true,
+          "sources": [
+            "start",
+            "folder",
+            "cua"
+          ]
+        }
+      ]
+    },
+    "notepad.exe": {
+      "raw": 0,
+      "current": 0,
+      "simulatedNoWindows": 0,
+      "candidate": 1,
+      "top": [
+        {
+          "kind": "package",
+          "eligible": true,
+          "sources": [
+            "start",
+            "folder",
+            "cua"
+          ]
+        }
+      ]
+    },
+    "原神": {
+      "raw": 1,
+      "current": 0,
+      "simulatedNoWindows": 0,
+      "candidate": 2,
+      "top": [
+        {
+          "kind": "shortcut",
+          "eligible": true,
+          "sources": [
+            "DesktopDirectory"
+          ]
+        },
+        {
+          "kind": "shortcut",
+          "eligible": true,
+          "sources": [
+            "Programs"
+          ]
+        }
+      ]
+    },
+    "米哈游启动器": {
+      "raw": 1,
+      "current": 1,
+      "simulatedNoWindows": 1,
+      "candidate": 3,
+      "top": [
+        {
+          "kind": "shortcut",
+          "eligible": true,
+          "sources": [
+            "DesktopDirectory"
+          ]
+        },
+        {
+          "kind": "shortcut",
+          "eligible": true,
+          "sources": [
+            "Programs"
+          ]
+        },
+        {
+          "kind": "maintenance",
+          "eligible": false,
+          "sources": [
+            "Programs"
+          ]
+        }
+      ]
+    },
+    "计算器": {
+      "raw": 1,
+      "current": 0,
+      "simulatedNoWindows": 0,
+      "candidate": 1,
+      "top": [
+        {
+          "kind": "package",
+          "eligible": true,
+          "sources": [
+            "start",
+            "folder",
+            "cua"
+          ]
+        }
+      ]
+    },
+    "画图": {
+      "raw": 1,
+      "current": 0,
+      "simulatedNoWindows": 0,
+      "candidate": 1,
+      "top": [
+        {
+          "kind": "package",
+          "eligible": true,
+          "sources": [
+            "start",
+            "folder",
+            "cua"
+          ]
+        }
+      ]
+    },
+    "winword.exe": {
+      "raw": 1,
+      "current": 1,
+      "simulatedNoWindows": 1,
+      "candidate": 1,
+      "top": [
+        {
+          "kind": "shortcut",
+          "eligible": true,
+          "sources": [
+            "CommonPrograms"
+          ]
+        }
+      ]
+    }
+  }
+}

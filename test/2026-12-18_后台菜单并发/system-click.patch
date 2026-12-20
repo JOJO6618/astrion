@@ -1,0 +1,17 @@
+--- a/SystemClick.swift
++++ b/SystemClick.swift
+@@ -3,5 +3,5 @@
+ // Only a fixed-location click on the blank part of our own already-key test pad.
+ // Refuse a changed front app, moving pointer, uncertain hit test, or unexpected window.
+-func require(_ ok: Bool) { if !ok { exit(2) } }
++func require(_ ok: Bool, line: Int32 = #line) { if !ok { exit(line) } }
+ @_silgen_name("_AXUIElementGetWindow")
+ func windowNumber(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
+@@ -50,4 +50,7 @@
+ down.flags = []; up.flags = []
++down.setIntegerValueField(.mouseEventClickState, value: 1)
++up.setIntegerValueField(.mouseEventClickState, value: 1)
+ checkPoint()
+ down.post(tap: .cghidEventTap)
++usleep(40000)
+ up.post(tap: .cghidEventTap)

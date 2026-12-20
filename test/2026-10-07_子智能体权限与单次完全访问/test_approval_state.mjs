@@ -24,11 +24,14 @@ function load(relativePath, dependencies = {}) {
 }
 const model = load('static/src/components/input/approvalModel.ts');
 const cli = load('cli/src/approval.ts');
-const { toolMethods } = load('static/src/app/methods/taskPolling/tool.ts', {
-  '../common': { debugLog() {} }, '../../../stores/personalization': { usePersonalizationStore: () => ({ form: {} }) },
+const ownership = { beginAuxiliaryRequest: () => () => true, invalidateAuxiliaryRequest() {} };
+const { approvalMethods } = load('static/src/app/methods/taskPolling/approvals.ts', {
+  '../auxiliaryOwnership': ownership,
   '@/locales': { t: (key) => key }, '@/components/input/approvalModel': model,
 });
 const { permissionMethods } = load('static/src/app/methods/ui/permission.ts', {
+  '../auxiliaryOwnership': ownership,
+  '../workspaceRequestScope': { workspaceScopedFetch: (...args) => globalThis.fetch(...args) },
   '@/locales': { t: (key) => key }, '@/components/input/approvalModel': model,
   '../../../stores/policy': {}, '../../../stores/personalization': { usePersonalizationStore: () => ({ form: {} }) },
 });
@@ -36,7 +39,7 @@ const item = { approval_id: 'a', tool_name: 'run_command', approval_type: 'full_
   status: 'pending', auto_review_required: true, auto_review_status: 'reviewing',
   human_decision: null, arguments: { command: 'echo approved' } };
 function state() {
-  return { ...toolMethods, currentConversationId: 'c', pendingToolApprovals: [],
+  return { ...approvalMethods, currentConversationId: 'c', pendingToolApprovals: [],
     approvalSnapshotVersion: 0, resolvedToolApprovalIds: [], approvalReviewRecords: [],
     approvalPanelCollapsed: true, currentPermissionMode: 'auto_approval',
     restored: 0, restoreToolApprovalPanel() { this.restored++; this.approvalPanelCollapsed = false; },

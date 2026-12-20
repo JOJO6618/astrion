@@ -322,7 +322,19 @@ impl Store {
     pub(super) fn delete_conversation(&self,workspace:&str,id:&str)->Result<(),RuntimeError>{
         let path=self.conversation_path(workspace,id)?;
         let mut db=crate::conversation_db::Database::open(path.parent().unwrap()).map_err(RuntimeError::storage)?;
-        if db.delete(id).map_err(RuntimeError::storage)?{Ok(())}else{Err(RuntimeError::session_not_found())}
+        if !db.delete(id).map_err(RuntimeError::storage)? {
+            return Err(RuntimeError::session_not_found());
+        }
+        // Dispatch after deletion, without holding the store lock across desktop I/O.
+        if super::computer_use::PLATFORM_SUPPORTED
+            && let Some(bridge) = self.native_browser.clone()
+            && let Ok(handle) = tokio::runtime::Handle::try_current() {
+            let identity = json!({"workspace":workspace,"conversation":id});
+            handle.spawn(async move {
+                let _ = bridge.post("computer/release", &identity, std::time::Duration::from_secs(45)).await;
+            });
+        }
+        Ok(())
     }
 
     /// During admission the runtime owns the writer gate. Only header fields and the new suffix changed.

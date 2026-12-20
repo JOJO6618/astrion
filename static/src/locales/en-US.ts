@@ -18,6 +18,7 @@ import appUi from './en-US/appUi';
 import appCore from './en-US/appCore';
 import chat from './en-US/chat';
 import chatActions from './en-US/chatActions';
+import computer from './en-US/computer';
 import quickdock from './en-US/quickdock';
 import stores from './en-US/stores';
 import overlay from './en-US/overlay';
@@ -68,6 +69,7 @@ const enUS: DeepString<typeof zhCN> = {
   appCore,
   chat,
   chatActions,
+  computer,
   quickdock,
   stores,
   overlay,

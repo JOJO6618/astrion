@@ -1,0 +1,325 @@
+{
+  "macOS": "15.6.1",
+  "time": "2026-12-16 21:07:43 +0800",
+  "fixture": "org.astrion.test.DriverComparison",
+  "drivers": {
+    "cua": {
+      "archive": "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.76.3/cua-driver-rs-0.76.3-darwin-arm64.tar.gz",
+      "sha256": "b4b5601b61bf9320120c1c192c2bc32b453a60c3b9edc9280c9aacef7249211c",
+      "archive_bytes": 72938597,
+      "verified_signature": [
+        "Identifier=com.trycua.driver",
+        "Authority=Developer ID Application: Cua AI, Inc. (YCK386LBJ7)",
+        "Authority=Developer ID Certification Authority",
+        "Authority=Apple Root CA"
+      ],
+      "architectures": [
+        "x86_64",
+        "arm64"
+      ],
+      "executable_bytes": 55416400,
+      "version": {
+        "name": "cua-driver",
+        "version": "0.76.3"
+      },
+      "tool_count": 63,
+      "parameters": {
+        "list_windows": [
+          "app",
+          "on_screen_only",
+          "pid",
+          "session"
+        ],
+        "get_window_state": [
+          "capture_mode",
+          "display_only",
+          "full_output",
+          "include_accessibility_tree",
+          "include_screenshot",
+          "max_depth",
+          "max_dimension",
+          "max_elements",
+          "max_image_dimension",
+          "pid",
+          "query",
+          "screenshot_format",
+          "screenshot_out_file",
+          "screenshot_quality",
+          "session",
+          "since",
+          "timeout_ms",
+          "tree_format",
+          "verbose",
+          "window_id"
+        ],
+        "verify_state": [
+          "expect",
+          "include_screenshot",
+          "pid",
+          "session",
+          "stable_samples",
+          "timeout_ms",
+          "window_id"
+        ],
+        "click": [
+          "action",
+          "button",
+          "capture_id",
+          "count",
+          "debug_image_out",
+          "delivery_mode",
+          "element_token",
+          "from_zoom",
+          "modifier",
+          "pid",
+          "post_action_wait",
+          "scope",
+          "session",
+          "target",
+          "ui_tree_revision",
+          "window_id",
+          "x",
+          "y"
+        ],
+        "drag": [
+          "button",
+          "delivery_mode",
+          "duration_ms",
+          "from_x",
+          "from_y",
+          "from_zoom",
+          "modifier",
+          "pid",
+          "post_action_wait",
+          "scope",
+          "session",
+          "steps",
+          "target",
+          "to_x",
+          "to_y",
+          "ui_tree_revision",
+          "window_id"
+        ],
+        "type_text": [
+          "delay_ms",
+          "delivery_mode",
+          "element_token",
+          "literal",
+          "locked_input",
+          "pid",
+          "post_action_wait",
+          "scope",
+          "session",
+          "target",
+          "text",
+          "ui_tree_revision",
+          "window_id",
+          "x",
+          "y"
+        ],
+        "press_key": [
+          "delivery_mode",
+          "element_token",
+          "key",
+          "locked_input",
+          "modifiers",
+          "pid",
+          "post_action_wait",
+          "scope",
+          "session",
+          "target",
+          "ui_tree_revision",
+          "window_id",
+          "x",
+          "y"
+        ],
+        "set_value": [
+          "element_token",
+          "pid",
+          "post_action_wait",
+          "session",
+          "ui_tree_revision",
+          "value",
+          "window_id"
+        ],
+        "scroll": [
+          "amount",
+          "by",
+          "delivery_mode",
+          "direction",
+          "element_token",
+          "pid",
+          "post_action_wait",
+          "scope",
+          "session",
+          "target",
+          "ui_tree_revision",
+          "window_id",
+          "x",
+          "y"
+        ]
+      },
+      "window_semantics": "Element handle `<snapshot_id>:<row>` from get_window_state: row `[11]` of snapshot s0000002a is \"s0000002a:11\".",
+      "target_error": false,
+      "target_degraded": true,
+      "missing_window": {
+        "error": true,
+        "message": "window_id 2147483647 is not a live window (closed, or the id is stale). Refusing to return another window's accessibility tree. Call list_windows with pid=27508 for current window_ids.\nNext: No window matches that target now. List the app's windows a",
+        "returned_fixture": false
+      },
+      "fixture_after": {
+        "button": "Increment",
+        "activations": 0,
+        "frontUnchanged": true,
+        "count": 0,
+        "enabled": true,
+        "window": 778,
+        "active": false,
+        "key": false,
+        "textMatches": false,
+        "visible": true,
+        "keyEvents": 0,
+        "pid": 27508,
+        "checked": false,
+        "empty": true
+      },
+      "startup_and_tool_list": {
+        "median_ms": 15.82,
+        "ms": [
+          50.02,
+          17.81,
+          16.19,
+          15.34,
+          15.31,
+          15.45
+        ]
+      },
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "ocu": {
+      "archive": "https://github.com/iFurySt/open-computer-use/releases/download/v1.1.7/Open-Computer-Use-1.1.7-macOS-universal.app.zip",
+      "sha256": "2a1fb4b2741dec27922f7df4b72aa84c14d8c0173fcd84497177e2d842288cbb",
+      "archive_bytes": 11451727,
+      "verified_signature": [
+        "Identifier=com.ifuryst.opencomputeruse",
+        "Authority=Developer ID Application: Yifan PANG (J9P29FA5BX)",
+        "Authority=Developer ID Certification Authority",
+        "Authority=Apple Root CA"
+      ],
+      "architectures": [
+        "x86_64",
+        "arm64"
+      ],
+      "executable_bytes": 7672672,
+      "version": {
+        "version": "1.1.7",
+        "name": "open-computer-use"
+      },
+      "tool_count": 12,
+      "parameters": {
+        "click": [
+          "app",
+          "click_count",
+          "click_method",
+          "element_index",
+          "mouse_button",
+          "x",
+          "y"
+        ],
+        "drag": [
+          "app",
+          "from_x",
+          "from_y",
+          "to_x",
+          "to_y"
+        ],
+        "get_app_state": [
+          "app",
+          "include_ax",
+          "include_screenshot",
+          "max_tree_depth",
+          "max_tree_nodes",
+          "text_limit",
+          "window_id"
+        ],
+        "list_windows": [
+          "app"
+        ],
+        "press_key": [
+          "app",
+          "key",
+          "key_method"
+        ],
+        "scroll": [
+          "app",
+          "direction",
+          "element_index",
+          "pages",
+          "scroll_mode",
+          "x",
+          "y"
+        ],
+        "set_value": [
+          "app",
+          "element_index",
+          "value"
+        ],
+        "type_text": [
+          "app",
+          "key_method",
+          "text"
+        ]
+      },
+      "window_semantics": "Read this window (a window_id from list_windows) instead of the app's key window, without activating or raising it. Later actions and their results stay on this window until get_app_state is called without window_id or the window closes. Keyboard input still goes to the app's focused window unless key_method is sky_key.",
+      "target_error": true,
+      "target_degraded": false,
+      "missing_window": {
+        "error": true,
+        "message": "Accessibility permission is required. Run `open-computer-use doctor` and grant access to Open Computer Use.",
+        "returned_fixture": false
+      },
+      "fixture_after": {
+        "frontUnchanged": true,
+        "window": 778,
+        "visible": true,
+        "keyEvents": 0,
+        "enabled": true,
+        "active": false,
+        "activations": 0,
+        "count": 0,
+        "checked": false,
+        "key": false,
+        "empty": true,
+        "pid": 27508,
+        "textMatches": false,
+        "button": "Increment"
+      },
+      "startup_and_tool_list": {
+        "median_ms": 12.71,
+        "ms": [
+          15.71,
+          12.55,
+          12.76,
+          12.82,
+          12.54,
+          12.67
+        ]
+      },
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

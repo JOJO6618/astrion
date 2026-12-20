@@ -1,0 +1,25 @@
+{
+  "app": "chrome",
+  "checks": {
+    "page_found": false
+  },
+  "calls": [
+    {
+      "op": "get_window_state",
+      "ms": 172,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1000,
+      "elements_complete": true,
+      "count": 7,
+      "size": [
+        884,
+        631
+      ]
+    }
+  ],
+  "error": "RuntimeError"
+}

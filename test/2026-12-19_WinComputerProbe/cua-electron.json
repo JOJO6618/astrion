@@ -1,0 +1,161 @@
+[
+  {
+    "initial_a11y": false,
+    "calls": [
+      {
+        "op": "get_window_state",
+        "ms": 113,
+        "error": false,
+        "elements": 6,
+        "buttons": 0,
+        "edits": 0,
+        "protected": 0,
+        "complete": true,
+        "format": "PNG",
+        "size": [
+          524,
+          351
+        ]
+      },
+      {
+        "op": "get_window_state",
+        "ms": 44,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "type_text",
+        "ms": 10,
+        "error": true,
+        "reason": "Background delivery is not available for target window class 'Chrome_WidgetWin_1' on this event kind (text_input). Retry this action with delivery_mode:\"fo"
+      },
+      {
+        "op": "get_window_state",
+        "ms": 55,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "click",
+        "ms": 439,
+        "error": false
+      }
+    ],
+    "typed_exact": false,
+    "click_count": 1
+  },
+  {
+    "initial_a11y": false,
+    "calls": [
+      {
+        "op": "get_window_state",
+        "ms": 127,
+        "error": false,
+        "elements": 6,
+        "buttons": 0,
+        "edits": 0,
+        "protected": 0,
+        "complete": true,
+        "format": "PNG",
+        "size": [
+          524,
+          351
+        ]
+      },
+      {
+        "op": "get_window_state",
+        "ms": 49,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "type_text",
+        "ms": 12,
+        "error": true,
+        "reason": "Background delivery is not available for target window class 'Chrome_WidgetWin_1' on this event kind (text_input). Retry this action with delivery_mode:\"fo"
+      },
+      {
+        "op": "get_window_state",
+        "ms": 43,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "click",
+        "ms": 417,
+        "error": false
+      }
+    ],
+    "typed_exact": false,
+    "click_count": 1
+  },
+  {
+    "initial_a11y": false,
+    "calls": [
+      {
+        "op": "get_window_state",
+        "ms": 103,
+        "error": false,
+        "elements": 6,
+        "buttons": 0,
+        "edits": 0,
+        "protected": 0,
+        "complete": true,
+        "format": "PNG",
+        "size": [
+          524,
+          351
+        ]
+      },
+      {
+        "op": "get_window_state",
+        "ms": 45,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "type_text",
+        "ms": 14,
+        "error": true,
+        "reason": "Background delivery is not available for target window class 'Chrome_WidgetWin_1' on this event kind (text_input). Retry this action with delivery_mode:\"fo"
+      },
+      {
+        "op": "get_window_state",
+        "ms": 44,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "click",
+        "ms": 437,
+        "error": false
+      }
+    ],
+    "typed_exact": false,
+    "click_count": 1
+  }
+]

@@ -115,12 +115,20 @@ impl Asta {
         Ok(workspace)
     }
     pub(super) fn authorized_file(&self,task:&str,raw:&str,write:bool)->Result<(PathBuf,String),String>{
+        let raw=raw.trim();
         let path=Path::new(raw);
         if path.components().any(|part|matches!(part,std::path::Component::ParentDir)){return Err("Path traversal is not allowed".into());}
         let default=self.workspace()?.path;
         let absolute=if path.is_absolute(){path.to_owned()}else{default.join(path)};
         let policy=super::super::host_policy::load_paths(self.0.catalog.deploy_config_dir()).map_err(|e|e.message)?;
         if super::super::host_policy::forbidden_path(&absolute,&policy).map_err(|e|e.message)?{return Err("This path is protected by the Host policy".into());}
+        let mut internal = vec![self.0.root.join("memory"), self.0.root.join("archives"), self.0.catalog.host_data_dir().join("chat/memory")];
+        if !write { internal.push(self.0.catalog.host_data_dir().join("dream/batches")); }
+        // Never derive an internal capability from an ordinary path grant.
+        if let Some(root) = internal.into_iter().find(|root| absolute.starts_with(root)) {
+            return Ok((root, absolute.to_string_lossy().into_owned()));
+        }
+        self.0.runtime.check_host_data_path(crate::approval::ExecutionMode::Sandbox, &absolute)?;
         let mut roots=(self.0.workspaces)()?.workspaces.into_iter().map(|workspace|workspace.path).collect::<Vec<_>>();
         roots.push(default);
         for workspace in (self.0.workspaces)()?.workspaces {
@@ -129,8 +137,6 @@ impl Asta {
                 for path in crate::process_runtime::policy::strings(value).map_err(|e|e.to_string())? {roots.push(crate::process_runtime::policy::expand(&path).map_err(|e|e.to_string())?);}
             }
         }
-        roots.extend([self.0.root.join("memory"),self.0.root.join("archives"),self.0.catalog.host_data_dir().join("chat/memory")]);
-        if !write{roots.push(self.0.catalog.host_data_dir().join("dream/batches"));}
         if let Some(root)=roots.into_iter().filter(|root|absolute.starts_with(root)).max_by_key(|root|root.components().count()){
             return Ok((root,absolute.to_string_lossy().into_owned()));
         }

@@ -114,14 +114,29 @@ fn command(config: &Config, job: &Job, fds: &[OwnedFd], policy: &fs::File) -> io
         .iter()
         .map(|(mount, _)| Path::new(&mount.target))
         .collect();
-    for (mount, fd) in mounts {
-        mount_path(&mount.target)?;
-        let option = if mount.writable {
-            "--bind-fd"
-        } else {
-            "--ro-bind-fd"
-        };
-        command.args([option, &fd.as_raw_fd().to_string(), &mount.target]);
+    // Parent binds first. Overlay the private subtree before restoring only
+    // the scoped capabilities supplied by the Host, still using pinned FDs.
+    let hidden = &job.request.hidden_paths;
+    for nested in [false, true] {
+        if nested {
+            for (path, directory) in hidden {
+                mount_path(path)?;
+                if *directory {
+                    command.args(["--perms", "0711", "--tmpfs", path]);
+                } else {
+                    command.args(["--ro-bind", "/dev/null", path]);
+                }
+            }
+        }
+        for (mount, fd) in &mounts {
+            mount_path(&mount.target)?;
+            if hidden.keys().any(|p| Path::new(&mount.target).starts_with(p)) != nested { continue; }
+            let option = if mount.writable { "--bind-fd" } else { "--ro-bind-fd" };
+            command.args([option, &fd.as_raw_fd().to_string(), &mount.target]);
+        }
+    }
+    for (path, directory) in hidden {
+        if *directory { command.args(["--remount-ro", path]); }
     }
     for &system_dir in SYSTEM_DIRECTORIES {
         let path = Path::new(system_dir);

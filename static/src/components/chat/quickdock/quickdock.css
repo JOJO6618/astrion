@@ -1079,9 +1079,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .quick-dock,
   .qd-menu-enter-active,
   .qd-menu-leave-active {
     transition: none;
+  }
+  .qd-window.qd-window-enter,
+  .qd-window.qd-window-exit {
+    animation: none;
   }
 }
 

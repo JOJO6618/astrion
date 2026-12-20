@@ -1,0 +1,121 @@
+{
+  "checks": {
+    "before": [
+      "Standard"
+    ],
+    "after": [
+      "Energy"
+    ],
+    "restored": true
+  },
+  "calls": [
+    {
+      "op": "get_window_state",
+      "ms": 93,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 3500,
+      "elements_complete": true,
+      "count": 37
+    },
+    {
+      "op": "click",
+      "ms": 63,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "TogglePaneButton"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 63,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1800,
+      "elements_complete": true,
+      "count": 62
+    },
+    {
+      "op": "click",
+      "ms": 812,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "Energy"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 32,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1800,
+      "elements_complete": true,
+      "count": 25
+    },
+    {
+      "op": "click",
+      "ms": 687,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "TogglePaneButton"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 47,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1800,
+      "elements_complete": true,
+      "count": 50
+    },
+    {
+      "op": "click",
+      "ms": 47,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "TogglePaneButton"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 32,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1800,
+      "elements_complete": true,
+      "count": 25
+    }
+  ]
+}

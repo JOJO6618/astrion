@@ -8,6 +8,7 @@ import { credentialTransport } from './backend-transport.js';
 import { windowsHelper } from './windows/native-helper.js';
 import { rustGuardianLaunch, watchGuardedPid } from './windows/rust-guardian.js';
 import { desktopUpdateIdentity } from './update-policy.js';
+import { activeRunDataSettings } from './rundata.js';
 import { isRustBackendReady, rustDesktopLaunch } from './rust-backend.js';
 
 
@@ -83,6 +84,10 @@ export function pickFreePort() {
 
 export function spawnRustBackend(runtime, options) {
   const launch = rustDesktopLaunch(runtime, { ...options, identity: desktopUpdateIdentity() });
+  launch.env.ASTRION_ELECTRON_USER_DATA = app.getPath('userData');
+  const settings = runtime.experimental ? null : activeRunDataSettings();
+  if (settings) launch.env.ASTRION_DESKTOP_SETTINGS_FILE = settings;
+  else delete launch.env.ASTRION_DESKTOP_SETTINGS_FILE;
   const transport = credentialTransport({ bridgePort: runtime.bridgePort, browserToken: options.browserToken });
   delete launch.env.ASTRION_DESKTOP_BROWSER_TOKEN;
   delete launch.env.ASTRION_DESKTOP_BROWSER_TOKEN_FD;

@@ -1,0 +1,143 @@
+{
+  "app": "edge",
+  "checks": {
+    "page_visible": true,
+    "menu_open": true,
+    "menu_done": true,
+    "context_open": false,
+    "select_changed": false,
+    "select_readback": false
+  },
+  "calls": [
+    {
+      "op": "get_window_state",
+      "ms": 140,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1000,
+      "elements_complete": true,
+      "count": 6,
+      "size": [
+        884,
+        631
+      ]
+    },
+    {
+      "op": "get_window_state",
+      "ms": 31,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1000,
+      "elements_complete": true,
+      "count": 21
+    },
+    {
+      "op": "click",
+      "ms": 63,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "synthetic_events",
+      "effect": "unverifiable"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 47,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1000,
+      "elements_complete": true,
+      "count": 23
+    },
+    {
+      "op": "click",
+      "ms": 609,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "synthetic_events",
+      "effect": "unverifiable"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 62,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1000,
+      "elements_complete": true,
+      "count": 21
+    },
+    {
+      "op": "click",
+      "ms": 469,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "error": "background_occluded",
+      "keys": [
+        "cause",
+        "code",
+        "effect",
+        "escalation",
+        "event_kind",
+        "hint",
+        "next_call",
+        "suggestion",
+        "target_class"
+      ],
+      "effect": "refused"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 47,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1000,
+      "elements_complete": true,
+      "count": 21
+    },
+    {
+      "op": "set_value",
+      "ms": 313,
+      "front": [
+        false,
+        false
+      ],
+      "route": "accessibility",
+      "effect": "unverifiable"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 31,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1000,
+      "elements_complete": true,
+      "count": 21
+    }
+  ]
+}
