@@ -97,6 +97,7 @@ async fn main() -> io::Result<()> {
             json!({"forgotten":true})
         }
         (Some("run"), []) => {
+            process_runtime::data_guard::initialize(&dir, &dir.join("deploy"), &[])?;
             let link = DeviceLink::new(client()?, store.clone())?;
             let processes = ProcessSessions::default();
             processes.configure(&dir.join("deploy"), &dir)?;
@@ -156,6 +157,9 @@ fn runner_read_with_processes(
         } else if operation == "create_skill" {
             crate::tools::shared_archive_skill(store, share, true, args, |source| {
                 let execution = crate::tools::shared_worktree::execution_root(&workspace.path, args)?;
+                if args["environment"]["execution_mode"] != "direct" && let Some(guard) = process_runtime::data_guard::current() {
+                    guard.check_tree(&execution.join(source))?;
+                }
                 let id = crate::tools::skill_archive::archive(&execution, data, source, &data.join("agentskills"))?;
                 Ok(json!({"success":true,"skill_name":id,"summary":format!("已归档技能 {id}。")}))
             })?

@@ -86,6 +86,10 @@ pub struct RunRequest {
     pub cwd: String,
     pub reads: Vec<String>,
     pub writes: Vec<String>,
+    /// Empty overlays below broader grants (true for a directory). An older
+    /// broker must reject rather than ignore a request requiring overlays.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hidden_paths: BTreeMap<String, bool>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub exact_files: BTreeMap<String, [u64; 2]>,
     pub readonly: bool,
@@ -141,6 +145,22 @@ impl RunRequest {
             .collect();
         if paths.len() > MAX_PATHS {
             return Err(invalid("Too many combined sandbox grants"));
+        }
+        if self.hidden_paths.len() > MAX_PATHS {
+            return Err(invalid("Too many sandbox overlays"));
+        }
+        for hidden in self.hidden_paths.keys() {
+            mount_path(hidden)?;
+            let target = Path::new(hidden);
+            if !paths.iter().map(|s| s.as_str()).chain(SYSTEM_DIRECTORIES.iter().copied())
+                .chain(SYSTEM_FILES.iter().copied()).any(|p| target != Path::new(p) && target.starts_with(p))
+                || workspace.starts_with(target) || Path::new(&self.cwd).starts_with(target)
+                || self.workspace_write_root.as_ref().is_some_and(|root| Path::new(root).starts_with(target))
+                || paths.iter().any(|p| Path::new(p) == target)
+                || self.hidden_paths.keys().any(|other| other != hidden && target.starts_with(other))
+                || self.exact_files.keys().any(|path| Path::new(path).starts_with(target)) {
+                return Err(invalid("Invalid sandbox overlay"));
+            }
         }
         for path in paths {
             mount_path(path)?;

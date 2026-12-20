@@ -13,19 +13,20 @@ const app = new EventEmitter();
 const calls = [];
 Object.assign(app, {
   requestSingleInstanceLock: () => true,
+  setName: name => calls.push(['name', name]),
   whenReady: () => ready.promise,
   setActivationPolicy: policy => calls.push(['activation', policy]),
-  setName() {}, quit() { calls.push(['quit']); }, exit(code) { calls.push(['exit', code]); },
+  quit() { calls.push(['quit']); }, exit(code) { calls.push(['exit', code]); },
   getPath: () => '/test', setPath() {}
 });
 globalThis.__desktopStartup = { app, calls, backend };
 const mocks = {
   electron: 'export const app = globalThis.__desktopStartup.app; export const protocol = {registerSchemesAsPrivileged() {}};',
   './lifecycle.js': 'export const startBackendAndCreateWindow = async () => { globalThis.__desktopStartup.calls.push(["backend-start"]); await globalThis.__desktopStartup.backend.promise; }; export const shutdownBackend = () => globalThis.__desktopStartup.calls.push(["stop"]);',
-  './notification-permissions.js': 'export const setWindowsNotificationIdentity = () => {};',
-  './rust-backend.js': 'export const resolveDesktopBackend = () => ({experimental:false});',
-  './update-policy-window.js': 'export const focusUpdatePolicyWindow = () => false;',
   './menu.js': 'export const installAppMenu = () => {};',
+  './notification-permissions.js': 'export const setWindowsNotificationIdentity = () => {};',
+  './update-policy-window.js': 'export const focusUpdatePolicyWindow = () => false; export const updatePolicyTransitioning = () => false;',
+  './rust-backend.js': 'export const resolveDesktopBackend = () => ({ experimental: false });',
   './window.js': 'export const focusMainWindow = () => globalThis.__desktopStartup.calls.push(["focus-intent"]);',
   './quick/controller.js': 'export const showQuickEntry = () => {}; export const startQuickEntry = async () => {};'
 };
@@ -58,7 +59,8 @@ test('a second launch requests the main window while the backend is starting', (
   assert.equal(calls.filter(item => item[0] === 'focus-intent').length, before + 1);
 });
 
-test('normal startup stays resident until explicit quit', async () => {
+test('normal startup keeps the application identity and stays resident until explicit quit', async () => {
+  assert.deepEqual(calls.filter(item => item[0] === 'name'), [['name', 'Astrion']]);
   if (process.platform === 'darwin') assert.ok(calls.some(item => item[0] === 'activation' && item[1] === 'regular'));
   const start = calls.length;
   assert.equal(app.emit('window-all-closed'), true);

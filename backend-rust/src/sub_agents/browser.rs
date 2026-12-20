@@ -22,12 +22,14 @@ impl SubAgents {
             let url=reqwest::Url::parse(url).map_err(|e|e.to_string())?;
             if !url.host_str().is_none_or(|host|host=="localhost"){return Err("Only local file URLs are supported".into());}
             let path=url.to_file_path().map_err(|_|"Invalid local file URL")?;
+            self.runtime.check_host_data_path(scope.process_mode(), &path)?;
             self.runtime.assistant_child_file_root(&parent.workspace_id,&parent.root,&path,false)?;
             files.push(url.to_string());
         }
         if let Some(url)=site["url"].as_str().filter(|url|url.to_ascii_lowercase().starts_with("file:")){
             let url=reqwest::Url::parse(url).map_err(|e|e.to_string())?;
             let path=url.to_file_path().map_err(|_|"Invalid local file URL")?;
+            self.runtime.check_host_data_path(scope.process_mode(), &path)?;
             self.runtime.assistant_child_file_root(&parent.workspace_id,&parent.root,&path,false)?;
             files.push(url.to_string());
         }
@@ -45,6 +47,7 @@ impl SubAgents {
             "file_urls":files,"readable_paths":paths,"reveal":false});
         if scope.can_write(){
             payload["any_site"]=json!(true);
+            self.runtime.check_host_data_path(scope.process_mode(), &parent.root.join(".astrion/browser_downloads"))?;
             let root=crate::knowledge::storage::open_canonical_dir(&parent.root).map_err(|e|e.to_string())?;
             let directory=crate::knowledge::storage::ensure_dir(&root,".astrion").and_then(|root|crate::knowledge::storage::ensure_dir(&root,"browser_downloads")).map_err(|e|e.to_string())?;
             drop(directory);

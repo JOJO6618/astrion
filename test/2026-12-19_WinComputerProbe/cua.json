@@ -1,0 +1,294 @@
+{
+  "native": [
+    {
+      "calls": [
+        {
+          "op": "get_window_state",
+          "ms": 3,
+          "error": true,
+          "reason": "get_window_state: unknown argument screenshot_format; accepted: capture_mode, display_only, full_output, include_accessibility_tree, include_screenshot, ma",
+          "status": "refused"
+        },
+        {
+          "op": "get_window_state",
+          "ms": 149,
+          "error": false,
+          "elements": 8,
+          "buttons": 1,
+          "edits": 1,
+          "protected": 1,
+          "complete": true,
+          "format": "PNG",
+          "size": [
+            500,
+            350
+          ]
+        },
+        {
+          "op": "set_value",
+          "ms": 18,
+          "error": false
+        },
+        {
+          "op": "get_window_state",
+          "ms": 62,
+          "error": false,
+          "elements": 8,
+          "buttons": 1,
+          "edits": 1,
+          "protected": 1,
+          "complete": true
+        },
+        {
+          "op": "click",
+          "ms": 355,
+          "error": false
+        },
+        {
+          "op": "get_window_state",
+          "ms": 48,
+          "error": false,
+          "elements": 8,
+          "buttons": 1,
+          "edits": 1,
+          "protected": 1,
+          "complete": true
+        },
+        {
+          "op": "type_text",
+          "ms": 701,
+          "error": false
+        }
+      ],
+      "set_exact": true,
+      "click_count": 1,
+      "typed_contains": true,
+      "typed_appended": true,
+      "final_click_count": 1,
+      "unchanged_after_delay": true
+    },
+    {
+      "calls": [
+        {
+          "op": "get_window_state",
+          "ms": 3,
+          "error": true,
+          "reason": "get_window_state: unknown argument screenshot_format; accepted: capture_mode, display_only, full_output, include_accessibility_tree, include_screenshot, ma",
+          "status": "refused"
+        },
+        {
+          "op": "get_window_state",
+          "ms": 140,
+          "error": false,
+          "elements": 8,
+          "buttons": 1,
+          "edits": 1,
+          "protected": 1,
+          "complete": true,
+          "format": "PNG",
+          "size": [
+            500,
+            350
+          ]
+        },
+        {
+          "op": "set_value",
+          "ms": 15,
+          "error": false
+        },
+        {
+          "op": "get_window_state",
+          "ms": 67,
+          "error": false,
+          "elements": 8,
+          "buttons": 1,
+          "edits": 1,
+          "protected": 1,
+          "complete": true
+        },
+        {
+          "op": "click",
+          "ms": 345,
+          "error": false
+        },
+        {
+          "op": "get_window_state",
+          "ms": 73,
+          "error": false,
+          "elements": 8,
+          "buttons": 1,
+          "edits": 1,
+          "protected": 1,
+          "complete": true
+        },
+        {
+          "op": "type_text",
+          "ms": 678,
+          "error": false
+        }
+      ],
+      "set_exact": true,
+      "click_count": 1,
+      "typed_contains": true,
+      "typed_appended": true,
+      "final_click_count": 1,
+      "unchanged_after_delay": true
+    },
+    {
+      "calls": [
+        {
+          "op": "get_window_state",
+          "ms": 3,
+          "error": true,
+          "reason": "get_window_state: unknown argument screenshot_format; accepted: capture_mode, display_only, full_output, include_accessibility_tree, include_screenshot, ma",
+          "status": "refused"
+        },
+        {
+          "op": "get_window_state",
+          "ms": 144,
+          "error": false,
+          "elements": 8,
+          "buttons": 1,
+          "edits": 1,
+          "protected": 1,
+          "complete": true,
+          "format": "PNG",
+          "size": [
+            500,
+            350
+          ]
+        },
+        {
+          "op": "set_value",
+          "ms": 14,
+          "error": false
+        },
+        {
+          "op": "get_window_state",
+          "ms": 54,
+          "error": false,
+          "elements": 8,
+          "buttons": 1,
+          "edits": 1,
+          "protected": 1,
+          "complete": true
+        },
+        {
+          "op": "click",
+          "ms": 339,
+          "error": false
+        },
+        {
+          "op": "get_window_state",
+          "ms": 55,
+          "error": false,
+          "elements": 8,
+          "buttons": 1,
+          "edits": 1,
+          "protected": 1,
+          "complete": true
+        },
+        {
+          "op": "type_text",
+          "ms": 680,
+          "error": false
+        }
+      ],
+      "set_exact": true,
+      "click_count": 1,
+      "typed_contains": true,
+      "typed_appended": true,
+      "final_click_count": 1,
+      "unchanged_after_delay": true
+    }
+  ],
+  "server": {
+    "name": "cua-driver",
+    "version": "0.76.3"
+  },
+  "tool_count": 63,
+  "electron": {
+    "version": "35.7.5",
+    "a11y_start": false,
+    "calls": [
+      {
+        "op": "get_window_state",
+        "ms": 159,
+        "error": false,
+        "elements": 6,
+        "buttons": 0,
+        "edits": 0,
+        "protected": 0,
+        "complete": true,
+        "format": "PNG",
+        "size": [
+          524,
+          351
+        ]
+      },
+      {
+        "skipped": "set_value",
+        "reason": "no matching token"
+      },
+      {
+        "op": "get_window_state",
+        "ms": 56,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "click",
+        "ms": 63,
+        "error": false
+      },
+      {
+        "op": "get_window_state",
+        "ms": 80,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true,
+        "format": "PNG",
+        "size": [
+          524,
+          351
+        ]
+      },
+      {
+        "op": "set_value",
+        "ms": 380,
+        "error": true,
+        "reason": "set_value: element [1] has a UIA ValuePattern, but it refused the write (0x80040200). For a text field, use `type_text` instead."
+      },
+      {
+        "op": "get_window_state",
+        "ms": 53,
+        "error": false,
+        "elements": 9,
+        "buttons": 1,
+        "edits": 1,
+        "protected": 1,
+        "complete": true
+      },
+      {
+        "op": "click",
+        "ms": 440,
+        "error": false
+      }
+    ],
+    "before_enable": {
+      "exact": false,
+      "clicks": 1
+    },
+    "after_enable": {
+      "exact": false,
+      "click_delta": 1
+    }
+  }
+}

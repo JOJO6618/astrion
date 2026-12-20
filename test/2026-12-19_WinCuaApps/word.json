@@ -1,0 +1,92 @@
+{
+  "app": "word",
+  "checks": {
+    "found": {
+      "Bold": true,
+      "Font": true,
+      "FontSize": true
+    },
+    "bold_changed": true,
+    "bold_restored": true,
+    "doc_intact": true
+  },
+  "calls": [
+    {
+      "op": "get_window_state",
+      "ms": 1656,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": true,
+      "degraded": true,
+      "timeout_ms": 1000,
+      "elements_complete": false,
+      "count": 0,
+      "size": [
+        1568,
+        835
+      ]
+    },
+    {
+      "op": "get_window_state",
+      "ms": 2672,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 7500,
+      "elements_complete": true,
+      "count": 252
+    },
+    {
+      "op": "click",
+      "ms": 94,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "Bold"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 2641,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 7500,
+      "elements_complete": true,
+      "count": 252
+    },
+    {
+      "op": "click",
+      "ms": 31,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "Bold"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 3203,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 7500,
+      "elements_complete": true,
+      "count": 252
+    }
+  ]
+}

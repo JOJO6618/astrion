@@ -3,12 +3,16 @@ use std::collections::BTreeMap;
 use astrion_linux_sandbox::protocol::{Network, Request, RunRequest, mount_path};
 use serde_json::{Value, json};
 
+#[path = "../2026-12-18_沙箱数据保护/linux.rs"]
+mod data_protection_tests;
+
 fn request() -> RunRequest {
     RunRequest {
         workspace: "/home/dev/project".into(),
         cwd: "/home/dev/project/subdir".into(),
         reads: vec!["/home/dev/reference".into()],
         writes: vec![],
+        hidden_paths: Default::default(),
         exact_files: Default::default(),
         readonly: false,
         workspace_only: true,

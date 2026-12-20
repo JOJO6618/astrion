@@ -105,6 +105,9 @@ pub fn agent_creation_metadata(
             ),
         );
     }
+    if let Some(ticket) = settings["computer_use_draft"].as_str().filter(|s| s.len() <= 64) {
+        metadata.insert("computer_use_draft".into(), json!(ticket));
+    }
     if input.get("restore_modes").is_some_and(|r| !r.is_object()) {
         return Err(invalid("Invalid restore_modes"));
     }

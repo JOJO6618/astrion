@@ -77,6 +77,13 @@ async function readSettings() {
   }
 }
 
+// The backend starts in the workspace, so resolve relative overrides in the
+// shell. A locked data root bypasses the shared default settings file.
+export function activeRunDataSettings(env = process.env) {
+  if (!env.ASTRION_DESKTOP_SETTINGS_FILE && configuredEnvRoot(env)) return null;
+  return path.resolve(env.ASTRION_DESKTOP_SETTINGS_FILE || SETTINGS_FILE);
+}
+
 export async function resolveRunDataRoot(env = process.env) {
   if (configuredEnvRoot(env)) return configuredEnvRoot(env);
   return (await readSettings()).data_root || DEFAULT_DATA_ROOT;

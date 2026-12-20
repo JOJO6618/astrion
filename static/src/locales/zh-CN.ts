@@ -17,6 +17,7 @@ import appUi from './zh-CN/appUi';
 import appCore from './zh-CN/appCore';
 import chat from './zh-CN/chat';
 import chatActions from './zh-CN/chatActions';
+import computer from './zh-CN/computer';
 import quickdock from './zh-CN/quickdock';
 import stores from './zh-CN/stores';
 import overlay from './zh-CN/overlay';
@@ -65,6 +66,7 @@ export default {
   appCore,
   chat,
   chatActions,
+  computer,
   quickdock,
   stores,
   overlay,

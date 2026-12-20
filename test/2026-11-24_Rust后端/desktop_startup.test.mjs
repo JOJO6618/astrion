@@ -37,11 +37,12 @@ function installShellMocks(shell) {
   const sources = {
     electron: 'export const { app, session } = globalThis.astrionTestShell; export const dialog = {};',
     './bridge.js': normal('startBridge'),
-    './rundata.js': [normal('getMigrationProgress', '({phase: "idle"})'), normal('hasPendingMigration', 'false'), normal('resolveRunDataRoot', 'shell.normalRoot'), skipped('markMigrationBackendReady', 'runPendingMigration')].join('\n'),
+    './rundata.js': [normal('activeRunDataSettings', 'null'), normal('getMigrationProgress', '({phase: "idle"})'), normal('hasPendingMigration', 'false'), normal('resolveRunDataRoot', 'shell.normalRoot'), skipped('markMigrationBackendReady', 'runPendingMigration')].join('\n'),
     './shell_env.js': normal('loadLoginShellPath', '({ status: "unsupported-platform" })'),
     './migration-window.js': skipped('createMigrationWindow'),
     './quick/controller.js': normal('startQuickEntry'),
     './schedule-notifications.js': normal('startScheduleNotifications'),
+    './asta-notifications.js': normal('startAstaNotifications'),
     './conversation-notifications.js': normal('startConversationNotifications'),
     './update-policy-window.js': normal('enforceStartupUpdatePolicy', 'true'),
     './update-policy.js': 'export const desktopUpdateIdentity = () => globalThis.astrionTestShell.identity;',
@@ -155,10 +156,27 @@ test('Rust-only staged sidecar primes a session before Electron binds the main w
     assert.ok(created.ok);
     const { conversation_id: id } = await created.json();
     assert.ok(id);
+
+    // Exercise the authenticated settings route against the temporary sidecar only.
+    const accessState = async (options = {}) => {
+      const response = await ses.fetch(`http://127.0.0.1:${shell.port}/api/sandbox/data-access`, options);
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    assert.deepEqual(await accessState(), { success: true, saved: false, effective: false });
+    const { token: csrf } = await (await ses.fetch(`${base}/api/csrf-token`, {})).json();
+    const pendingAccess = { success: true, saved: true, effective: false };
+    assert.deepEqual(await accessState({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify({ allowed: true })
+    }), pendingAccess);
+    assert.deepEqual(await accessState(), pendingAccess);
     assert.deepEqual(await lifecycle.shutdownBackend(), { code: 0, signal: null });
     assert.equal(await isRustBackendReady(shell.port, status.pid), false);
 
     await lifecycle.startBackendAndCreateWindow(experiment);
+    assert.deepEqual(await accessState(), { success: true, saved: true, effective: true });
     const resumed = await fetch(`http://127.0.0.1:${shell.port}/api/runtime/sessions/${id}/history`, { headers });
     assert.equal(resumed.status, 200);
     const restored = (await resumed.json()).conversation;
@@ -184,6 +202,7 @@ test('Rust-only staged sidecar primes a session before Electron binds the main w
       const normal = resolveDesktopBackend({ env: {}, platform: 'darwin', resourcesPath: f.resourcesPath });
       assert.equal(normal.experimental, false);
       await lifecycle.startBackendAndCreateWindow(normal);
+      assert.deepEqual(await accessState(), { success: true, saved: false, effective: false });
       set('ASTRION_API_BASE', `http://127.0.0.1:${shell.port}`);
       set('ASTRION_HOST_TOKEN_FILE', tokenPath);
       const gateway = new GatewayClient();

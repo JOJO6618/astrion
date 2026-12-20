@@ -58,7 +58,14 @@ pub(in crate::runtime) async fn for_round(
     tools: &dyn AgentTools,
     model: &ModelConfig,
 ) -> Result<ToolMenu, String> {
-    if tools.is_asta() { return for_asta(runtime,task_id,tools); }
+    if tools.is_asta() {
+        let mut menu=for_asta(runtime,task_id,tools)?;
+        if let Some(schema)=runtime.computer_schema(task_id) {
+            menu.complete_schemas.push(schema.clone());
+            menu.round_schemas.push(schema);
+        }
+        return Ok(menu);
+    }
     let workflow = tools.allows_workflow();
     let can_write = runtime.task_has_approval_scope(task_id)? && tools.writer().is_some();
     let browser = if workflow && runtime.task_has_approval_scope(task_id)? {
@@ -78,6 +85,9 @@ pub(in crate::runtime) async fn for_round(
 
     let mut schemas = tools.schemas();
     schemas.extend(browser);
+    if workflow && let Some(schema) = runtime.computer_schema(task_id) {
+        schemas.push(schema);
+    }
     let allow_todos = workflow && tools.writer().is_some();
     if allow_todos {
         schemas.extend(super::super::todos::schemas());

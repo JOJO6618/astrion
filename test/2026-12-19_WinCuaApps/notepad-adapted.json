@@ -1,0 +1,106 @@
+{
+  "app": "notepad",
+  "checks": {
+    "text_exact": true,
+    "save_found": true,
+    "file_exact": true,
+    "test_tab_closed": true
+  },
+  "calls": [
+    {
+      "op": "get_window_state",
+      "ms": 672,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1000,
+      "elements_complete": true,
+      "count": 46,
+      "size": [
+        1567,
+        996
+      ]
+    },
+    {
+      "op": "set_value",
+      "ms": 32,
+      "front": [
+        false,
+        false
+      ],
+      "route": "accessibility",
+      "effect": "unverifiable"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 78,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 4000,
+      "elements_complete": true,
+      "count": 46
+    },
+    {
+      "op": "click",
+      "ms": 797,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 78,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 4000,
+      "elements_complete": true,
+      "count": 73
+    },
+    {
+      "op": "click",
+      "ms": 531,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 78,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 4000,
+      "elements_complete": true,
+      "count": 46
+    },
+    {
+      "op": "click",
+      "ms": 922,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable"
+    }
+  ]
+}

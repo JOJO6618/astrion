@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { stageRustBackend } from './prepare_rust_backend.mjs';
+import { verifyWindowsDriver } from './build_computer_windows.mjs';
 
 const buildId = createRequire(import.meta.url)('../build/build-id.cjs');
 
@@ -20,6 +21,9 @@ mkdirSync(output, { recursive: true });
 const receiptPath = path.join(output, 'build-receipt.json');
 rmSync(receiptPath, { force: true });
 const env = { ...process.env, ASTRION_BUILD_ID: buildId, ELECTRON_MIRROR: 'https://npmmirror.com/mirrors/electron/' };
+for (const key of ['ASTRION_CUA_SOURCE', 'ASTRION_CUA_ARCHIVE']) {
+  if (env[key]) env[key] = path.resolve(env[key]);
+}
 const node = process.execPath;
 function run(command, args, cwd = desktop) {
   console.info(`[windows-build] ${path.basename(command)} ${args.join(' ')}`);
@@ -31,6 +35,7 @@ if (!options.has('--skip-frontend') && !env.ASTRION_RUST_STATIC_ROOT) {
 }
 if (!options.has('--skip-native')) run(node, [path.join(desktop, 'scripts/build_quick_native.mjs')]);
 
+verifyWindowsDriver(path.join(desktop, '.cache/computer-use'));
 const target = 'x86_64-pc-windows-msvc';
 const cargoTarget = path.resolve(root, env.ASTRION_RUST_CARGO_TARGET_DIR || 'desktop-electron/.cache/windows-rust-target');
 if (!env.ASTRION_RUST_BACKEND_BIN) {
@@ -55,6 +60,7 @@ run(node, [builder, '--config', 'electron-builder.win.cjs', '--win', '--x64', '-
 const executable = path.join(output, 'build/win-unpacked/astrion-desktop.exe');
 const resources = path.join(path.dirname(executable), 'resources');
 const backend = path.join(resources, 'runtime/rust/astrion-headless.exe');
+verifyWindowsDriver(path.join(resources, 'computer-use'));
 const helper = path.join(resources, 'astrion-windows-helper.exe');
 for (const file of [executable, backend, path.join(resources, 'runtime/rust/scripts/setup-wsl-sandbox.ps1'),
   path.join(resources, 'runtime/rust/static/dist/.vite/manifest.json'), helper,

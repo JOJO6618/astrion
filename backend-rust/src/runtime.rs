@@ -41,6 +41,7 @@ pub(crate) mod remote_child;
 pub(crate) mod remote_browser;
 mod mcp;
 pub(crate) mod native_browser;
+mod computer_use;
 pub(crate) mod native_browser_files;
 pub use native_browser::DesktopBrowser;
 pub mod process_resources;
@@ -1190,6 +1191,12 @@ impl Runtime {
         let root = store.workspaces.get(&workspace).ok_or("Missing skill workspace")?.clone();
         let authorized = host_policy::native_path_root(&store,task_id,source,true)?;
         let source_root = authorized.or(execution).unwrap_or_else(||root.clone());
+        if let Some(guard) = store.process_resources.data_guard()
+            && !approval::task_scope(&store, task_id).is_ok_and(|(scope, _)| scope.execution_mode() == crate::approval::ExecutionMode::Direct) {
+            let path = source.trim();
+            let path = if Path::new(path).starts_with(&source_root) { path } else { path.strip_prefix("/workspace/").unwrap_or(path) };
+            guard.check_tree(&source_root.join(path)).map_err(|e|e.to_string())?;
+        }
         Ok((root,source_root))
     }
 

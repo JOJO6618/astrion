@@ -1,0 +1,51 @@
+{
+  "session": "unlocked",
+  "calls": [
+    {
+      "op": "click",
+      "mode": "background",
+      "ms": 78,
+      "error": false,
+      "effect": "unverifiable",
+      "code": null,
+      "route": "synthetic_events",
+      "recommendation": null
+    },
+    {
+      "op": "press_key",
+      "mode": "background",
+      "ms": 500,
+      "error": false,
+      "effect": "unverifiable",
+      "code": null,
+      "route": "synthetic_events",
+      "recommendation": null
+    },
+    {
+      "op": "press_key",
+      "mode": "background",
+      "ms": 15,
+      "error": false,
+      "effect": "unverifiable",
+      "code": null,
+      "route": "synthetic_events",
+      "recommendation": null
+    }
+  ],
+  "popups": 1,
+  "verified_item": true,
+  "down": {
+    "done": true,
+    "error": false,
+    "delivery": "background"
+  },
+  "highlighted": true,
+  "enter": {
+    "done": true,
+    "error": false,
+    "delivery": "background"
+  },
+  "closed": true,
+  "opened": 1,
+  "chosen": 1
+}

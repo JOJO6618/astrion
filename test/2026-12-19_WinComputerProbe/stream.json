@@ -1,0 +1,39 @@
+[
+  {
+    "updates": 83,
+    "streams": [
+      {
+        "width": 502,
+        "height": 352,
+        "first_ms": 436,
+        "duration_ms": 2000,
+        "frames": 66,
+        "changed_including_first": 66,
+        "png_bytes": 2093019
+      }
+    ]
+  },
+  {
+    "updates": 81,
+    "streams": [
+      {
+        "width": 1280,
+        "height": 720,
+        "first_ms": 410,
+        "duration_ms": 2001,
+        "frames": 66,
+        "changed_including_first": 66,
+        "png_bytes": 3420120
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "first_ms": 389,
+        "duration_ms": 2001,
+        "frames": 67,
+        "changed_including_first": 66,
+        "png_bytes": 3471929
+      }
+    ]
+  }
+]

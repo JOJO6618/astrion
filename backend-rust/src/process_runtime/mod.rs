@@ -1,6 +1,7 @@
 //! Conversation-owned Host processes. Runtime admission supplies all authority.
 
 pub(crate) mod policy;
+pub mod data_guard;
 #[cfg(target_os = "linux")]
 pub(crate) mod linux;
 #[cfg(windows)]
@@ -142,6 +143,10 @@ impl ProcessResources {
 
     pub(crate) fn available(&self) -> bool {
         !self.closing && self.policy.as_ref().is_some_and(HostPolicy::supports_processes)
+    }
+
+    pub(crate) fn data_guard(&self) -> Option<&data_guard::DataGuard> {
+        self.policy.as_ref().map(|policy| policy.guard.as_ref())
     }
 
     pub(crate) fn deployment(&self) -> Option<&Path> {

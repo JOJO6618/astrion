@@ -20,9 +20,9 @@ function signable(file) {
 
 // Use the Electron signing walk so binaries are handled before their parent
 // bundles. Resources such as app.asar are sealed by the containing bundle.
-export async function signLocalMacApp(app) {
+export async function signLocalMacApp(app, identity = '-') {
   await signAsync({
-    app, identity: '-', identityValidation: false, preAutoEntitlements: false,
+    app, identity, identityValidation: false, preAutoEntitlements: false,
     ignore: file => !signable(file),
     optionsForFile: () => ({ hardenedRuntime: false, timestamp: 'none' }),
   });

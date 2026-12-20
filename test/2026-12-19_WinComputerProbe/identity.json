@@ -1,0 +1,10 @@
+{
+  "same_image": true,
+  "distinct_started": true,
+  "distinct_pid": true,
+  "unique_hwnds": 4,
+  "title_count": 1,
+  "synthetic_self_exclusion_kept_only_peer": true,
+  "old_windows_gone": true,
+  "peer_intact": true
+}

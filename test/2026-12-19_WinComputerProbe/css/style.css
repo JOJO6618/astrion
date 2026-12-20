@@ -1,0 +1,3 @@
+body { margin: 24px; background: #1177bb; font: 20px sans-serif; color: white; }
+input, button { display: block; margin-bottom: 10px; height: 32px; }
+canvas { display: block; }

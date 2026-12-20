@@ -1,0 +1,70 @@
+--- a/libs/cua-driver/rust/crates/platform-macos/src/key_focus_guard.rs
++++ b/libs/cua-driver/rust/crates/platform-macos/src/key_focus_guard.rs
+@@ -67,6 +67,33 @@
+     normal.next().is_none() && dedicated::allowed(pid, target.window_id)
+ }
+ 
++/// A routed pixel action may enter with_focus_suppressed, which already
++/// protects its target. Never count that as two independent actions.
++pub(crate) fn protect_pixel(pid: i32, window: Option<u32>, inner_arms: bool) -> Option<Lease> {
++    if inner_arms && window.is_some_and(|wid| dedicated::allowed(pid, wid)) {
++        return None;
++    }
++    protect(pid)
++}
++
++/// The native hit-test AXPress returns before the routed pixel guard starts.
++/// Keep a single guard alive through that press, including delayed AppKit work.
++pub(crate) fn with_hit_guard<R>(pid: i32, wid: u32, press: impl FnOnce() -> R) -> R {
++    let lease = dedicated::allowed(pid, wid).then(|| protect(pid)).flatten();
++    let result = press();
++    if let Some(lease) = lease {
++        let deadline = Instant::now() + Duration::from_millis(50);
++        while Instant::now() < deadline && lease.undo.is_armed() {
++            let armed = lock().fast.get(&pid).copied();
++            if armed != Some((lease.front, lease.undo.epoch())) {
++                break;
++            }
++            std::thread::sleep(Duration::from_millis(2));
++        }
++    }
++    result
++}
++
+ fn eligible_release(
+     leases: usize,
+     epoch: Epoch,
+--- a/libs/cua-driver/rust/crates/platform-macos/src/tools/click.rs
++++ b/libs/cua-driver/rust/crates/platform-macos/src/tools/click.rs
+@@ -1846,8 +1846,10 @@
+                         crate::input::ax_actions::focus_element(element as usize).is_ok()
+                     } else {
+                         let press = core_foundation::string::CFString::new("AXPress");
+-                        AXUIElementPerformAction(element, press.as_concrete_TypeRef())
+-                            == kAXErrorSuccess
++                        crate::key_focus_guard::with_hit_guard(pid, hit_test_wid, || {
++                            AXUIElementPerformAction(element, press.as_concrete_TypeRef())
++                                == kAXErrorSuccess
++                        })
+                     };
+                     CFRelease(element as _);
+                     Ok(if delivered {
+@@ -1971,10 +1973,14 @@
+             let _key_focus = if fg {
+                 None
+             } else {
+-                tokio::task::spawn_blocking(move || crate::key_focus_guard::protect(pid))
+-                    .await
+-                    .ok()
+-                    .flatten()
++                let inner_arms = activation_policy == PixelActivationPolicy::SuppressTarget
++                    && prior_front != Some(pid);
++                tokio::task::spawn_blocking(move || {
++                    crate::key_focus_guard::protect_pixel(pid, window_id, inner_arms)
++                })
++                .await
++                .ok()
++                .flatten()
+             };
+ 
+             // The user's key window, read before the click, so the restore

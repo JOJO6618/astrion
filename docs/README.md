@@ -72,6 +72,7 @@
 | [定时任务](scheduled_tasks.md) | 计划配置、触发、运行与恢复 | 文档地图 |
 | [桌面更新策略](desktop_update_policy.md) / [Windows Electron](windows_electron.md) | 启动门槛、打包与更新 | 文档地图、§2 |
 | [桌面内置浏览器](native_browser.md) | 浏览器作用域、资料与桌面桥 | 文档地图 |
+| [电脑操作](computer_use.md) | macOS 应用控制、虚拟屏、接管、只读预览与实机回归 | `AGENTS.md` §32 |
 | [思考摘要](thinking_summaries.md) | 摘要生成、存储与显示契约 | 文档地图 |
 | [项目 Git](project_git.md) | 提交和 diff 查询、自动评审 | `AGENTS.md` §23 |
 | [Chat 模式](chat_mode.md) | Chat 会话与消息树 | 文档地图 |

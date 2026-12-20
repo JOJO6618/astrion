@@ -446,7 +446,7 @@ function keydown(event: KeyboardEvent) {
 onBeforeUnmount(() => {
   disposed = true;
 });
-defineExpose({ refresh, keydown, close });
+defineExpose({ refresh, keydown, close, open: computed(() => !!token.value) });
 </script>
 
 <template>

@@ -14,6 +14,9 @@ use crate::{
     tools::ToolSet,
 };
 
+#[path = "../2026-12-18_沙箱数据保护/files.rs"]
+mod data_protection_tests;
+
 struct Fixture {
     root: PathBuf,
     runtime: Runtime,
