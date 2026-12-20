@@ -1,0 +1,80 @@
+[
+  {
+    "foreground_before": false,
+    "selected": 4,
+    "unicode": true,
+    "click_count": 1,
+    "wheel": 120,
+    "drag_dx": 120,
+    "foreground_after": false,
+    "popup_count": 1,
+    "menu_thread_matches": true,
+    "menu_open_and_chosen": [
+      1,
+      1
+    ],
+    "uia": [
+      "nodes=10 edit=2 password=1 button=1 foreground=False",
+      "valuePattern=True readback=True",
+      "invoke=True center=182,195",
+      "foregroundAfter=True"
+    ],
+    "uia_count_delta": 1,
+    "uia_text_exact": true,
+    "target_active_after_uia": true,
+    "focus_mismatch": true,
+    "same_pid_foreground": true
+  },
+  {
+    "foreground_before": false,
+    "selected": 4,
+    "unicode": true,
+    "click_count": 1,
+    "wheel": 120,
+    "drag_dx": 120,
+    "foreground_after": false,
+    "popup_count": 1,
+    "menu_thread_matches": true,
+    "menu_open_and_chosen": [
+      1,
+      1
+    ],
+    "uia": [
+      "nodes=10 edit=2 password=1 button=1 foreground=False",
+      "valuePattern=True readback=True",
+      "invoke=True center=182,195",
+      "foregroundAfter=False"
+    ],
+    "uia_count_delta": 1,
+    "uia_text_exact": true,
+    "target_active_after_uia": false,
+    "focus_mismatch": true,
+    "same_pid_foreground": true
+  },
+  {
+    "foreground_before": false,
+    "selected": 4,
+    "unicode": true,
+    "click_count": 1,
+    "wheel": 120,
+    "drag_dx": 120,
+    "foreground_after": false,
+    "popup_count": 1,
+    "menu_thread_matches": true,
+    "menu_open_and_chosen": [
+      1,
+      1
+    ],
+    "uia": [
+      "nodes=10 edit=2 password=1 button=1 foreground=False",
+      "valuePattern=True readback=True",
+      "invoke=True center=182,195",
+      "foregroundAfter=False"
+    ],
+    "uia_count_delta": 1,
+    "uia_text_exact": true,
+    "target_active_after_uia": false,
+    "focus_mismatch": true,
+    "same_pid_foreground": true
+  }
+]

@@ -1,0 +1,145 @@
+{
+  "before": {
+    "running": {
+      "com.apple.calculator": [],
+      "com.apple.TextEdit": [],
+      "org.astrion.test.DriverComparison": []
+    },
+    "screens": [
+      1
+    ]
+  },
+  "launch.com.apple.calculator": {
+    "bundle_id": "com.apple.calculator",
+    "pid": 82726
+  },
+  "display_rows": 5,
+  "calc_2_plus_3": true,
+  "calc_text_roles": [
+    "AXStaticText",
+    "AXGroup",
+    "AXScrollArea"
+  ],
+  "launch.com.apple.TextEdit": {
+    "bundle_id": "com.apple.TextEdit",
+    "pid": 82752
+  },
+  "paste_on_disk": false,
+  "failed.board_and_text": "peer closed, status=4",
+  "display0": [
+    [
+      1440,
+      900
+    ],
+    {
+      "display_id": 7,
+      "height": 800.0,
+      "width": 1280.0,
+      "x": -1280.0,
+      "y": 0.0
+    },
+    {
+      "displays": [
+        {
+          "display_id": 7,
+          "height": 800.0,
+          "width": 1280.0,
+          "x": -1280.0,
+          "y": 0.0
+        }
+      ]
+    }
+  ],
+  "bounds0": {
+    "height": 300.0,
+    "width": 480.0,
+    "x": -1210.0,
+    "y": 55.0
+  },
+  "returned0": true,
+  "display1": [
+    [
+      1600,
+      900
+    ],
+    {
+      "display_id": 8,
+      "height": 900.0,
+      "width": 1600.0,
+      "x": 1470.0,
+      "y": 0.0
+    },
+    {
+      "displays": [
+        {
+          "display_id": 8,
+          "height": 900.0,
+          "width": 1600.0,
+          "x": 1470.0,
+          "y": 0.0
+        }
+      ]
+    }
+  ],
+  "bounds1": {
+    "height": 300.0,
+    "width": 480.0,
+    "x": 1540.0,
+    "y": 55.0
+  },
+  "other_session_list": {
+    "displays": [
+      {
+        "display_id": 8,
+        "height": 900.0,
+        "width": 1600.0,
+        "x": 1470.0,
+        "y": 0.0
+      }
+    ]
+  },
+  "other_session_remove_denied": false,
+  "returned1": true,
+  "display2": [
+    [
+      1280,
+      800
+    ],
+    {
+      "display_id": 9,
+      "height": 800.0,
+      "width": 1280.0,
+      "x": -1280.0,
+      "y": 0.0
+    },
+    {
+      "displays": [
+        {
+          "display_id": 9,
+          "height": 800.0,
+          "width": 1280.0,
+          "x": -1280.0,
+          "y": 0.0
+        }
+      ]
+    }
+  ],
+  "bounds2": {
+    "height": 300.0,
+    "width": 480.0,
+    "x": -1210.0,
+    "y": 55.0
+  },
+  "error.list_windows": "session 'astrion-test-82720' has ended; call start_session with session 'astrion-test-82720' to start it again, or use a new session label\nNext: That session has ended. Start it again with start_session (same label), or use a new session la",
+  "failed.displays": "list index out of range",
+  "after": {
+    "running": {
+      "com.apple.calculator": [],
+      "com.apple.TextEdit": [],
+      "org.astrion.test.DriverComparison": []
+    },
+    "screens": [
+      1
+    ]
+  }
+}

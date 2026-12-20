@@ -1,0 +1,156 @@
+﻿[
+    {
+        "language":  "en-US",
+        "ms":  18,
+        "lines":  [
+                      "Astrion synthetic probe",
+                      "WINDOW 4729"
+                  ],
+        "boxes":  [
+                      {
+                          "X":  31,
+                          "Y":  11,
+                          "Width":  37,
+                          "Height":  9
+                      },
+                      {
+                          "X":  73,
+                          "Y":  11,
+                          "Width":  46,
+                          "Height":  12
+                      },
+                      {
+                          "X":  124,
+                          "Y":  11,
+                          "Width":  30,
+                          "Height":  12
+                      },
+                      {
+                          "X":  25,
+                          "Y":  168,
+                          "Width":  149,
+                          "Height":  25
+                      },
+                      {
+                          "X":  191,
+                          "Y":  168,
+                          "Width":  74,
+                          "Height":  25
+                      }
+                  ]
+    },
+    {
+        "language":  "zh-Hans-CN",
+        "ms":  32,
+        "lines":  [
+                      "Astrion synthetic 卩 ℃ b 巴",
+                      "皿 一 中",
+                      "probe OK",
+                      "WINDOW 4729 中 文 测 试"
+                  ],
+        "boxes":  [
+                      {
+                          "X":  31,
+                          "Y":  11,
+                          "Width":  37,
+                          "Height":  9
+                      },
+                      {
+                          "X":  73,
+                          "Y":  11,
+                          "Width":  46,
+                          "Height":  12
+                      },
+                      {
+                          "X":  124,
+                          "Y":  14,
+                          "Width":  5,
+                          "Height":  9
+                      },
+                      {
+                          "X":  131,
+                          "Y":  14,
+                          "Width":  10,
+                          "Height":  6
+                      },
+                      {
+                          "X":  142,
+                          "Y":  11,
+                          "Width":  6,
+                          "Height":  9
+                      },
+                      {
+                          "X":  149,
+                          "Y":  14,
+                          "Width":  5,
+                          "Height":  6
+                      },
+                      {
+                          "X":  24,
+                          "Y":  56,
+                          "Width":  11,
+                          "Height":  8
+                      },
+                      {
+                          "X":  42,
+                          "Y":  59,
+                          "Width":  6,
+                          "Height":  1
+                      },
+                      {
+                          "X":  49,
+                          "Y":  54,
+                          "Width":  9,
+                          "Height":  12
+                      },
+                      {
+                          "X":  62,
+                          "Y":  109,
+                          "Width":  29,
+                          "Height":  9
+                      },
+                      {
+                          "X":  98,
+                          "Y":  110,
+                          "Width":  12,
+                          "Height":  8
+                      },
+                      {
+                          "X":  25,
+                          "Y":  168,
+                          "Width":  149,
+                          "Height":  25
+                      },
+                      {
+                          "X":  191,
+                          "Y":  168,
+                          "Width":  74,
+                          "Height":  25
+                      },
+                      {
+                          "X":  288,
+                          "Y":  167,
+                          "Width":  28,
+                          "Height":  30
+                      },
+                      {
+                          "X":  318,
+                          "Y":  164,
+                          "Width":  31,
+                          "Height":  32
+                      },
+                      {
+                          "X":  350,
+                          "Y":  166,
+                          "Width":  31,
+                          "Height":  30
+                      },
+                      {
+                          "X":  382,
+                          "Y":  167,
+                          "Width":  32,
+                          "Height":  30
+                      }
+                  ]
+    }
+]

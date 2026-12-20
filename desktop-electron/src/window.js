@@ -133,6 +133,7 @@ function applySurfaceColor(color, backdrop, group) {
 
 /** IPC 来源必须是受管视图的顶层 frame（预览 iframe 等子 frame 不可信）。 */
 const fromMainFrame = (event) => event.senderFrame === event.sender.mainFrame;
+import { registerComputer } from './computer-use/index.js';
 const fromContentView = (event) => !!views && fromMainFrame(event) && views.isManagedView(event.sender);
 const fromChrome = (event) => !!views && fromMainFrame(event) && views.isChrome(event.sender);
 
@@ -150,6 +151,9 @@ const fromSettingsView = (event) => {
   return url.pathname === '/settings' || url.pathname.startsWith('/settings/');
 };
 registerNotificationSettingsIpc(fromSettingsView);
+registerComputer(event => fromContentView(event) && !!backendPort &&
+  new URL(event.senderFrame.url).origin === `http://127.0.0.1:${backendPort}`,
+  fromSettingsView);
 
 ipcMain.on('shell:conversation-font-size', (event, size) => {
   if (!fromSettingsView(event) || !Number.isInteger(size) || size < 13 || size > 24) return;

@@ -1,0 +1,272 @@
+[
+  {
+    "session": "unlocked",
+    "guarded": false,
+    "calls": [
+      {
+        "op": "scroll",
+        "mode": "background",
+        "ms": 0,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "scroll",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 218,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "distinct_pid": true,
+    "front_at_exit": true,
+    "reply": {
+      "done": true,
+      "error": false,
+      "delivery": "foreground",
+      "reason": "background_unavailable"
+    },
+    "first_app": [
+      0,
+      0
+    ],
+    "second_app": [
+      120,
+      0
+    ],
+    "front_after_restore": true
+  },
+  {
+    "session": "unlocked",
+    "guarded": true,
+    "calls": [
+      {
+        "op": "scroll",
+        "mode": "background",
+        "ms": 0,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "scroll",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 250,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "distinct_pid": true,
+    "activation_error": false,
+    "hit": true,
+    "front_at_exit": false,
+    "reply": {
+      "done": true,
+      "error": false,
+      "delivery": "foreground",
+      "reason": "background_unavailable"
+    },
+    "first_app": [
+      120,
+      0
+    ],
+    "second_app": [
+      0,
+      0
+    ],
+    "front_after_restore": true
+  },
+  {
+    "session": "unlocked",
+    "guarded": false,
+    "calls": [
+      {
+        "op": "scroll",
+        "mode": "background",
+        "ms": 0,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "scroll",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 235,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "distinct_pid": true,
+    "front_at_exit": true,
+    "reply": {
+      "done": true,
+      "error": false,
+      "delivery": "foreground",
+      "reason": "background_unavailable"
+    },
+    "first_app": [
+      0,
+      0
+    ],
+    "second_app": [
+      120,
+      0
+    ],
+    "front_after_restore": true
+  },
+  {
+    "session": "unlocked",
+    "guarded": true,
+    "calls": [
+      {
+        "op": "scroll",
+        "mode": "background",
+        "ms": 0,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "scroll",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 250,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "distinct_pid": true,
+    "activation_error": false,
+    "hit": true,
+    "front_at_exit": false,
+    "reply": {
+      "done": true,
+      "error": false,
+      "delivery": "foreground",
+      "reason": "background_unavailable"
+    },
+    "first_app": [
+      120,
+      0
+    ],
+    "second_app": [
+      0,
+      0
+    ],
+    "front_after_restore": true
+  },
+  {
+    "session": "unlocked",
+    "guarded": false,
+    "calls": [
+      {
+        "op": "scroll",
+        "mode": "background",
+        "ms": 0,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "scroll",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 234,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "distinct_pid": true,
+    "front_at_exit": true,
+    "reply": {
+      "done": true,
+      "error": false,
+      "delivery": "foreground",
+      "reason": "background_unavailable"
+    },
+    "first_app": [
+      0,
+      0
+    ],
+    "second_app": [
+      120,
+      0
+    ],
+    "front_after_restore": true
+  },
+  {
+    "session": "unlocked",
+    "guarded": true,
+    "calls": [
+      {
+        "op": "scroll",
+        "mode": "background",
+        "ms": 15,
+        "error": true,
+        "effect": "refused",
+        "code": "background_unavailable",
+        "route": null,
+        "recommendation": "foreground"
+      },
+      {
+        "op": "scroll",
+        "mode": "foreground",
+        "wts": "unlocked",
+        "ms": 235,
+        "error": false,
+        "effect": "unverifiable",
+        "code": null,
+        "route": "global_input",
+        "recommendation": null
+      }
+    ],
+    "distinct_pid": true,
+    "activation_error": false,
+    "hit": true,
+    "front_at_exit": false,
+    "reply": {
+      "done": true,
+      "error": false,
+      "delivery": "foreground",
+      "reason": "background_unavailable"
+    },
+    "first_app": [
+      120,
+      0
+    ],
+    "second_app": [
+      0,
+      0
+    ],
+    "front_after_restore": true
+  }
+]

@@ -1,0 +1,68 @@
+{
+  "stream": {
+    "width": 2560,
+    "height": 1440,
+    "first_ms": 416,
+    "duration_ms": 2000,
+    "frames": 85,
+    "changed_including_first": 66,
+    "png_bytes": 7957691
+  },
+  "frames": {
+    "unclicked": {
+      "size": [
+        1280,
+        720
+      ],
+      "ms": 445.8,
+      "bytes": 25830,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "overlay": {
+        "status": "not_present"
+      },
+      "dpi_scale": 1.0
+    },
+    "single": {
+      "size": [
+        1567,
+        881
+      ],
+      "ms": 224.1,
+      "bytes": 38374,
+      "capture_ref": true,
+      "corners": true,
+      "sample": "base",
+      "elements": 2
+    }
+  },
+  "actions": {
+    "fresh_after_window": {
+      "error": false,
+      "code": null,
+      "unchanged_pointer": false,
+      "delta": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "reuse_after_click": {
+      "error": true,
+      "code": "capture_not_found",
+      "unchanged_pointer": true,
+      "delta": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "pointer_restored": true,
+  "foreground_restored": true
+}

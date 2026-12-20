@@ -280,7 +280,11 @@ export function startBridge(ctx) {
       });
       return;
     }
-    if (req.method === 'POST' && ['/browser/call', '/browser/cancel', '/browser/release'].includes(pathname)) {
+    if (req.method === 'POST' && [
+      '/browser/call', '/browser/cancel', '/browser/release', '/browser/computer/probe',
+      '/browser/computer/call', '/browser/computer/cancel', '/browser/computer/release'
+    ].includes(pathname)) {
+      req.setEncoding('utf8');
       let body = '';
       let tooLarge = false;
       req.on('data', (chunk) => {

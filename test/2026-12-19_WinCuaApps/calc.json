@@ -1,0 +1,184 @@
+{
+  "app": "calc",
+  "checks": {
+    "original_mode": "Energy",
+    "sum_5": false
+  },
+  "calls": [
+    {
+      "op": "get_window_state",
+      "ms": 532,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1000,
+      "elements_complete": true,
+      "count": 25,
+      "size": [
+        484,
+        766
+      ]
+    },
+    {
+      "op": "click",
+      "ms": 47,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "TogglePaneButton"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 62,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1800,
+      "elements_complete": true,
+      "count": 50
+    },
+    {
+      "op": "click",
+      "ms": 532,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "Standard"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 47,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1800,
+      "elements_complete": true,
+      "count": 37
+    },
+    {
+      "op": "click",
+      "ms": 500,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "num2Button"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 31,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1800,
+      "elements_complete": true,
+      "count": 37
+    },
+    {
+      "op": "click",
+      "ms": 391,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "plusButton"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 31,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1800,
+      "elements_complete": true,
+      "count": 37
+    },
+    {
+      "op": "click",
+      "ms": 297,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "num3Button"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 32,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "timeout_ms": 1800,
+      "elements_complete": true,
+      "count": 37
+    },
+    {
+      "op": "click",
+      "ms": 343,
+      "front": [
+        false,
+        false
+      ],
+      "delivery": "background",
+      "route": "accessibility",
+      "effect": "unverifiable",
+      "control": "equalButton"
+    },
+    {
+      "op": "get_window_state",
+      "ms": 890,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "degraded": true,
+      "timeout_ms": 1800,
+      "elements_complete": false,
+      "count": 0
+    },
+    {
+      "op": "get_window_state",
+      "ms": 407,
+      "front": [
+        false,
+        false
+      ],
+      "truncated": false,
+      "degraded": true,
+      "timeout_ms": 1000,
+      "elements_complete": false,
+      "count": 0
+    }
+  ],
+  "error": "RuntimeError"
+}

@@ -231,7 +231,7 @@ impl ChildScope {
 
     pub(super) fn file_path(&self, runtime: &Runtime, raw: &Value) -> Result<String, String> {
         self.check()?;
-        let raw = raw.as_str().filter(|path| !path.trim().is_empty()).ok_or("缺少文件路径参数。")?;
+        let raw = raw.as_str().map(str::trim).filter(|path| !path.is_empty()).ok_or("缺少文件路径参数。")?;
         let path = Path::new(raw);
         if path.components().any(|part| matches!(part, Component::ParentDir)) {
             return Err("不允许使用上级目录路径。".into());
@@ -245,6 +245,7 @@ impl ChildScope {
         } else {
             self.execution.join(path)
         };
+        runtime.check_host_data_path(self.process_mode(), &path)?;
         if self.external_worktree() && path.starts_with(&self.execution) {
             runtime.authorize_child_external_file(self.task.principal().workspace_id(), &self.workspace,
                 &path, self.process_mode() == ExecutionMode::Direct)?;
@@ -253,10 +254,11 @@ impl ChildScope {
     }
 
     pub(super) fn read(&self, runtime: &crate::runtime::Runtime, mut args: Value) -> Result<Value, String> {
-        args["path"] = json!(self.file_path(runtime, &args["path"])?);
+        self.check()?;
         if let Some(result) = runtime.read_child_project_memory(self.task.principal().workspace_id(), &self.workspace, &args) {
             return Ok(result);
         }
+        args["path"] = json!(self.file_path(runtime, &args["path"])?);
         let (reader, root) = match &self.external {
             Some((reader, _, _)) if Path::new(args["path"].as_str().unwrap_or_default()).starts_with(&self.execution) => (reader, &self.execution),
             _ => (&self.reader, &self.workspace),

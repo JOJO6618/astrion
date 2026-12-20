@@ -15,7 +15,7 @@ async fn scoped_assets_deliver_mime_query_unicode_and_reject_private_paths() {
     std::fs::write(temp.join("outside.js"), "outside").unwrap();
     std::fs::hard_link(root.join("style.css"), root.join("hard.css")).unwrap();
     std::fs::write(root.join("style.css"), "p { color: red }").unwrap();
-    let assets = BrowserAssets::new(&root, &data).unwrap();
+    let assets = BrowserAssets::new(&root, &data, false).unwrap();
     let url = |path: &Path| {
         let file = reqwest::Url::from_file_path(path_spelling(path)).unwrap();
         format!("{}{}", assets.base, file.path().trim_start_matches('/'))

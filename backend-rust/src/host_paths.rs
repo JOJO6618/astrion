@@ -14,6 +14,23 @@ pub struct HostPaths {
 }
 
 impl HostPaths {
+    pub fn sandbox_data_paths(&self, data: &Path) -> Vec<PathBuf> {
+        let mut paths = vec![self.logs.clone(), self.workspace_config.clone()];
+        // resolve() chooses <runtime_root>/host, or data itself for a standalone
+        // --data-dir. Do not infer a second root from a DATA_DIR override.
+        if self.host_libraries != data && let Some(root) = self.host_libraries.parent() {
+            paths.push(root.to_owned());
+        }
+        if env::var_os("ASTRION_DESKTOP_VERSION").is_some() {
+            for key in ["ASTRION_ELECTRON_USER_DATA", "ASTRION_DESKTOP_SETTINGS_FILE"] {
+                if let Some(path) = env::var_os(key).filter(|path| !path.is_empty()) {
+                    paths.push(PathBuf::from(path));
+                }
+            }
+        }
+        paths
+    }
+
     pub fn resolve(data: &Path, static_root: Option<&Path>) -> io::Result<Self> {
         // DATA_DIR normally ends in host/data. An isolated directory must not
         // silently resolve configuration or logs in the user's normal data root.

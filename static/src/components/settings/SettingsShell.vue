@@ -21,6 +21,7 @@ import McpTab from './tabs/McpTab.vue';
 import SearchTab from './tabs/SearchTab.vue';
 import ContextTab from './tabs/ContextTab.vue';
 import FilesTab from './tabs/FilesTab.vue';
+import ComputerTab from './tabs/ComputerTab.vue';
 import BrowserTab from './tabs/BrowserTab.vue';
 import SubAgentsTab from './tabs/SubAgentsTab.vue';
 import ReviewAgentsTab from './tabs/ReviewAgentsTab.vue';
@@ -71,7 +72,9 @@ usePersonalizationContext(activeSection);
 // ── 导航 ──
 const isAdmin = computed(() => settingsStore.isAdmin);
 const quickChatSupported = isDesktopShell() && Boolean(window.astrionQuickSettings);
+const computerSupported = isDesktopShell() && Boolean(window.astrionComputer);
 const canShowSection = (section: SettingsSection) =>
+  (section !== 'computer' || computerSupported) &&
   (section !== 'voice' || (isMacDesktopShell() && Boolean(window.astrionSpeech))) &&
   (section !== 'quick-chat' || quickChatSupported) &&
   (!SETTINGS_ADMIN_SECTIONS.has(section) || isAdmin.value);
@@ -123,6 +126,7 @@ const SECTION_COMPONENTS: Record<SettingsSection, Component> = {
   mcp: McpTab,
   context: ContextTab,
   files: FilesTab,
+  computer: ComputerTab,
   browser: BrowserTab,
   'sub-agents': SubAgentsTab,
   'review-agents': ReviewAgentsTab,
@@ -381,8 +385,13 @@ onBeforeUnmount(() => {
         <div ref="innerEl" class="stg-scroll-inner">
           <template v-if="loaded">
             <QuickEntrySettings v-if="quickChatSupported" v-show="activeSection === 'quick-chat'" />
+            <ComputerTab
+              v-if="computerSupported"
+              v-show="activeSection === 'computer'"
+              :active="activeSection === 'computer'"
+            />
             <component
-              v-if="activeSection !== 'quick-chat'"
+              v-if="activeSection !== 'quick-chat' && activeSection !== 'computer'"
               :is="activeComponent"
               :key="activeSection"
               v-on="sectionListeners"

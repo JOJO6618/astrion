@@ -22,7 +22,8 @@ async fn worktree_tools_create_enter_and_exit_with_native_workspace_root() {
           "commit", "--allow-empty", "-m", "initial"]);
     let outside = fixture.root.join("workspace-other");
     git(&["worktree", "add", "-b", "external", outside.to_str().unwrap()]);
-    runtime.configure_host_processes(&fixture.root).unwrap();
+    // A production checkout is a sibling of the protected deployment directory.
+    runtime.configure_host_processes(&fixture.root.join("deploy")).unwrap();
     let conversation = fixture.admit("switch", HOST,
         json!({"default_work_mode":"execute","default_permission_mode":"unrestricted"}), json!({}));
     {

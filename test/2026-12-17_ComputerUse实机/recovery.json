@@ -1,0 +1,36 @@
+{
+  "before": {
+    "running": {
+      "com.apple.calculator": [],
+      "com.apple.TextEdit": [],
+      "org.astrion.test.DriverComparison": []
+    },
+    "screens": [
+      1
+    ]
+  },
+  "release_0": {
+    "display_gone": true,
+    "frame_restored": true
+  },
+  "foreign_response": "{'display_id': 11}",
+  "release_1": {
+    "display_gone": true,
+    "frame_restored": true
+  },
+  "release_2": {
+    "display_gone": true,
+    "frame_restored": true
+  },
+  "general_types_only": true,
+  "after": {
+    "running": {
+      "com.apple.calculator": [],
+      "com.apple.TextEdit": [],
+      "org.astrion.test.DriverComparison": []
+    },
+    "screens": [
+      1
+    ]
+  }
+}

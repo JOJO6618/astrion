@@ -123,6 +123,35 @@
 .asta-footer { position:absolute; inset:auto 0 0; padding:12px var(--asta-content-padding) var(--asta-bottom-inset); z-index:3; min-width:0; pointer-events:none; > * { pointer-events:auto; } }
 .asta-enable { display:flex; justify-content:center; padding:20px; }
 .asta-compose.stadium-input-wrapper { width:100%; max-width:var(--asta-rail-max); margin:0 auto; }
+.asta-approval-restore {
+  position:absolute;
+  bottom:calc(100% + 6px);
+  left:5%;
+  display:flex;
+  align-items:center;
+  gap:4px;
+  height:28px;
+  padding:0 6px;
+  appearance:none;
+  border:0;
+  border-radius:7px;
+  color:var(--text-secondary);
+  background:var(--surface-base);
+  font-size:12px;
+  cursor:pointer;
+  &:hover { color:var(--text-primary); }
+}
+.asta-approval-restore-enter-active, .asta-approval-restore-leave-active {
+  transition:transform 300ms cubic-bezier(.25,.8,.25,1), opacity 160ms ease;
+}
+.asta-approval-restore-enter-from, .asta-approval-restore-leave-to {
+  transform:translateY(100%);
+  opacity:0;
+}
+.asta-approval-restore-leave-active { pointer-events:none; }
+@media (prefers-reduced-motion:reduce) {
+  .asta-approval-restore-enter-active, .asta-approval-restore-leave-active { transition:none; }
+}
 .asta-slash.skill-slash-menu-wrapper {
   max-height:min(222px, calc(var(--app-viewport) - var(--asta-footer-height,86px) - 12px));
   .skill-slash-item__name { max-width:48%; }

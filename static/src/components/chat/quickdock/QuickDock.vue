@@ -4,7 +4,7 @@
     class="quick-dock"
     :class="{
       'quick-dock--empty': !settingsReady || !hasContent || userCollapsed,
-      'quick-dock--no-anim': noAnim
+      'quick-dock--no-anim': noAnim && !computerMotion
     }"
   >
     <div ref="scrollRef" class="quick-dock__scroll" @scroll.passive="handleStackScroll">
@@ -15,6 +15,14 @@
         @pause="$emit('pause-goal')"
       />
       <WorkflowWindow />
+      <Transition
+        :css="computerMotion"
+        enter-active-class="qd-window-enter"
+        leave-active-class="qd-window-exit"
+        @before-leave="disableLeavingCard"
+      >
+        <ComputerPanel v-if="showComputerCard" :key="computer.epoch" />
+      </Transition>
       <TodoWindow />
       <RunnerWindow kind="agent" data-quick-dock-section="agents" />
       <RunnerWindow kind="cmd" />
@@ -73,6 +81,9 @@
 </template>
 
 <script setup lang="ts">
+import ComputerPanel from '@/components/computer-use/ComputerPanel.vue';
+import { useComputerStore } from '@/stores/computerUse';
+import { isViewVisible } from '@/app/methods/ui/viewVisibility';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { t } from '@/locales';
@@ -275,17 +286,38 @@ watch(hasContent, () => syncAutoExpansion(), { immediate: true });
 // 设置开启与设置首次就绪也必须通过宽度检查，已经展开的面板保持原状。
 watch([autoExpand, settingsReady], () => syncAutoExpansion(true));
 
-// 持续维护「dock 是否有内容」缓存（全局 + 按对话两条）：
-// 下次进入页面/切换对话时即可按最终状态静态渲染。
-// 乐观掩码生效期间不写，避免把猜测值当真；掩码关闭时若状态翻转
-// 本 watch 会触发并写入真实值，缓存自我修正。
-watch(hasContent, (content) => {
-  if (!quickDock.assumedActive) {
-    persistQuickDockHadContent(content);
-    const convId = conversationStore.currentConversationId;
-    if (convId) {
-      persistQuickDockConvContent(convId, content);
-    }
+// The first desktop summary restores the session silently. Subsequent targets can
+// arrive while file and todo hydration still suppresses the dock's width transition.
+const computer = useComputerStore();
+const showComputerCard = computed(
+  () =>
+    computer.showDockCard && settingsReady.value && (!userCollapsed.value || isMobileViewport.value)
+);
+const computerMotion = ref(false);
+// Reset the exception if a different card changes the column's visibility.
+watch(
+  [() => computer.epoch, () => computer.hasSummary, showComputerCard, hasContent],
+  ([epoch, ready, shown], [previousEpoch, wasReady, wasShown]) => {
+    computerMotion.value =
+      epoch === previousEpoch &&
+      ready &&
+      wasReady &&
+      shown !== wasShown &&
+      isViewVisible() &&
+      !document.hidden;
+  }
+);
+function disableLeavingCard(element: Element) {
+  if (element instanceof HTMLElement) element.inert = true;
+}
+
+// A live-only computer card must never seed an empty column in another session.
+watch([() => quickDock.restorableContent, () => quickDock.assumedActive], ([content, assumed]) => {
+  if (assumed) return;
+  persistQuickDockHadContent(content);
+  const convId = conversationStore.currentConversationId;
+  if (convId) {
+    persistQuickDockConvContent(convId, content);
   }
 });
 

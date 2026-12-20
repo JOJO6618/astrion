@@ -1,0 +1,99 @@
+--- a/libs/cua-driver/rust/crates/platform-macos/src/key_focus_guard.rs
++++ b/libs/cua-driver/rust/crates/platform-macos/src/key_focus_guard.rs
+@@ -537,6 +537,34 @@
+     /// The action's right to undo. If the driver activated an app itself
+     /// since, or the user switched, the target's activation is not reverted.
+     undo: UndoWatch,
++}
++
++fn waiting_for_context(st: &State, target: i32, front: i32, epoch: Epoch) -> bool {
++    epoch.is_current()
++        && st.fast.get(&target) == Some(&(front, epoch))
++        && st
++            .guarded
++            .get(&target)
++            .is_some_and(|&(count, _, armed)| count == 1 && armed == epoch)
++        && st.tap.as_ref().map(|tap| tap.pid) == Some(front)
++        && st.target_taps.contains_key(&target)
++}
++
++impl Lease {
++    /// A PID-targeted right click returns after posting its mouse-up. AppKit
++    /// can open the menu later. Keep the issuing action alive for at most the
++    /// existing menu budget, ending as soon as the notice consumes its marker.
++    /// Called only on a blocking worker after a successful background post.
++    pub(crate) fn settle_context_click(&self) {
++        let deadline = Instant::now() + MENU_WAIT;
++        let epoch = self.undo.epoch();
++        while Instant::now() < deadline {
++            if !waiting_for_context(&lock(), self.pid, self.front, epoch) {
++                return;
++            }
++            std::thread::sleep(Duration::from_millis(2));
++        }
++    }
+ }
+ 
+ impl Drop for Lease {
+@@ -943,6 +971,29 @@
+         assert!(!eligible_release(1, now, 7, 7, 7, 7));
+     }
+ 
++    #[test]
++    fn settle_ends_on_consumption_or_a_competing_lease() {
++        let epoch = Epoch::now();
++        let mut st = State::default();
++        let tap = |pid| Tap {
++            pid,
++            port: 0,
++            run_loop: 0,
++        };
++        st.tap = Some(tap(7));
++        st.target_taps.insert(9, tap(9));
++        st.guarded.insert(9, (1, Instant::now(), epoch));
++        assert!(!waiting_for_context(&st, 9, 7, epoch));
++        st.fast.insert(9, (7, epoch));
++        assert!(waiting_for_context(&st, 9, 7, epoch));
++        assert!(!waiting_for_context(&st, 9, 8, epoch));
++        st.guarded.get_mut(&9).unwrap().0 = 2;
++        assert!(!waiting_for_context(&st, 9, 7, epoch));
++        st.guarded.get_mut(&9).unwrap().0 = 1;
++        st.fast.remove(&9);
++        assert!(!waiting_for_context(&st, 9, 7, epoch));
++    }
++
+     fn win(pid: i32, layer: i32, z_index: usize) -> crate::windows::WindowInfo {
+         crate::windows::WindowInfo {
+             window_id: z_index as u32,
+--- a/libs/cua-driver/rust/crates/platform-macos/src/tools/click.rs
++++ b/libs/cua-driver/rust/crates/platform-macos/src/tools/click.rs
+@@ -2166,6 +2166,12 @@
+             }
+ 
+             let changes = super::finish_window_observation(snapshot).await;
++
++            if button_str == "right" && matches!(&result, Ok(Ok(()))) {
++                if let Some(lease) = _key_focus {
++                    let _ = tokio::task::spawn_blocking(move || lease.settle_context_click()).await;
++                }
++            }
+ 
+             let button_label = match (button_str.as_str(), count) {
+                 ("right", _) => "right-click",
+--- a/libs/cua-driver/rust/crates/platform-macos/src/tools/right_click.rs
++++ b/libs/cua-driver/rust/crates/platform-macos/src/tools/right_click.rs
+@@ -352,7 +352,13 @@
+                         do_it,
+                     )
+                 }
+-                _ => do_it(),
++                _ => {
++                    do_it()?;
++                    if let Some(lease) = _key_focus.as_ref() {
++                        lease.settle_context_click();
++                    }
++                    Ok(())
++                }
+             }
+         })
+         .await;

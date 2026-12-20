@@ -65,6 +65,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'mcp', labelKey: 'settings.navMcp', icon: 'mcp' },
       { id: 'context', labelKey: 'settings.navContext', icon: 'context' },
       { id: 'files', labelKey: 'settings.navFiles', icon: 'files' },
+      { id: 'computer', labelKey: 'computer.title', icon: 'computer' },
       { id: 'browser', labelKey: 'settings.navBrowser', icon: 'browser' }
     ]
   },
@@ -100,6 +101,7 @@ export const SECTION_TITLE_KEYS: Record<SettingsSection, string> = {
   mcp: 'settings.navMcp',
   context: 'settings.contextTitle',
   files: 'settings.filesTitle',
+  computer: 'computer.title',
   browser: 'settings.browserTitle',
   'sub-agents': 'settings.subAgentsTitle',
   'review-agents': 'settings.reviewAgentsTitle',
@@ -196,6 +198,7 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     `${P}defaultPermissionTitle`,
     `${P}defaultWorkModeTitle`,
     ['sandbox.sectionTitle', 'sandbox.sectionDesc'],
+    ['sandbox.dataAccess', 'sandbox.dataAccessDesc'],
     `${P}agentsMdInjectTitle`,
     `${P}claudeMdInjectTitle`,
     [`${P}agentsSkillsScanTitle`, `${P}agentsSkillsScanDesc`],
@@ -233,6 +236,15 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     [`${P}adaptiveCompressTitle`, `${P}adaptiveCompressDesc`]
   ]),
   ...entries('files', [`${P}imageCompressionTitle`]),
+  ...entries('computer', [
+    'computer.defaultOn',
+    'computer.scope',
+    ['computer.pointerAnimation', 'computer.pointerAnimationDesc'],
+    ['computer.clickEffect', 'computer.clickEffectDesc'],
+    'computer.ax',
+    'computer.screen',
+    'computer.grants'
+  ]),
   ...entries('browser', [
     'browser.aiDefaultOn',
     'browser.aiAutoOpen',

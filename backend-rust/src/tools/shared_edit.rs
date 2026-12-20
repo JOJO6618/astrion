@@ -129,6 +129,7 @@ pub(super) fn apply(
     let archive = super::edit_archive::ArchiveKey::new(active_binding, &proof.call)?;
     if request["child_directory"] != args["_child_directory"] { return Err(invalid()); }
     let execution = super::shared_worktree::child_directory(root, request, false)?;
+    super::shared_read::check_data(&execution, relative_path(args, "file_path")?, &active_binding.environment.execution_mode)?;
     let reader = ReadFile::open_registered(&execution, data)?;
     let path = reader
         .checked_relative_path(relative_path(args, "file_path")?)

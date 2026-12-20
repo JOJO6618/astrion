@@ -34,18 +34,35 @@ pub(super) fn sandbox_args(
     reads: &[String], writes: &[String], fixed_write_root: Option<&str>,
 ) -> Vec<String> {
     let argv = ["/bin/bash","--noprofile","--norc","-c",script];
-    sandbox_argv(distro,workspace,cwd,access,&argv,reads,writes,fixed_write_root)
+    sandbox_argv(distro,workspace,cwd,access,&argv,reads,writes,fixed_write_root,&[])
 }
 
 pub(super) fn sandbox_argv(
     distro: &str, workspace: &str, cwd: &str, access: SandboxAccess, argv: &[&str],
     reads: &[String], writes: &[String], fixed_write_root: Option<&str>,
+    masks: &[(String, bool)],
 ) -> Vec<String> {
     let mut args = ["-d", distro, "-e", "/usr/bin/bwrap", "--die-with-parent", "--new-session", "--unshare-all"]
         .map(str::to_owned).to_vec();
     if access.network == Network::Full { args.push("--share-net".into()); }
-    for (path, writable) in sandbox_mounts(workspace, access, reads, writes, fixed_write_root) {
-        args.extend([if writable { "--bind" } else { "--ro-bind" }, path, path].map(str::to_owned));
+    let mounts = sandbox_mounts(workspace, access, reads, writes, fixed_write_root);
+    for nested in [false, true] {
+        if nested {
+            for (target, directory) in masks {
+                if *directory {
+                    args.extend(["--perms", "0711", "--tmpfs", target.as_str()].map(str::to_owned));
+                } else {
+                    args.extend(["--ro-bind", "/dev/null", target.as_str()].map(str::to_owned));
+                }
+            }
+        }
+        for &(path, writable) in &mounts {
+            if masks.iter().any(|(target, _)| Path::new(&path.to_lowercase()).starts_with(target.to_lowercase())) != nested { continue; }
+            args.extend([if writable { "--bind" } else { "--ro-bind" }, path, path].map(str::to_owned));
+        }
+    }
+    for (target, directory) in masks {
+        if *directory { args.extend(["--remount-ro", target.as_str()].map(str::to_owned)); }
     }
     args.extend([
         "--chdir", cwd, "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/var/tmp",

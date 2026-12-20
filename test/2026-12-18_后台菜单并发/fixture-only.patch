@@ -1,0 +1,41 @@
+--- a/libs/cua-driver/rust/crates/platform-macos/src/key_focus_guard.rs
++++ b/libs/cua-driver/rust/crates/platform-macos/src/key_focus_guard.rs
+@@ -53,9 +53,20 @@
+ mod dedicated;
+ 
++// TEST APPLICATION ONLY. Do not include this diagnostic in the driver patch.
++pub(crate) fn fixture_popup(pid: i32, wid: u32) -> bool {
++    dedicated::allowed(pid, wid)
++        && crate::windows::pid_on_screen_windows_any_layer(pid)
++            .iter()
++            .any(|w| w.window_id == wid && w.title == "Matrix417 Native" && w.is_on_screen)
++}
++
+ // Opt in only for a single normal window on a verified dedicated display.
+ // Capture the front process and guard epoch before input. Never transfer this
+ // optimization to the delayed guard tail or a competing lease.
+ fn dedicated_target(pid: i32) -> bool {
++    if std::env::var_os("CUA_LAB_CONTROL").is_some() {
++        return false;
++    }
+     if std::env::var_os("CUA_LAB_CONTEXT_DISPLAY").is_none() {
+         return false;
+     }
+--- a/libs/cua-driver/rust/crates/platform-macos/src/tools/menu_raise.rs
++++ b/libs/cua-driver/rust/crates/platform-macos/src/tools/menu_raise.rs
+@@ -164,6 +164,15 @@
+     if unsafe { copy_string_attr(element, "AXRole") }.as_deref() == Some("AXMenuButton") {
+         return defer_menu_button(pid, window_id, element_index, element);
+     }
++    // Only the labeled synthetic controls in the private Matrix417 window.
++    let role = unsafe { copy_string_attr(element, "AXRole") }.unwrap_or_default();
++    if matches!(
++        (role.as_str(), label(element).as_str()),
++        ("AXPopUpButton", "Popup417" | "SwiftMenu417") | ("AXTextArea", "Editor417")
++    ) && crate::key_focus_guard::fixture_popup(pid, window_id)
++    {
++        return None;
++    }
+     if let Some(refusal) =
+         super::set_value::background_popup_open_refusal(pid, window_id, element_index, element)
+     {
