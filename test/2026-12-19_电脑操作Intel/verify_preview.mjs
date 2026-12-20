@@ -104,8 +104,8 @@ try {
     timeout: 15000,
     encoding: 'utf8'
   });
-  const { version, astrionClick, astrionMenuFocus } = JSON.parse(reply).result.serverInfo;
-  assert.deepEqual([version, astrionClick, astrionMenuFocus], ['0.76.3', 1, 1]);
+  const { version, astrionClick, astrionMenuFocus, astrionMacInput } = JSON.parse(reply).result.serverInfo;
+  assert.deepEqual([version, astrionClick, astrionMenuFocus, astrionMacInput], ['0.76.3', 1, 1, 1]);
   console.log(
     JSON.stringify({
       arch,
@@ -116,6 +116,7 @@ try {
       version,
       astrionClick,
       astrionMenuFocus,
+      astrionMacInput,
       initializeMs: Date.now() - start
     })
   );

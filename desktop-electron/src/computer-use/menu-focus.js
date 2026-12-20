@@ -95,6 +95,12 @@ export function menuFailure(name, data) {
 export async function sendInput(desktop, c, inventory, window, name, args, onPress) {
   const live = desktop.window(c.s, inventory, window.ref);
   const before = () => {
+    // Never intercept an Escape explicitly addressed to the target application.
+    if (
+      args.delivery_mode === 'foreground' &&
+      !(name === 'press_key' && /^(esc|escape)$/i.test(args.key))
+    )
+      c.armInput(live);
     c.guard(live);
     return menuBinding(desktop, c, live, name);
   };

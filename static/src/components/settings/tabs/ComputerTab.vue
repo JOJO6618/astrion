@@ -243,18 +243,14 @@ onBeforeUnmount(() => {
       </div>
       <div class="stg-toggle-row">
         <span class="stg-row-copy">
-          <span class="stg-row-title">{{
-            $t(windows ? 'computer.pointerAnimation' : 'computer.animation')
-          }}</span>
-          <span class="stg-row-desc">{{
-            $t(windows ? 'computer.pointerAnimationDesc' : 'computer.animationDesc')
-          }}</span>
+          <span class="stg-row-title">{{ $t('computer.pointerAnimation') }}</span>
+          <span class="stg-row-desc">{{ $t('computer.pointerAnimationDesc') }}</span>
         </span>
         <UiSwitch
           v-if="config"
           :checked="config.animation"
           :disabled="saving"
-          :label="$t(windows ? 'computer.pointerAnimation' : 'computer.animation')"
+          :label="$t('computer.pointerAnimation')"
           @toggle="configure({ animation: !config.animation })"
         />
       </div>

@@ -73,7 +73,7 @@ export function check(signal) {
 // Track only helpers spawned by this Electron instance. Do not retain an
 // exited PID, which may later belong to an unrelated process.
 const helpers = new Set();
-function start(file, args = [], hostPids) {
+function start(file, args = [], hostPids, macLease) {
   const windows = process.platform === 'win32';
   const runtime = [
     'SystemRoot',
@@ -93,6 +93,7 @@ function start(file, args = [], hostPids) {
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'ignore'],
     env: {
+      ...(macLease ? { ASTRION_CU_INPUT_LEASE: macLease } : {}),
       ...(windows && !hostPids ? { ASTRION_INPUT_TMP: tmpdir() } : {}),
       ...(hostPids ? { ASTRION_CU_HOST_PIDS: hostPids.join(',') } : {}),
       ...(windows ? Object.fromEntries(runtime.map((k) => [k, process.env[k]])) : {}),
@@ -146,14 +147,27 @@ function start(file, args = [], hostPids) {
 }
 class Driver {
   constructor(file, io) {
-    this.io =
-      io ??
-      start(file, [
-        'mcp',
-        '--direct',
-        '--embedded',
-        ...(process.platform === 'win32' ? ['--no-overlay'] : [])
-      ]);
+    const args = ['mcp', '--direct', '--embedded'];
+    if (process.platform === 'win32') args.push('--no-overlay');
+    if (!io && process.platform === 'darwin') {
+      // One directory per driver, never shared or re-created after cancellation.
+      const lease = fs.mkdtempSync(path.join(tmpdir(), 'astrion-mac-input-'));
+      this.retire = () => {
+        try {
+          fs.rmdirSync(lease);
+        } catch (error) {
+          if (error.code !== 'ENOENT') this.io?.stop();
+        }
+      };
+      try {
+        this.io = start(file, args, undefined, lease);
+        this.io.child.once('exit', this.retire);
+        this.io.child.once('error', this.retire);
+      } catch (error) {
+        this.retire();
+        throw error;
+      }
+    } else this.io = io ?? start(file, args);
     this.label = 'astrion-' + randomUUID();
     this.seq = 0;
   }
@@ -171,7 +185,11 @@ class Driver {
       ...(this.target && method === 'tools/call' && { target: this.target })
     });
     for (let n = 0; n < 32; n++) {
-      const row = await this.io.read(signal);
+      const row = await this.io.read(this.revoke ? null : signal);
+      // A late mouse-down notification is not the reply that ends a Mac input
+      // pair. Drain it without firing feedback or terminating before mouse-up.
+      if (this.retire && this.revoke && signal?.aborted && row.id !== id) continue;
+      check(signal);
       if (row.method && row.id != null) fail('driver_interaction_required');
       if (notify && row.method === 'notifications/astrion/click') {
         const { requestId, tap, startedAt } = row.params ?? {};
@@ -193,6 +211,27 @@ class Driver {
       return row.result;
     }
     fail('driver_out_of_sync');
+  }
+  async macInput(params, signal, onPress) {
+    // Allow a down/up pair to finish, but decline the next pair immediately.
+    // A revoked worker is discarded, including when a reply races cancellation.
+    let timer;
+    const revoke = () => {
+      if (timer) return;
+      this.retire();
+      timer = setTimeout(this.io.stop, 1500);
+      timer.unref();
+    };
+    this.revoke = revoke;
+    signal?.addEventListener('abort', revoke, { once: true });
+    try {
+      return await this.rpc('tools/call', params, signal, onPress);
+    } finally {
+      signal?.removeEventListener('abort', revoke);
+      this.revoke = null;
+      clearTimeout(timer);
+      if (timer || this.closing) this.io.stop();
+    }
   }
   // Abort cooperatively. Killing a worker while its mouse button is down can
   // leave the entire interactive session dragging until the user intervenes.
@@ -242,7 +281,9 @@ class Driver {
           ? res.serverInfo.name !== 'cua-driver' ||
             res.serverInfo.astrionWindows !== 5 ||
             res.serverInfo.astrionInputLease !== 1
-          : res.serverInfo.astrionMenuFocus !== 1 || res.serverInfo.astrionClick !== 1)
+          : res.serverInfo.astrionMenuFocus !== 1 ||
+            res.serverInfo.astrionClick !== 1 ||
+            res.serverInfo.astrionMacInput !== 1)
       )
         fail('driver_version', '电脑操作驱动与桌面端版本不匹配，请重新构建或更新桌面端。');
       this.io.send({ jsonrpc: '2.0', method: 'notifications/initialized', params: {} });
@@ -278,7 +319,9 @@ class Driver {
     const result =
       process.platform === 'win32' && args.astrion_guard
         ? await this.guardedInput(params, signal)
-        : await this.rpc('tools/call', params, signal, onPress);
+        : this.retire && args.delivery_mode === 'foreground'
+          ? await this.macInput(params, signal, onPress)
+          : await this.rpc('tools/call', params, signal, onPress);
     const data = result.structuredContent || {};
     const text = result.content?.find((i) => i.type === 'text')?.text || '';
     if (result.isError || data.refusal || data.ok === false) {
@@ -446,7 +489,10 @@ export class Platform {
       if (d.revoke) {
         d.closing = true;
         d.revoke();
-      } else d.io.stop();
+      } else {
+        d.retire?.();
+        d.io.stop();
+      }
     }
   }
   async native(op, args = {}, signal) {
@@ -492,6 +538,20 @@ export class Platform {
   }
   stream(args, emit) {
     return captureStream(this, () => this.startHost(), args, emit);
+  }
+  async movePointer(args, signal, begin) {
+    check(signal);
+    const io = this.startHost();
+    try {
+      io.send({ ...args, op: 'move_pointer' });
+      if (!(await io.read(signal)).ready) fail('pointer_unavailable');
+      begin();
+      check(signal);
+      io.child.stdin.end('next\n');
+      return await io.read(signal);
+    } finally {
+      io.stop();
+    }
   }
   async drag(args, signal, progress, verify) {
     check(signal);

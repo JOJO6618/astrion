@@ -48,6 +48,23 @@ export function identity({ workspace, conversation }) {
     fail('invalid_identity');
   return JSON.stringify([workspace, conversation]);
 }
+// A move has no implicit click. Only the user setting controls the travel time.
+export function hoverDelay(args) {
+  const dwell = args.hover_ms === undefined ? 500 : args.hover_ms;
+  if (!Number.isInteger(dwell) || dwell < 0 || dwell > 5000) fail('invalid_hover_ms');
+  const options = [
+    'motion_ms',
+    'duration_ms',
+    'animation',
+    'smooth',
+    'steps',
+    'button',
+    'count',
+    'modifiers'
+  ];
+  if (options.some((key) => Object.hasOwn(args, key))) fail('invalid_hover_option');
+  return dwell;
+}
 export function request(row, nested = false) {
   if (
     !row ||

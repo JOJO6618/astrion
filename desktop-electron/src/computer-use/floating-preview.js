@@ -141,7 +141,7 @@ export class FloatingPreview {
     this.motion.set(s, packet);
     return packet;
   }
-  // Hover travels in Cua while the preview plays. No click or arrival barrier.
+  // Native hover and the preview travel together, without an arrival barrier.
   hover(s, w, p, from, ms) {
     const packet = this.packet(s, w, p.fx, p.fy, ms);
     packet.fromX = (from.x - w.bounds.x) / w.bounds.width;

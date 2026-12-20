@@ -54,11 +54,10 @@ function get() {
   const policy = new Policy(path.join(app.getPath('userData'), 'computer-use.json'), consent);
   const view = new Previews(platform, policy);
   service = new Controller(platform, policy, view);
-  if (platform.windows)
-    view.armStop = (stop) => {
-      if (!globalShortcut.register('Escape', stop)) fail('desktop_stop_unavailable');
-      return () => globalShortcut.unregister('Escape');
-    };
+  view.armStop = (stop) => {
+    if (!globalShortcut.register('Escape', stop)) fail('desktop_stop_unavailable');
+    return () => globalShortcut.unregister('Escape');
+  };
   service.permissions = new ComputerPermissions(platform, (url) => shell.openExternal(url));
   app.once('before-quit', () => {
     service.interrupt();

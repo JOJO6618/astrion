@@ -1,5 +1,7 @@
 import { selectionRequest } from './windows-selection.js';
-import { hoverDelay } from './windows-hover.js';
+import { armMacInput } from './mac-input.js';
+import { resolveMac, verifyMacEntry } from './mac-apps.js';
+import { beginMacLaunch, stableMacWindow, pendingMacLaunch } from './mac-launch.js';
 import { rememberLaunch, pendingLaunchResult } from './windows-launch.js';
 import { desktopInput, snapshotDesktop } from './windows-desktop.js';
 import {
@@ -14,12 +16,23 @@ import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
 import { check, fail, requireInputIntegrity } from './platform.js';
 import { isHostProcess, requireExternal } from './self-protection.js';
-import { identity, reads, request, layout } from './policy.js';
+import { identity, reads, request, layout, hoverDelay } from './policy.js';
 import { Windows, nativeTarget, screenRow } from './windows.js';
 import { observe, snapshot } from './observe.js';
 import { input, clipboard, localFile } from './input.js';
 
 function errorResult(error, ctx) {
+  if (ctx?.taken) {
+    return {
+      success: false,
+      code: 'user_in_control',
+      error: ctx.takeoverSaveFailed
+        ? '用户已接管窗口，接管状态未能写入磁盘。'
+        : '用户已按 Esc 接管当前窗口，请等待交还。',
+      dispatch: ctx.sent ? 'dispatched_unverified' : 'not_dispatched',
+      reobserve_required: true
+    };
+  }
   const aborted = ctx?.signal.aborted;
   const code = aborted ? 'cancelled' : error.code || 'computer_error';
   return {
@@ -90,6 +103,7 @@ export class Controller extends Windows {
         if (!this.policy.state(s.key).enabled) fail('computer_disabled');
         if (this.desktopHeld) fail('user_in_control');
         if (c.readonly) fail('readonly_denied');
+        if (w && c.expiredWindows?.has(w.key)) fail('user_in_control');
         if (w) this.policy.checkWindow(s.key, w);
       },
       guard: (w) => {
@@ -98,6 +112,7 @@ export class Controller extends Windows {
       },
       authorize: async (w, input = true) => {
         c.verify();
+        if (c.expiredWindows?.has(w.key)) fail('user_in_control');
         this.policy.checkWindow(s.key, w, false);
         await this.policy.permit(s.key, w.app, signal);
         c.verify(w);
@@ -146,6 +161,9 @@ export class Controller extends Windows {
     const timer = setTimeout(() => abort.abort(), timeout);
     const s = this.get(key),
       c = this.context(s, abort.signal, info);
+    c.expiredWindows = abort.expiredWindows = new Set();
+    c.stopInput = () => abort.abort();
+    c.armInput = (w) => armMacInput(this, c, w);
     try {
       return await this.enqueue(async () => {
         check(c.signal);
@@ -235,7 +253,7 @@ export class Controller extends Windows {
         (action === 'control_window' && ['fullscreen', 'exit_fullscreen'].includes(a.operation)))
     )
       fail('unsupported_action');
-    if (this.platform.windows && action === 'move_pointer') hoverDelay(a);
+    if (action === 'move_pointer') hoverDelay(a);
     const read = reads.has(action);
     if (!read) c.verify();
     if (this.platform.windows && action === 'select_text') selectionRequest(a);
@@ -282,7 +300,10 @@ export class Controller extends Windows {
       this.instances.get(app.instance) !== c.s.key
     )
       fail('application_out_of_scope');
-    for (const w of affected) this.policy.checkWindow(c.s.key, w, approved);
+    for (const w of affected) {
+      if (c.expiredWindows?.has(w.key)) fail('user_in_control');
+      this.policy.checkWindow(c.s.key, w, approved);
+    }
     if (approved && !this.policy.allowed(c.s.key, app)) fail('application_not_authorized');
     return affected.map((w) => w.id);
   }
@@ -305,14 +326,14 @@ export class Controller extends Windows {
   async launch(c, a) {
     const { s, signal } = c;
     if (
-      !(this.platform.windows && typeof a.launch_ref === 'string' && a.launch_ref) &&
+      !(typeof a.launch_ref === 'string' && a.launch_ref) &&
       (typeof a.bundle_id !== 'string' || !a.bundle_id)
     )
       fail('bundle_id_required');
     const windows = this.platform.windows;
     const resolved = windows
       ? await resolveWindows(this, c, a.bundle_id, a.launch_ref)
-      : await this.platform.native('resolve', { bundle: a.bundle_id }, signal);
+      : await resolveMac(this.platform, c, a);
     const matchesApp = (app) =>
       windows ? matchesWindows(app, resolved) : app.bundle === resolved.bundle;
     requireExternal(resolved);
@@ -335,22 +356,28 @@ export class Controller extends Windows {
         ? { aumid: resolved.aumid }
         : { path: resolved.path }
       : {
-          bundle_id: resolved.bundle,
+          name: resolved.path,
           creates_new_application_instance: a.new_instance !== false
         };
     if (windows && resolved.cwd) args.astrion_exe_cwd = true;
     if (windows && resolved.argv?.length) args.additional_arguments = resolved.argv;
     if (files.length) args[windows ? 'additional_arguments' : 'urls'] = files;
-    const { data } = await this.platform.cua(s.key, 'launch_app', args, signal, () => {
-      if (windows) {
-        verifyEntry(resolved);
-        if (before.ready === false) fail('desktop_unavailable');
+    let data, finishWatch;
+    try {
+      ({ data } = await this.platform.cua(s.key, 'launch_app', args, signal, () => {
+        if (windows) {
+          verifyEntry(resolved);
+          if (before.ready === false) fail('desktop_unavailable');
+        } else verifyMacEntry(resolved);
+        if (!this.policy.allowed(s.key, resolved)) fail('application_not_authorized');
+        c.guard();
         s.pendingLaunch = null;
         started = Date.now();
-      }
-      if (!this.policy.allowed(s.key, resolved)) fail('application_not_authorized');
-      c.guard();
-    });
+        if (!windows) finishWatch = beginMacLaunch(s, resolved, before, this.platform, signal);
+      }));
+    } finally {
+      finishWatch?.(data);
+    }
     if (windows) rememberLaunch(s, resolved, data, before, started);
     let observed;
     const attempts = windows ? 40 : 16;
@@ -397,22 +424,30 @@ export class Controller extends Windows {
         )
           app = candidate;
       }
-      if (!app) continue;
-      requireExternal(app);
-      if (windows) {
+      if (!windows && s.pendingLaunch) pendingMacLaunch(this, s, inv, signal);
+      let ax;
+      if (app) {
+        requireExternal(app);
         observed = app.ref;
         if (inv.windows.some((w) => w.app === app && this.policy.data.held[w.key]))
           fail('user_in_control');
-        if (!inv.windows.some((w) => w.app === app && w.onScreen && !w.minimized)) continue;
+        if (inv.windows.some((w) => w.app === app && w.onScreen && !w.minimized)) {
+          ax = await this.platform
+            .native('window_ids', { pid: app.pid, instance: app.instance }, signal)
+            .catch(() => null);
+          check(signal);
+        }
+      }
+      if (!ax?.windows?.length) {
+        // A gap in process, window or AX evidence breaks the stability interval.
+        if (!windows && s.pendingLaunch) s.pendingLaunch.stable = null;
+        continue;
       }
       const created =
         app.known &&
-        (!windows || (app.pid === data.pid && app.started_ms >= started)) &&
+        app.pid === data.pid &&
+        app.started_ms >= started &&
         !before.apps.some((t) => t.instance === app.instance);
-      const ax = await this.platform
-        .native('window_ids', { pid: app.pid, instance: app.instance }, signal)
-        .catch(() => null);
-      if (!ax?.windows.length && i < attempts) continue;
       const targets = inv.windows.filter((w) => {
         if (w.app !== app) return false;
         const native = ax?.windows.find((v) => v.id === w.id);
@@ -423,12 +458,12 @@ export class Controller extends Windows {
         }
         return true;
       });
-      if (!targets.length && i < attempts) continue;
       if (
         windows &&
-        !targets.some((w) => w.onScreen && !w.minimized && ax?.windows.some((v) => v.id === w.id))
+        !targets.some((w) => w.onScreen && !w.minimized && ax.windows.some((v) => v.id === w.id))
       )
         continue;
+      if (!windows && !stableMacWindow(s.pendingLaunch, app, targets, ax)) continue;
       if (created) {
         this.instances.set(app.instance, s.key);
         // A restored document set has ambiguous ownership. Never claim it wholesale.
@@ -451,7 +486,7 @@ export class Controller extends Windows {
           this.connect(s, w);
         }
       }
-      if (windows) s.pendingLaunch = null;
+      s.pendingLaunch = null;
       return {
         verified: true,
         app_ref: app.ref,
@@ -459,18 +494,20 @@ export class Controller extends Windows {
         windows: targets.map((w) => this.row(s, w))
       };
     }
-    if (windows) {
-      const evidence = await this.platform
-        .native(
-          'presence',
-          { targets: [presenceTarget(resolved)], parent: data.pid, since: started },
-          signal
-        )
-        .catch(() => null);
-      check(signal);
-      if (observed || evidence?.running?.[0])
-        return { verified: false, reason: 'instance_without_confirmed_window', app_ref: observed };
+    if (!windows) {
+      const pending = pendingMacLaunch(this, s, await this.inventory(s, signal), signal);
+      return pending ?? { verified: false, reason: 'relist_application' };
     }
+    const evidence = await this.platform
+      .native(
+        'presence',
+        { targets: [presenceTarget(resolved)], parent: data.pid, since: started },
+        signal
+      )
+      .catch(() => null);
+    check(signal);
+    if (observed || evidence?.running?.[0])
+      return { verified: false, reason: 'instance_without_confirmed_window', app_ref: observed };
     return { verified: false, reason: 'relist_application' };
   }
   async dispatch(c, action, a) {
@@ -490,8 +527,10 @@ export class Controller extends Windows {
       fail('desktop_unavailable');
     if (action === 'list') {
       const result = await this.list(s, inv, a, signal);
-      if (this.platform.windows && s.pendingLaunch) {
-        const pending = await pendingLaunchResult(this, s, inv, signal);
+      if (s.pendingLaunch) {
+        const pending = this.platform.windows
+          ? await pendingLaunchResult(this, s, inv, signal)
+          : pendingMacLaunch(this, s, inv, signal);
         if (pending) result.pending_launch = pending;
       }
       return result;
@@ -623,7 +662,14 @@ export class Controller extends Windows {
         fullscreen: info.fullscreen
       };
     }
-    return input(this, c, fresh, now, action, a);
+    try {
+      const result = await input(this, c, fresh, now, action, a);
+      check(c.signal);
+      return result;
+    } finally {
+      c.disarmInput?.();
+      c.disarmInput = null;
+    }
   }
 }
 export { errorResult };
