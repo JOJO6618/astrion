@@ -57,14 +57,23 @@ func windows(_ option: CGWindowListOption = .optionAll) -> [Object] {
         return ["pid":pid,"id":id,"title":row["kCGWindowName"] as? String ?? "", "bounds":rect(frame), "onScreen":row["kCGWindowIsOnscreen"] as? Bool ?? false]
     }
 }
-func inventory() -> Object {
+func inventory(launchEvidence: Bool, launchPID: pid_t?) -> Object {
     let rows = windows()
     let ids = Set(rows.compactMap { $0["pid"] as? Int })
     let apps = NSWorkspace.shared.runningApplications.filter { app in
-        app.activationPolicy == .regular || ids.contains(Int(app.processIdentifier))
+        // A menu bar app may have started without publishing a window.
+        app.activationPolicy == .regular || ids.contains(Int(app.processIdentifier)) ||
+            (launchEvidence && launchPID == app.processIdentifier)
     }
     let cursor = CGEvent(source: nil)?.location ?? .zero
-    return ["apps":apps.map(describe),"windows":rows,"screens":screens(),"cursor":["x":cursor.x,"y":cursor.y]]
+    let records = apps.map { app -> Object in
+        var row = describe(app)
+        if launchEvidence && row["ownedByHost"] as? Bool != true {
+            row.merge(processEvidence(app.processIdentifier)) { value, _ in value }
+        }
+        return row
+    }
+    return ["apps":records,"windows":rows,"screens":screens(),"cursor":["x":cursor.x,"y":cursor.y]]
 }
 func application(_ args: Object) throws -> NSRunningApplication {
     guard let pid = args["pid"] as? Int32, pid > 1, let app = NSRunningApplication(processIdentifier: pid),
@@ -100,6 +109,7 @@ func windowAction(_ op: String, _ a: Object) throws -> Object {
     if op == "window_ids" {
         return ["windows":elements.map { e -> Object in
             ["id":axID(e),"minimized":get(e,"AXMinimized") as? Bool ?? false,
+             "subrole":get(e,"AXSubrole") as? String ?? "",
              "document":get(e,"AXDocument") as? String ?? ""]
         }]
     }
@@ -169,19 +179,6 @@ func selectText(_ window: AXUIElement, _ a: Object) throws -> Object {
 func hit(_ p: CGPoint, _ id: UInt32) -> Bool {
     NSWindow.windowNumber(at:NSPoint(x:p.x,y:CGDisplayBounds(CGMainDisplayID()).height-p.y),belowWindowWithWindowNumber:0) == Int(id)
 }
-func pointer(_ a: Object, _ app: NSRunningApplication, _ id: UInt32) throws -> Object {
-    guard let x = a["x"] as? Double, let y = a["y"] as? Double else { throw Stop("missing_point") }
-    let p = CGPoint(x:x,y:y)
-    if a["real"] as? Bool == true {
-        guard hit(p,id) else { throw Stop("window_occluded") }
-        guard CGWarpMouseCursorPosition(p) == .success else { throw Stop("pointer_unavailable") }
-        let end = CGEvent(source:nil)?.location
-        return ["real_pointer":true, "verified":end == p]
-    }
-    guard let event = NSEvent.mouseEvent(with:.mouseMoved, location:.zero, modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:Int(id),context:nil,eventNumber:417,clickCount:0,pressure:0)?.cgEvent else { throw Stop("background_unavailable") }
-    event.location = p; event.postToPid(app.processIdentifier)
-    return ["real_pointer":false,"hover":"dispatched_unverified"]
-}
 @main struct Host {
     static func main() async {
         do {
@@ -192,19 +189,23 @@ func pointer(_ a: Object, _ app: NSRunningApplication, _ id: UInt32) throws -> O
             guard let line = readLine() else { return }
             let a = try decode(line), op = a["op"] as? String ?? ""
             switch op {
-            case "inventory": send(inventory())
+            case "inventory": send(inventory(launchEvidence: a["launchEvidence"] as? Bool == true,
+                                             launchPID: a["launchPID"] as? pid_t))
+            case "launch_evidence":
+                guard let since = a["since"] as? Int64 else { throw Stop("invalid_request") }
+                let records = NSWorkspace.shared.runningApplications.compactMap { app -> Object? in
+                    guard !AstrionIdentity.protected(pid: app.processIdentifier) else { return nil }
+                    var record = processEvidence(app.processIdentifier)
+                    guard let start = record["started_ms"] as? Int64, start >= since else { return nil }
+                    record["instance"] = instance(app)
+                    record["known"] = startTime(app) != nil
+                    return record
+                }
+                send(["processes": records])
             case "status": send(["accessibility":AXIsProcessTrusted(),"screen_recording":CGPreflightScreenCaptureAccess()])
             case "pasteboard": send(["changeCount":NSPasteboard.general.changeCount,"types":NSPasteboard.general.types?.map(\.rawValue) ?? []])
-            case "resolve":
-                guard let bundle = a["bundle"] as? String, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier:bundle), let b = Bundle(url:url), b.bundleIdentifier == bundle else { throw Stop("application_not_found") }
-                guard !AstrionIdentity.launchTargetsHost(url) else { throw Stop("self_window") }
-                send(["name":url.deletingPathExtension().lastPathComponent,"path":url.path,"bundle":bundle])
-            case "installed":
-                let urls = ["/Applications","/System/Applications","/System/Applications/Utilities",NSHomeDirectory()+"/Applications"].flatMap { (try? FileManager.default.contentsOfDirectory(at:URL(fileURLWithPath:$0),includingPropertiesForKeys:nil)) ?? [] }
-                send(["installed":urls.filter { $0.pathExtension == "app" }.compactMap { url -> Object? in
-                    guard let bundle = Bundle(url:url)?.bundleIdentifier else { return nil }
-                    return ["bundle_id":bundle,"name":url.deletingPathExtension().lastPathComponent]
-                }])
+            case "resolve": send(try MacApplications.resolve(a))
+            case "installed": send(MacApplications.catalog())
             case "stream", "capture": try await capture(a, stream:op == "stream")
             case "recognize": try recognize(a)
             default: send(try windowAction(op,a))

@@ -5,6 +5,8 @@ import { token } from './policy.js';
 import { isHostProcess } from './self-protection.js';
 import { driverTarget, match, matchesWindowsQuery } from './windows.js';
 import { pendingLaunchResult } from './windows-launch.js';
+import { matchesMacQuery } from './mac-apps.js';
+import { pendingMacLaunch } from './mac-launch.js';
 
 export function remember(s, png, version, region, crop, driverCapture) {
   if (!png) fail('capture_unavailable');
@@ -181,7 +183,7 @@ export async function observe(desktop, c, w, action, a) {
             match(t.title, a.title) &&
             (desktop.platform.windows
               ? matchesWindowsQuery(s, t.app, a.app, t.title)
-              : match(t.app.name, a.app))))
+              : matchesMacQuery(s, t.app, a.app, t.title))))
     );
     let matches = [],
       unknown = false;
@@ -199,8 +201,10 @@ export async function observe(desktop, c, w, action, a) {
     const satisfied = a.exists === false ? !matches.length && !unknown : !!matches.length;
     if (action === 'find' || satisfied || Date.now() >= stop) {
       const pending =
-        !w && !current && desktop.platform.windows && s.pendingLaunch
-          ? await pendingLaunchResult(desktop, s, inv, signal)
+        !w && s.pendingLaunch
+          ? desktop.platform.windows
+            ? !current && (await pendingLaunchResult(desktop, s, inv, signal))
+            : pendingMacLaunch(desktop, s, inv, signal)
           : null;
       return {
         ...(pending && { pending_launch: pending }),

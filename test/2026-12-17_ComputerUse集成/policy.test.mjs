@@ -84,7 +84,7 @@ function setup(ask = async () => 1) {
       return { data: { effect: 'confirmed' } };
     }
   };
-  const view = { update() {}, pointer() {}, closeDisplay() {}, drag() {} };
+  const view = { update() {}, pointer() {}, closeDisplay() {}, drag() {}, armStop: () => () => {} };
   const d = new Controller(platform, policy, view);
   const call = (row, info = first) => d.call({ ...info, id: randomUUID(), request: row });
   const get = async (info = first) => {

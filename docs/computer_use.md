@@ -40,7 +40,8 @@
 | 显示操作悬浮窗 | 平时只看应用画面。悬停时外框向四周展开，顶部在画面上方露出标题、接管和关闭按钮。拖动画面或标题可移动，单击画面切换大小，直接拖右下角等比缩放。显隐按对话记忆。软件指针仅画在这里。 |
 | 在独立窗口中打开 | 固定观看选中的整块虚拟屏。重复打开会前置已有窗口并检查采集。关闭悬浮窗不停止独立预览，关闭独立预览也保留虚拟屏及悬浮窗。 |
 | 移回桌面 | 从虚拟屏的更多菜单选择具体窗口。移动后保留虚拟屏和原来的控制归属。智能体下次操作需重新核对窗口。 |
-| 接管操作 | 先阻止智能体继续输入，再尝试移回物理屏并激活。用户在真实应用中操作。移回或激活失败时仍保留接管。 |
+| 前台键鼠期间按 Esc | 停止当前动作及所属批次或脚本，接管本次操作的窗口。窗口留在原处，其他窗口仍可在后台工作。 |
+| 点击「接管操作」 | 先阻止智能体继续输入，再尝试移回物理屏并激活。用户在真实应用中操作。移回或激活失败时仍保留接管。 |
 | 交还给智能体 | 从悬浮窗顶栏或卡片标题旁的菜单交还。没有卡片但仍有待交还窗口时，可用普通对话输入栏「＋」内的交还菜单。旧输入不重放，后续操作依据新的观察结果。 |
 | 停止任务或关闭工具 | 中止相关操作，不自动退出目标应用。关闭工具后仍能管理未归还的窗口和显示器。 |
 | 移除虚拟屏 | 逐窗移回并复查。仍有窗口时保留屏幕。已删除会话若留下屏幕，进入设置里的「已删除对话保留的虚拟屏」，确认后点「移回窗口并移除屏幕」。 |
@@ -62,7 +63,7 @@ Computer Use 可以知道发起操作的 Astrion 实例正在运行，但不能�
 
 - [桌面进程清单](../desktop-electron/src/computer-use/platform.js)在每次启动原生宿主前合并本实例主进程、`app.getAppMetrics()` 返回的进程和仍在运行的原生助手 PID。[原生宿主](../desktop-electron/native/computer-use/SelfProtection.swift)加入自身和直接父进程，结合真实父 PID 与包内可执行文件位置识别刚启动的助手。窗口操作复核进程启动身份。[桌面策略](../desktop-electron/src/computer-use/self-protection.js)使用主进程 PID 和原生归属标记。
 - `list` 对当前实例只保留名称、应用标识和空窗口列表。标题匹配先排除受保护窗口。对已有引用的观察和控制直接返回 `self_window`，不弹授权。重新核对时若发现目标受保护，清除当前连接、元素和画面缓存。步骤与脚本逐次执行相同检查。
-- 选择已运行的另一个实例时使用其实际窗口或应用引用。`launch_app` 只有应用标识，解析到本包或命中本实例时拒绝启动，避免单实例锁把焦点交回自身。
+- 选择已运行的另一个实例时使用其实际窗口或应用引用。`launch_app` 的 `bundle_id` 或 `launch_ref` 解析到本包或命中本实例时拒绝启动，避免单实例锁把焦点交回自身。
 - 保护范围包括连接、控件树、单窗截图、键鼠、菜单、拖放两端、启动、退出和窗口管理。虚拟屏上仍有受保护窗口时，移除与自动回收都会保留该屏，避免间接移动窗口。
 - [整屏采集](../desktop-electron/native/computer-use/Screen.swift)用 ScreenCaptureKit 按进程排除当前实例及其助手，保留其他实例。生成截图前后复核可见窗口归属，发现遗漏就丢弃画面。单窗预览只接受已核验的外部窗口。
 
@@ -125,7 +126,7 @@ Computer Use 可以知道发起操作的 Astrion 实例正在运行，但不能�
 
 ### 为什么分别处理输入、显示器和预览
 
-- **驱动。** [驱动对测](../test/2026-12-16_ComputerUse驱动对测/README.md)中，Cua Driver 0.76.3 在首次后台中文输入和应用重启后原连接定位上分别通过 3/3、2/2。每对话启动独立 `cua-driver mcp --direct --embedded`，禁用遥测，空闲 15 分钟清理。首次握手核对 `0.76.3`、`serverInfo.astrionMenuFocus = 1` 和 `serverInfo.astrionClick = 1`，不匹配即报 `driver_version`，每次响应另核对请求编号。受限脚本、批次、剪贴板和原生动作都经 [Controller](../desktop-electron/src/computer-use/controller.js) 逐步复核。
+- **驱动。** [驱动对测](../test/2026-12-16_ComputerUse驱动对测/README.md)中，Cua Driver 0.76.3 在首次后台中文输入和应用重启后原连接定位上分别通过 3/3、2/2。每对话启动独立 `cua-driver mcp --direct --embedded`，禁用遥测，空闲 15 分钟清理。首次握手核对 `0.76.3`、`serverInfo.astrionMenuFocus = 1`、`serverInfo.astrionClick = 1` 和 `serverInfo.astrionMacInput = 1`，不匹配即报 `driver_version`，每次响应另核对请求编号。受限脚本、批次、剪贴板和原生动作都经 [Controller](../desktop-electron/src/computer-use/controller.js) 逐步复核。
 - **虚拟屏。** [实机记录](../test/2026-12-17_ComputerUse实机/README.md)中，上游同进程的另一个命名会话可以移除别人的屏，1440 × 900 请求也两次落成了 1280 × 800，且没有满足需求的 HiDPI 开关。产品改由 [Display.m](../desktop-electron/native/computer-use/Display.m) 每屏独立进程持有。以进程、所属会话、屏幕 ID、随机序列号和 UUID 核对身份。回读在线、非镜像、逻辑尺寸、缩放和像素信息，模式不匹配时回收。UI 提供 1280 × 800、1440 × 900、1920 × 1080，均有 1× 与 2×。动作默认 1920 × 1080、2×，逻辑宽 800–3840、高 600–2160，总像素不超过 1700 万。
 - **双向移窗。** [窗口管理](../desktop-electron/src/computer-use/windows.js)按交叠面积选主要屏幕，并列出所有相交屏幕。无交集保留 `unknown`。`control_window` 的 `move_to_display` 接受 `physical`、`virtual` 或具体 `display_ref`。只有本会话恰有一块虚拟屏时才可按 `virtual` 自动选择。自动移回先找原物理屏，再找主物理屏及其余物理屏。显式指定的屏失效时报告失败。首次从物理屏移出记住位置、尺寸及最小化状态，目标落点限制在可用工作区，移动后重新读取边界和实际显示状态。到达目标屏和精确匹配几何位置分别报告。全屏窗口可能要先退出全屏。
 - **坐标。** 桌面和 AX 以逻辑点表示，允许负原点。单窗截图以实际 PNG 像素表示。先加裁剪偏移，再除以原图宽高得到归一化坐标，映射到窗口逻辑边界。小窗只按预览比例绘制。主屏和虚拟屏都为 2× 时，同一个 360 × 218 点的窗口可能分别返回 720 × 436 和 360 × 218 的截图。[两次点击](../test/2026-12-17_ComputerUse实机/retina.json)都通过独立计数回读。整屏截图只用于观察。换窗、重新观察及布局变化后分别核对控件、截图与几何版本。
@@ -133,10 +134,28 @@ Computer Use 可以知道发起操作的 Astrion 实例正在运行，但不能�
 - **并行预览。** [Screen.swift](../desktop-electron/native/computer-use/Screen.swift)从 ScreenCaptureKit 接收 BGRA 完整帧。单窗用透明 PNG 保留原生轮廓，整屏用 JPEG。[每路订阅](../desktop-electron/src/computer-use/capture-stream.js)独立持有辅助进程、心跳与重试计时器。首帧依次建立，避免并发启动触发 `-3805`。停止时先关闭标准输入，留给原生程序 1.5 秒正常停流。系统中断如 `-3821` 退避重连，权限拒绝、用户终止或目标变化不自动重试。独立窗使用隔离 preload 和 CSP。
 - **画面连续性。** [悬浮预览](../desktop-electron/src/computer-use/floating-preview.js)只按窗口身份、尺寸与该屏缩放判断采集来源。新建无关屏幕不重启流。相同窗口重新建流时保留最后画面，切换来源、会话或明确停用时清空。每个订阅最多保留一张待解码图和一张最新候选图，旧确认不能放行新来源。输入坐标仍按完整桌面布局校验。
 - **预览交互。** [悬浮窗](../static/src/components/computer-use/ComputerSurface.vue)为外框预留顶部 38 px、其余三侧各 6 px。展开与收回期间保持画面原位，标题区始终位于画面之外。缩放角仅保留透明热区和系统光标。状态层不参与内容尺寸计算。[动画](../static/src/components/computer-use/usePreview.ts)按序号取最新位置，重新可见时按经过的时间续播或直接显示终点，尊重减少动画设置。
-- **软件指针与拖动。** 默认不等待动画。启用等待且目标小窗可见时，先等指定视图报告指针到达，超时或中断不继续派发，实际输入前复查窗口与权限。Cua 的 embedded 模式无法提供原生 overlay。后台悬停用带窗口号的定向事件，实际系统指针移动需显式前台和目标命中。后台单窗拖动用已实测有效的 Cua 24 段路径，指针按派发起点和同一时长同步，无逐个系统事件的时间戳。取消或断线时尝试定向抬键。前台跨窗拖动由 [Drag.swift](../desktop-electron/native/computer-use/Drag.swift) 分段处理并配对抬键。
+- **软件指针与拖动。** 点击等坐标输入默认不等待预览。启用指针动画且目标小窗可见时，先等指定视图报告指针到达，超时或中断不继续派发，实际输入前复查窗口与权限。`move_pointer` 独立执行原生移动，不等待小窗。Cua 的 embedded 模式无法提供原生 overlay。后台单窗拖动用已实测有效的 Cua 24 段路径，指针按派发起点和同一时长同步，无逐个系统事件的时间戳。取消或断线时尝试定向抬键。前台跨窗拖动由 [Drag.swift](../desktop-electron/native/computer-use/Drag.swift) 分段处理并配对抬键。
 - **点击特效。** 在桌面端「设置 → 电脑操作 → 点击特效」中可选短线或圆环，默认短线。偏好保存在本机，普通 Agent 与 Asta 共用。原生驱动每次发出目标鼠标按下或控件按压时[通知悬浮窗](../desktop-electron/native/computer-use/cua/README.md#点击信号)。真实输入无需等待特效结束，悬浮窗也无需等待最终回执。[指针和扩散](../static/src/components/computer-use/pointerFeedback.ts)按该次按下的时间戳抵扣传输延迟。连击按请求号和按下序号去重，每次扩散留在各自落点独立播完。按下前拒绝不触发特效，按下后回读失败保留反馈，操作结果以实际回执为准。切换窗口、隐藏或特效过期后不补播，系统启用减少动态效果时不播放。
 - **数据通道。** 主动 `take_screenshot` 或 `include_screenshot` 返回的 PNG 由 Rust 在当前执行根内落盘，排除结果自报的媒体路径和引用。可信引用经[媒体回放](../backend-rust/src/tools/media.rs)交给支持图像的模型，当前轮避免重复附图。主动截图和工具结果可能随请求发给所选模型，注意先限定目标和区域。
 - **会话清理。** [存储删除](../backend-rust/src/runtime/store.rs)成功后异步通知 [release.js](../desktop-electron/src/computer-use/release.js)，数据库锁不等待桌面 I/O。删除本会话许可、停止订阅和驱动，保留长期许可。自动移窗只处理本会话有依据的窗口，检查时及派发前均尊重接管。无法确认归属、出现新窗口或归还失败时保留屏幕给用户处理。设置页显式恢复会重新核对屏幕身份。退出桌面壳时结束持屏辅助进程，屏幕资源不跨进程持久化。
+
+### macOS 指针与单窗接管
+
+`move_pointer` 接受控件中心或当前窗口的截图坐标。只有 `delivery: "foreground"` 移动系统指针。省略 `delivery` 或指定 `background` 时，向目标应用和窗口发送定向移动事件。旧参数 `real` 不改变投递方式。后台失败先重新观察，不自动改投前台。整屏截图只能用于观察。
+
+[指针移动](../desktop-electron/native/computer-use/Pointer.swift)和预览同时开始。「指针动画」开启时按 175 ms、12 段计算路径，关闭时直接到达。真实移动只走最后一段连续命中目标窗口的路径，逐步复核进程、窗口、边界和落点。用户移动鼠标或按住按钮时停止。到达后按 `hover_ms` 停留，默认 500 ms，可设为 0–5000 的整数。移动不会点击或返回起点。`pointer_arrived` 仅表示完成移动，调用方须重新观察菜单或提示是否出现。
+
+[Esc 接管](../desktop-electron/src/computer-use/mac-input.js)只在前台键鼠即将派发时注册。观察、等待许可、后台动作及向应用单独发送 Escape 时不拦截。无法注册则拒绝本次前台输入。接管时取消本次调用及剩余步骤，保留[已按下按键的释放路径](../desktop-electron/native/computer-use/cua/README.md#单窗输入中断)。同一窗口在其他对话也受保护，其他窗口的独立请求继续执行。交还后旧的排队输入仍失效。
+
+### macOS 应用发现与启动确认
+
+`list` 使用 `include_installed:true` 合并[应用目录、运行实例、Spotlight 和 LaunchServices](../desktop-electron/native/computer-use/Applications.swift)，以规范路径区分同一应用的多份安装。`app` 能匹配中英文名称、文件名、可执行文件名和 Bundle ID。目录记录版本、路径、来源和运行状态。默认每页 60 项，上限 100 项。沿用查询，将 `next_cursor` 传给 `cursor`。`complete:false` 时检查 `errors`，不能据此判定未安装。
+
+[会话目录](../desktop-electron/src/computer-use/mac-apps.js)缓存 90 秒，过期或 `refresh:true` 后旧分页和 `launch_ref` 失效。`launch_app` 接受 `bundle_id` 或目录给出的 `launch_ref`。有多个匹配项时按路径和版本选引用。授权前由原生宿主解析应用，派发前再核实规范路径、包目录和可执行文件的设备号及 inode。调用方不能指定任意可执行路径。
+
+[启动确认](../desktop-electron/src/computer-use/mac-launch.js)对比派发前后的实例和窗口。直接确认要求回执 PID、应用路径和标识相符，可见且未最小化的窗口有对应辅助功能记录，并连续稳定至少 450 ms。窗口、进程或辅助功能证据缺失会重新计时。启动画面和一直可见且标题不变的旧窗口不作为成功证据。确认应用与取得窗口控制归属分别判断，后者还要求新实例、唯一窗口和文档证据相符。
+
+启动器退出、子进程接手、旧实例开新窗口或仅发现进程时，保留 `verified:false` 和候选依据。`list` 或按应用等待的 `wait_for` 可在两分钟内查看 `pending_launch`。仅凭时间发现新候选的窗口期为 15 秒。进程祖先、出现时间、标题和激活状态都不能转移应用许可或窗口归属。先核对候选，再决定下一步，不能因没有确认窗口而自动重发启动。
 
 ## 开发和验证
 
@@ -171,7 +190,7 @@ node desktop-electron/scripts/build_computer_preview.mjs
 
 `prepare-rust-backend` 默认构建 Rust、前端和电脑操作组件。可用 `ASTRION_RUST_BACKEND_BIN` 与 `ASTRION_RUST_STATIC_ROOT` 分别复用已有后端和前端。提供的后端必须包含目标 CPU 架构。
 
-[独立打包脚本](../desktop-electron/scripts/build_computer_preview.mjs)每次创建新的 `desktop-electron/dist-test-computer-*/` 目录，按上表将 `Astrion Computer Use.app` 放入对应子目录。本机测试包使用 Apple Development 签名，未公证或发布。分别见 [Intel 构建与验证](../test/2026-12-19_电脑操作Intel/README.md)和 [ARM 版 LQWItw 实例隔离验收](../test/2026-12-19_实例隔离/README.md)。
+[独立打包脚本](../desktop-electron/scripts/build_computer_preview.mjs)每次创建新的 `desktop-electron/dist-test-computer-*/` 目录，按上表将 `Astrion Computer Use.app` 放入对应子目录。本机测试包使用 Apple Development 签名，未公证或发布。当前版本见[指针、单窗接管和启动确认的双架构验证](../test/2026-12-20_MacComputerUse/README.md)。此前两版分别见 [Intel 构建与验证](../test/2026-12-19_电脑操作Intel/README.md)和 [ARM 版 LQWItw 实例隔离验收](../test/2026-12-19_实例隔离/README.md)。
 
 历史验证见[首版自身保护验收](../test/2026-12-18_电脑操作自身保护/README.md)、[按下同步验收](../test/2026-12-18_电脑操作按下同步/README.md)、[点击特效验收](../test/2026-12-18_电脑操作点击特效/README.md)、[快捷窗口验收](../test/2026-12-18_电脑操作快捷窗口/README.md)、[输入栏审批验收](../test/2026-12-18_应用控制输入栏审批/README.md)、[预览与开关验收](../test/2026-12-18_电脑操作预览与状态/README.md)、[菜单焦点接入](../test/2026-12-18_菜单焦点接入/README.md)、[共用桌面数据](../test/2026-12-17_电脑操作共用桌面数据/README.md)和[授权验收报告](../test/2026-12-17_电脑操作授权/README.md)。
 
@@ -179,7 +198,7 @@ node desktop-electron/scripts/build_computer_preview.mjs
 
 `npm --prefix desktop-electron run build:rust:app` 将 `Astrion.app` 写入 `desktop-electron/dist-rust/` 下对应架构的包目录。该入口会清空 `dist-rust/`，保留旧包时先另存。普通目录包使用正式版标识、默认资料和 ad-hoc 签名，不适合与正式版并行验收授权。
 
-实测主机为 macOS 15.6.1 arm64。Intel 版本在该机交叉构建，Rosetta 可验证后端和驱动协议，真实桌面交互待 Intel Mac 验收。ScreenCaptureKit 采集路径要求 macOS 14 或更高版本，虚拟屏和窗口编号使用私有 CoreGraphics 类及 `_AXUIElementGetWindow`，系统升级后需复测。第三方应用的后台输入、悬停、菜单和焦点行为取决于其实现。未来 Windows 可复用工具、引用、授权策略、回执和视图逻辑，窗口、捕获、后台投递和显示器由对应平台另行实现与验证。
+实测主机为 macOS 15.6.1 arm64。Intel 版本在该机交叉构建，Rosetta 可验证后端和驱动协议，真实桌面交互待 Intel Mac 验收。ScreenCaptureKit 采集路径要求 macOS 14 或更高版本，虚拟屏和窗口编号使用私有 CoreGraphics 类及 `_AXUIElementGetWindow`，系统升级后需复测。第三方应用的后台输入、悬停、菜单和焦点行为取决于其实现。两平台共用工具、引用与视图，捕获、投递、显示器及接管范围按各平台分别验证。
 
 ### 后台菜单与用户输入
 
