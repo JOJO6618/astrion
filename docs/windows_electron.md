@@ -63,6 +63,10 @@ Windows 普通用户可能无法解压 winCodeSign 归档中的 macOS 符号链�
 
 普通对话、模型配置、工作区目录、设置仍使用现有桌面数据根，默认 `%USERPROFILE%\.astrion\astrion-desktop`；数据目录设置仍为 `%USERPROFILE%\.astrion\rundata_settings.json`，启动前迁移机制不变。
 
+桌面数据迁移由 `src/rundata.js` 和 `src/rundata-links.js` 在后端启动前执行。先复制普通文件，在目标盘临时目录内重建原有硬链接，再处理符号链接。指向数据根内部的链接优先改为相对链接。Windows 拒绝创建符号链接时，内部普通文件改用目标盘硬链接，内部目录改用指向迁移最终路径的目录联接。硬链接共享原地写入，删除后重建或原子替换其中一个路径会使该路径独立。外部链接只保留指向，不复制外部内容。无法安全重建或校验失败时回退原目录。
+
+校验包含链接指向或硬链接文件标识、条目总数、普通文件数量和逻辑字节数。符号链接转为硬链接后，校验时按实际新增的普通文件数量与大小调整预期。回归见 `test/2026-12-20_RunDataLinks/rundata-links.test.mjs`。Windows 可设置 `ASTRION_TEST_DRIVE_ROOT` 为另一测试盘根目录，验证跨盘迁移。
+
 不自动迁移旧 WebView2 或 Chrome 浏览器资料。旧 `<desktopDataRoot>/browser/` 保留；Windows Electron 元数据、密码库位于 `<desktopDataRoot>/electron/browser/`，网站 Cookie/cache 位于 Electron sessionData 下。macOS 原路径不变。
 
 主窗口和独立窗口均支持**手动 Chrome 导入**。浏览记录按 Chrome 用户资料读取，密码和 Cookie 分别来自用户选择的密码 CSV 与授权导出的 Cookie JSON。私有管道只传用户资料 ID 或文件内容。预览、冲突选择、取消与提交在共享 Electron 模块，Cookie 通过当前 profile 的私有 CDP 目标写入并回读核验。解析范围见 `docs/native_browser.md`，合成数据导入与跨进程持久化回归见 `test/2026-11-13_WindowsElectron导入/`。

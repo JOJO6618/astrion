@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { MigrationLinks } from './rundata-links.js';
 
 const DEFAULT_DATA_ROOT = path.join(os.homedir(), '.astrion', 'astrion-desktop');
 const SETTINGS_FILE = process.env.ASTRION_DESKTOP_SETTINGS_FILE || path.join(os.homedir(), '.astrion', 'rundata_settings.json');
@@ -279,25 +280,33 @@ async function migrateDirectory() {
       bytes_done: 0,
       bytes_total: sourceStats.bytes
     });
+    const links = new MigrationLinks();
     if (sourceExists) {
-      await fs.cp(source, stage, {
+      const copyRoot = await fs.realpath(source);
+      const options = {
         recursive: true,
         errorOnExist: true,
         force: false,
-        filter: async (entryPath) => {
+        filter: async (entryPath, destination) => {
           if (isFinderMetadata(path.basename(entryPath))) return false;
           const stat = await fs.lstat(entryPath);
           if (stat.isFile()) {
             migrationProgress.files_done += 1;
             migrationProgress.bytes_done += stat.size;
           }
-          return true;
+          return !(await links.defer(entryPath, stat, destination));
         }
-      });
+      };
+      // Newer Node releases apply errorOnExist to the directory itself too.
+      for (const name of await fs.readdir(copyRoot)) {
+        await fs.cp(path.join(copyRoot, name), path.join(stage, name), options);
+      }
     }
+    const extra = await links.restore(source, stage, target);
     setMigrationProgress('verifying');
     const copiedStats = await countEntries(stage);
-    if (sourceStats.count !== copiedStats.count || sourceStats.bytes !== copiedStats.bytes) {
+    if (sourceStats.count !== copiedStats.count || sourceStats.files + extra.files !== copiedStats.files ||
+        sourceStats.bytes + extra.bytes !== copiedStats.bytes) {
       throw new Error('verification_failed');
     }
     if (targetStat) {
