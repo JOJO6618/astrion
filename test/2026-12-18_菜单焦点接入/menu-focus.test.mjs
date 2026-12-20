@@ -60,7 +60,7 @@ async function setup() {
       return run(JSON.parse(source));
     }
   };
-  const desktop = new Controller(api, policy, { update() {}, pointer() {} });
+  const desktop = new Controller(api, policy, { update() {}, pointer() {}, armStop: () => () => {} });
   desktop.virtual.set(screen.id, lease);
   const s = desktop.get(key);
   const [w] = (await desktop.inventory(s)).windows;

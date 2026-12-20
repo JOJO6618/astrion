@@ -37,8 +37,16 @@ test('computer card in the live quick dock', async (t) => {
   const output = [bundle].flat().flatMap((b) => b.output);
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  async function setup(t, { width = 1100, reducedMotion = 'no-preference', initial = {} } = {}) {
+  async function setup(
+    t,
+    { width = 1100, reducedMotion = 'no-preference', initial = {}, platform = 'darwin' } = {}
+  ) {
     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion });
+    // Match preload-view.cjs before the production menu and dock modules load.
+    await page.addInitScript((platform) => {
+      window.__ASTRION_DESKTOP__ = true;
+      window.__ASTRION_PLATFORM__ = platform;
+    }, platform);
     const errors = [];
     page.on('pageerror', (err) => errors.push(err.message));
     t.after(async () => {
@@ -118,6 +126,20 @@ test('computer card in the live quick dock', async (t) => {
       await f.waitEvent('transitionend');
       await f.panel.waitFor({ state: 'detached' });
       assert(await f.collapsed());
+    }
+  );
+  await t.test(
+    'Windows shows computer controls without a Mac virtual display creator',
+    async (t) => {
+      const f = await setup(t, { platform: 'win32' });
+      const toggle = f.page
+        .locator('.quick-menu__item[aria-pressed]')
+        .filter({ hasText: 'computer.title' });
+      assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+      assert.equal(await f.page.locator('.quick-menu .cu-create').count(), 0);
+      await f.update(target);
+      await f.panel.waitFor();
+      assert.equal(await f.panel.locator('.cu-create').count(), 0);
     }
   );
   await t.test(

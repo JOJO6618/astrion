@@ -14,10 +14,10 @@ export async function manage(d, s, op, args) {
     d.policy.data.sessions[s.key] = { ...prefs, [op]: args.value };
     d.policy.save();
     if (op === 'enabled' && !args.value) {
+      s.catalog = null;
+      s.pendingLaunch = null;
       if (d.platform.windows) {
         stopDesktop(d, s);
-        s.catalog = null;
-        s.pendingLaunch = null;
         if (d.desktopHeld === s.key) d.desktopHeld = null;
       }
       d.interrupt(s.key);
@@ -128,8 +128,13 @@ export async function manage(d, s, op, args) {
       d.policy.save();
     }
     d.invalidate(saved);
-    for (const other of d.sessions.values())
-      if (other.touched.has(saved) || other.key === s.key) d.interrupt(other.key);
+    if (op === 'giveBack' && !d.platform.windows) {
+      // Hand-back must not revive old writes or abort another window's work.
+      for (const call of d.calls.values()) call.expiredWindows.add(saved);
+    } else {
+      for (const other of d.sessions.values())
+        if (other.touched.has(saved) || other.key === s.key) d.interrupt(other.key);
+    }
     if (op === 'giveBack') {
       delete held[saved];
       d.policy.save();

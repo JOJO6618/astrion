@@ -13,8 +13,6 @@ export default {
   pointerAnimation: 'Pointer animation',
   pointerAnimationDesc:
     'Move the pointer smoothly to its target. When off, the pointer moves instantly.',
-  animation: 'Wait for pointer animation',
-  animationDesc: 'When the preview is visible, act after the pointer arrives.',
   clickEffect: 'Click effect',
   clickEffectDesc: 'Show rays or a ring spreading from the pointer tip in the floating preview.',
   clickRays: 'Rays',
@@ -44,7 +42,8 @@ export default {
   permission: 'System permissions',
   ax: 'Accessibility',
   screen: 'Screen recording',
-  defaultDesc: 'Let the agent use computer controls in new conversations.',
+  defaultDesc:
+    'Enable computer use in new conversations. During foreground input, press Esc to take over the target window.',
   grant: 'Open settings',
   grantPermission: 'Open settings for {permission}',
   dragApp: 'Drag the app above into the {permission} list and turn on its switch.',

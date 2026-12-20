@@ -4,6 +4,7 @@ import { fail } from './platform.js';
 import { point } from './policy.js';
 import { driverTarget, nativeTarget } from './windows.js';
 import { deliverWindows } from './windows-delivery.js';
+import { moveMacPointer } from './mac-input.js';
 import { sendInput } from './menu-focus.js';
 
 export function localFile(root, value) {
@@ -177,8 +178,8 @@ export async function input(desktop, c, inv, w, action, a) {
       break;
     case 'move_pointer':
       if (!p || p.fx < 0 || p.fy < 0 || p.fx >= 1 || p.fy >= 1) fail('invalid_point');
-      if (a.real && delivery !== 'foreground') fail('foreground_required');
       if (desktop.platform.windows) {
+        if (a.real && delivery !== 'foreground') fail('foreground_required');
         if (![p.globalX, p.globalY].every(Number.isFinite)) fail('invalid_point');
         name = 'move_cursor';
         delete args.element_token;
@@ -228,7 +229,7 @@ export async function input(desktop, c, inv, w, action, a) {
   if (el?.role?.startsWith('AXMenu')) applicationWide = true;
   if (applicationWide) desktop.checkApp(c, inv, w.app);
   const showClick =
-    p && name !== 'move_cursor' ? await desktop.view.pointer(s, w, p, signal) : undefined;
+    p && action !== 'move_pointer' ? await desktop.view.pointer(s, w, p, signal) : undefined;
   const fresh = await desktop.inventory(s, signal);
   for (const t of new Set([w, dest])) {
     const now = desktop.window(s, fresh, t.ref);
@@ -280,12 +281,7 @@ export async function input(desktop, c, inv, w, action, a) {
     );
   }
   if (action === 'move_pointer') {
-    c.guard(w);
-    return desktop.platform.native(
-      'move_pointer',
-      { ...nativeTarget(w), x: p.globalX, y: p.globalY, real: a.real === true },
-      signal
-    );
+    return moveMacPointer(desktop, c, w, p, fresh.cursor, a.hover_ms ?? 500);
   }
   if (action === 'drag') {
     if (!['left', 'right', 'middle'].includes(args.button)) fail('invalid_button');
@@ -341,6 +337,7 @@ export async function input(desktop, c, inv, w, action, a) {
       (ratio) => desktop.view.drag(s, w, p, end, ratio),
       () => {
         c.verify(dest);
+        c.armInput(w);
         c.guard(w);
       }
     );

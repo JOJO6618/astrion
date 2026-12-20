@@ -36,7 +36,7 @@ function pipe(t, { support = 1, hidden = false } = {}) {
     if (row.method === 'initialize') {
       send({
         id: row.id,
-        result: { serverInfo: { version: '0.76.3', astrionMenuFocus: 1, astrionClick: support } }
+        result: { serverInfo: { version: '0.76.3', astrionMenuFocus: 1, astrionClick: support, astrionMacInput: 1 } }
       });
     }
     if (row.method === 'tools/call') call.resolve({ ...row, guards });

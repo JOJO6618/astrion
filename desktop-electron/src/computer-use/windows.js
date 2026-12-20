@@ -1,5 +1,6 @@
 import { displayNumber } from './windows-grants.js';
 import { installedWindows, matchesWindows } from './windows-apps.js';
+import { installedMac, matchesMacQuery } from './mac-apps.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fail, check } from './platform.js';
 import { token, layout, fit, frameKey } from './policy.js';
@@ -114,7 +115,9 @@ export class Windows {
     return result;
   }
   async inventory(s, signal) {
-    const raw = await this.platform.native('inventory', {}, signal);
+    const details = !this.platform.windows && s.pendingLaunch?.expires > Date.now();
+    const query = details ? { launchEvidence: true, launchPID: s.pendingLaunch.pid } : {};
+    const raw = await this.platform.native('inventory', query, signal);
     const screens = raw.screens.map((d, index) => {
       const lease = this.virtual.get(d.id);
       const ours = lease && lease.serial === d.serial && (!lease.uuid || lease.uuid === d.uuid);
@@ -237,18 +240,17 @@ export class Windows {
       ? {}
       : this.platform.windows
         ? await installedWindows(this.platform, s, inv, a, signal)
-        : await this.platform.native('installed', {}, signal);
-    if (!this.platform.windows && extra.installed)
-      extra.installed = extra.installed.filter((i) => match(i.name + ' ' + i.bundle_id, a.app));
+        : await installedMac(this.platform, s, inv, a, signal);
+    const matches = this.platform.windows ? matchesWindowsQuery : matchesMacQuery;
     const windowsQuery = (w) =>
       match(w.title, a.title) &&
       (!a.visible_only || w.onScreen) &&
-      (!this.platform.windows || matchesWindowsQuery(s, w.app, a.app, w.title));
+      matches(s, w.app, a.app, w.title);
     const apps = inv.apps
       .filter((app) => {
-        if (!this.platform.windows || isHostProcess(app))
-          return match(app.name + ' ' + app.bundle, a.app);
-        if (!a.title && !a.visible_only && matchesWindowsQuery(s, app, a.app)) return true;
+        if (isHostProcess(app)) return match(app.name + ' ' + app.bundle, a.app);
+        if ((!this.platform.windows || (!a.title && !a.visible_only)) && matches(s, app, a.app))
+          return true;
         return inv.windows.some((w) => w.app === app && windowsQuery(w));
       })
       .map((app) =>
