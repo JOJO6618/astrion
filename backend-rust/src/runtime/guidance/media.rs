@@ -201,6 +201,27 @@ pub(crate) fn store_verified_media(data: &Path, bytes: &[u8], mime: &str, kind: 
     Ok(reference)
 }
 
+/// Commit a page to the existing media index once, retaining timestamps on
+/// the references (identical frames at different times share a single blob).
+pub(crate) fn store_video_page(
+    data: &Path, page: Vec<(&str, &str, f64, Vec<u8>)>,
+) -> Result<Vec<Value>, String> {
+    let mut storage = Storage::open(data).map_err(|error| error.to_string())?;
+    let mut refs = Vec::with_capacity(page.len());
+    for (kind, mime, time, bytes) in page {
+        let hash = crate::conversation_transfer::sha256(&bytes);
+        let mut reference = storage.put(&hash, &bytes, mime, kind, None).map_err(|e| e.to_string())?;
+        reference["video_timestamp"] = json!(time);
+        if kind == "audio" {
+            // PCM16 mono at 24 kHz, standard 44-byte WAV header.
+            reference["video_end"] = json!(time + bytes.len().saturating_sub(44) as f64 / 48_000.);
+        }
+        refs.push(reference);
+    }
+    storage.publish_index().map_err(|e| e.to_string())?;
+    Ok(refs)
+}
+
 pub(crate) fn read_tool_media(
     data: &Path, workspace: &Path, execution_root: &Path, aliases: &Value,
     path: &str, kind: &str, mime: &str,

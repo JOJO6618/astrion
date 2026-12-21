@@ -219,6 +219,7 @@ fn slim_model(model: &Value) -> Value {
     for (key, value) in [
         ("npm", &model["provider"]["npm"]),
         ("reasoning", &model["reasoning"]),
+        ("tool_call", &model["tool_call"]),
         ("modalities_input", &model["modalities"]["input"]),
     ] {
         if !value.is_null() {

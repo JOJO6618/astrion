@@ -237,6 +237,9 @@ fn slim_model(model: &Map<String, Value>) -> Value {
     if let Some(reasoning) = model.get("reasoning").filter(|value| !value.is_null()) {
         entry.insert("reasoning".into(), json!(super::truthy(reasoning)));
     }
+    if let Some(supported) = model.get("tool_call").and_then(Value::as_bool) {
+        entry.insert("tool_call".into(), json!(supported));
+    }
     if let Some(modalities) = model
         .get("modalities")
         .and_then(Value::as_object)

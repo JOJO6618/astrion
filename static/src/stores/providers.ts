@@ -68,6 +68,7 @@ export interface CustomModelEntry {
   model_id: string;
   visible?: boolean;
   multimodal?: string;
+  supports_gpt_video?: boolean;
   reasoning_capability?: string;
   reasoning_effort?: boolean;
   context_window?: number | null;

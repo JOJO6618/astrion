@@ -137,7 +137,9 @@ pub(crate) fn attach(document: &Value, history: &mut [Value], data: &Path, works
         };
         let mut parts = Vec::new();
         let mut notes = Vec::new();
+        let paths_only = source["metadata"]["video_paths_only"] == true;
         for reference in entries(source, "media_refs") {
+            if paths_only && reference["kind"] == "video" { continue; }
             let Some(kind @ ("image" | "video" | "audio")) = reference["kind"].as_str() else {
                 continue;
             };
@@ -170,7 +172,7 @@ pub(crate) fn attach(document: &Value, history: &mut [Value], data: &Path, works
         if parts.is_empty() && notes.is_empty() {
             for item in entries(source, "images")
                 .iter()
-                .chain(entries(source, "videos"))
+                .chain(entries(source, "videos").iter().filter(|_| !paths_only))
             {
                 let Some(original) = item.as_str().or_else(|| item["path"].as_str()) else {
                     continue;

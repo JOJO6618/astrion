@@ -326,11 +326,12 @@ impl Runtime {
         history.push(json!({"role":"user","content":prompt}));
         let scope = super::billing::BillingScope::main(id.clone(), &document["token_statistics"]);
         let data_dir = self.store().map_err(|e| e.message)?.data_dir.clone();
-        let history = crate::tools::media::model_messages(
+        let history = crate::tools::media::project(
             &history,
             &data_dir,
             model.supports_images(),
             model.supports_videos(),
+            model.local_video(),
         );
         let history = crate::mcp::model_messages(&history, model.supports_images());
         let metadata = &document["metadata"];

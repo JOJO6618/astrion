@@ -315,6 +315,7 @@ export default {
     'Provider-synced models cannot be edited (metadata updates with sync); only custom models can be edited or deleted. Visibility toggles are per-user settings.',
   capImage: 'Image',
   capVideo: 'Video',
+  capGptVideo: 'GPT video (Responses)',
   capThinking: 'Thinking',
   editLabel: 'Edit',
   customModelAddTitle: 'Add custom model',

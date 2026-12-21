@@ -284,8 +284,9 @@ impl ModelConfig {
     pub(crate) fn model_id(&self) -> &str { &self.model }
     pub(crate) fn context_limit(&self) -> u64 { self.context_window.unwrap_or(200_000) }
     pub(crate) fn price_identity(&self) -> &PriceIdentity { &self.price_identity }
-    pub(crate) fn supports_images(&self) -> bool { matches!(self.prompt_multimodal, "image" | "image,video") }
+    pub(crate) fn supports_images(&self) -> bool { matches!(self.prompt_multimodal, "image" | "image,video" | "image,gpt_video") }
     pub(crate) fn supports_videos(&self) -> bool { matches!(self.prompt_multimodal, "video" | "image,video") }
+    pub(crate) fn local_video(&self) -> bool { self.prompt_multimodal == "image,gpt_video" && self.uses_responses() }
 
     fn uses_responses(&self) -> bool {
         self.subscription.is_some() || reqwest::Url::parse(&self.endpoint)
@@ -783,6 +784,7 @@ impl Runtime {
         let mut task = Task::new(start, workspace_id, conversation_id.clone(), sender);
         task.max_iterations=payload["max_iterations"].as_u64().filter(|n| *n>0);
         task.asta = tools.is_asta();
+        task.video_paths_only = tools.allows_workflow() && model.local_video();
         task.asta_dispatched = message_metadata.as_ref().is_some_and(|meta| meta["asta_dispatch"] == true);
         if task.asta {
             task.asta_activity = self.asta_service().map(|service| asta::activity::Tracker::new(service.0.activity.clone()));
@@ -890,7 +892,7 @@ impl Runtime {
                 guidance::initial_media(
                     payload, durable_user, &store.data_dir, workspace,
                     task.execution_root.as_deref().unwrap_or(workspace), &document,
-                    self.attachments_are_local_only(workspace_id, &conversation_id)?,
+                    self.attachments_are_local_only(workspace_id, &conversation_id)?, task.video_paths_only,
                 )?
             } else {
                 let projected = crate::legacy::dispatch::user_message(&durable_user);

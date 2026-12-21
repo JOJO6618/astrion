@@ -74,7 +74,8 @@ const formatContext = (tokens?: number | null): string => {
 const registryCaps = (model: ModelOption): string[] => {
   const caps: string[] = [];
   if (model.supportsImage) caps.push(t('settings.capImage'));
-  if (model.supportsVideo) caps.push(t('settings.capVideo'));
+  if (model.supportsGptVideo) caps.push(t('settings.capGptVideo'));
+  else if (model.supportsVideo) caps.push(t('settings.capVideo'));
   if (model.supportsThinking) caps.push(t('settings.capThinking'));
   const ctx = formatContext(modelContextCapacity(model));
   if (ctx) caps.push(ctx);
@@ -85,7 +86,9 @@ const customCaps = (entry: CustomModelEntry): string[] => {
   const caps: string[] = [];
   const multimodal = String(entry.multimodal || 'none');
   if (multimodal === 'image' || multimodal === 'image,video') caps.push(t('settings.capImage'));
-  if (multimodal === 'video' || multimodal === 'image,video') caps.push(t('settings.capVideo'));
+  if (entry.supports_gpt_video) caps.push(t('settings.capGptVideo'));
+  else if (multimodal === 'video' || multimodal === 'image,video')
+    caps.push(t('settings.capVideo'));
   if (String(entry.reasoning_capability || '').includes('thinking')) {
     caps.push(t('settings.capThinking'));
   }
