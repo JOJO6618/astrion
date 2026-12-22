@@ -24,7 +24,7 @@ MCP_ALIAS = 'mcp__fixture__echo'
 MCP_ADDED = 'mcp__fixture__new_echo'
 FILENAME = 'fixture.txt'
 CATEGORIES = ('read_focus', 'terminal_command', 'terminal_realtime', 'communication')
-DISABLED_RESULT = {'success': False, 'error_code': 'tool_disabled', 'error': '用户禁用了这个工具'}
+DISABLED_RESULT = 'ERROR\nerror_code: tool_disabled\nerror: 用户禁用了这个工具'
 
 
 class Services(LocalServices):
@@ -88,7 +88,8 @@ def user_messages(body: dict) -> list:
 
 
 def tool_results(body: dict) -> dict:
-    return {message['tool_call_id']: json.loads(message['content'])
+    # Model requests carry the text projection, not the stored JSON receipts.
+    return {message['tool_call_id']: message['content']
             for message in body['messages'] if message['role'] == 'tool'}
 
 
@@ -148,7 +149,7 @@ def verify(browser: Browser, service: ThreadingHTTPServer, workspace: Path) -> N
     assert list(results) == [*denied, 'allowed-todo', 'allowed-mcp'], results
     for name in denied:
         assert results[name] == DISABLED_RESULT, results[name]
-    assert results['allowed-todo']['success'] and results['allowed-mcp']['success'], results
+    assert results['allowed-todo'].startswith('OK\n') and results['allowed-mcp'].startswith('OK\n'), results
     assert not (workspace / 'unexpected.txt').exists()
 
     toggle_categories(browser, cid, CATEGORIES, True)
@@ -158,8 +159,8 @@ def verify(browser: Browser, service: ThreadingHTTPServer, workspace: Path) -> N
     assert restored['messages'][0]['content'] == frozen
     assert json.dumps(restored['tools']) == json.dumps(restored_followup['tools']) == json.dumps(before['tools'])
     results = tool_results(restored_followup)
-    assert results['enabled-read']['content'] == 'Synthetic test text', results['enabled-read']
-    assert results['enabled-sleep']['success'], results['enabled-sleep']
+    assert results['enabled-read'].startswith('OK\n') and results['enabled-read'].endswith('\nSynthetic test text'), results['enabled-read']
+    assert results['enabled-sleep'].splitlines()[0] == 'OK', results['enabled-sleep']
     assert user_messages(restored_followup) == [TOGGLE, REENABLE]
 
     assert 'list_remote_workspaces' in schemas(before)
@@ -185,7 +186,7 @@ def verify(browser: Browser, service: ThreadingHTTPServer, workspace: Path) -> N
     assert MCP_ADDED in schemas(refreshed)
     assert [tool for tool in refreshed['tools'] if tool['function']['name'] != MCP_ADDED] == expected
     results = tool_results(refreshed)
-    assert results['omitted-read'] == DISABLED_RESULT and results['omission-mcp']['success'], results
+    assert results['omitted-read'] == DISABLED_RESULT and results['omission-mcp'].startswith('OK\n'), results
 
     compression = browser.api('POST', f'/api/conversations/{cid}/compress' + URL_SUFFIX, status=202)
     assert wait_for_task(browser, compression) == cid

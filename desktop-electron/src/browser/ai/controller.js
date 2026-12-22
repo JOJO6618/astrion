@@ -53,7 +53,7 @@ export class BrowserAI {
     const state = this.ownerState(owner);
     const id = [...state.ids].find(([, value]) => value === short)?.[0];
     const tab = id && this.manager.tabs.get(id);
-    if (!tab || tab.owner !== owner || (!tab.suspended && (!tab.view || tab.view.webContents.isDestroyed()))) throw new BrowserToolError('unknown_tab', `本对话没有标签 ${short}。用 browser_tabs action=list 查看。`);
+    if (!tab || tab.owner !== owner || (!tab.suspended && (!tab.view || tab.view.webContents.isDestroyed()))) throw new BrowserToolError('unknown_tab', `本对话没有标签 ${short}。用 browser_use 的 tabs 动作查看，arguments.action 填 list。`);
     return tab;
   }
   current(owner, short) {
@@ -62,7 +62,7 @@ export class BrowserAI {
     const tab = this.manager.tabs.get(state.current);
     if (tab && tab.owner === owner && (tab.suspended || (tab.view && !tab.view.webContents.isDestroyed()))) return tab;
     const fallback = this.ownerTabs(owner).at(-1);
-    if (!fallback) throw new BrowserToolError('no_tab', '本对话还没有浏览器标签。先用 browser_navigate 打开网址或 browser_tabs action=new。');
+    if (!fallback) throw new BrowserToolError('no_tab', '本对话还没有浏览器标签。请用 browser_use 的 navigate 动作打开网址，或用 tabs 动作新建标签（arguments.action 填 new）。');
     state.current = fallback.id;
     return fallback;
   }
@@ -224,7 +224,7 @@ export class BrowserAI {
         const features = manager.profileFeatures?.(profile);
         result.downloads = features ? download.items.map(row => features.downloadInfo(row, true)) : download.items.slice();
       }
-      if (driver.fileChooser && op !== 'file_upload') result.notes = [...(result.notes || []), '页面打开了文件选择框，请调用 browser_file_upload 提供文件（paths 为空数组表示取消）。'];
+      if (driver.fileChooser && op !== 'file_upload') result.notes = [...(result.notes || []), '页面打开了文件选择框，请用 browser_use 的 file_upload 动作提供文件（paths 为空数组表示取消）。'];
       if (!result.tab && !tab.retiredDownload && !wc.isDestroyed()) result.tab = this.tabInfo(owner, tab);
       return { success: true, ...result };
     }, payload.file_urls);
@@ -537,7 +537,7 @@ export class BrowserAI {
     if (settled.capped) result.notes.push('页面持续变化，已在 3 秒上限时返回当前状态。');
     if (driver.dialog) {
       result.dialog = driver.dialog;
-      result.notes.push(`页面弹出了 ${driver.dialog.type} 对话框，需要先调用 browser_handle_dialog 处理。`);
+      result.notes.push(`页面弹出了 ${driver.dialog.type} 对话框，请先用 browser_use 的 handle_dialog 动作处理。`);
       return result;
     }
     let snapshot = await this.snapshotFor(tab, driver, payload, { explicit: false });
