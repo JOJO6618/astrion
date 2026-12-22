@@ -68,6 +68,11 @@ pub(super) fn freeze(
         if asta {
             let service=runtime.asta_service().ok_or_else(||RuntimeError::storage("Asta service is unavailable"))?;
             let mut prompt = super::asta::prompt::build(&service,metadata,model,&created_at)?;
+            if store.native_browser.is_some() {
+                let enabled = metadata.get("browser_tools_enabled") == Some(&Value::Bool(true));
+                metadata.insert("browser_tools_notified".into(), Value::Bool(enabled));
+                prompt.push_str(if enabled { "\n\n内置浏览器：开启" } else { "\n\n内置浏览器：关闭" });
+            }
             if let Some(state) = computer {
                 prompt.push_str("\n\n");
                 prompt.push_str(&state);
@@ -121,8 +126,11 @@ pub(super) fn freeze(
         // The desktop shell still handles links when the Agent cannot use browser tools.
         let desktop = store.native_browser.is_some()
             || std::env::var_os("ASTRION_DESKTOP_VERSION").is_some_and(|version| !version.is_empty());
-        let browser_tools = (store.native_browser.is_some() && can_write)
+        let browser_tools = (store.native_browser.is_some() && tools.workflow && tools.approval.is_some())
             .then(|| settings["browser_tools_enabled"] == true);
+        if let Some(enabled) = browser_tools {
+            metadata.insert("browser_tools_notified".into(), Value::Bool(enabled));
+        }
         let mut features = feature_prompt(desktop, browser_tools);
         if let Some(state) = computer {
             features.push_str("\n\n");

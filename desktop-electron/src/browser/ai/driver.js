@@ -32,7 +32,7 @@ export class TabDriver {
   static checkFileURL(value, fileURLs = []) {
     if (!/^file:/i.test(value || '')) return;
     const key = TabDriver.fileKey(value);
-    if (!Array.isArray(fileURLs) || !fileURLs.some(item => TabDriver.fileKey(item) === key)) throw new BrowserToolError('path_not_allowed', '本地文件尚未通过当前调用的可读路径校验，请使用 browser_navigate 提供文件 URL。');
+    if (!Array.isArray(fileURLs) || !fileURLs.some(item => TabDriver.fileKey(item) === key)) throw new BrowserToolError('path_not_allowed', '本地文件尚未通过当前调用的可读路径校验，请用 browser_use 的 navigate 动作提供文件 URL。');
   }
   /** 同一标签串行执行；文件授权仅在本次调用内有效。 */
   assertWebPage() {
@@ -127,7 +127,7 @@ export class TabDriver {
     if (this.console.length > 300) this.console.shift();
   }
   checkDialog() {
-    if (this.dialog) throw new BrowserToolError('dialog_pending', `页面有 ${this.dialog.type} 对话框等待处理，请先调用 browser_handle_dialog。`, { dialog: this.dialog });
+    if (this.dialog) throw new BrowserToolError('dialog_pending', `页面有 ${this.dialog.type} 对话框等待处理，请先用 browser_use 的 handle_dialog 动作处理。`, { dialog: this.dialog });
   }
   async ensureWorld() {
     if (this.contextId) return this.contextId;
@@ -238,7 +238,7 @@ export class TabDriver {
     if (!Array.isArray(values) || !values.length || values.some(v => typeof v !== 'string')) throw new BrowserToolError('invalid_argument', 'values 必须是非空字符串数组。');
     const result = await this.world(`selectOption(${JSON.stringify(ref)}, ${JSON.stringify(values)})`);
     if (result.error === 'stale_ref') throw staleRef(ref);
-    if (result.error === 'not_select') throw new BrowserToolError('not_select', `元素 ${result.element} 不是原生下拉框；自定义下拉请先 browser_click 展开再点选项。`);
+    if (result.error === 'not_select') throw new BrowserToolError('not_select', `元素 ${result.element} 是自定义下拉框时，请用 browser_use 的 click 动作展开后再点选项。`);
     if (result.error === 'option_missing') throw new BrowserToolError('option_missing', `下拉框中没有指定选项。可选：${result.available.join(' / ')}`);
     if (result.error) throw new BrowserToolError(result.error, `无法选择选项（${result.error}）。`);
     return result.selected;

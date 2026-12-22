@@ -23,6 +23,10 @@ function tool(id, name, args) {
   return { id, type: 'function', function: { name, arguments: JSON.stringify(args) } };
 }
 
+function browser(id, action, args) {
+  return tool(id, 'browser_use', { intent: '验证浏览器操作', action, arguments: args });
+}
+
 function finish(response, reply) {
   response.writeHead(200, { 'content-type': 'text/event-stream' });
   const send = (delta, reason = null) => response.write(`data: ${JSON.stringify({
@@ -65,48 +69,48 @@ async function startMock() {
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
       const body = JSON.parse(Buffer.concat(chunks));
-      const latest = body.messages.at(-1);
-      const names = new Set(body.tools.map(schema => schema.function.name));
+      const last = body.messages.at(-1);
+      const latest = Array.isArray(last.content) && last.content.some(part => part.type === 'image_url')
+        ? body.messages.at(-2) : last;
+      const browsers = body.tools.filter(schema => schema.function.name.startsWith('browser_'));
       requests.push(latest.tool_call_id || latest.content);
       if (latest.content === first) {
-        assert.equal([...names].filter(name => name.startsWith('browser_')).length, 24);
+        assert.deepEqual(browsers.map(t => t.function.name), ['browser_use']);
+        assert.equal(browsers[0].function.parameters.properties.action.enum.length, 24);
         assert.match(body.messages[0].content, /内置浏览器：开启/);
-        finish(response, [tool('navigate', 'browser_navigate', { url: origin + '/page' })]);
-      } else if (latest.content === disabled) {
-        assert.ok(names.has('browser_tabs'), 'definitions remain stable when browser is disabled');
-        finish(response, [tool('disabled', 'browser_tabs', { action: 'list' })]);
+        finish(response, [browser('navigate', 'navigate', { url: origin + '/page' })]);
+      } else if (latest.role === 'user' && body.messages.some(m => m.content === disabled)) {
+        assert.deepEqual(browsers.map(t => t.function.name), ['browser_use']);
+        finish(response, [browser('disabled', 'tabs', { action: 'list' })]);
       } else if (body.messages.some(message => message.content === scheduled)) {
         assert.equal(latest.role, 'user');
         assert.match(latest.content, /不要调用 ask_user/);
         finish(response, scheduleResult);
       } else {
         assert.equal(latest.role, 'tool');
-        const result = JSON.parse(latest.content);
+        const result = latest.content;
+        assert.equal(result.split('\n')[0], latest.tool_call_id === 'disabled' ? 'ERROR' : 'OK', result);
         switch (latest.tool_call_id) {
           case 'navigate': {
-            assert.equal(result.success, true, JSON.stringify(result));
-            assert.match(result.snapshot.text, /Native browser fixture/);
-            const target = result.snapshot.text.match(/Run fixture[^\n]*\[ref=(e\d+)\]/)?.[1];
-            assert.ok(target, result.snapshot.text);
-            finish(response, [tool('click', 'browser_click', { target, element: 'Run fixture' })]);
+            assert.match(result, /Native browser fixture/);
+            const target = result.match(/Run fixture[^\n]*\[ref=(e\d+)\]/)?.[1];
+            assert.ok(target, result);
+            finish(response, [browser('click', 'click', { target, element: 'Run fixture' })]);
             break;
           }
           case 'click':
-            assert.equal(result.success, true, JSON.stringify(result));
-            finish(response, [tool('screenshot', 'browser_take_screenshot', {})]);
+            finish(response, [browser('screenshot', 'take_screenshot', {})]);
             break;
           case 'screenshot':
-            assert.equal(result.success, true, JSON.stringify(result));
-            assert.match(result.screenshot_path, /^\.astrion\/browser_screenshots\/.+\.png$/);
-            assert.equal(result.image_base64, undefined);
+            assert.match(result, /^screenshot_path: \.astrion\/browser_screenshots\/.+\.png$/m);
+            assert.doesNotMatch(result, /image_base64/);
             finish(response, [tool('write', 'write_file', { file_path: 'preview.html', content: htmlContent })]);
             break;
           case 'write':
-            assert.equal(result.success, true, JSON.stringify(result));
             finish(response, `${chart}\n\n${art}\n\nPreview server: ${origin}/page\n`);
             break;
           case 'disabled':
-            assert.equal(result.code, 'browser_disabled', JSON.stringify(result));
+            assert.match(result, /^code: browser_disabled$/m);
             finish(response, 'isolated browser disabled result');
             break;
           default:

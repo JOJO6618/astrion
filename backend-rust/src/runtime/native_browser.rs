@@ -1,7 +1,6 @@
 use std::{
     io::{self, Read},
     path::{Component, Path, PathBuf},
-    sync::LazyLock,
     time::Duration,
 };
 
@@ -22,12 +21,7 @@ use super::{
     writable_task,
 };
 
-static SCHEMAS: LazyLock<Vec<Value>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!(
-        "../../../core/main_terminal_parts/tools_definition/browser_tools.json"
-    ))
-    .expect("desktop browser tool schemas")
-});
+pub(crate) mod protocol;
 
 const DISABLED: &str = "浏览器未开启。用户可在输入栏「+」菜单开启浏览器。";
 
@@ -258,6 +252,10 @@ impl Runtime {
             .update_agent_metadata(workspace, conversation, |metadata| {
                 metadata["pending_browser_tools"] = json!(pending);
                 if pending.is_none() {
+                    // Existing frozen conversations may predate the notification baseline.
+                    if metadata["frozen_system_prompt"].is_string() && !metadata["browser_tools_notified"].is_boolean() {
+                        metadata["browser_tools_notified"] = json!(metadata["browser_tools_enabled"] == true);
+                    }
                     metadata["browser_tools_enabled"] = json!(enabled);
                 }
             })
@@ -297,14 +295,16 @@ impl Runtime {
     }
 
     pub(super) fn remote_browser_schemas() -> Vec<Value> {
-        SCHEMAS.iter().filter(|tool| {
-            tool["function"]["name"].as_str().is_some_and(super::remote_browser::supported)
-        }).cloned().collect()
+        let mut schema = protocol::definition();
+        schema["function"]["parameters"]["properties"]["action"]["enum"]
+            .as_array_mut().expect("browser action enum")
+            .retain(|item| item.as_str().and_then(protocol::action_name).is_some_and(super::remote_browser::supported));
+        vec![schema]
     }
 
     pub(crate) fn browser_schemas(&self) -> Vec<Value> {
         if self.desktop_browser_supported() {
-            SCHEMAS.clone()
+            vec![protocol::definition()]
         } else {
             Vec::new()
         }
@@ -319,24 +319,21 @@ impl Runtime {
             .header(&workspace, &conversation)
             .map_err(|error| error.message)?;
         let metadata = &header["metadata"];
-        let mode = match metadata["pending_browser_tools"].as_str() {
+        let current = metadata["browser_tools_enabled"] == true;
+        let pending = metadata["pending_browser_tools"].as_str();
+        let mode = match pending {
             Some("on") => true,
             Some("off") => false,
-            _ => return Ok(None),
+            _ => current,
         };
-        store
-            .update_agent_metadata(&workspace, &conversation, |metadata| {
-                metadata["pending_browser_tools"] = Value::Null;
-                metadata["browser_tools_enabled"] = json!(mode);
-                metadata["browser_snapshot_epoch"] = json!(
-                    metadata["browser_snapshot_epoch"]
-                        .as_u64()
-                        .unwrap_or(0)
-                        .saturating_add(1)
-                );
-            })
-            .map_err(|error| error.message)?;
-        if mode == (metadata["browser_tools_enabled"] == true) {
+        let known = metadata["browser_tools_notified"].as_bool().unwrap_or(current);
+        if known == mode {
+            if pending.is_some() {
+                store.update_agent_metadata(&workspace, &conversation, |meta| {
+                    meta["pending_browser_tools"] = Value::Null;
+                    meta["browser_tools_enabled"] = json!(mode);
+                }).map_err(|e| e.message)?;
+            }
             return Ok(None);
         }
         let content = if mode {
@@ -347,13 +344,20 @@ impl Runtime {
         let metadata = json!({"source":"browser_change","message_source":"runtime_notice",
             "runtime_mode_notice":true,"visibility":"compact","starts_work":false,"kind":"browser_tools","mode":if mode {"on"} else {"off"}});
         store
-            .append_messages(
+            .append_with_metadata(
                 &workspace,
                 &conversation,
                 vec![json!({"role":"user","content":content,"metadata":metadata})],
                 now(),
                 None,
                 None,
+                None,
+                |meta| {
+                    meta["pending_browser_tools"] = Value::Null;
+                    meta["browser_tools_enabled"] = json!(mode);
+                    meta["browser_tools_notified"] = json!(mode);
+                    meta["browser_snapshot_epoch"] = json!(meta["browser_snapshot_epoch"].as_u64().unwrap_or(0).saturating_add(1));
+                },
             )
             .map_err(|error| error.message)?;
         emit_user_message(writable_task(&mut store, task_id)?, content, metadata);
@@ -750,3 +754,7 @@ mod asta_bridge_tests;
 #[cfg(test)]
 #[path = "../../../test/2026-12-19_电脑操作Intel/platform.rs"]
 mod computer_use_platform;
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-22_浏览器工具聚合/bridge.rs"]
+mod browser_use_bridge;
