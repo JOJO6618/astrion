@@ -37,14 +37,14 @@ test('hidden goal continuation keeps each speed on its own assistant reply', () 
   const ast = ts.createSourceFile('ChatArea.ts', source, ts.ScriptTarget.Latest, true);
   const names = new Set(['isMultiAgentMessage', 'userHeaderSource', 'isHiddenUserMessage',
     'isEmptyAssistantMessage', 'filteredMessages', 'getFilteredMessagesSafe',
-    'extractAssistantPlainText', 'assistantTokenSpeedEnds']);
+    'extractAssistantPlainText', 'formatDurationMs', 'assistantRounds', 'assistantFooters']);
   const definitions = ast.statements.filter(node => {
     if (ts.isFunctionDeclaration(node)) return names.has(node.name?.text);
     return ts.isVariableStatement(node) && node.declarationList.declarations.some(decl => names.has(decl.name.getText(ast)));
   });
   assert.equal(definitions.length, names.size);
   const code = ts.transpileModule(definitions.map(node => node.getText(ast)).join('\n') +
-    '\nreturn { filteredMessages, assistantTokenSpeedEnds };', {
+    '\nreturn { filteredMessages, assistantFooters };', {
     compilerOptions: { target: ts.ScriptTarget.ES2022 }
   }).outputText;
   const visibility = compile('static/src/utils/messageVisibility.ts');
@@ -58,13 +58,13 @@ test('hidden goal continuation keeps each speed on its own assistant reply', () 
   ] };
   const render = new Function('props', 'computed', 'getMessageVisibility', 'messageStartsWork',
     'mergeAssistantDisplayRuns', 'compactMessageDisplay', 'isActionVisible', 'userMDebug', code);
-  const { filteredMessages, assistantTokenSpeedEnds } = render(props, getter => ({ get value() { return getter(); } }),
+  const { filteredMessages, assistantFooters } = render(props, getter => ({ get value() { return getter(); } }),
     visibility.getMessageVisibility, visibility.messageStartsWork, display.mergeAssistantDisplayRuns,
     { value: 'hidden' }, () => true, () => {});
   assert.deepEqual(Array.from(filteredMessages.value, message => message.id), ['user', 'first', 'second']);
-  assert.equal(assistantTokenSpeedEnds.value.get(1).avg_tps, 12);
-  assert.equal(assistantTokenSpeedEnds.value.has(2), false);
+  assert.equal(assistantFooters.value.get(1).speed.avg_tps, 12);
+  assert.equal(assistantFooters.value.has(2), false);
   props.messages[2].metadata.token_speed = { avg_tps: 26 };
-  assert.equal(assistantTokenSpeedEnds.value.get(1).avg_tps, 12);
-  assert.equal(assistantTokenSpeedEnds.value.get(2).avg_tps, 26);
+  assert.equal(assistantFooters.value.get(1).speed.avg_tps, 12);
+  assert.equal(assistantFooters.value.get(2).speed.avg_tps, 26);
 });

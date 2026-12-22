@@ -82,33 +82,26 @@ export const messagingMethods = {
       const backendTimestamp = data?.timestamp ?? data?.created_at ?? data?.createdAt;
       if (backendTimestamp != null) userMessage.created_at = displayMessageTime(backendTimestamp);
     };
-    if (!isAutoUserMessage) {
-      const restorePlaceholder =
-        !target && this.moveTrailingEmptyAssistantPlaceholderAfterUserInsert('user_message');
-      upsert();
-      if (restorePlaceholder) {
-        this.chatStartAssistantMessage();
-        this.messages[this.currentMessageIndex].taskId = data.task_id;
-      }
+    const newRound = !target && eventMetadata.starts_work === true;
+    if (newRound) this.markLatestUserWorkCompleted();
+    const restorePlaceholder =
+      !target &&
+      this.moveTrailingEmptyAssistantPlaceholderAfterUserInsert(
+        isAutoUserMessage ? 'auto_user_message' : 'user_message'
+      ) &&
+      (!isAutoUserMessage || this.taskInProgress || this.streamingMessage);
+    upsert();
+    const awaiting = newRound && eventMetadata.work_timer?.status === 'working';
+    if (restorePlaceholder || awaiting) {
+      this.chatStartAssistantMessage();
+      this.messages[this.currentMessageIndex].taskId = data.task_id;
+    }
+    if (!isAutoUserMessage || restorePlaceholder || awaiting) {
       this.taskInProgress = true;
       this.streamingMessage =
         isEmptyAssistantPlaceholderMessage(this.messages?.[this.messages.length - 1]) ||
         !!this.streamingMessage;
       this.stopRequested = false;
-    } else {
-      if (!target && eventMetadata.starts_work === true) this.markLatestUserWorkCompleted();
-      const restorePlaceholder =
-        !target &&
-        this.moveTrailingEmptyAssistantPlaceholderAfterUserInsert('auto_user_message') &&
-        (this.taskInProgress || this.streamingMessage);
-      upsert();
-      if (restorePlaceholder) {
-        this.chatStartAssistantMessage();
-        this.messages[this.currentMessageIndex].taskId = data.task_id;
-        this.taskInProgress = true;
-        this.streamingMessage = true;
-        this.stopRequested = false;
-      }
     }
     if (data?.sub_agent_notice) {
       if (typeof data?.has_running_sub_agents === 'boolean') {
