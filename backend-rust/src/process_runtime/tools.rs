@@ -24,7 +24,14 @@ pub(crate) fn schemas() -> [Value; 5] {
         schema(COMMAND, "Run a command in the bound Host workspace. Foreground commands have a 120 second limit, background commands a 3600 second limit. Background commands return within five seconds with a command ID when still running.",
             json!({"command":command,"timeout":seconds,"run_in_background":{"type":"boolean"},
                 "modified_files":{"type":"array","items":{"type":"string","minLength":1},
-                    "description":"Files the command may create, change, or delete. List each file as a relative path from the command's initial working directory, without absolute paths or parent traversal. Omit for read-only commands."},
+                    "description":concat!(
+                        "JSON array of file path strings. List each file the command may create, modify, or delete. ",
+                        "Use paths relative to the command's initial working directory, even if the command runs cd. ",
+                        "For example, if the command enters src and renames old.rs to new.rs, pass [\"src/old.rs\", \"src/new.rs\"]. ",
+                        "Paths may name files that do not exist yet. Each existing entry must be a regular file with no other hard links. ",
+                        "Do not use directory paths, globs, absolute paths, or path components that are symlinks, .., .git, or .astrion. ",
+                        "Omit this parameter for read-only commands."
+                    )},
                 "request_full_access":{"type":"boolean","description":"Request approval for this individual command outside the sandbox"},
                 "full_access_reason":{"type":"string","description":"Reason this single command needs full access"}}), &["command", "timeout"]),
         schema(SESSION, "Open, close, reset, or list persistent terminal sessions. Use the terminal for ordinary shell commands and avoid full TTY programs.",

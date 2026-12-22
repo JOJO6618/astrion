@@ -31,7 +31,7 @@ pub(crate) fn main_schemas(worktree_enabled: bool) -> Vec<Value> {
     ];
     if worktree_enabled {
         schemas[0]["function"]["parameters"]["properties"]["worktree"] = json!({
-            "description":"省略时跟随父对话；创建独立工作树需要工作区写入或完全访问权限。",
+            "description":"只有 access_level 为 workspace_write、sandbox_write 或 full_access 时才可传入。follow 使用父对话当前执行目录，create 创建独立工作树。使用 working_dir_write 时必须省略 worktree，包括 working_dir 为 '.' 的情况。省略时沿用默认工作目录和跟随规则。",
             "anyOf":[{"type":"object","properties":{"action":{"type":"string","enum":["follow"]}},
                 "required":["action"],"additionalProperties":false},crate::worktree::tools::create_target()]
         });

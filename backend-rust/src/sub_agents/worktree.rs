@@ -40,10 +40,11 @@ impl Request {
         access: Access,
         parent: ParentAccess,
     ) -> Result<Self, String> {
-        let enabled = metadata["git_worktree_enabled"] == true && access.supports_worktree();
+        let enabled = metadata["git_worktree_enabled"] == true;
+        let supported = access.supports_worktree();
         let direct = matches!(access, Access::Full);
         if raw.is_null() {
-            return Ok(if enabled {
+            return Ok(if enabled && supported {
                 Self::Follow {
                     explicit: false,
                     can_switch: !parent.limited,
@@ -54,9 +55,10 @@ impl Request {
             });
         }
         if !enabled {
-            return Err(
-                "当前对话须启用 Git worktree，子智能体须具有工作区写入或完全访问权限。".into(),
-            );
+            return Err("当前对话未启用 Git worktree，请省略 worktree 参数。".into());
+        }
+        if !supported {
+            return Err("只有 access_level 为 workspace_write、sandbox_write 或 full_access 时才可传入 worktree。请省略 worktree 参数。".into());
         }
         if raw == &json!({"action":"follow"}) {
             return Ok(Self::Follow {
