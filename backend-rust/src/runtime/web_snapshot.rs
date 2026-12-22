@@ -38,6 +38,11 @@ impl Runtime {
         let activity = task.map(|task| {
             let mut activity = task.activity(u64::MAX);
             activity["tool_progress"] = task.chat_progress.display();
+            if !task.work_has_output && !task.cancel_requested && task.compression_stage.is_none()
+                && let Some(id) = &task.work_speed_message_id
+            {
+                activity["awaiting_work_message_id"] = Value::String(id.clone());
+            }
             activity
         });
         let mut compression = super::compression::projection(task, conversation_id, &document.raw()["metadata"]);
@@ -73,9 +78,19 @@ impl Runtime {
             .unwrap_or_default();
         let path = store.conversation_path(workspace_id, conversation_id)?;
         let title_pending = store.pending_titles.contains(&(workspace_id.to_owned(), conversation_id.to_owned()));
+        let running_timer = task.and_then(|task| {
+            Some((task.work_speed_message_id.clone()?, task.running_timer()))
+        });
         // All fields are captured. Parse old inline MCP results outside the runtime lock.
         drop(store);
         let mut document = public_document(document);
+        if let Some((id, timer)) = running_timer
+            && let Some(anchor) = document["messages"].as_array_mut().and_then(|rows| {
+                rows.iter_mut().rev().find(|row| row["role"] == "user" && row["message_id"] == id)
+            })
+        {
+            anchor["metadata"]["work_timer"] = timer;
+        }
         super::thinking::decorate(path.parent().expect("conversation parent"), conversation_id, &mut document);
         Ok(WebConversationSnapshot {
             document,

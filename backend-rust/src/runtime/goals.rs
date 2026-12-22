@@ -188,10 +188,10 @@ impl Runtime {
             let task = writable_task(&mut store, &run.task_id).map_err(|message| RuntimeError::new(409, message))?;
             let workspace_id = task.workspace_id.clone();
             let timestamp = now();
-            let speed = task.work_speed_message_id.clone().zip(task.work_speed.summary(timestamp));
+            let work = task.work_summary(timestamp);
             let result = runtime.goals.apply_review(reviewed, |user| {
                 store.append_with_metadata(&workspace_id, &run.conversation_id, vec![user.clone()], timestamp,
-                    None, None, speed.as_ref().map(|(id, summary)| (id.as_str(), summary)), |_| ())
+                    None, None, work.as_ref().map(|(id, summary)| (id.as_str(), summary)), |_| ())
             })?;
             let task = store.tasks.get_mut(&run.task_id).expect("current goal task");
             match result {
@@ -200,13 +200,14 @@ impl Runtime {
                     Ok(Vec::new())
                 }
                 TurnResult::Continue { mut user, progress } => {
-                    if let Some((message_id, summary)) = speed {
-                        task.emit("token_update", super::work_speed::event(&message_id, summary));
-                    }
+                    task.publish_work_summary(work, timestamp);
+                    task.work_started_at = timestamp;
+                    task.work_has_output = false;
                     task.work_speed = Default::default();
                     task.work_speed_message_id = user["message_id"].as_str().map(str::to_owned);
                     let continuation = crate::legacy::dispatch::user_message(&user);
-                    let metadata = user["metadata"].take();
+                    let mut metadata = user["metadata"].take();
+                    metadata["work_timer"] = task.running_timer();
                     let mut event = super::user_message_event(user["content"].as_str().unwrap_or_default(), metadata);
                     event["message_id"] = user["message_id"].clone();
                     task.emit("user_message", event);

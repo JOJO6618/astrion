@@ -213,6 +213,10 @@ export const lifecycleMethods = {
         }
         break;
 
+      case 'work_timer_completed':
+        this.handleWorkTimerCompleted(eventData);
+        break;
+
       case 'token_update':
         this.handleTokenUpdate(eventData, eventIdx);
         break;

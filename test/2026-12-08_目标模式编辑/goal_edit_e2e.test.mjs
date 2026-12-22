@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
+import { registerGoalTimerTest } from '../2026-12-22_回复分轮计时/goal.mjs';
 import {
   COMPLETED, CANCELED, closeServer, createTask, listenOnLoopback, startGatewayFixture, waitFor,
 } from '../2026-11-24_Rust后端/gateway_harness.mjs';
@@ -42,7 +43,7 @@ async function fixture(t, { first, holdReview = false, reviewStatus = 'done', we
         if (body.model === 'goal-edit-review') {
           reviews.push(body);
           if (holdReview && reviews.length === 1) reviewResponse = response;
-          else verdict(response, reviewStatus);
+          else verdict(response, Array.isArray(reviewStatus) ? reviewStatus[reviews.length - 1] : reviewStatus);
         } else {
           main.push(body);
           if (main.length === 1) {
@@ -82,6 +83,8 @@ async function fixture(t, { first, holdReview = false, reviewStatus = 'done', we
   return { ...f, conversation, main, reviews, progress, control, update, start,
     release: () => finish(firstResponse), releaseReview: () => verdict(reviewResponse), firstClosed: () => firstClosed };
 }
+
+registerGoalTimerTest(fixture);
 
 async function assertNotice(f, task) {
   const history = await f.gateway.getSessionHistory(f.conversation);
@@ -133,8 +136,8 @@ test('editing during an entire tool batch preserves every tool result before the
   const messages = f.main[1].messages;
   const index = messages.findIndex((m) => m.role === 'user' && typeof m.content === 'string' && m.content.includes('【目标已修改】'));
   assert.deepEqual(messages.slice(index - 3, index).map((m) => m.role), ['assistant', 'tool', 'tool']);
-  assert.equal(JSON.parse(messages[index - 2].content).error_code, undefined);
-  assert.equal(JSON.parse(messages[index - 1].content).content, 'tool result');
+  assert.match(messages[index - 2].content, /^OK\nWaited /);
+  assert.match(messages[index - 1].content, /^OK\n[\s\S]*\ntool result$/);
   const event = task.events.find(noticeEvent);
   assert.ok(task.events.filter((e) => e.type === 'update_action').every((e) => e.idx < event.idx));
   await assertNotice(f, task);
@@ -171,7 +174,10 @@ test('saved edit survives immediate task cancellation and paused editing does no
   const paused = await f.progress();
   assert.equal(paused.status, 'paused');
   assert.equal(paused.run_id, before.run_id);
-  await assertNotice(f, task);
+  const pausedHistory = await assertNotice(f, task);
+  const timers = pausedHistory.messages.filter(m => m.metadata?.work_timer);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].metadata.work_timer.status, 'completed');
   const edited = await f.update({ goal: 'PAUSED_TARGET', max_turns: 4 });
   assert.equal(edited.data.status, 'paused');
   assert.equal(edited.data.turn_count, paused.turn_count);

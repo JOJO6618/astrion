@@ -434,7 +434,7 @@ pub(super) fn finish(
     paused: bool,
     mut messages: Vec<Value>,
     ts: f64,
-    speed: Option<(&str, &Value)>,
+    work: Option<(&str, &Value)>,
 ) -> Result<(Value, Vec<Value>), RuntimeError> {
     let mut notices = Vec::new();
     let has_queue = task.guidance_count != 0
@@ -460,7 +460,7 @@ pub(super) fn finish(
     messages.extend(notices.iter().cloned());
     let main_task = task.kind == "chat";
     if task.asta || main_task || has_queue || !messages.is_empty() {
-        store.append_with_metadata(&task.workspace_id, &task.conversation_id, messages, ts, None, None, speed, |meta| {
+        store.append_with_metadata(&task.workspace_id, &task.conversation_id, messages, ts, None, None, work, |meta| {
             if task.asta {meta["asta_active_task"]=Value::Null;}
             if main_task {
                 crate::conversation_idle::record_finish(meta, ts);

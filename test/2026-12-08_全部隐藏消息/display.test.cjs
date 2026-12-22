@@ -48,12 +48,12 @@ test('hide-all keeps user input, guidance and compression rows, including legacy
   assert.deepEqual(Array.from(f.filteredMessages.value), visible);
 });
 
-test('hidden work anchors and multi-agent messages do not split minimal or stacked summaries', () => {
+test('hidden inline notices do not split minimal or stacked summaries', () => {
   for (const chatMode of [false, true]) {
     const messages = [user('user'), assistant('a'),
-      user('goal_review', { starts_work: true }), assistant('b'),
-      user('sub_agent', { auto_message_type: 'multi_agent_output', starts_work: true }), assistant('c'),
-      user('workflow', { visibility: 'hidden', starts_work: true }), assistant('d')];
+      user('goal_update', { starts_work: false }), assistant('b'),
+      user('sub_agent', { auto_message_type: 'multi_agent_output', starts_work: false }), assistant('c'),
+      user('workflow', { visibility: 'hidden', starts_work: false }), assistant('d')];
     const original = JSON.stringify(messages);
     const f = fixture(messages, chatMode);
     const result = f.filteredMessages.value;
@@ -79,14 +79,16 @@ test('user input and guidance retain boundaries, assistant body text retains its
   const first = assistant('a');
   first.actions.push({ id: 'text', type: 'text', content: 'answer' });
   const f = fixture([first, user('goal_review', { starts_work: true }), assistant('b')]);
+  assert.equal(f.filteredMessages.value.length, 2);
   assert.deepEqual(Array.from(f.splitActionGroups(f.filteredMessages.value[0].actions), group => group.kind),
-    ['stack', 'single', 'stack']);
+    ['stack', 'single']);
+  assert.equal(f.filteredMessages.value[1].id, 'b');
 });
 
 test('switching back restores legacy visibility and work boundaries', () => {
   const team = user('sub_agent', { auto_message_type: 'multi_agent_output', visibility: 'chat' });
   const f = fixture([assistant('a'), user('goal_review', { starts_work: true }), assistant('b'), team, assistant('c')]);
-  assert.equal(f.filteredMessages.value.length, 1);
+  assert.equal(f.filteredMessages.value.length, 2);
   f.preference.value = 'hidden';
   assert.equal(f.filteredMessages.value.length, 4);
   assert.ok(f.filteredMessages.value.includes(team));
@@ -95,7 +97,7 @@ test('switching back restores legacy visibility and work boundaries', () => {
     assert.equal(f.filteredMessages.value.length, 5);
   }
   f.preference.value = 'hide_all';
-  assert.equal(f.filteredMessages.value.length, 1);
+  assert.equal(f.filteredMessages.value.length, 2);
 });
 
 function settingsFixture(cache) {

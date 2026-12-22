@@ -8,6 +8,14 @@ export const syncMethods = {
   handleRuntimeQueueSync(data: any) {
     this.recoverRuntimeMessagesToDraft?.(data?.messages || []);
   },
+  handleWorkTimerCompleted(data: any) {
+    if (data.conversation_id !== this.currentConversationId || !data.message_id) return;
+    if (data.work_timer?.status !== 'completed') return;
+    const anchor = this.messages?.find(
+      (message) => message.role === 'user' && message.message_id === data.message_id
+    );
+    if (anchor) anchor.metadata = { ...anchor.metadata, work_timer: data.work_timer };
+  },
   handleTokenUpdate(data: any) {
     if (data.conversation_id === this.currentConversationId) {
       if ('token_speed' in data) {

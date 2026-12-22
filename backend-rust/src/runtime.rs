@@ -774,6 +774,11 @@ impl Runtime {
             }
             durable_user["metadata"] = metadata.clone();
         }
+        // Only the admitted trigger opens a round. Inline notices and preceding
+        // notifications in the same batch keep their original starts_work flag.
+        if matches!(message_source.as_deref(), Some("sub_agent" | "background_command" | "schedule")) {
+            durable_user["metadata"]["starts_work"] = json!(true);
+        }
         let task_id = Uuid::new_v4().to_string();
         let (sender, cancel) = oneshot::channel();
         let start = TaskStart {
@@ -947,6 +952,9 @@ impl Runtime {
             let input_event = message_metadata.is_some().then(|| {
                 let mut event = user_message_event(message, input["metadata"].clone());
                 event["is_task_input"] = json!(true);
+                if task.work_speed_message_id.is_some() {
+                    event["metadata"]["work_timer"] = task.running_timer();
+                }
                 for field in ["message_id", "timestamp", "media_refs", "images", "videos"] {
                     if let Some(value) = input.get(field) {
                         event[field] = value.clone();
