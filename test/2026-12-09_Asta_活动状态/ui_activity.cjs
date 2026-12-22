@@ -150,7 +150,7 @@ async function checkScroll({ page, send, snapshot }) {
   const reply = round.tool('send_message_to_user');
   const first = Array.from({ length: 24 }, (_, index) => `Initial line ${index}.`).join('\n');
   const tail = Array.from({ length: 16 }, (_, index) => `Additional line ${index}.`).join('\n');
-  const args = { intent: '发送长回复', type: 'text', text: `${first}\n${tail}`, end_turn: true };
+  const args = { intent: '发送长回复', type: 'text', text: `${first}\n${tail}` };
   const encoded = JSON.stringify(args);
   const split = encoded.indexOf('Additional line');
   reply.delta(encoded.slice(0, split));
@@ -170,6 +170,7 @@ async function checkScroll({ page, send, snapshot }) {
   await expect(shell).toHaveAttribute('data-follow-state', 'locked');
   await expect.poll(async () => (await scroll()).remaining).toBeLessThan(2);
   reply.done(args);
+  round.tool('end_turn').done({});
   round.complete();
   await expect.poll(async () => (await snapshot()).running).toBe(false);
 }
@@ -219,7 +220,7 @@ async function exercise({ page, context, origin, snapshot, composer, model, extr
   await expect(status).toHaveText(workspaces);
   const reply = third.tool('send_message_to_user');
   const prefix = 'Activity fixture';
-  const args = { intent: '发送测试结果', type: 'text', text: `${prefix} reply`, end_turn: true };
+  const args = { intent: '发送测试结果', type: 'text', text: `${prefix} reply` };
   const encoded = JSON.stringify(args);
   const cut = encoded.indexOf(prefix) + prefix.length;
   const replyContent = page.locator('.asta-message-row:not(.is-user)[data-message-id] .asta-bubble-content')
@@ -239,6 +240,7 @@ async function exercise({ page, context, origin, snapshot, composer, model, extr
   third.event('response.reasoning_summary_text.delta', { item_id: 'late-reply', delta: 'Late fragment during reply' });
   third.event('response.reasoning_summary_text.done', { item_id: 'late-reply', text: 'Late done during reply' });
   reply.done(args);
+  third.tool('end_turn').done({});
   third.complete();
   await expect(status).toHaveCount(0);
   await expect(replyContent).toBeVisible();
@@ -262,7 +264,8 @@ async function exercise({ page, context, origin, snapshot, composer, model, extr
   await page.route(changes, async route => { await blocked; await route.continue(); });
   const fastReply = page.getByText('Fast reply after terminal event', { exact: true });
   try {
-    fast.tool('send_message_to_user').done({ intent: '提交快速回复', type: 'text', text: 'Fast reply after terminal event', end_turn: true });
+    fast.tool('send_message_to_user').done({ intent: '提交快速回复', type: 'text', text: 'Fast reply after terminal event' });
+    fast.tool('end_turn').done({});
     fast.complete();
     await expect.poll(() => page.evaluate(() => window.activityFrames.at(-1)?.task_id)).toBeNull();
     await expect(status).toHaveText('提交快速回复');
@@ -277,7 +280,8 @@ async function exercise({ page, context, origin, snapshot, composer, model, extr
 
   const media = await send('Motion media fixture');
   for (const args of extra.calls.slice(1, 3)) media.tool('send_message_to_user').done(args);
-  media.tool('send_message_to_user').done({ intent: '展示形象卡片', type: 'card', card: { type: 'avatar' }, end_turn: true });
+  media.tool('send_message_to_user').done({ intent: '展示形象卡片', type: 'card', card: { type: 'avatar' } });
+  media.tool('end_turn').done({});
   media.complete();
   await expect.poll(() => page.evaluate(() => [...new Set(window.astaEntrances)].sort())).toEqual(['assistant', 'card', 'image', 'user', 'video']);
   await expect.poll(async () => (await snapshot()).running).toBe(false);

@@ -5,11 +5,19 @@ use tokio::sync::Notify;
 
 const SEND: &str = "send_message_to_user";
 
-fn text(text: &str, end_turn: bool) -> (&'static str, Value) {
-    (
-        SEND,
-        json!({"intent":"Reply","type":"text","text":text,"end_turn":end_turn}),
-    )
+#[path = "../2026-12-13_Asta独立收尾/silent.rs"]
+mod silent;
+
+fn text(text: &str) -> (&'static str, Value) {
+    (SEND, json!({"intent":"Reply","type":"text","text":text}))
+}
+
+fn finish() -> (&'static str, Value) {
+    ("end_turn", json!({}))
+}
+
+pub(super) fn chat_reply(index: usize, reply: &str) -> String {
+    stream(false, index, &[text(reply), finish()])
 }
 
 fn stream(responses: bool, request: usize, calls: &[(&str, Value)]) -> String {
@@ -54,100 +62,17 @@ fn stream(responses: bool, request: usize, calls: &[(&str, Value)]) -> String {
         .collect()
 }
 
-async fn exercise(responses: bool) {
-    let fixture = Fixture::new();
-    let requests = Arc::new(Mutex::new(Vec::<Value>::new()));
-    let batch_started = Arc::new(Notify::new());
-    let guidance_queued = Arc::new(Notify::new());
-    let handler = {
-        let requests = requests.clone();
-        let batch_started = batch_started.clone();
-        let guidance_queued = guidance_queued.clone();
-        move |axum::Json(body): axum::Json<Value>| {
-            let index = {
-                let mut requests = requests.lock().unwrap();
-                requests.push(body);
-                requests.len() - 1
-            };
-            let batch_started = batch_started.clone();
-            let guidance_queued = guidance_queued.clone();
-            async move {
-                let calls = match index {
-                    0 => vec![text("Single final reply", true)],
-                    1 => vec![
-                        text("Choose how to continue", false),
-                        (
-                            SEND,
-                            json!({
-                                "intent":"Ask a question","type":"card","end_turn":true,
-                                "card":{"type":"ask_user","question":"How should I continue?","options":["Continue","Pause"]}
-                            }),
-                        ),
-                    ],
-                    2 => vec![
-                        text("Marked before another tool", true),
-                        ("list_workspaces", json!({"intent":"List workspaces"})),
-                    ],
-                    3 => vec![
-                        text("Only part of the batch succeeded", true),
-                        (
-                            "read_mediafile",
-                            json!({
-                                "intent":"Read missing image","path":"missing.png"
-                            }),
-                        ),
-                    ],
-                    4 => vec![text("The image was unavailable", true)],
-                    5 => vec![(
-                        SEND,
-                        json!({"intent":"Send missing file","type":"file","end_turn":true,
-                        "attachments":[{"path":"missing.png"}]}),
-                    )],
-                    6 => vec![text("The file was unavailable", true)],
-                    7 => vec![text("Progress update", false)],
-                    8 => vec![],
-                    9 => {
-                        batch_started.notify_one();
-                        guidance_queued.notified().await;
-                        vec![text("Reply to original request", true)]
-                    }
-                    10 => vec![text("Reply to new guidance", true)],
-                    11 => {
-                        let mut intro = json!({"intent":"Introduce avatar settings","text":"Unsent introduction","end_turn":true});
-                        if responses {
-                            intro["type"] = Value::Null;
-                        }
-                        vec![
-                            (SEND, intro),
-                            (
-                                SEND,
-                                json!({"intent":"Show avatar settings","type":"card","card":{"type":"avatar"}}),
-                            ),
-                            ("list_workspaces", json!({"intent":"List workspaces"})),
-                        ]
-                    }
-                    12 => vec![
-                        text("Recovered introduction", false),
-                        (
-                            SEND,
-                            json!({"intent":"Show avatar settings","type":"card","card":{"type":"avatar"},"end_turn":true}),
-                        ),
-                    ],
-                    _ => vec![],
-                };
-                (
-                    [("content-type", "text/event-stream")],
-                    stream(responses, index, &calls),
-                )
-            }
-        }
-    };
+async fn start(
+    fixture: &Fixture,
+    responses: bool,
+    handler: axum::routing::MethodRouter,
+) -> (Runtime, Asta, tokio::task::JoinHandle<()>) {
     let route = if responses {
         "/responses"
     } else {
         "/chat/completions"
     };
-    let app = Router::new().route(route, post(handler));
+    let app = Router::new().route(route, handler);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -178,18 +103,117 @@ async fn exercise(responses: bool) {
     service
         .configure(&json!({"enabled":true,"model":key}))
         .unwrap();
-    {
-        let mut saved = service.state().unwrap();
-        saved.welcomed = true;
-        service.persist(&saved).unwrap();
-    }
+    let mut saved = service.state().unwrap();
+    saved.welcomed = true;
+    service.persist(&saved).unwrap();
+    drop(saved);
+    (runtime, service, server)
+}
+
+async fn exercise(responses: bool) {
+    let fixture = Fixture::new();
+    let requests = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let batch_started = Arc::new(Notify::new());
+    let guidance_queued = Arc::new(Notify::new());
+    let handler = {
+        let requests = requests.clone();
+        let batch_started = batch_started.clone();
+        let guidance_queued = guidance_queued.clone();
+        move |axum::Json(body): axum::Json<Value>| {
+            let index = {
+                let mut requests = requests.lock().unwrap();
+                requests.push(body);
+                requests.len() - 1
+            };
+            let batch_started = batch_started.clone();
+            let guidance_queued = guidance_queued.clone();
+            async move {
+                let calls = match index {
+                    0 => vec![text("Single final reply"), finish()],
+                    1 => vec![
+                        text("Choose how to continue"),
+                        (
+                            SEND,
+                            json!({
+                                "intent":"Ask a question","type":"card",
+                                "card":{"type":"ask_user","question":"How should I continue?","options":["Continue","Pause"]}
+                            }),
+                        ),
+                        finish(),
+                    ],
+                    2 => vec![
+                        finish(),
+                        text("Marked before another tool"),
+                        ("list_workspaces", json!({"intent":"List workspaces"})),
+                    ],
+                    3 => vec![
+                        text("Only part of the batch succeeded"),
+                        finish(),
+                        (
+                            "read_mediafile",
+                            json!({
+                                "intent":"Read missing image","path":"missing.png"
+                            }),
+                        ),
+                    ],
+                    4 => vec![text("The image was unavailable"), finish()],
+                    5 => vec![
+                        (
+                            SEND,
+                            json!({"intent":"Send missing file","type":"file",
+                        "attachments":[{"path":"missing.png"}]}),
+                        ),
+                        finish(),
+                    ],
+                    6 => vec![text("The file was unavailable"), finish()],
+                    7 => vec![text("Progress update")],
+                    8 => vec![],
+                    9 => {
+                        batch_started.notify_one();
+                        guidance_queued.notified().await;
+                        vec![text("Reply to original request"), finish()]
+                    }
+                    10 => vec![text("Reply to new guidance"), finish()],
+                    11 => {
+                        let mut intro = json!({"intent":"Introduce avatar settings","text":"Unsent introduction"});
+                        if responses {
+                            intro["type"] = Value::Null;
+                        }
+                        vec![
+                            (SEND, intro),
+                            (
+                                SEND,
+                                json!({"intent":"Show avatar settings","type":"card","card":{"type":"avatar"}}),
+                            ),
+                            ("list_workspaces", json!({"intent":"List workspaces"})),
+                            finish(),
+                        ]
+                    }
+                    12 => vec![
+                        text("Recovered introduction"),
+                        (
+                            SEND,
+                            json!({"intent":"Show avatar settings","type":"card","card":{"type":"avatar"}}),
+                        ),
+                        finish(),
+                    ],
+                    _ => vec![],
+                };
+                (
+                    [("content-type", "text/event-stream")],
+                    stream(responses, index, &calls),
+                )
+            }
+        }
+    };
+    let (runtime, service, server) = start(&fixture, responses, post(handler)).await;
     for (id, expected_requests) in [
         ("single", 1),
         ("card-batch", 2),
         ("marked-first", 3),
         ("failed-tool", 5),
         ("failed-send", 7),
-        ("explicit-false", 9),
+        ("no-finish-request", 9),
         ("guidance", 11),
         ("missing-send-type", 13),
     ] {
@@ -250,7 +274,8 @@ async fn exercise(responses: bool) {
     } else {
         json!("boolean")
     };
-    assert_eq!(schema["properties"]["end_turn"]["type"], expected_type);
+    assert_eq!(schema["properties"]["notify"]["type"], expected_type);
+    assert!(schema["properties"].get("end_turn").is_none());
     assert!(
         !schema["required"]
             .as_array()
@@ -258,7 +283,7 @@ async fn exercise(responses: bool) {
             .iter()
             .any(|name| name == "end_turn")
     );
-    assert!(requests[4].to_string().contains("end-3-1"));
+    assert!(requests[4].to_string().contains("end-3-2"));
     assert!(requests[6].to_string().contains("end-5-0"));
     assert!(
         requests[10]
@@ -322,13 +347,13 @@ async fn exercise(responses: bool) {
     assert!(
         tool_results
             .iter()
-            .any(|row| row["tool_call_id"] == "end-2-1"),
+            .any(|row| row["tool_call_id"] == "end-2-2"),
         "A later tool in the batch must finish and persist"
     );
     assert!(
         tool_results
             .iter()
-            .any(|row| row["tool_call_id"] == "end-10-0"),
+            .any(|row| row["tool_call_id"] == "end-10-1"),
         "The final tool result must persist before closing"
     );
     server.abort();

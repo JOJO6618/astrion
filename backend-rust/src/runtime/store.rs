@@ -81,6 +81,7 @@ pub(super) struct Task {
     pub(super) edit_history: super::modify_history::EditHistory,
     pub(super) kind: &'static str,
     pub(super) asta: bool,
+    pub(super) asta_reply_pending: bool,
     pub(super) asta_activity: Option<super::asta::activity::Tracker>,
     pub(super) asta_compaction_failed:bool,
     pub(super) max_iterations: Option<u64>,
@@ -633,6 +634,7 @@ impl Task {
             edit_history: Default::default(),
             kind: "chat",
             asta: false,
+            asta_reply_pending: false,
             asta_activity: None,
             asta_compaction_failed:false,
             max_iterations: None,
@@ -728,6 +730,15 @@ impl Task {
     }
 
     fn emit_at(&mut self, kind: &str, mut data: Value, ts: f64) {
+        if self.asta {
+            // Both admission and consumed guidance publish the trusted human marker.
+            // A streaming preview does not count as a delivered reply.
+            match kind {
+                "user_message" if data["metadata"]["asta_user"] == true => self.asta_reply_pending = true,
+                "asta_message" if data["status"] == "sent" => self.asta_reply_pending = false,
+                _ => {}
+            }
+        }
         if let Some(activity) = &mut self.asta_activity {
             activity.apply(&self.start.id, kind, &data);
         }

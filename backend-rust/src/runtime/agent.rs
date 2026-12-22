@@ -106,8 +106,8 @@ async fn run_inner(
         } else {
             None
         };
-        // The final send is already committed. If anything new arrived, give
-        // that input to the model instead of closing the turn.
+        // The batch requesting a visible or silent finish is already committed.
+        // Newly delivered input takes precedence over either finish request.
         if std::mem::take(&mut asta_end_turn) && messages.len() == prior_message_count {
             let guidance = runtime.guidance_after_response(task_id, None).await?;
             if guidance.is_empty() {
@@ -333,9 +333,12 @@ async fn run_inner(
         let mut browser_images = Vec::new();
         let independent_tool = calls.len() == 1;
         let mut asta_introduction_failed = false;
-        let mut finish_after_send = tools.is_asta() && calls.iter().any(|call| {
-            call.name == "send_message_to_user" && call.arguments["end_turn"] == true
-        });
+        let mut finish_after_batch = tools.is_asta()
+            && calls.iter().any(|call| call.name == super::asta::tools::END_TURN);
+        // A send can follow end_turn in the same batch. Any failure cancels the finish.
+        let missing_reply = finish_after_batch
+            && !calls.iter().any(|call| call.name == "send_message_to_user")
+            && runtime.store().map_err(|e| e.message)?.tasks[task_id].asta_reply_pending;
         for call in calls {
             let asta_send = tools.is_asta() && call.name == "send_message_to_user";
             // A rejected send with no usable type may have been the introduction.
@@ -360,7 +363,7 @@ async fn run_inner(
             {
                 batch.push(json!({"role":"tool","tool_call_id":call.id,"name":call.name,
                     "content":super::guidance::skipped_tool().to_string()}));
-                finish_after_send = false;
+                finish_after_batch = false;
                 continue;
             }
             tool_count += 1;
@@ -375,6 +378,9 @@ async fn run_inner(
                 error
             } else if call.interaction_denied {
                 json!({"success":false,"error_code":"goal_interaction_denied","error":INTERACTION_DENIED})
+            } else if missing_reply && call.name == super::asta::tools::END_TURN {
+                json!({"success":false,"error_code":"asta_reply_pending",
+                    "error":"还有真人消息尚未回复。请在同一批次并行调用 send_message_to_user 和独立工具 end_turn。"})
             } else if workflow && call.name == super::tool_loading::NAME {
                 deferred.as_mut().map(|state| state.load(&call.arguments, &complete_schemas))
                     .unwrap_or_else(|| super::tool_loading::failure("当前对话未启用工具加载。"))
@@ -596,7 +602,7 @@ async fn run_inner(
             if asta_introduction && result["success"] != true {
                 asta_introduction_failed = true;
             }
-            finish_after_send = finish_after_send && result["success"] == true;
+            finish_after_batch &= result["success"] == true;
             if let Some(binding) = &remote
                 && !super::remote_connection::local_while_connected(&call.name)
                 && let Some(fields) = result.as_object_mut()
@@ -644,7 +650,7 @@ async fn run_inner(
             }
             Ok::<_, String>(guidance)
         }).await.map_err(|_| "Tool batch writer exited unexpectedly".to_owned())??;
-        asta_end_turn = finish_after_send && guidance.is_empty();
+        asta_end_turn = finish_after_batch && guidance.is_empty();
         asta_sent_batch = tools.is_asta() && guidance.is_empty()
             && super::asta::messages::successful_send_batch(&batch);
         for row in &mut batch {
