@@ -163,6 +163,7 @@ class KnowledgeModel(BaseHTTPRequestHandler):
                     for message in reversed(messages)
                     if message.get("role") == "user"
                     and isinstance(message.get("content"), str)
+                    and not message["content"].startswith("【浏览器】")
                 ),
                 "",
             )
@@ -397,6 +398,11 @@ class KnowledgeModel(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def tool_call(self, name: str, arguments: dict, call_id: str) -> None:
+        if name.startswith('browser_') and name != 'browser_use':
+            params = dict(arguments)
+            arguments = {'intent': params.pop('intent', '验证远程浏览器'),
+                         'action': name.removeprefix('browser_'), 'arguments': params}
+            name = 'browser_use'
         with self.server.lock:
             self.server.calls.append(
                 {
@@ -970,7 +976,7 @@ def run_acceptance(root: Path, evidence: Path | None = None, browser: bool = Fal
             assert [item["url"] for item in tabs["tabs"]] == [provider.browser_url], tabs
             open_record = next(item for item in provider.requests if item["user"] == BROWSER_PROBE)
             browser_tools = {name for name in open_record["tools"] if name.startswith("browser_")}
-            assert {"browser_snapshot", "browser_evaluate", "browser_fill_saved_login"} <= browser_tools and len(browser_tools) == 24, browser_tools
+            assert browser_tools == {"browser_use"}, browser_tools
             def probe(target_conversation, message):
                 task = connect.start_probe(host, target_conversation, message)
                 outcome = connect.wait_task(host, task, timeout=100)

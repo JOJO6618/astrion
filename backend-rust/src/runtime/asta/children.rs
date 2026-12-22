@@ -64,6 +64,9 @@ impl super::Runtime {
         let bridge=self.desktop_browser_bridge().ok_or("Desktop browser is unavailable")?;
         let store=self.store().map_err(|e|e.message)?;
         let (header,_)=store.header(&state.workspace_id,conversation).map_err(|e|e.message)?;
+        if header["metadata"]["browser_tools_enabled"] != true || header["metadata"]["pending_browser_tools"] == "off" {
+            return Err("当前对话的浏览器工具已关闭。".into());
+        }
         Ok((bridge,json!({"username":"host","workspace_id":state.workspace_id,"conversation_id":conversation}),header["metadata"]["browser_snapshot_epoch"].as_u64().unwrap_or(0)))
     }
 }

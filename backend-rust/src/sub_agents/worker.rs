@@ -24,6 +24,10 @@ pub(super) struct Context {
 
 impl Context {
     pub(super) fn new(record: &Value, prompt: &str) -> Self {
+        let prompt = if record["asta_owner"] == true {
+            let permission = if record["browser_enabled"] == true { "已授权" } else { "未授权，禁止调用" };
+            format!("{prompt}\n\n本子智能体的 browser_use 权限为{permission}。使用前读取 browser-use，遵守所属对话开关和固定执行权限。")
+        } else { prompt.to_owned() };
         Self { persisted_messages: 0, rewrite_history:false, threshold:250_000, pending_answer_question: None, document: json!({
             "agent_id":record["agent_id"],"task_id":record["task_id"],"name":record["name"],"working_dir":record["working_dir"],
             "execution_root":record["execution_root"],"asta_owner":record["asta_owner"],"browser_enabled":record["browser_enabled"],"status":"idle","round_id":0,
@@ -246,7 +250,9 @@ impl Worker<'_> {
         if scope.can_write(){base_schemas.push(web::save_definition());}
         if !scope.can_write(){base_schemas.retain(|tool|!matches!(tool["function"]["name"].as_str(),Some(WRITE_NAME|EDIT_NAME)));}
         base_schemas.extend(todos::schemas());
-        if context.document["asta_owner"]==true&&context.document["browser_enabled"]==true{base_schemas.extend(self.app.runtime.browser_schemas());}
+        if context.document["asta_owner"] == true {
+            base_schemas.extend(self.app.runtime.browser_schemas());
+        }
         let mut selected=self.model.clone();
         let mut attempted=HashSet::from([selected.key().to_owned()]);
         let data = self.app.registry.data_dir();
@@ -400,8 +406,14 @@ impl Worker<'_> {
                 if stop.borrow().cancelled() { return Ok(End::Failed("子智能体已停止。".into())); }
                 self.app.authorize_child_execution(self.parent, scope)?;
                 let Call { id, name, args } = call;
-                calling.open(id, name).map_err(io_error)?;
-                context.activity(&self.app.registry, json!({"tool":name,"id":id,"args":args,"status":"running"})).map_err(io_error)?;
+                let browser = (name == crate::runtime::native_browser::protocol::NAME && context.document["asta_owner"] == true)
+                    .then(|| crate::runtime::native_browser::protocol::resolve_declared(&schemas, args));
+                let (display_name, display_args) = match &browser {
+                    Some(Ok((operation, params))) => (*operation, params),
+                    _ => (name.as_str(), args),
+                };
+                calling.open(id, display_name).map_err(io_error)?;
+                context.activity(&self.app.registry, json!({"tool":display_name,"id":id,"args":display_args,"status":"running"})).map_err(io_error)?;
                 let mut result_saved = false;
                 let result = match name.as_str() {
                     name if remote.is_some() && crate::runtime::remote_child::project_tool(name) => {
@@ -527,8 +539,14 @@ impl Worker<'_> {
                             result = self.app.question(self.parent, self.id, name, args) => result,
                         }
                     }
-                    name if name.starts_with("browser_")&&context.document["asta_owner"]==true&&context.document["browser_enabled"]==true => {
-                        tokio::select!{biased;_=stop.changed()=>return Ok(End::Failed("子智能体已停止。".into())), result=self.app.browser_tool(self.parent,scope,name,args)=>result}
+                    crate::runtime::native_browser::protocol::NAME if browser.is_some() => {
+                        if context.document["browser_enabled"] != true {
+                            Ok(json!({"success":false,"error_code":"browser_disabled","error":"当前子智能体未获浏览器授权。"}))
+                        } else if let Some(Err(reason)) = &browser {
+                            Err(reason.clone())
+                        } else {
+                            tokio::select!{biased;_=stop.changed()=>return Ok(End::Failed("子智能体已停止。".into())), result=self.app.browser_tool(self.parent,scope,display_name,display_args)=>result}
+                        }
                     }
                     name if super::processes::is_tool(name) => {
                         if name == "run_command" { context.add_stat("commands"); }
@@ -552,7 +570,7 @@ impl Worker<'_> {
                     context.tool_result(id, result.clone());
                     context.save(&self.app.registry).map_err(io_error)?;
                 }
-                context.activity(&self.app.registry, json!({"tool":name,"id":id,"args":args,"result":result,
+                context.activity(&self.app.registry, json!({"tool":display_name,"id":id,"args":display_args,"result":result,
                     "status":if result["success"] == false { "error" } else { "done" }})).map_err(io_error)?;
                 calling.opened.remove(id);
             }

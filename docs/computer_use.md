@@ -6,7 +6,7 @@
 - macOS 不隐式转前台。`move_pointer` 仅由 `delivery` 选择真实或后台移动。前台键鼠期间 Esc 只接管当前窗口，交还后不得重放旧输入。启动转交候选不继承许可或归属。
 - Windows 单窗省略投递模式时，只有驱动明确拒绝后台且建议前台才可对单步复核并改投一次。显式后台禁止改投，未确认结果禁止重发。用户可从受管界面或按 Esc 接管，交还只走受管界面。两路预览只读，主动截图独立保存和回放。
 - **自身保护（方案 B）**永久适用于发起操作的实例，依据主进程、当前 Electron 进程清单与所属原生助手识别。只可知道自身正在运行，禁止取得其窗口列表、引用、标题、状态、控件树或图像，禁止控制自身和从属窗口。macOS 整屏采集由 ScreenCaptureKit 按进程排除本实例。Windows 单窗禁用桌面像素回退。整屏使用 WGC，受保护和未共享区域在原生助手内遮罩。
-- 桌面观察与真实键鼠一次授权，应用控制另验。管理员级应用授权涵盖普通操作，反向不继承。独立高权限 Cua 按需启动，随本实例退出，UAC 始终由用户本人处理。桌面输入绑定显示器、一次性截图与目标窗口，派发前由定制 Cua 再验命中或焦点。启动只接受可信目录引用或唯一标识。其他独立实例即使同名、同 Bundle ID、同应用路径，也按普通应用范围和授权处理。既有 `browser_*` 工具不改。
+- 桌面观察与真实键鼠一次授权，应用控制另验。管理员级应用授权涵盖普通操作，反向不继承。独立高权限 Cua 按需启动，随本实例退出，UAC 始终由用户本人处理。桌面输入绑定显示器、一次性截图与目标窗口，派发前由定制 Cua 再验命中或焦点。启动只接受可信目录引用或唯一标识。其他独立实例即使同名、同 Bundle ID、同应用路径，也按普通应用范围和授权处理。网页操作由独立的 `browser_use` 处理。
 
 ## Windows x64
 
@@ -67,7 +67,7 @@
 
 ### Astrion 自身保护
 
-Computer Use 可以知道发起操作的 Astrion 实例正在运行，但不能观察或控制它及其从属窗口。此规则永久生效，应用长期授权、窗口范围和[沙箱数据目录开关](agents_details/permission_and_sandbox.md)均不能解除。独立运行的另一个 Astrion 即使同名、同 Bundle ID、同安装路径，也按普通应用的窗口范围和许可处理。`browser_*` 照常操作网页。
+Computer Use 可以知道发起操作的 Astrion 实例正在运行，但不能观察或控制它及其从属窗口。此规则永久生效，应用长期授权、窗口范围和[沙箱数据目录开关](agents_details/permission_and_sandbox.md)均不能解除。独立运行的另一个 Astrion 即使同名、同 Bundle ID、同安装路径，也按普通应用的窗口范围和许可处理。`browser_use` 照常操作网页。
 
 - [桌面进程清单](../desktop-electron/src/computer-use/platform.js)在每次启动原生宿主前合并本实例主进程、`app.getAppMetrics()` 返回的进程和仍在运行的原生助手 PID。[原生宿主](../desktop-electron/native/computer-use/SelfProtection.swift)加入自身和直接父进程，结合真实父 PID 与包内可执行文件位置识别刚启动的助手。窗口操作复核进程启动身份。[桌面策略](../desktop-electron/src/computer-use/self-protection.js)使用主进程 PID 和原生归属标记。
 - `list` 对当前实例只保留名称、应用标识和空窗口列表。标题匹配先排除受保护窗口。对已有引用的观察和控制直接返回 `self_window`，不弹授权。重新核对时若发现目标受保护，清除当前连接、元素和画面缓存。步骤与脚本逐次执行相同检查。
@@ -81,7 +81,7 @@ Computer Use 可以知道发起操作的 Astrion 实例正在运行，但不能�
 
 支持的本机主对话在开关两种状态下都声明同一份 `computer_use`。开关关闭时连 `status` 也返回 `computer_disabled`。先读取初始状态和最新一条电脑操作通知。状态尚未确认时等待确认。工具定义不会授予操作许可。
 
-唯一工具 `computer_use` 要求 `action` 和对象形式的 `arguments`，可选 `intent` 和 `delivery`。模型应省略 `delivery` 或填 `background`。只有用户明确允许前台或当前操作确实必须在前台完成时才可指定 `foreground`。后台失败应重新观察，虚拟屏同样共享焦点。`run_steps` 和 `run_script` 整批沿用外层投递方式，确需前台的步骤单独调用，之后恢复后台。此规则写入工具和技能说明，执行层仍默认后台，不自动升级或延续。已有网页操作走原有 `browser_*` 工具。
+唯一工具 `computer_use` 要求 `action` 和对象形式的 `arguments`，可选 `intent` 和 `delivery`。模型应省略 `delivery` 或填 `background`。只有用户明确允许前台或当前操作确实必须在前台完成时才可指定 `foreground`。后台失败应重新观察，虚拟屏同样共享焦点。`run_steps` 和 `run_script` 整批沿用外层投递方式，确需前台的步骤单独调用，之后恢复后台。此规则写入工具和技能说明，执行层仍默认后台，不自动升级或延续。网页操作见 [browser_use](native_browser.md)。
 
 ```json
 {"action":"list","arguments":{"app":"TextEdit"},"intent":"定位文本编辑窗口"}

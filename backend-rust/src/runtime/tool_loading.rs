@@ -9,16 +9,22 @@ use serde_json::{Value, json};
 pub(crate) fn target_name(call: &Value) -> Option<Cow<'_, str>> {
     let function = &call["function"];
     let name = function["name"].as_str()?;
-    if name != CALL {
+    if name != CALL && name != super::native_browser::protocol::NAME {
         return Some(Cow::Borrowed(name));
     }
     #[derive(serde::Deserialize)]
     struct Target { tool_name: String }
     let args = &function["arguments"];
-    if let Some(text) = args.as_str() {
-        return serde_json::from_str::<Target>(text).ok().map(|target| Cow::Owned(target.tool_name));
+    if name == CALL {
+        let target = if let Some(text) = args.as_str() {
+            Cow::Owned(serde_json::from_str::<Target>(text).ok()?.tool_name)
+        } else {
+            Cow::Borrowed(args["tool_name"].as_str()?)
+        };
+        if target != super::native_browser::protocol::NAME { return Some(target); }
     }
-    args["tool_name"].as_str().map(Cow::Borrowed)
+    let projected = dispatch::display_function(function)?;
+    Some(Cow::Owned(projected["name"].as_str()?.to_owned()))
 }
 
 use crate::{conversation_db::Database, web_assets::personalization::deferred_registry};

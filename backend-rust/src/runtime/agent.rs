@@ -99,7 +99,7 @@ async fn run_inner(
                 messages.push(notice);
             }
         }
-        let tool_menu::ToolMenu {complete_schemas, round_schemas, browser_names, interaction_names, process_names, intent_enabled, mcp, mcp_snapshot, mut deferred} =
+        let tool_menu::ToolMenu {complete_schemas, round_schemas, interaction_names, process_names, intent_enabled, mcp, mcp_snapshot, mut deferred} =
             tool_menu::for_round(runtime, task_id, tools, &model).await?;
         let workflow_prompt = if workflow {
             messages.extend(runtime.drain_sub_agent_notices(task_id, None)?);
@@ -256,7 +256,7 @@ async fn run_inner(
                 return arguments.as_object().map(|_| false)
                     .ok_or_else(|| ToolValidationError::Arguments(format!("Invalid {name} arguments")));
             }
-            if process_names.contains(name) || interaction_names.contains(name) || browser_names.contains(name) || mcp_snapshot.allows(name) {
+            if process_names.contains(name) || interaction_names.contains(name) || mcp_snapshot.allows(name) {
                 return Ok(false);
             }
             if writer.is_some() && matches!(name, WRITE_NAME | EDIT_NAME) {
@@ -419,7 +419,7 @@ async fn run_inner(
                     } else { json!({"success":false,"error":"当前模型不支持该类媒体。"}) }
                 } else if process_names.contains(&call.name) {
                     runtime.execute_remote_process_tool(task_id, binding, &call.id, &call.name, &call.arguments, &batch).await
-                } else if browser_names.contains(&call.name) {
+                } else if call.browser {
                     runtime.execute_remote_browser(task_id, binding, &call.id, &call.name, &call.arguments, &batch).await
                 } else if super::worktree::supports(&call.name) {
                     if !independent_tool {
@@ -594,7 +594,7 @@ async fn run_inner(
                 runtime.submit_plan(task_id, &call.id, &call.arguments).await?
             } else if is_todo(&call.name) {
                 runtime.execute_todo(task_id, &call.name, call.arguments).await?
-            } else if browser_names.contains(&call.name) {
+            } else if call.browser {
                 runtime.execute_browser_tool(task_id, &call.id, &call.name, call.arguments, &batch).await?
             } else if process_names.contains(&call.name) {
                 runtime.execute_process_tool(task_id, &call.id, &call.name, call.arguments, &batch).await?
@@ -834,6 +834,7 @@ struct ToolCall {
     id: String,
     name: String,
     arguments: Value,
+    browser: bool,
     interaction_denied: bool,
     error: Option<Value>,
 }
@@ -876,8 +877,21 @@ fn validated_calls(
             } else {
                 (name.into(), raw, super::tool_loading::dispatch::direct_error(state, name))
             };
-            let mut call = ToolCall { id: id.into(), name: target, arguments, interaction_denied: false, error };
+            let mut call = ToolCall { id: id.into(), name: target, arguments, browser: false, interaction_denied: false, error };
             if call.error.is_some() { return Ok(call); }
+            // Keep the provider envelope in the batch. Only a declared, validated action
+            // can reach either browser executor under its concrete approval identity.
+            if call.name == super::native_browser::protocol::NAME {
+                match super::native_browser::protocol::resolve_declared(complete, &call.arguments) {
+                    Ok((operation, args)) => {
+                        call.browser = true;
+                        call.name = operation.into();
+                        call.arguments = args;
+                    }
+                    Err(reason) => call.error = Some(json!({"success":false,"error_code":"invalid_arguments","error":reason})),
+                }
+                return Ok(call);
+            }
             match validate(&call.name, &call.arguments) {
                 Ok(denied) => call.interaction_denied = denied,
                 Err(error) => {
@@ -899,3 +913,7 @@ fn validated_calls(
     used_ids.extend(batch_ids);
     Ok(validated)
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-22_浏览器工具聚合/protocol.rs"]
+mod browser_use_tests;

@@ -176,6 +176,7 @@ export const TOOL_ICON_MAP = Object.freeze({
   delete_file: 'trash',
   extract_webpage: 'globe',
   computer_use: 'computerUse',
+  browser_use: 'browser',
   browser_tabs: 'browser',
   browser_navigate: 'browser',
   browser_snapshot: 'browser',
