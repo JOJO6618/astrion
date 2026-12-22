@@ -21,12 +21,7 @@ async fn asta_reset_preserves_frozen_prompt_until_full_reset_and_reopens_with_we
             if turn == "old running instruction" {
                 std::future::pending::<()>().await;
             }
-            let call = json!({"index":0,"id":format!("reset-test-{index}"),"type":"function","function":{
-                "name":"send_message_to_user","arguments":json!({"intent":"reply","type":"text","text":format!("visible reply {index}"),"end_turn":true}).to_string()
-            }});
-            let part = json!({"choices":[{"index":0,"delta":{"tool_calls":[call]},"finish_reason":null}]});
-            let end = json!({"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]});
-            ([("content-type", "text/event-stream")], format!("data: {part}\n\ndata: {end}\n\ndata: [DONE]\n\n"))
+            ([("content-type", "text/event-stream")], end_turn::chat_reply(index, &format!("visible reply {index}")))
         }
     }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
