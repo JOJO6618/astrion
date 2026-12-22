@@ -383,7 +383,10 @@ const blockGroups = computed(() => {
       currentGroup.push(action);
     } else if (action.type === 'text' || action.type === 'system') {
       // A streaming text placeholder only separates steps once it has visible content.
-      if (action.type === 'text' && (typeof action.content !== 'string' || !action.content.trim())) {
+      if (
+        action.type === 'text' &&
+        (typeof action.content !== 'string' || !action.content.trim())
+      ) {
         return;
       }
       // 先保存当前的 thinking/tool 组
@@ -434,36 +437,7 @@ const blockGroups = computed(() => {
   return groups;
 });
 
-type ToolCategory =
-  | 'read'
-  | 'skill_read'
-  | 'vision'
-  | 'command'
-  | 'edit'
-  | 'search'
-  | 'webpage'
-  | 'browser'
-  | 'mcp'
-  | 'workflow_activate'
-  | 'workflow_advance'
-  | 'workflow'
-  | 'todo_create'
-  | 'todo_update'
-  | 'schedule'
-  | 'memory_update'
-  | 'memory_read'
-  | 'conversation'
-  | 'sub_agent'
-  | 'sub_agent_manage'
-  | 'worktree_enter'
-  | 'worktree_exit'
-  | 'wait'
-  | 'ask'
-  | 'plan'
-  | 'skill'
-  | 'settings'
-  | 'easter_egg'
-  | 'other';
+type ToolCategory = keyof typeof CATEGORY_LABEL_KEYS;
 
 const TOOL_CATEGORY_MAP: Record<string, ToolCategory> = {
   // 读取文件 / 技能 / 视觉内容（分档统计：看图与读技能不再计入“读文件”）
@@ -471,6 +445,7 @@ const TOOL_CATEGORY_MAP: Record<string, ToolCategory> = {
   read_skill: 'skill_read',
   search_skills: 'search',
   vlm_analyze: 'vision',
+  ocr_image: 'vision',
   view_image: 'vision',
   view_video: 'vision',
 
@@ -480,9 +455,13 @@ const TOOL_CATEGORY_MAP: Record<string, ToolCategory> = {
   terminal_input: 'command',
   terminal_snapshot: 'command',
 
-  // 编辑文件
+  // 文件操作（含旧对话中的独立文件工具）
   write_file: 'edit',
   edit_file: 'edit',
+  create_file: 'edit',
+  create_folder: 'edit',
+  delete_file: 'edit',
+  rename_file: 'edit',
 
   // 搜索
   web_search: 'search',
@@ -491,9 +470,12 @@ const TOOL_CATEGORY_MAP: Record<string, ToolCategory> = {
   extract_webpage: 'webpage',
   save_webpage: 'webpage',
 
-  // 浏览器操作（browser_* 由 getToolCategory 前缀判定，不在此逐条登记）
+  computer_use: 'computer',
+  list_remote_workspaces: 'remote_list',
+  connect_remote_workspace: 'remote_switch',
+  load_tools: 'tool_load',
 
-  // MCP（list_mcp_servers 归入此类；mcp__ 前缀由 getToolCategory 动态判定）
+  // 浏览器和动态 MCP 工具由 getToolCategory 按前缀归类
   list_mcp_servers: 'mcp',
 
   // 工作流：激活 / 推进 / 其余操作
@@ -517,14 +499,19 @@ const TOOL_CATEGORY_MAP: Record<string, ToolCategory> = {
   // 更新记忆
   update_memory: 'memory_update',
   update_project_memory: 'memory_update',
+  update_chat_memory: 'memory_update',
 
   // 查看记忆
   recall_project_memory: 'memory_read',
   search_project_memory: 'memory_read',
+  search_chat_memory: 'memory_read',
+  read_chat_memory: 'memory_read',
 
   // 回顾对话
   conversation_search: 'conversation',
   conversation_review: 'conversation',
+  search_chat_history: 'conversation',
+  read_chat_history: 'conversation',
 
   // 子智能体：创建 / 管理
   create_sub_agent: 'sub_agent',
@@ -534,7 +521,10 @@ const TOOL_CATEGORY_MAP: Record<string, ToolCategory> = {
   stop_sub_agent: 'sub_agent_manage',
   answer_sub_agent_question: 'sub_agent_manage',
 
-  // Git 工作树：进入/创建 / 退出
+  // Git 评审和工作树
+  git_review_changes: 'git_changes',
+  git_review_diff: 'git_diff',
+  git_review_read: 'read',
   enter_worktree: 'worktree_enter',
   exit_worktree: 'worktree_exit',
 
@@ -547,9 +537,8 @@ const TOOL_CATEGORY_MAP: Record<string, ToolCategory> = {
   trigger_easter_egg: 'easter_egg'
 };
 
-// 分类摘要文案 key（模块顶层禁止调 t()：存 key 字符串，渲染时 t() 求值）
-// TODO(common): 候选公共词（若跨域复用于摘要统计可归并 common）
-const CATEGORY_LABEL_KEYS: Record<ToolCategory, string> = {
+// 声明顺序即摘要显示顺序。只存文案 key，渲染时按当前语言翻译。
+const CATEGORY_LABEL_KEYS = {
   read: 'chat.summaryRead',
   skill_read: 'chat.summarySkillRead',
   vision: 'chat.summaryVision',
@@ -558,6 +547,10 @@ const CATEGORY_LABEL_KEYS: Record<ToolCategory, string> = {
   search: 'chat.summarySearch',
   webpage: 'chat.summaryWebpage',
   browser: 'chat.summaryBrowser',
+  computer: 'chat.summaryComputer',
+  remote_list: 'chat.summaryRemoteList',
+  remote_switch: 'chat.summaryRemoteSwitch',
+  tool_load: 'chat.summaryToolLoad',
   mcp: 'chat.summaryMcp',
   workflow_activate: 'chat.summaryWorkflowActivate',
   workflow_advance: 'chat.summaryWorkflowAdvance',
@@ -570,6 +563,8 @@ const CATEGORY_LABEL_KEYS: Record<ToolCategory, string> = {
   conversation: 'chat.summaryConversation',
   sub_agent: 'chat.summarySubAgent',
   sub_agent_manage: 'chat.summarySubAgentManage',
+  git_changes: 'chat.summaryGitChanges',
+  git_diff: 'chat.summaryGitDiff',
   worktree_enter: 'chat.summaryWorktreeEnter',
   worktree_exit: 'chat.summaryWorktreeExit',
   wait: 'chat.summaryWait',
@@ -581,37 +576,7 @@ const CATEGORY_LABEL_KEYS: Record<ToolCategory, string> = {
   other: 'chat.summaryOther'
 };
 
-const CATEGORY_ORDER: ToolCategory[] = [
-  'read',
-  'skill_read',
-  'vision',
-  'command',
-  'edit',
-  'search',
-  'webpage',
-  'browser',
-  'mcp',
-  'workflow_activate',
-  'workflow_advance',
-  'workflow',
-  'todo_create',
-  'todo_update',
-  'schedule',
-  'memory_update',
-  'memory_read',
-  'conversation',
-  'sub_agent',
-  'sub_agent_manage',
-  'worktree_enter',
-  'worktree_exit',
-  'wait',
-  'ask',
-  'plan',
-  'skill',
-  'settings',
-  'easter_egg',
-  'other'
-];
+const CATEGORY_ORDER = Object.keys(CATEGORY_LABEL_KEYS) as ToolCategory[];
 
 const getToolCategory = (action: Action): ToolCategory => {
   const name = action.tool?.name;
@@ -620,7 +585,9 @@ const getToolCategory = (action: Action): ToolCategory => {
   if (name.startsWith('mcp__')) return 'mcp';
   // 浏览器工具名同为动态增长（browser_*），按前缀统一归到浏览器类别
   if (name.startsWith('browser_')) return 'browser';
-  return TOOL_CATEGORY_MAP[name] || 'other';
+  return Object.prototype.hasOwnProperty.call(TOOL_CATEGORY_MAP, name)
+    ? TOOL_CATEGORY_MAP[name]
+    : 'other';
 };
 
 // 完成后：汇总本组所有工具的执行次数
