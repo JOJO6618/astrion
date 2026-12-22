@@ -131,6 +131,14 @@ fn live_display(activity: &Value) -> LiveDisplay {
     let content = crate::runtime::thinking::display_actions(activity);
     let Some(start_idx) = content.iter().filter_map(|row| row["start_idx"].as_u64()).min()
         .or_else(|| first_tool.and_then(|row| row["start_idx"].as_u64())) else {
+        if let Some(anchor) = activity["awaiting_work_message_id"].as_str() {
+            output.messages.push(json!({
+                "id":format!("{task_id}:{anchor}:waiting"), "role":"assistant",
+                "taskId":task_id, "actions":[], "awaitingFirstContent":true,
+                "streamingText":"", "streamingThinking":"", "streamAttemptStart":0,
+                "streamAttemptBatchId":"", "generatingLabel":""
+            }));
+        }
         return output;
     };
     let timestamp = content.iter().min_by_key(|row| row["start_idx"].as_u64().unwrap_or(u64::MAX))

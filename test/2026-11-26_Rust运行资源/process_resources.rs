@@ -88,6 +88,9 @@ async fn idle_background_batch_enters_history_and_model_input_in_one_task() {
     let history = document.raw()["messages"].as_array().unwrap();
     assert_eq!(history.len(), 3);
     assert_eq!(history[0]["metadata"]["message_source"], "initial_context");
+    assert_eq!(history[1]["metadata"]["starts_work"], false);
+    assert_eq!(history[2]["metadata"]["starts_work"], true);
+    assert_eq!(store.tasks[&task.task_id].work_speed_message_id.as_deref(), last["message_id"].as_str());
     for (stored, notice) in history[1..].iter().zip([first, last]) {
         assert_eq!(stored["message_id"], notice["message_id"]);
         assert_eq!(stored["content"], notice["content"]);
@@ -379,3 +382,6 @@ async fn declared_command_changes_settle_under_the_launch_actor_and_cwd() {
 
 #[path = "../2026-12-04_Windows工作树路径/worktree_paths.rs"]
 mod worktree_paths;
+
+#[path = "../2026-12-22_回复分轮计时/rounds.rs"]
+mod reply_rounds;

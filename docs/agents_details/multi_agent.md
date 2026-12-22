@@ -80,7 +80,7 @@ Rust Host 用规范化的数据目录和父对话 ID 定位业务锁（`backend-
 
 子智能体工具时间线在普通弹窗与 QuickDock 使用同一状态映射：完成、失败和取消都结束工具步骤，不挪到最终回复之后。参数只显示已知工具的对应字段（兼容旧活动记录的 `arguments`），不会展开任意参数。软停止在该轮末尾持久化可续接的说明，不额外回显主代发通知。
 
-协作消息继续使用 `auto_message_type=multi_agent_*`、`metadata.visibility="chat"`、`starts_work=false`，这些是消息协议，不能因删除对话类型而一起删掉。持久化消息与事件使用同一 message_id；显示恢复仍走单一快照／游标链路。
+协作消息继续使用 `auto_message_type=multi_agent_*` 和 `metadata.visibility="chat"`。主任务运行中消费通知时保持 `starts_work=false`。主任务已经结束时，仅实际触发新任务的通知设为 `starts_work=true`，同批其他通知保持 `false`。主任务正常、失败或停止均结算本轮，子任务仍在运行仅影响对话活动状态。通知隐藏时仍保留独立工作轮次。持久化与事件使用同一 message_id，显示恢复仍走单一快照／游标链路。
 
 - 主、子、Asta 共用 `backend-rust/src/model/tool_results.rs`。历史与执行事件保存原始结果，发给模型时按调用 ID 找回目标工具，保留子任务状态、工作范围、错误和最终答复。
 - 前端主／备用路径共同委派 `toolRenderers.ts` → `subAgentResults.ts`。

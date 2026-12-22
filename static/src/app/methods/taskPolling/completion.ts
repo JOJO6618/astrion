@@ -67,9 +67,8 @@ export const completionMethods = {
     // 兜底清理可能残留的流式状态（正常流程 thinking_end/text_end 已清，此处幂等）
     this.chatClearStreamingResidualState?.();
     this.apiRequestPending = false;
-    if (!hasRunningSubAgents && !hasRunningMultiAgent && !hasRunningBackgroundCommands) {
-      this.markLatestUserWorkCompleted();
-    }
+    // Background activity keeps the conversation active, never the finished reply.
+    if (data?.task_type !== 'compression') this.markLatestUserWorkCompleted();
 
     if (hasRunningMultiAgent) {
       // 多智能体模式下主智能体已空闲，但仍有实例在运行，保持对话运行态继续接收后续消息；
@@ -168,8 +167,10 @@ export const completionMethods = {
 
     const hasRunningSubAgents = !!data?.has_running_sub_agents;
     const hasRunningBackgroundCommands = !!data?.has_running_background_commands;
-    const hasRunningBackground = hasRunningSubAgents || hasRunningBackgroundCommands;
+    const hasRunningBackground =
+      hasRunningSubAgents || hasRunningBackgroundCommands || !!data?.has_running_multi_agent;
     this.clearResidualToolApprovals?.();
+    if (data?.task_type !== 'compression') this.markLatestUserWorkCompleted();
 
     goalModeDebugLog('handleTaskStopped', {
       taskInProgress: this.taskInProgress,
@@ -194,8 +195,7 @@ export const completionMethods = {
       this.waitingForBackgroundCommand = hasRunningBackgroundCommands;
       debugLog('[TaskPolling] 任务已停止，仍有后台任务运行，保持对话运行态但释放输入区');
     } else {
-      // 对话真正停止：停止计时器并持久化
-      this.markLatestUserWorkCompleted();
+      // No background activity remains.
       this.taskInProgress = false;
       this.waitingForSubAgent = false;
       this.waitingForBackgroundCommand = false;
@@ -310,9 +310,12 @@ export const completionMethods = {
       this.clearPendingTools('task_error');
     }
     this.apiRequestPending = false;
-    this.markLatestUserWorkCompleted();
+    if (data.task_type !== 'compression') this.markLatestUserWorkCompleted();
     this.streamingMessage = false;
-    this.taskInProgress = false;
+    this.waitingForSubAgent = !!data.has_running_sub_agents;
+    this.waitingForBackgroundCommand = !!data.has_running_background_commands;
+    this.taskInProgress =
+      this.waitingForSubAgent || this.waitingForBackgroundCommand || !!data.has_running_multi_agent;
     this.stopRequested = false;
     this.$forceUpdate();
     jsonDebug('handleTaskError:fatal-after-state-update', {
@@ -325,7 +328,8 @@ export const completionMethods = {
 
     // 同步清理精确所属任务，避免异步模块导入后误停新任务。
     this.clearTaskState(taskId);
-    this.waitingForSubAgent = false;
-    this.waitingForBackgroundCommand = false;
+    // A short wakeup can finish between two polls. Keep the background-to-idle
+    // transition observable even when the failed foreground task has retired.
+    if (this.taskInProgress) this.startRunningStateReconcile?.();
   }
 };
