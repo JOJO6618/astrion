@@ -17,6 +17,8 @@ export default {
   screenPermissionTitle: '屏幕录制权限',
   inputPermissionTitle: '双击快捷键权限',
   inputPermissionAction: '开启输入监控权限',
+  dragApplication: '将上方应用拖到系统设置的列表中，打开对应开关。',
+  panelError: '无法打开授权窗口，请重新尝试。',
   permissionChecking: '检查中…',
   permissionGranted: '已授权',
   permissionDenied: '未授权',

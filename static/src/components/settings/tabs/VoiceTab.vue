@@ -3,6 +3,7 @@ import UiErrorIndicator from '@/components/ui/UiErrorIndicator.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import UiSelect from '@/components/ui/UiSelect.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
+import { onViewVisibilityChange } from '@/app/methods/ui/viewVisibility';
 import { createSaveQueue } from '@/utils/saveQueue';
 import { currentLocale, t } from '@/locales';
 import {
@@ -15,6 +16,8 @@ import {
 const bridge = window.astrionSpeech;
 const info = ref<SpeechInfo>();
 const prefs = computed(() => info.value?.preferences);
+const requesting = ref(false);
+let disposed = false;
 const saving = ref(false),
   capturing = ref(false),
   error = ref('');
@@ -43,10 +46,11 @@ const permissions = computed(() =>
   (['speech', 'microphone'] as const).map((key) => {
     const status = info.value?.[key];
     const denied = status === (key === 'speech' ? 1 : 2);
-    const state = status === 3 ? 'allowed' : !status ? 'unknown' : denied ? 'denied' : 'restricted';
+    const state =
+      status === 3 ? 'allowed' : status === 0 ? 'unknown' : denied ? 'denied' : 'restricted';
     return {
       key,
-      denied,
+      action: status === 0 && info.value?.declared ? 'authorize' : denied ? 'openPrivacy' : null,
       label: t(key === 'speech' ? 'speech.recognition' : 'speech.microphone'),
       state: t(`speech.${state}`)
     };
@@ -82,6 +86,26 @@ async function refresh(patch?: Partial<SpeechPreferences>) {
     if (revision === current) saving.value = false;
   }
 }
+async function authorize(service: 'speech' | 'microphone') {
+  if (!bridge || requesting.value || !info.value) return;
+  const item = permissions.value.find(({ key }) => key === service);
+  if (!item?.action) return;
+  requesting.value = true;
+  try {
+    if (item.action === 'openPrivacy') {
+      await bridge.request('privacy', service);
+      return;
+    }
+    const result = await bridge.request('authorize', service);
+    if (disposed) return;
+    if (result.error) error.value = t(`speech.errors.${result.error}`);
+    else await refresh();
+  } catch {
+    if (!disposed) error.value = t('speech.errors.unavailable');
+  } finally {
+    requesting.value = false;
+  }
+}
 function reload() {
   void refresh();
 }
@@ -114,6 +138,9 @@ function keydown(e: KeyboardEvent) {
 function keyup(e: KeyboardEvent) {
   if (capturing.value && modifier && modifier === e.code) choose(modifier);
 }
+const stopVisibility = onViewVisibilityChange((visible) => {
+  if (visible) reload();
+});
 onMounted(() => {
   unsubscribe = bridge?.listen((event) => {
     if (event.type === 'preferences') reload();
@@ -125,8 +152,10 @@ onMounted(() => {
   reload();
 });
 onBeforeUnmount(() => {
+  disposed = true;
   void saves.flush();
   revision++;
+  stopVisibility();
   unsubscribe?.();
   window.removeEventListener('focus', reload);
   window.removeEventListener('keydown', keydown, true);
@@ -226,12 +255,13 @@ onBeforeUnmount(() => {
             ><span class="stg-row-desc">{{ item.state }}</span></span
           >
           <button
-            v-if="item.denied"
+            v-if="item.action"
             type="button"
             class="stg-secondary-button"
-            @click="bridge?.request('privacy', item.key)"
+            :disabled="requesting"
+            @click="authorize(item.key)"
           >
-            {{ t('speech.openPrivacy') }}
+            {{ t(`speech.${item.action}`) }}
           </button>
         </div>
       </div>

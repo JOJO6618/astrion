@@ -70,6 +70,20 @@ private final class Dictation {
             return ["languages": languages, "system": systemLanguage, "local": local, "declared": usageDeclared,
                     "speech": SFSpeechRecognizer.authorizationStatus().rawValue,
                     "microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue]
+        case "authorize":
+            guard usageDeclared else { return ["error": "usage"] }
+            guard owner == nil, !id.isEmpty else { return ["error": "busy"] }
+            // Explicit settings request for one service only. Never start an audio session here.
+            let done = {
+                DispatchQueue.main.async { emit(["type": "permission-result", "id": id]) }
+            }
+            switch packet["service"] as? String {
+            case "speech" where SFSpeechRecognizer.authorizationStatus() == .notDetermined:
+                SFSpeechRecognizer.requestAuthorization { _ in done() }
+            case "microphone" where AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined:
+                AVCaptureDevice.requestAccess(for: .audio) { _ in done() }
+            default: done()
+            }
         case "start":
             guard usageDeclared else { return ["error": "usage"] }
             guard owner == nil, !id.isEmpty else { return ["error": "busy"] }

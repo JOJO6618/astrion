@@ -33,11 +33,15 @@ extraResources:
     to: notification-permission.node
   - from: .cache/speech.node
     to: speech.node
+  - from: .cache/permission-panel
+    to: permission-panel
   - from: ${env.ASTRION_MAC_STAGE}/computer-use
     to: computer-use
     filter: ["host", "display", "CuaDriver.app/**/*", "cua-build.json", "LICENSE", "THIRD_PARTY_NOTICES.md"]
 
+afterSign: ./scripts/check_mac_permissions.cjs
 mac:
+  entitlements: build/entitlements.mac.plist
   extendInfo:
     NSMicrophoneUsageDescription: 使用麦克风将你的语音输入当前对话，停止听写后释放麦克风。
     NSSpeechRecognitionUsageDescription: 将口述内容转换为文字。默认在本机识别，关闭仅本机识别后音频可能发送给 Apple。
@@ -51,7 +55,6 @@ mac:
   target:
     - dmg
     - zip
-  # 隐藏标题栏 + 红绿灯悬浮所需的窗口特性在主进程 window.js 配置，此处无需 entitlements
 
 win:
   icon: assets/icon.ico
