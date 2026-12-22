@@ -59,31 +59,35 @@ test('history response batches and reasoning boundaries remain distinct', () => 
 });
 
 function reelFixture() {
-  const states = {};
+  const { createLoader } = require('../2026-10-06_极简扫光_02/helpers.cjs');
   const frames = [];
   const timers = new Map();
   let timerId = 0;
   const bindings = {
     getLatestToolSegment: getLatestToolBatch,
     getToolSummaryText: action => action.tool.name,
-    isSummaryRunning: () => true,
-    toolReelStates: states,
-    toolReelTimeouts: new Map(), toolReelIntervals: new Map(),
+    isSummaryRunning: actions => actions.some(a => a.tool.status === 'running'),
+    summaryEntries: { value: { group: 'bc:tools' } },
     blockGroups: { value: [{ id: 'group', type: 'summary', actions: [] }] },
-    TOOL_REEL_ITEM_HEIGHT: 26, TOOL_REEL_INTERVAL_MS: 1450,
-    TOOL_REEL_ROLL_MS: 520, TOOL_REEL_SETTLE_MS: 170, TOOL_REEL_OVERSHOOT_PX: 2,
     window: {
       setTimeout(fn) { timers.set(++timerId, fn); return timerId; },
       clearTimeout(id) { timers.delete(id); },
       setInterval() { return ++timerId; }, clearInterval() {},
-      requestAnimationFrame(fn) { frames.push(fn); }
+      requestAnimationFrame(fn) { frames.push(fn); return ++timerId; },
+      cancelAnimationFrame() {} // Deliberately deliver stale frames to test the identity guard.
     }
   };
-  const names = ['isActiveToolAction', 'getToolBatchKey', 'getLatestActiveToolSegment',
-    'getToolReelItems', 'shouldShowToolReel', 'clearToolReelTimers',
-    'pushToolReelTimeout', 'spinToolReel', 'finishToolReel', 'syncToolReels'];
-  const api = componentFunctions('static/src/components/chat/MinimalBlocks.vue', names, bindings);
-  return { states, frames, timers, api, group: bindings.blockGroups.value[0] };
+  let states, syncToolReels;
+  const vue = {
+    reactive(value) { states = value; return value; },
+    watch(read, update) { syncToolReels = () => update(read()); syncToolReels(); },
+    onBeforeUnmount() {}
+  };
+  const load = createLoader({ vue }, bindings.window);
+  bindings.useSummaryToolReel = load(path.join(root, 'static/src/composables/useSummaryToolReel.ts')).useSummaryToolReel;
+  componentFunctions('static/src/components/chat/MinimalBlocks.vue',
+    ['isActiveToolAction', 'getToolBatchKey', 'getSummaryToolItems', 'summaryToolReel'], bindings);
+  return { states, frames, timers, api: { syncToolReels }, group: bindings.blockGroups.value[0] };
 }
 
 test('parallel tools rotate until entire batch finishes, then settle on last tool', () => {
@@ -94,7 +98,7 @@ test('parallel tools rotate until entire batch finishes, then settle on last too
   f.group.actions[0].tool.status = 'completed';
   f.api.syncToolReels();
   assert.deepEqual(Array.from(f.states.group.items), ['b', 'c']);
-  assert.equal(f.states.group.completing, undefined);
+  assert.equal(f.states.group.completing, false);
   f.group.actions[1].tool.status = 'completed';
   f.api.syncToolReels();
   assert.equal(f.states.group.completing, true);
@@ -124,20 +128,19 @@ test('next single tool cancels previous batch completion and stale animation fra
 const visibility = loadModule('static/src/utils/messageVisibility.ts');
 const preference = { value: 'hidden' };
 const hidden = componentFunctions('static/src/components/chat/ChatArea.vue',
-  ['isMultiAgentMessage', 'isHiddenUserMessage'], {
+  ['isMultiAgentMessage', 'userHeaderSource', 'isHiddenUserMessage'], {
     getMessageVisibility: visibility.getMessageVisibility,
     compactMessageDisplay: preference
   });
 
 test('hide notices, keep user messages, guidance and Team Leader communication', () => {
   // 引导消息按普通用户消息呈现，不再参与「不显示」分档。
-  for (const source of ['compression', 'compression_handoff', 'sub_agent',
-    'background_command', 'goal_review', 'workflow', 'notify']) {
+  for (const source of ['sub_agent', 'background_command', 'goal_review', 'workflow', 'notify']) {
     assert.equal(hidden.isHiddenUserMessage({ role: 'user', metadata: {
       message_source: source, visibility: 'chat'
     }}), true, source);
   }
-  for (const source of ['user', 'presend', 'guidance']) {
+  for (const source of ['user', 'presend', 'guidance', 'compression', 'compression_handoff']) {
     assert.equal(hidden.isHiddenUserMessage({ role: 'user', metadata: { message_source: source } }), false);
   }
   assert.equal(hidden.isHiddenUserMessage({ role: 'user', metadata: {

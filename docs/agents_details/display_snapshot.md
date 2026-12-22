@@ -17,6 +17,13 @@
 - **跨对话索引（2026-10-09）**：`ui/workspace.ts` 的 `/api/tasks` 覆盖所有工作区，使用独立请求身份，不使用对话内辅助请求的导航 session；新请求撤销旧请求写入权，旧 catch/finally 不得清状态或重排定时器。切换对话不停止刷新，失败保留缓存并重试，卸载时取消请求和 timer。空闲输入被任务缓存拦截前先刷新核实；不能把网络失败当空闲。任务索引补同步后台标题，最近完成且仍为占位标题时最多继续检查 90 秒。
 - **标题缓存（2026-10-09）**：实时事件、快照与补查共用 `applyConversationTitleUpdate`，由 `conversation` store 原地更新双类型列表、工作区分组、搜索与任务标题，标签栏同步。补查 `/api/conversations/<id>/metadata?workspace_id=...` 不选择后端当前对话、不重载显示；请求和重试 timer 仍服从对话 session，导航 ABA 后不得写入或续排。
 
+## 压缩摘要投影（2026-12-22）
+
+- 同一任务可以压缩多次。每次压缩的 `summary_id` 从排队保持到提交，成功后成为 Agent 的 `message_id` 或 Chat 的摘要归档 ID。任务内 `compression_stream` 只保存当前尝试的文本和重试状态，与主回复的 `content_blocks` 隔离。
+- `compression_delta` 只传新增正文。`compression_retry` 带失败尝试序号 `attempt` 和总尝试上限 `max_attempts`，清空失败正文并显示 `attempt / (max_attempts - 1)`。第二次请求是第一次重试。停止及最终失败清除临时展示，不写入部分摘要。
+- Agent 的 `compression.stream` 与任务游标在同一把锁下获取。普通状态探测不返回正文。提交后 `compression_finished` 提供最终正文，前端沿用同一行直到统一快照接管。Chat 使用 `display.state.compression`，已提交摘要从当前路径有效归档生成只读显示行。两者均不向模型历史插入临时消息。
+- 回归见 `test/2026-12-22_压缩摘要展示/`、`test/2026-11-27_Rust压缩与续跑/` 和 `test/2026-11-27_RustChat深压缩/`。
+
 ## Rust 有序内容投影（2026-12-08）
 
 `Task.content_blocks` 保存当前请求的全部 thinking/text 块及块 ID、顺序、文本、streaming 和独立摘要 revision。该投影由现有任务事件入口增量更新，在请求检查点或 stream_reset 清空，不从事件 0 重建，也不依赖 20,000 条事件环是否仍保留首个 start。旧 stream/thinking_stream 字段仅为完整投影派生的最近同类块。

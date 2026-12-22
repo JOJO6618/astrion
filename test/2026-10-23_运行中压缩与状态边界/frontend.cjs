@@ -106,7 +106,7 @@ async function compressionCase({ queued, lateStage, taskMatches = true, leave = 
   let result = await compressionCase({ queued: true });
   assert.equal(result.state.compressionStage, 'waiting_for_tools');
   assert.equal(result.taskStore.attachments.length, 0);
-  assert.equal(result.toasts.at(-1).title, 'appTasks.compressionWaiting');
+  assert.deepEqual(result.toasts, []);
   result = await compressionCase({ queued: true, lateStage: 'generating_summary' });
   assert.equal(result.state.compressionStage, 'generating_summary');
   result = await compressionCase({ queued: true, lateStage: '' });

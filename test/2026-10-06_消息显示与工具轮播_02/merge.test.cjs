@@ -51,10 +51,10 @@ function fixture(messages) {
   return { api, preference, props };
 }
 
-test('hidden notifications and compression join both minimal and stacked steps', () => {
+test('hidden notifications join both minimal and stacked steps', () => {
   const a = tool('a'); const b = tool('b'); const c = tool('c');
   const originals = [user('user'), assistant('first', [a]), user('background_command'),
-    assistant('second', [b]), user('compression'), assistant('third', [c])];
+    assistant('second', [b]), user('notify'), assistant('third', [c])];
   const f = fixture(originals);
   const result = f.api.filteredMessages.value;
   assert.equal(result.length, 2);
@@ -81,7 +81,7 @@ test('normal users and Team Leader communication retain message boundaries', () 
   const team = user('sub_agent');
   team.metadata.auto_message_type = 'multi_agent_output';
   team.metadata.visibility = 'chat';
-  for (const boundary of [user('user'), user('presend'), user('guidance'), team]) {
+  for (const boundary of [user('user'), user('presend'), user('guidance'), user('compression'), user('compression_handoff'), team]) {
     const f = fixture([assistant('first', [tool('a')]), boundary, assistant('last', [tool('b')])]);
     assert.equal(f.api.filteredMessages.value.length, 3);
   }
@@ -89,7 +89,7 @@ test('normal users and Team Leader communication retain message boundaries', () 
 
 test('body text retains its position and separates tool groups after merging', () => {
   const text = { id: 'text', type: 'text', content: 'answer' };
-  const f = fixture([assistant('first', [tool('a'), text]), user('compression'), assistant('last', [tool('b')])]);
+  const f = fixture([assistant('first', [tool('a'), text]), user('notify'), assistant('last', [tool('b')])]);
   const actions = f.api.filteredMessages.value[0].actions;
   const minimal = functions('static/src/components/chat/MinimalBlocks.vue', ['blockGroups'], {
     props: { actions }, computed
@@ -104,7 +104,7 @@ test('merged list identity is stable and streaming state follows latest source',
   const last = assistant('last', [tool('b')], { streaming: true, currentStreamingType: 'tool' });
   const f = fixture([first]);
   const key = f.api.getMessageKey(f.api.filteredMessages.value[0], 0);
-  f.props.messages.push(user('compression'), last);
+  f.props.messages.push(user('notify'), last);
   let merged = f.api.filteredMessages.value[0];
   assert.equal(f.api.getMessageKey(merged, 0), key);
   assert.equal(merged.streaming, true);
@@ -122,7 +122,7 @@ test('merged citations retain both segments and finalize only when all are final
   const citation = id => ({ id, type: 'url_citation', url: `https://example.com/${id}` });
   const first = assistant('first', [tool('a')], { metadata: { citations: [citation('a')] } });
   const last = assistant('last', [tool('b')], { metadata: {} });
-  const f = fixture([first, user('compression'), last]);
+  const f = fixture([first, user('notify'), last]);
   let merged = f.api.filteredMessages.value[0];
   assert.equal(f.api.citationsFinalForMessage(merged), false);
   assert.deepEqual(Array.from(f.api.citationsForMessage(merged), item => item.id), ['a']);

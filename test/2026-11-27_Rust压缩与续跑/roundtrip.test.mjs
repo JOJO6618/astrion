@@ -75,6 +75,8 @@ test('a long Agent tool run completes, compresses in place, and continues from i
   await poll.until('compression',row=>row.status==='succeeded');
   const event=poll.events.find(e=>e.type==='compression_finished');
   assert.equal(event.data.guide_inserted,true);
+  assert.equal(result.data.compression.stage, 'queued');
+  assert.equal(result.data.compression.summary_id, event.data.summary_id);
   const summaryRequest=mock.requests.find(entry=>entry.summarizing);
   assert.deepEqual(summaryRequest.body.tools,mock.requests[10].body.tools);
   assert.ok((await readFile(join(f.workspace,event.data.compact_file),'utf8')).includes(original));
@@ -91,14 +93,27 @@ test('a long Agent tool run completes, compresses in place, and continues from i
   await gate.arrived;
   const queuedReply=await fetch(base+prefix+'/compress',{method:'POST',headers,body:'{}'});
   assert.equal(queuedReply.status,202);
-  assert.equal((await queuedReply.json()).data.queued,true);
+  const acknowledgement = (await queuedReply.json()).data;
+  assert.equal(acknowledgement.queued, true);
+  assert.equal(acknowledgement.compression.stage, 'waiting_for_tools');
+  assert.notEqual(acknowledgement.compression.summary_id, event.data.summary_id);
   gate.resume();
   await queued.until('queued summary and resumed reply',row=>row.status==='succeeded');
   assert.deepEqual(queued.events.filter(e=>e.type==='compression_state').map(e=>[e.data.stage,e.data.mode]),[
     ['waiting_for_tools','requested'],['generating_summary','requested'],
   ]);
   assert.equal(queued.events.filter(e=>e.type==='compression_finished').length,1);
-  assert.match(mock.requests.at(-1).body.messages.at(-1).content,/当前运行时状态/);
+  const handoff = mock.requests.at(-1).body.messages.at(-1);
+  assert.equal(handoff.role, 'user');
+  assert.ok(handoff.content.includes(`<conversation_summary>\n${summary}\n</conversation_summary>`));
+  assert.match(handoff.content, /<astrion_notice source="runtime_state">\n压缩记录文件：\.astrion\/compact_result\//);
+  for (const run of [poll, queued]) {
+    const end = run.events.find(e => e.type === 'compression_finished').data;
+    const chunks = run.events.filter(e => e.type === 'compression_delta');
+    assert.equal(chunks.map(e => e.data.text).join(''), summary);
+    assert.ok(end.summary_id && chunks.every(e => e.data.summary_id === end.summary_id));
+    assert.equal(end.summary_text, summary);
+  }
   assert.equal(mock.requests.at(-1).summarizing,false);
   const countBefore=mock.requests.length;
   const cancelGate=mock.pauseNext();

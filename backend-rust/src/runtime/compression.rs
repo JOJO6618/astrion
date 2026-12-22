@@ -10,6 +10,61 @@ use uuid::Uuid;
 
 const PROMPT: &str = include_str!("../../../prompts/deep_compression_summary.txt");
 
+/// This projection shares the task's event cursor and never enters model history.
+#[derive(Default)]
+pub(super) struct CompressionStream {
+    pub(super) id: String,
+    text: String,
+    retry: u64,
+    max_retries: u64,
+    waiting: bool,
+    pub(super) failed: bool,
+}
+
+impl CompressionStream {
+    pub(super) fn apply(&mut self, kind: &str, data: &mut Value) {
+        match kind {
+            "compression_state" if data["in_progress"] == true => {
+                if self.id.is_empty() {
+                    *self = Self::default();
+                    self.id = data["summary_id"].as_str().map(str::to_owned)
+                        .unwrap_or_else(|| Uuid::new_v4().to_string());
+                }
+            }
+            "compression_retry" if !self.id.is_empty() => {
+                self.text.clear();
+                self.waiting = true;
+                self.retry = data["attempt"].as_u64().unwrap_or_default();
+                self.max_retries = data["max_attempts"].as_u64().unwrap_or_default().saturating_sub(1);
+            }
+            "compression_delta" if !self.id.is_empty() => {
+                self.waiting = false;
+                self.text.push_str(data["text"].as_str().unwrap_or_default());
+            }
+            "compression_state" | "compression_finished" => {
+                data["summary_id"] = json!(self.id);
+                *self = Self { failed: data["error"].is_string(), ..Self::default() };
+                return;
+            }
+            "error" if self.failed && data["retry"] != true => {
+                data["compression_failed"] = json!(true);
+                return;
+            }
+            _ => return,
+        }
+        data["summary_id"] = json!(self.id);
+    }
+
+    pub(super) fn clear_on_terminal(&mut self) {
+        *self = Self { failed: self.failed, ..Self::default() };
+    }
+
+    pub(super) fn snapshot(&self) -> Value {
+        json!({"summary_id":self.id,"text":self.text,"retry":self.retry,
+            "max_retries":self.max_retries,"retry_waiting":self.waiting})
+    }
+}
+
 fn compression_mode(task: &Task) -> &'static str {
     match (task.kind, task.auto_compression) {
         ("compression", _) => "manual",
@@ -19,13 +74,14 @@ fn compression_mode(task: &Task) -> &'static str {
 }
 
 pub(super) fn projection(task: Option<&Task>, id: &str, metadata: &Value) -> Value {
-    let task = task.filter(|task| task.status == Status::Running
-        && (task.kind == "compression" || task.compression_stage.is_some() || task.compression_pending));
+    let task = task.filter(|task| task.status == Status::Running && !task.cancel_requested
+        && (task.compression_stage.is_some() || task.compression_pending));
     let mode = task.map(compression_mode);
     let stage = task.map(|task| task.compression_stage.unwrap_or(
         if compression_mode(task) == "requested" { "waiting_for_tools" } else { "queued" },
     ));
     json!({"conversation_id":id,"in_progress":task.is_some(),"mode":mode,"stage":stage,
+        "summary_id":task.map(|task| &task.compression_stream.id),
         "job_id":task.map(|task| &task.start.id),"error":metadata["compression_error"],
         "count":metadata["compression_count"].as_u64().unwrap_or(0)})
 }
@@ -114,8 +170,9 @@ impl Runtime {
             task.auto_compression = false;
             task.emit("compression_state", json!({"in_progress":true,"stage":"waiting_for_tools",
                 "job_id":task.start.id,"mode":"requested"}));
+            let compression = projection(Some(task), id, &header["metadata"]);
             return Ok(
-                json!({"success":true,"data":{"task_id":task.start.id,"conversation_id":id,"workspace_id":ws.id,"status":"running","queued":true,"task_type":task.kind}}),
+                json!({"success":true,"data":{"task_id":task.start.id,"conversation_id":id,"workspace_id":ws.id,"status":"running","queued":true,"task_type":task.kind,"compression":compression}}),
             );
         }
         let task_id = Uuid::new_v4().to_string();
@@ -138,6 +195,8 @@ impl Runtime {
         task.execution_root = Self::worktree_execution_root(&store, &ws.id, &header["metadata"])?;
         task.kind = "compression";
         task.compression_pending = true;
+        task.emit("compression_state", json!({"in_progress":true,"stage":"queued","mode":"manual","job_id":task_id}));
+        let compression = projection(Some(&task), id, &header["metadata"]);
         let completion = Arc::new(TaskCompletion::default());
         task.completion = Some(completion.clone());
         store.register_task(task);
@@ -161,7 +220,7 @@ impl Runtime {
             let _ = tokio::task::spawn_blocking(move || runtime.finish(&job, result)).await;
         });
         Ok(
-            json!({"success":true,"data":{"task_id":task_id,"conversation_id":id,"workspace_id":ws.id,"created_at":created_at,"status":"running","task_type":"compression"}}),
+            json!({"success":true,"data":{"task_id":task_id,"conversation_id":id,"workspace_id":ws.id,"created_at":created_at,"status":"running","task_type":"compression","compression":compression}}),
         )
     }
 
@@ -363,7 +422,12 @@ impl Runtime {
                 )
                 .await;
             let reason = match model
-                .complete_with_budget(&history, &schemas, &mut budget, |text| bill.observe_text(text))
+                .complete_with_budget(&history, &schemas, &mut budget, |text| {
+                    bill.observe_text(text);
+                    if !text.is_empty() {
+                        let _ = self.emit(task_id, "compression_delta", json!({"text":text}));
+                    }
+                })
                 .await
             {
                 Ok(reply) => {
@@ -390,6 +454,7 @@ impl Runtime {
             if !retry.retry_summary(&reason) {
                 return Err(reason);
             }
+            self.emit(task_id, "compression_retry", retry.start_event())?;
             retry.wait_after(&reason).await;
         };
         let workspace = RegisteredWorkspace {
@@ -461,7 +526,8 @@ impl Runtime {
         let published = (|| -> Result<Vec<Value>, String> {
             let messages = current["messages"].as_array_mut().unwrap();
             let path = format!(".astrion/compact_result/{name}");
-            messages.push(json!({"role":"user","message_id":Uuid::new_v4().to_string(),"timestamp":stamp,
+            let summary_id = &store.tasks[task_id].compression_stream.id;
+            messages.push(json!({"role":"user","message_id":summary_id,"timestamp":stamp,
                 "content":format!("请依据下方摘要与运行时状态继续工作。\n\n压缩记录文件：{path}\n\n本次压缩摘要：\n{summary}\n\n当前运行时状态：\n{state}"),
                 "metadata":{"message_source":"compression_handoff", "is_auto_generated":true, "starts_work":false,
                     "summary_text":summary, "resume_state":format!("压缩记录文件：{path}\n{state}")}}));
@@ -531,7 +597,7 @@ impl Runtime {
             store.persist(&ws, doc, false).map_err(|e| e.message)?;
             let task = store.tasks.get_mut(task_id).unwrap();
             task.compression_stage = None;
-            task.emit("compression_finished",json!({"source_conversation_id":id,"conversation_id":id,"in_progress":false,"compact_file":path,"marked_count":marked,"mode":mode,"job_id":task_id,"compress_behavior":if mode=="manual" {"wait"}else{"continue"},"guide_inserted":true}));
+            task.emit("compression_finished",json!({"source_conversation_id":id,"conversation_id":id,"in_progress":false,"compact_file":path,"marked_count":marked,"mode":mode,"job_id":task_id,"compress_behavior":if mode=="manual" {"wait"}else{"continue"},"guide_inserted":true,"summary_text":summary}));
             Ok(next)
         })();
         if published.is_err() {

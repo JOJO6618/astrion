@@ -92,10 +92,11 @@
 - **唯一判定实现** `static/src/utils/sendShortcut.ts`：主输入框（InputComposer，Chat／Agent 共用）与桌面快捷窗口（`quick/QuickPrompt.vue`，每次唤出经 `quick/runtime.ts` 读 `/api/personalization` 刷新）共用，**禁止各自再写 Enter 判定**。输入法组字中的 Enter 不处理；触屏设备上 `enter` 模式不生效（回车换行，按钮发送）；Mac 上 ⌘ 与 Ctrl 等价。主输入框中带修饰键的发送优先于斜杠／@ 菜单，纯 Enter 先交给菜单选中条目。
 - **占位文案**：`static/src/utils/composerPlaceholders.ts` 的 16 条 Astrion 口吻文案池（i18n `input.placeholder*`），切换对话、发送后输入框清空时随机换一句，不定时轮换；快捷键提示移到发送按钮悬停提示。回归 `test/2026-11-19_发送快捷键与输入框文案/`。
 
-### 简略消息显示（2026-12-08）
+### 简略消息显示（2026-12-22）
 
-- `compact_message_display` 支持 `full`／`brief`／`hidden`／`hide_all`；默认 `hide_all`（全部隐藏），已保存的旧选项继续保留。
-- 全部隐藏仅保留真实用户输入（`user`、历史 `presend`、无来源的普通旧消息）和运行期引导（`guidance`）。其他 user 消息全部隐藏，包括多智能体通信；原有隐藏附件通知仍不显示。
+- `compact_message_display` 支持 `full`／`brief`／`hidden`／`hide_all`。默认 `hide_all`（全部隐藏），已保存的旧选项继续保留。
+- 全部隐藏保留真实用户输入（`user`、历史 `presend`、无来源的普通旧消息）、运行期引导（`guidance`）和压缩摘要。其他 user 消息全部隐藏，包括多智能体通信。原有隐藏附件通知仍不显示。
+- 完整信息沿用原有消息展示。其余三档均显示 `compression` / `compression_handoff` 的展开入口，显式 `visibility=hidden` 仍优先。Agent 和 Chat 共用 `CompressionSummary.vue`，四档均不弹压缩通知。浅压缩只清理工具记录，不生成横线。
 - 全部隐藏在摘要分组前移除隐藏消息，`starts_work=true` 也不会产生显示分隔。连续助手步骤复用 `mergeAssistantDisplayRuns` 合并，用户输入、引导及助手正文仍保留各自边界；不改原始历史和模型上下文。旧 `hidden` 保留通信豁免与工作段分组行为。
 - 默认配置和校验位于 `backend-rust/src/web_assets/personalization/schema.{json,rs}`，前端表单／缓存／设置选项同步。回归见 `test/2026-12-08_全部隐藏消息/`。
 

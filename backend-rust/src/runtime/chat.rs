@@ -107,7 +107,7 @@ impl Runtime {
 
     pub(crate) async fn chat_summary(
         &self, model: &super::ModelConfig, conversation: &str, previous: &Value,
-        messages: &[Value],
+        messages: &[Value], task: &str,
     ) -> Result<Result<crate::chat::Completion, String>, RuntimeError> {
         use super::billing::{BillingScope, ModelPrice};
         let responses = reqwest::Url::parse(&model.endpoint).is_ok_and(|url| {
@@ -116,7 +116,12 @@ impl Runtime {
         let mut bill = self.billing.begin(BillingScope::main(conversation.to_owned(), previous), ModelPrice {
             model_key: model.key(), model_id: model.model_id(), identity: model.price_identity(), responses,
         }).await;
-        let reply = match model.complete(messages, &[], |text| bill.observe_text(text)).await {
+        let reply = match model.complete(messages, &[], |text| {
+            bill.observe_text(text);
+            if !text.is_empty() {
+                let _ = self.emit_chat_event(task, "compression_delta", json!({"text":text}));
+            }
+        }).await {
             Ok(reply) => reply,
             Err(provider_error) => return Ok(Err(provider_error)),
         };
