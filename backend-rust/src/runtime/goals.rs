@@ -205,14 +205,14 @@ impl Runtime {
                     }
                     task.work_speed = Default::default();
                     task.work_speed_message_id = user["message_id"].as_str().map(str::to_owned);
+                    let continuation = crate::legacy::dispatch::user_message(&user);
                     let metadata = user["metadata"].take();
-                    user.as_object_mut().expect("goal user message").remove("metadata");
                     let mut event = super::user_message_event(user["content"].as_str().unwrap_or_default(), metadata);
                     event["message_id"] = user["message_id"].clone();
                     task.emit("user_message", event);
                     task.checkpoint_events();
                     task.emit("goal_progress", progress);
-                    Ok(vec![user])
+                    Ok(vec![continuation])
                 }
             }
         }).await.map_err(|_| "Goal review writer exited unexpectedly")?.map_err(|error: RuntimeError| error.message)

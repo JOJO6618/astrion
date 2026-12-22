@@ -79,11 +79,16 @@ async fn idle_background_batch_enters_history_and_model_input_in_one_task() {
         }).unwrap();
     let wire = task.messages.iter().filter(|row| row["role"] == "user").map(|row| &row["content"])
         .collect::<Vec<_>>();
-    assert_eq!(wire, [&first["content"], &last["content"]]);
+    assert_eq!(wire.len(), 3);
+    assert!(wire[0].as_str().unwrap().starts_with("<astrion_context>\n"));
+    for (actual, notice) in wire[1..].iter().zip([&first, &last]) {
+        assert_eq!(**actual, format!("<background_command source=\"background_command\">\n{}\n</background_command>", notice["content"].as_str().unwrap()));
+    }
     let document = store.read(workspace, id).unwrap();
     let history = document.raw()["messages"].as_array().unwrap();
-    assert_eq!(history.len(), 2);
-    for (stored, notice) in history.iter().zip([first, last]) {
+    assert_eq!(history.len(), 3);
+    assert_eq!(history[0]["metadata"]["message_source"], "initial_context");
+    for (stored, notice) in history[1..].iter().zip([first, last]) {
         assert_eq!(stored["message_id"], notice["message_id"]);
         assert_eq!(stored["content"], notice["content"]);
     }

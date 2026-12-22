@@ -163,7 +163,8 @@ pub(super) fn memory(knowledge: &Knowledge, prefs: &Value) -> String {
     optional(&mut template, "project_memory_empty", count == 0);
     optional(&mut template, "project_memory_truncated", count > limit);
     render(&template, &[
-        ("global_memory", global.trim()), ("project_memory_list", &topics[..limit].join("\n")),
+        ("global_memory", &crate::message_origin::escape(global.trim())),
+        ("project_memory_list", &crate::message_origin::escape(&topics[..limit].join("\n"))),
         ("project_memory_total", &count.to_string()), ("project_memory_limit", &limit.to_string()),
         ("project_memory_remaining", &(count - limit).to_string()),
     ])

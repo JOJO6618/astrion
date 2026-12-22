@@ -59,7 +59,7 @@ impl Worker<'_> {
         let path = self.root.join(format!("{}.context.json", self.id));
         let mut checkpoint = if path.is_file() { state::read::<Checkpoint>(&path)? } else {
             Checkpoint { session: self.session.into(), messages: vec![
-                json!({"role":"system","content":system}), json!({"role":"user","content":task})], attempts: 0, content: None,
+                json!({"role":"system","content":format!("{system}\n{}",crate::message_origin::RULES)}), crate::message_origin::notice("dream",task)], attempts: 0, content: None,
                 context_tokens: 0, compactions: 0, retry_day: String::new(), empty_turns: 0, compact_attempts: 0 }
         };
         let day = jiff::Zoned::now().date().to_string();
@@ -139,7 +139,7 @@ impl Worker<'_> {
             state::save(path, checkpoint)?;
             if calls.is_empty() {
                 checkpoint.empty_turns += 1;
-                checkpoint.messages.push(json!({"role":"user","content":"请继续阅读本批资料，完成后用 finish_task 的 content 提交报告。"}));
+                checkpoint.messages.push(crate::message_origin::notice("dream", "请继续阅读本批资料，完成后用 finish_task 的 content 提交报告。"));
                 state::save(path, checkpoint)?;
                 continue;
             }
@@ -171,7 +171,7 @@ impl Worker<'_> {
 
     async fn compact(&self, model: &ModelConfig, path: &Path, checkpoint: &mut Checkpoint) -> Result<(), String> {
         let mut messages = checkpoint.messages.clone();
-        messages.push(json!({"role":"user","content":"整理这次 Dream 工作者的接续记录。保留已读文件及精确行号/字符偏移、所有已发现事实及出处、当前未读范围、待核实疑点和报告草稿。只输出接续记录，继续由同一逻辑工作者读完原始材料。"}));
+        messages.push(crate::message_origin::notice("summary_request", "整理这次 Dream 工作者的接续记录。保留已读文件及精确行号/字符偏移、所有已发现事实及出处、当前未读范围、待核实疑点和报告草稿。只输出接续记录，继续由同一逻辑工作者读完原始材料。"));
         let completion = loop {
             if checkpoint.compact_attempts >= 10 { return Err("Dream continuation exhausted its retries".into()); }
             checkpoint.compact_attempts += 1;
@@ -190,7 +190,8 @@ impl Worker<'_> {
         };
         state::save(&self.root.join(format!("{}-context-{}.json", self.id, checkpoint.compactions + 1)), checkpoint)?;
         checkpoint.messages = vec![checkpoint.messages[0].clone(), checkpoint.messages[1].clone(),
-            json!({"role":"user","content":format!("<dream_worker_resume>\n{}\n</dream_worker_resume>\n按记录继续读取未读范围，最后用 finish_task 提交。", completion.message["content"].as_str().unwrap_or_default())})];
+            crate::message_origin::notice("conversation_summary", completion.message["content"].as_str().unwrap_or_default()),
+            crate::message_origin::notice("dream", "按记录继续读取未读范围，最后用 finish_task 提交。")];
         checkpoint.context_tokens = 0;
         checkpoint.compactions += 1;
         checkpoint.compact_attempts = 0;

@@ -48,11 +48,14 @@ fn remote_payload_storage_replay_and_export_references() {
     assert_eq!(source[2]["media_refs"].as_array().unwrap().len(), 2);
     let prepared = crate::tools::media::model_messages(&source, &dir, true, false);
     let model = crate::mcp::model_messages(&prepared, true);
-    assert_eq!(model.len(), 4);
-    assert_eq!(model[3]["content"].as_array().unwrap().len(), 3);
-    for i in [1, 2] {
+    assert_eq!(model.len(), 3);
+    assert_eq!(model[2]["role"], "tool");
+    assert_eq!(model[2]["tool_call_id"], "look");
+    assert_eq!(model[2]["_tool_media"].as_array().unwrap().len(), 2);
+    assert_eq!(model[2]["content"], source[2]["content"]);
+    for i in [0, 1] {
         assert_eq!(
-            model[3]["content"][i]["image_url"]["url"],
+            model[2]["_tool_media"][i]["image_url"]["url"],
             format!("data:image/png;base64,{}", STANDARD.encode(&bytes))
         );
     }
@@ -61,7 +64,11 @@ fn remote_payload_storage_replay_and_export_references() {
         3
     );
     let old = messages(&result(&bytes));
-    assert_eq!(crate::mcp::model_messages(&old, true).len(), 4);
+    let old_model = crate::mcp::model_messages(&old, true);
+    assert_eq!(old_model.len(), 3);
+    assert_eq!(old_model[2]["role"], "tool");
+    assert_eq!(old_model[2]["tool_call_id"], "look");
+    assert_eq!(old_model[2]["_tool_media"][0]["image_url"]["url"], format!("data:image/png;base64,{}", STANDARD.encode(&bytes)));
     let mut invalid = result(b"<svg>not an image</svg>");
     assert!(crate::mcp::images::store(&dir, &mut invalid).is_err());
     assert!(invalid["content"][1]["data"].is_string());

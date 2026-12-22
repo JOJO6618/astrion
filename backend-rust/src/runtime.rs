@@ -583,7 +583,7 @@ impl Runtime {
         payload: &Value,
         model: ModelConfig,
     ) -> Result<Value, RuntimeError> {
-        if matches!(payload["message_source"].as_str(), Some("git_review" | "workflow" | "schedule" | "goal_prompt" | "goal_review" | "goal_recovery" | "background_command" | "sub_agent")) {
+        if payload["message_source"].as_str().is_some_and(|s| !s.is_empty() && !crate::message_origin::human(s)) {
             return Err(RuntimeError::bad_request("Reserved task message source"));
         }
         self.create_regular_task(workspace_id, None, payload, model, None, None, None)
@@ -598,7 +598,7 @@ impl Runtime {
         creation_metadata: Option<serde_json::Map<String, Value>>,
         first_submission: Option<FirstSubmission>,
     ) -> Result<Value, RuntimeError> {
-        if matches!(payload["message_source"].as_str(), Some("git_review" | "workflow" | "schedule" | "goal_prompt" | "goal_review" | "goal_recovery" | "background_command" | "sub_agent")) {
+        if payload["message_source"].as_str().is_some_and(|s| !s.is_empty() && !crate::message_origin::human(s)) {
             return Err(RuntimeError::bad_request("Reserved task message source"));
         }
         if creation_metadata.is_some() && !payload["conversation_id"].is_null() {
@@ -813,11 +813,16 @@ impl Runtime {
             if first_input {
                 ultra::admit(&mut document, payload)?;
             }
-            system_prompt::freeze(self, store, workspace_id, &mut document, model, system_prompt::ToolContext {
+            let mut initial = system_prompt::freeze(self, store, workspace_id, &mut document, model, system_prompt::ToolContext {
                 writer: tools.writer().is_some(), workflow: tools.allows_workflow(), approval: task.approval.as_ref(),
             })?;
-            // A manual compression can leave the system unfrozen. Rebuild it with the
-            // previous effective state before applying the newly submitted selection.
+            // Older copies can carry the context row without the corresponding system header.
+            let replace_context = initial.is_some() && document["messages"].as_array()
+                .is_some_and(|rows| rows.iter().any(crate::message_origin::is_initial));
+            if replace_context && let Some(row) = initial.take() {
+                crate::message_origin::install(&mut document, row);
+            }
+            // Freeze the previous effective state before applying the new selection.
             let ultra_notice = if user_input && !first_input {
                 ultra::admit(&mut document, payload)?
             } else { None };
@@ -851,22 +856,27 @@ impl Runtime {
             let mut messages = document.agent_history_after_clear(
                 cursor, &store.data_dir, workspace, task.execution_root.as_deref().unwrap_or(workspace),
             ).map_err(legacy_error)?;
+            use crate::legacy::dispatch::user_message;
             let mut durable = Vec::new();
+            if let Some(context) = initial {
+                messages.insert(1, user_message(&context));
+                durable.push(context);
+            }
             if let Some(notice) = worktree_notice {
                 let text = notice["content"].as_str().unwrap_or_default();
-                messages.push(json!({"role":"user","content":text}));
+                messages.push(user_message(&notice));
                 emit_user_message(&mut task, text, notice["metadata"].clone());
                 durable.push(notice);
             }
             for notice in mode_notices {
                 let text = notice["content"].as_str().unwrap_or_default();
-                messages.push(json!({"role":"user","content":text}));
+                messages.push(user_message(&notice));
                 emit_user_message(&mut task, text, notice["metadata"].clone());
                 durable.push(notice);
             }
             for notice in notices.preceding.iter().chain(&recovered_goal_notices) {
                 let text = notice["content"].as_str().unwrap_or_default();
-                messages.push(json!({"role":"user","content":text}));
+                messages.push(user_message(notice));
                 let mut event = user_message_event(text, notice["metadata"].clone());
                 if let Some(id) = notice.get("message_id") { event["message_id"] = id.clone(); }
                 task.emit("user_message", event);
@@ -875,17 +885,17 @@ impl Runtime {
             if matches!(origin, Origin::User) && !create
                 && let Some(notice) = crate::conversation_idle::notice(&document.raw()["metadata"], created_at)
             {
-                messages.push(json!({"role":"user","content":notice["content"]}));
+                messages.push(user_message(&notice));
                 durable.push(notice);
             }
             if let Some(notice) = preference_notice {
-                messages.push(json!({"role":"user","content":notice["content"]}));
+                messages.push(user_message(&notice));
                 durable.push(notice);
             }
             if task.asta && matches!(origin, Origin::Automatic)
                 && let Some(time) = asta::time_notice::before(&durable_user)
             {
-                messages.push(json!({"role":"user","content":time["content"]}));
+                messages.push(user_message(&time));
                 durable.push(time);
             }
             let (submitted, model_input) = if guidance::has_attachments(payload) {
@@ -904,16 +914,16 @@ impl Runtime {
             let mut model_input = model_input;
             if request.action.is_some() && let Some(assignment) = assignment {
                 let notice = self.goals.admission_prompt(assignment);
-                model_input.push(json!({"role":"user","content":notice["content"]}));
+                model_input.push(user_message(&notice));
                 emit_user_message(&mut task, notice["content"].as_str().unwrap_or_default(), notice["metadata"].clone());
                 durable.push(notice);
             }
             if let Some(notice) = ultra_notice {
-                model_input.push(json!({"role":"user","content":notice["content"]}));
+                model_input.push(user_message(&notice));
                 durable.push(notice);
             }
             for skill in skill_messages {
-                model_input.push(json!({"role":"user","content":skill["content"]}));
+                model_input.push(user_message(&skill));
                 durable.push(skill);
             }
             if let Some(notice) = notices.hidden {
@@ -921,8 +931,8 @@ impl Runtime {
                 let mut durable_notice = model_notice.clone();
                 durable_notice["metadata"] = json!({"visibility":"hidden","source":"runtime_notice",
                     "message_source":"runtime_notice","starts_work":false});
+                model_input.push(user_message(&durable_notice));
                 durable.push(durable_notice);
-                model_input.push(model_notice);
             }
             let document = append_document(document, durable, created_at, None, Some(&model.key))?;
             let title_input = (prior_count == 0 && matches!(origin, Origin::User)
@@ -952,6 +962,8 @@ impl Runtime {
                 if let Err(error) = versioning::set_enabled_on_create(store, workspace_id, &conversation_id, initial_document.as_ref()) {
                     startup_error = Some(error.message);
                 }
+            } else if replace_context {
+                store.persist(workspace_id,document,false)?;
             } else {
                 store.persist_admission(workspace_id,document,prior_count)?;
             }
@@ -1414,9 +1426,8 @@ fn validate_payload(workspace_id: &str, payload: &Value) -> Result<(), RuntimeEr
 }
 
 fn required_message(payload: &Value) -> Result<&str, RuntimeError> {
-    let mut message = optional_string(payload, "message")?
-        .unwrap_or_default()
-        .trim();
+    let raw = optional_string(payload, "message")?.unwrap_or_default();
+    let mut message = if raw.trim().is_empty() { "" } else { raw };
     for field in ["images", "videos", "files"] {
         if !payload[field].is_null() && !payload[field].is_array() {
             return Err(RuntimeError::bad_request(format!("{field} must be an array")));

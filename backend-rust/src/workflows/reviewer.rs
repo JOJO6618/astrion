@@ -78,7 +78,7 @@ where
     }
     let mut messages = vec![
         json!({"role":"system", "content":system_prompt(active)}),
-        json!({"role":"user", "content":request.payload}),
+        crate::message_origin::notice("workflow_review_evidence",&request.payload),
     ];
     trace(&messages,1)?;
     progress(request.progress.clone())?;
@@ -155,7 +155,7 @@ where
             messages.extend(tool_results);
         } else {
             messages.push(completion);
-            let reminder = json!({"role":"user", "content":"请通过 report_workflow_review 提交明确审核结论。需要进一步取证时，请先使用可用的取证工具。"});
+            let reminder = crate::message_origin::notice("workflow_review_request", "请通过 report_workflow_review 提交明确审核结论。需要进一步取证时，请先使用可用的取证工具。");
             trace(std::slice::from_ref(&reminder),round)?;
             messages.push(reminder);
         }

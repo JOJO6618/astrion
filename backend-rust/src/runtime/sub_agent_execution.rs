@@ -131,7 +131,7 @@ impl Runtime {
             task.checkpoint_events();
         }
         ack(children, &parent, &queue);
-        Ok(fresh.into_iter().map(|message| json!({"role":"user","content":message["content"]})).collect())
+        Ok(fresh.iter().map(crate::legacy::dispatch::user_message).collect())
     }
 
     /// Call after authenticating the current workspace and conversation. A

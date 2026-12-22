@@ -270,14 +270,17 @@ impl Runtime {
                 .read(&task.workspace_id, &task.conversation_id)
                 .map_err(|e| e.message)?
                 .into_raw();
-            system_prompt::freeze(self, &store, &task.workspace_id, &mut raw, model, system_prompt::ToolContext {
+            let initial = system_prompt::freeze(self, &store, &task.workspace_id, &mut raw, model, system_prompt::ToolContext {
                 writer: true, workflow: true, approval: task.approval.as_ref(),
             })
                 .map_err(|e| e.message)?;
             let doc = LegacyDocument::from_value(raw).map_err(|e| e.message)?;
-            let history = doc
+            let mut history = doc
                 .agent_history_with_media(&store.data_dir, &root, exec)
                 .map_err(|e| e.message)?;
+            if let Some(initial) = initial {
+                history.insert(1, crate::legacy::dispatch::user_message(&initial));
+            }
             let round = doc.raw()["metadata"]["compression_count"]
                 .as_u64()
                 .unwrap_or(0)
@@ -323,7 +326,7 @@ impl Runtime {
                     ""
                 },
             );
-        history.push(json!({"role":"user","content":prompt}));
+        history.push(crate::message_origin::notice("summary_request", &prompt));
         let scope = super::billing::BillingScope::main(id.clone(), &document["token_statistics"]);
         let data_dir = self.store().map_err(|e| e.message)?.data_dir.clone();
         let history = crate::tools::media::project(
@@ -460,7 +463,8 @@ impl Runtime {
             let path = format!(".astrion/compact_result/{name}");
             messages.push(json!({"role":"user","message_id":Uuid::new_v4().to_string(),"timestamp":stamp,
                 "content":format!("请依据下方摘要与运行时状态继续工作。\n\n压缩记录文件：{path}\n\n本次压缩摘要：\n{summary}\n\n当前运行时状态：\n{state}"),
-                "metadata":{"message_source":"compression_handoff"}}));
+                "metadata":{"message_source":"compression_handoff", "is_auto_generated":true, "starts_work":false,
+                    "summary_text":summary, "resume_state":format!("压缩记录文件：{path}\n{state}")}}));
             if let Some(mut notice) = self.goals.restoration_prompt(&id).map_err(|error| error.message)?
                 && !messages.iter().any(|message| message["metadata"]["deep_compacted"] != true
                     && message["metadata"]["source"] == "goal_prompt" && message["content"] == notice["content"])
@@ -505,11 +509,10 @@ impl Runtime {
             current["token_statistics"]["current_context_tokens"] = json!(0);
             current["token_statistics"]["cache_cold_start_pending"] = json!(true);
             current["updated_at"] = json!(stamp);
-            if mode != "manual" {
-                system_prompt::freeze(self, &store, &ws, &mut current, model, system_prompt::ToolContext {
-                    writer: true, workflow: true, approval: store.tasks[task_id].approval.as_ref(),
-                })
-                    .map_err(|e| e.message)?;
+            if let Some(initial) = system_prompt::freeze(self, &store, &ws, &mut current, model, system_prompt::ToolContext {
+                writer: true, workflow: true, approval: store.tasks[task_id].approval.as_ref(),
+            }).map_err(|e| e.message)? {
+                crate::message_origin::install(&mut current, initial);
             }
             let doc = LegacyDocument::from_value(current).map_err(|e| e.message)?;
             let next = if mode == "manual" {

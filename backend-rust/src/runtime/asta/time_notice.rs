@@ -17,7 +17,8 @@ fn local_time(now: &jiff::Zoned) -> String {
 }
 
 pub(crate) fn model_message() -> Value {
-    json!({"role":"user", "content":local_time(&jiff::Zoned::now())})
+    json!({"role":"user", "content":local_time(&jiff::Zoned::now()),
+        "metadata":{"source":SOURCE,"message_source":SOURCE,"is_auto_generated":true,"visibility":"hidden","starts_work":false}})
 }
 
 pub(in crate::runtime) fn is_notice(message: &Value) -> bool {

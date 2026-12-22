@@ -64,7 +64,8 @@ async fn analyze_image(bytes: Vec<u8>, mime: &str, prompt: &Value, warning: bool
         .filter(|tokens| *tokens > 0)
         .unwrap_or(4096);
     let request = json!({"model":model,"messages":[{"role":"user","content":[
-        {"type":"image_url","image_url":{"url":image}},{"type":"text","text":prompt}]}],
+        {"type":"image_url","image_url":{"url":image}},
+        {"type":"text","text":crate::message_origin::event("vision_analysis_request", prompt)}]}],
         "max_tokens":max,"temperature":0});
     let client = match super::web::client() {
         Ok(client) => client,

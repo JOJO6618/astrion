@@ -7,7 +7,7 @@ async fn asta_real_loop_continues_after_failed_compaction_without_repeating_four
     let prompts=[include_str!("../../prompts/asta/compaction/01-对话接续.md"),include_str!("../../prompts/asta/compaction/02-用户偏好.md"),include_str!("../../prompts/asta/compaction/03-决定与理由.md"),include_str!("../../prompts/asta/compaction/04-重要事件与结果.md")].map(|prompt|prompt.replace("{compression_index}","1"));
     let app=Router::new().route("/chat/completions",post({let main=main.clone();let summaries=summaries.clone();let requests=requests.clone();move|axum::Json(body):axum::Json<Value>|{
         let text=body["messages"].as_array().unwrap().last().unwrap()["content"].as_str().unwrap_or_default();
-        let lane=prompts.iter().position(|prompt|prompt==text);
+        let lane=prompts.iter().position(|prompt|crate::message_origin::event("summary_request", prompt)==text);
         requests.lock().unwrap().push(body);
         let index=if lane.is_some(){summaries.fetch_add(1,Ordering::SeqCst)}else{main.fetch_add(1,Ordering::SeqCst)};
         async move {

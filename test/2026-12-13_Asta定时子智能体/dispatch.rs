@@ -114,13 +114,17 @@ fn child_plan() -> ScheduleInvocation {
     plan
 }
 
+fn wire_times(messages: &[Value]) -> usize {
+    messages.iter().filter(|m| m["role"] == "user" && m["content"].as_str().is_some_and(|s| s.starts_with("<astrion_notice source=\"current_time\">\n[系统通知|current_time]\n") && s.ends_with("\n</astrion_notice>"))).count()
+}
+
 fn times(messages: &[Value]) -> usize {
     messages
         .iter()
         .filter(|m| {
             m["content"]
                 .as_str()
-                .is_some_and(|s| s.starts_with("[系统通知|current_time]\n"))
+                .is_some_and(|s| s.starts_with("[系统通知|current_time]\n") || s.starts_with("<astrion_notice source=\"current_time\">\n[系统通知|current_time]\n"))
         })
         .count()
 }
@@ -132,7 +136,7 @@ async fn asta_plan_reuse_scope_new_policy_and_receipt_recovery() {
     let first = h.run(&plan).await;
     plan.run_id = "second".into();
     plan.definition["revision"] = json!(15);
-    plan.definition["message"] = json!("updated instruction");
+    plan.definition["message"] = json!("updated <instruction> & task");
     assert_eq!(h.run(&plan).await, first);
     h.children
         .send(
@@ -180,10 +184,13 @@ async fn asta_plan_reuse_scope_new_policy_and_receipt_recovery() {
     assert_ne!(h.run(&plan).await, fourth);
     let requests = h.requests.lock().unwrap();
     assert_eq!(requests.len(), 7);
+    assert!(requests[1]["messages"].as_array().unwrap().iter().any(|row| {
+        row["role"] == "user" && row["content"] == "<delegated_task source=\"delegated_task\">\nupdated &lt;instruction&gt; &amp; task\n</delegated_task>"
+    }));
     for (i, body) in requests.iter().enumerate() {
         let messages = body["messages"].as_array().unwrap();
-        assert_eq!(times(messages), if i == 1 || i == 2 { 2 } else { 1 });
-        assert_eq!(times(&messages[messages.len() - 2..]), usize::from(i != 2));
+        assert_eq!(wire_times(messages), if i == 1 || i == 2 { 2 } else { 1 });
+        assert_eq!(wire_times(&messages[messages.len() - 2..]), usize::from(i != 2));
     }
 }
 

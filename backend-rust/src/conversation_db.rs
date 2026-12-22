@@ -85,7 +85,11 @@ impl Database {
         self.conn.query_row("SELECT EXISTS(SELECT 1 FROM legacy_imports WHERE id=?)",[id],|r|r.get(0)).map_err(error)
     }
     pub fn first_user(&self,id:&str)->Result<Option<Value>,String>{
-        self.conn.query_row("SELECT body FROM messages WHERE conversation=? AND role='user' ORDER BY seq LIMIT 1",[id],|r|r.get::<_,String>(0)).optional().map_err(error)?
+        self.conn.query_row("SELECT body FROM messages WHERE conversation=? AND role='user'
+            AND COALESCE(json_extract(body,'$.metadata.visibility'),'') NOT IN ('hidden','compact','internal')
+            AND COALESCE(json_extract(body,'$.metadata.hidden'),0)=0
+            AND COALESCE(json_extract(body,'$.metadata.starts_work'),1)<>0
+            ORDER BY seq LIMIT 1",[id],|r|r.get::<_,String>(0)).optional().map_err(error)?
         .map(|s|serde_json::from_str(&s)).transpose().map_err(error)
     }
 

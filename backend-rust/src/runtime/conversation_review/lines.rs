@@ -48,6 +48,7 @@ pub(in crate::runtime) fn build(messages: &Value, full: bool, limit: Option<i64>
     let mut rows = Vec::new();
     let cap = limit.filter(|n| *n > 0).unwrap_or(i64::MAX) as usize;
     for msg in messages.as_array().into_iter().flatten() {
+        if crate::message_origin::is_initial(msg) { continue; }
         let content = match &msg["content"] {
             v @ (Value::String(_) | Value::Array(_) | Value::Object(_)) => v,
             _ => &msg["text"],

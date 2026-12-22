@@ -48,6 +48,7 @@ Playwright实际启动时创建目录。关闭客户端只关闭进程，不删�
 
 ## Rust 工具图片的保存与回放
 
+- 主、子实例均按工具调用 ID 回传图片。只在请求副本中组装 `tool.content` 或 `function_call_output.output`，不产生额外的 `user` 消息。旧内嵌图片也遵循相同规则。
 - 主、子实例共用 `backend-rust/src/mcp/images.rs`。按内容识别 PNG、JPEG、WebP、GIF 和 BMP，使用实例可信数据根写入现有媒体库。全部图片保存成功后才移除 `content` 内的图像数据。`raw_result.content` 不重复保存图片字节。无法识别或存储时保留 `content` 原图和错误标记，供原有模型回放路径使用。
 - `media_refs` 保留图片顺序和重复出现的次数，沿用消息级引用参与对话导出。支持图片的模型在同一批工具结束后读取所有引用。旧版内嵌数据仍走原有 MCP 回放，不能重复附图。
 - 旧对话读取只更改返回的展示副本，不回写数据库。`GET /api/conversations/{id}/mcp-images/{seq}/{index}?call=…` 在已认证工作区内按原始消息序号读取单条工具记录，核对调用 ID 和图片位置，只返回识别过的栅格图。新记录走已有的 `/api/conversations/media/` 接口。折叠的工具不请求图片。
