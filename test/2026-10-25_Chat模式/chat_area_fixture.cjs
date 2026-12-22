@@ -25,7 +25,7 @@ function definition(name) {
 }
 const names = ['RENDERABLE_ACTION_TYPES', 'isActionVisible', 'hasRenderableAssistantActions',
   'userHeaderSource', 'isEmptyAssistantMessage', 'isHiddenUserMessage', 'filteredMessages', 'getFilteredMessagesSafe',
-  'findAssistantHeaderAnchorUser', 'shouldShowAssistantHeader', 'assistantWorkLabel', 'getGeneratingLetters'];
+  'assistantRounds', 'shouldShowAssistantHeader', 'assistantWorkLabel', 'getGeneratingLetters'];
 const template = compiler.compileTemplate({ source: descriptor.template.content, filename, id: 'chat-runtime-template' });
 assert.deepEqual(template.errors, []);
 function evaluate(code, globals) {
@@ -53,7 +53,7 @@ exports.renderMessages = async function renderMessages(messages) {
     stickScrollElement: {}, renderPending: false, chatMode: true, blockDisplayMode: 'normal',
     aiAssistantName: 'Astrion', quickNavItems: [], quickNavMode: 'hidden', expandedBlocks: new Set(),
     collapsingBlocks: new Set(),
-    editSummarySegmentEnds: new Set(), assistantTokenSpeedEnds: new Set(),
+    editSummarySegmentEnds: new Set(), assistantFooters: new Map(),
     tappedChatMessageId: '', editingMessageId: '', userBubbleTransitionSuppressed: false,
     $t: key => key, messageFiles: () => [], renderUserMessageContent: value => value,
     getMessageVisibility: visibility.getMessageVisibility, iconStyleSafe: () => ({}),

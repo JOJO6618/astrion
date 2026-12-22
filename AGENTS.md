@@ -289,7 +289,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **轮次**：全部后台，自然最终回复进 idle 并保留上下文。`timeout_seconds` 省略即不限时；**预算到期必须完成当前模型响应与整批工具并真实回填后，才阻止下一次模型请求**。stop 即时取消：半截响应不提交，已提交调用的缺失结果补写「被主智能体取消」（界面停止为「被用户取消」），已完成结果保留；停止后 idle、`end_reason=stopped` 且可继续。terminate 是吸收态并优先于 stop。运行中消息安全入队，**不能插到 assistant/tool 中间**。
 - **持久化**：共享注册表的查询不得覆盖活动记录。Python 写 `sub_agent_runtime.json`（version=1）和 `sub_agent_tasks/<task_id>/conversation.json`。Rust 写 `sub_agents.sqlite3`，v1 文件仅由迁移作业读取。**不读旧 sub_agents.json**。保存 pending_work、pending_master_messages、work_paused；stop 暂停排队消费，新消息再解除。恢复校验原模型、固定权限、项目身份与工作目录，**不隐式重跑旧任务**。详见 `AD/multi_agent.md`。
 - **通知与单写者**：中间输出留子记录，每轮只把最终回复作为 user 消息通知主；子子通信同时报告主。生产端只入队；主运行中在完整工具批次后按序消费，主空闲时 poll 预占门闸并经 RuntimeService 移交 token。**有消息立即消费，不等 running 全部退出**（避免 ask_master 互锁）。目标暂停策略不被自动通知解除。
-- **显示契约**：`auto_message_type=multi_agent_*`、`visibility=chat`、`starts_work=false` 是协作消息协议；持久化与事件共用 message_id，恢复只走显示快照；传输字段 `has_running_multi_agent` 不是对话类型。
+- **显示契约**：协作消息保留 `auto_message_type=multi_agent_*`、`visibility=chat`。主任务内插入的通知为 `starts_work=false`，空闲唤醒主任务的触发消息为 `true`。持久化与事件共用 message_id，恢复只走显示快照。`has_running_multi_agent` 仅表示后台活动，不延长主回复计时。分轮见 §22。
 - **MCP 与权限**：每子实例独立 MCPClientManager，复用全局服务注册表，按子智能体名单独立注入和调用。默认 Playwright profile 加稳定 actor_id；MCP 不套内置目录写权限沙箱；四档权限见 §18。
 - **显示与工具同步**：主、子工具结果遵循 §5.6；前端 `toolRenderers.ts` 委派 `subAgentResults.ts`；meta 只参数、content 只结果；新增工具同步 tool_config 类别、工具系列/只读清单与动态加载注册；快捷面板与详情时间线文案统一在 `components/chat/quickdock/subAgentToolText.ts`（「动作＋关键参数」，新增子工具补一条）。⋯ 菜单「停止」仅 running 可点 → `POST /api/sub_agents/<task_id>/stop`，软停止后 idle、保留实例/名额/上下文，与「强制关闭」（terminate）区分，结果以「被用户取消」通知主。
 - 回归：`test/2026-10-22_子智能体统一/`；真实模型、UI 与各原生平台另需实机验收。
@@ -480,7 +480,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 - **币种**：`display_currency` = USD/CNY（默认 USD），**人民币只转换显示、不改账本**；`modules/exchange_rates.py` 每 UTC 日后台更新汇率，失败保留缓存，**无首次缓存不虚构汇率**。
 - **等待态**：头像 `api_request_start` 优先于上次工具意图与残留流式状态；响应开始或任务终结清除，停止后不重显。
 - **工作段 tokens/s**：Chat Completions 用完整输出，从首个正文、思考或工具增量计到流结束。Responses 用 `output_tokens − reasoning_tokens` 除以正文和工具调用的原始 SSE 时间区间并集，缺推理明细或正时长则跳过。计费与累计 token 使用完整 usage，Responses 账本独立保存 `speed_sample`。段级取 `Σ样本输出 / Σ样本耗时`。Agent 段结束时把 `metadata.token_speed` 原子写入锚点 user 消息，再发 `token_update` 供前端在最后一条有正文的回复下展示复制和速度。Chat 将速度随各版本最终回复保存。详见 `docs/conversation_api_costs.md`。
-- **压缩续接即同一工作段**：Rust 保留当前任务的速度累加器与原锚点。Python 深压缩续接**不得**提前 `finalize_user_work_timer()`，递归传 `work_anchor_message_id` 继承编辑摘要、work_timer 和 tokens/s 的原锚点。见项目记忆 `work_segment_anchor_and_tokens_speed`。
+- **主回复分轮**：运行中引导、通知、请求重试和压缩续接沿用原计时和速度样本。主任务结束即结算，后台通知重新唤醒、目标审核每次续轮均独立计时。同批通知只认实际触发的消息。运行时头部计时，结束后在速度右侧显示用时。持久化和事件见 `docs/conversation_api_costs.md`。
 
 ## 23) 项目 Git 记录与自动评审
 

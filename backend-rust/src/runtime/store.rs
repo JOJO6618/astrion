@@ -75,6 +75,8 @@ pub(super) struct Task {
     pub start: TaskStart,
     pub(super) version_message_id: Option<String>,
     pub(super) work_speed_message_id: Option<String>,
+    pub(super) work_started_at: f64,
+    pub(super) work_has_output: bool,
     pub(super) work_speed: super::work_speed::WorkSpeed,
     pub(super) actor_anchor: Option<String>,
     pub(super) edit_history: super::modify_history::EditHistory,
@@ -361,10 +363,10 @@ impl Store {
         self.append_with_metadata(workspace_id,id,messages,ts,usage,model_key,None,|_|())
     }
 
-    pub(super) fn append_with_metadata(&self,workspace_id:&str,id:&str,messages:Vec<Value>,ts:f64,usage:Option<&TokenStats>,model_key:Option<&str>,speed:Option<(&str,&Value)>,update:impl FnOnce(&mut Value))->Result<(),RuntimeError>{
+    pub(super) fn append_with_metadata(&self,workspace_id:&str,id:&str,messages:Vec<Value>,ts:f64,usage:Option<&TokenStats>,model_key:Option<&str>,work:Option<(&str,&Value)>,update:impl FnOnce(&mut Value))->Result<(),RuntimeError>{
         let path=self.conversation_path(workspace_id,id)?;
         let mut db=crate::conversation_db::Database::open(path.parent().unwrap()).map_err(RuntimeError::storage)?;
-        db.append_with_work_speed(id,messages,speed,|header,batch,count,calls,prior|{
+        db.append_with_work_summary(id,messages,work,|header,batch,count,calls,prior|{
             let title=header.get("title").cloned();
             let doc=LegacyDocument::from_value(header).map_err(|e|e.message)?;
             let mut saved=append_document(doc,batch,ts,usage,model_key).map_err(|e|e.message)?.into_raw();
@@ -473,10 +475,9 @@ impl Store {
             }
         }
         let final_text=(status==Status::Succeeded).then(||messages.iter().rev().find(|row|row["role"]=="assistant"&&row["tool_calls"].as_array().is_none_or(Vec::is_empty)).and_then(|row|row["content"].as_str()).unwrap_or_default().to_owned());
-        let speed = task.work_speed_message_id.as_deref().zip(task.work_speed.summary(ts));
+        let work = task.work_summary(ts);
         let queue = super::guidance::finish(self, task, status != Status::Succeeded, messages, ts,
-            speed.as_ref().map(|(message_id, summary)| (*message_id, summary)));
-        let speed_event = speed.map(|(message_id, summary)| super::work_speed::event(message_id, summary));
+            work.as_ref().map(|(message_id, summary)| (message_id.as_str(), summary)));
         if self.review_snapshot.get_mut().as_ref().is_some_and(|cached|cached.task_id==id) {
             self.review_snapshot.get_mut().take();
         }
@@ -497,9 +498,7 @@ impl Store {
                     event["message_id"] = notice["message_id"].clone();
                     task.emit_at("user_message", event, ts);
                 }
-                if let Some(speed_event) = speed_event {
-                    task.emit_at("token_update", speed_event, ts);
-                }
+                task.publish_work_summary(work, ts);
                 task.work_speed = Default::default();
                 task.terminal(status, error, kind, data, ts);
                 Ok(())
@@ -640,6 +639,8 @@ impl Task {
             updated_at: start.created_at,
             version_message_id: None,
             work_speed_message_id: None,
+            work_started_at: start.created_at,
+            work_has_output: false,
             work_speed: Default::default(),
             actor_anchor: None,
             edit_history: Default::default(),
@@ -745,6 +746,15 @@ impl Task {
         self.emit_at(kind, data, now());
     }
 
+    pub(super) fn publish_work_summary(&mut self, work: Option<(String, Value)>, ts: f64) {
+        let Some((id, mut fields)) = work else { return };
+        if let Some(speed) = fields.get_mut("token_speed") {
+            speed["message_id"] = json!(id);
+            self.emit_at("token_update", json!({"token_speed": speed}), ts);
+        }
+        self.emit_at("work_timer_completed", json!({"message_id":id, "work_timer":fields["work_timer"]}), ts);
+    }
+
     fn emit_at(&mut self, kind: &str, mut data: Value, ts: f64) {
         if self.asta {
             // Both admission and consumed guidance publish the trusted human marker.
@@ -771,6 +781,9 @@ impl Task {
         }
         self.chat_progress.apply(&self.start.id, kind, &data, self.next_offset, ts);
         super::content_blocks::apply(&mut self.content_blocks, kind, &data, self.next_offset, ts);
+        if matches!(kind, "thinking_start" | "text_start" | "thinking_chunk" | "text_chunk" | "tool_preparing" | "tool_start") {
+            self.work_has_output = true;
+        }
         if kind == "tool_preparing" { self.api_request_pending = false; }
         match kind {
             "api_request_start" => self.api_request_pending = true,

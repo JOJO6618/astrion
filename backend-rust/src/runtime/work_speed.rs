@@ -52,7 +52,23 @@ pub(crate) fn sample(completion: &Completion) -> SpeedSample {
     super::billing::responses_speed(usage, output, completion.responses_duration_ms)
 }
 
-pub(super) fn event(message_id: &str, mut summary: Value) -> Value {
-    summary["message_id"] = json!(message_id);
-    json!({"token_speed": summary})
+// A task may contain several goal turns. Only completed timers are durable.
+impl super::store::Task {
+    pub(super) fn running_timer(&self) -> Value {
+        json!({"status":"working", "started_at":super::iso_time(self.work_started_at)})
+    }
+
+    pub(super) fn work_summary(&self, end: f64) -> Option<(String, Value)> {
+        let id = self.work_speed_message_id.clone()?;
+        let start = self.work_started_at;
+        let duration = ((end * 1000.0).round() - (start * 1000.0).round()).max(0.0) as u64;
+        let mut summary = json!({"work_timer": {
+            "status":"completed", "started_at":super::iso_time(start),
+            "finished_at":super::iso_time(end.max(start)), "duration_ms":duration
+        }});
+        if let Some(speed) = self.work_speed.summary(end) {
+            summary["token_speed"] = speed;
+        }
+        Some((id, summary))
+    }
 }

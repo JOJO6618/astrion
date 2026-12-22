@@ -218,8 +218,7 @@
                 </template>
               </div>
               <div v-else-if="msg.role === 'assistant'" class="assistant-message">
-                <!-- 在 assistant 消息前显示 Astrion 头部 -->
-                <!-- 只有当前一条消息是 user 且当前消息有内容时才显示 -->
+                <!-- 每轮首次可见回复保留头部，即使唤醒通知已隐藏。 -->
                 <div
                   v-if="
                     shouldShowAssistantHeader(index) &&
@@ -808,19 +807,19 @@
                   :token-speed="
                     formatTokenSpeed(
                       msg.metadata?.token_speed === undefined
-                        ? assistantTokenSpeedEnds.get(index)
+                        ? assistantFooters.get(index)?.speed
                         : msg.metadata.token_speed
                     )
                   "
                   :copy="() => copyAssistantPlainText(msg, index)"
                   :copied="isTokenSpeedCopied(msg, index)"
                 >
-                  <!-- 本段主智能体 tokens/s：段真正结束后常驻，左侧复制、右侧速度值 -->
                   <MessageActions
-                    v-if="assistantTokenSpeedEnds.has(index)"
-                    :token-speed="formatTokenSpeed(assistantTokenSpeedEnds.get(index))"
+                    v-if="assistantFooters.has(index)"
+                    :token-speed="formatTokenSpeed(assistantFooters.get(index)?.speed)"
                   >
                     <MessageActionButton
+                      v-if="assistantFooters.get(index)?.copyable"
                       :icon="isTokenSpeedCopied(msg, index) ? ICONS.check : ICONS.copy"
                       :copied="isTokenSpeedCopied(msg, index)"
                       :label="
@@ -828,6 +827,19 @@
                       "
                       @click="copyAssistantPlainText(msg, index)"
                     />
+                    <template #after-speed>
+                      <span
+                        v-if="assistantFooters.get(index)?.duration"
+                        class="assistant-token-speed-value"
+                        :aria-label="
+                          $t('chat.workCompleted', {
+                            duration: assistantFooters.get(index)?.duration
+                          })
+                        "
+                      >
+                        {{ assistantFooters.get(index)?.duration }}
+                      </span>
+                    </template>
                   </MessageActions>
                 </slot>
               </div>
@@ -1528,8 +1540,10 @@ const filteredMessages = computed(() => {
       return false;
     }
     if (isHiddenUserMessage(m)) {
-      // 全部隐藏时，隐藏的工作锚点也不能切断连续摘要；旧选项保留原有分段。
-      return compactMessageDisplay.value !== 'hide_all' && messageStartsWork(m);
+      // Preserve the round boundary until adjacent replies have been grouped.
+      return (
+        messageStartsWork(m) && (!props.chatMode || compactMessageDisplay.value !== 'hide_all')
+      );
     }
     if (isEmptyAssistantMessage(m)) {
       userMDebug('ChatArea.filteredMessages:drop-empty-assistant', {
@@ -1555,75 +1569,71 @@ const filteredMessages = computed(() => {
 });
 const getFilteredMessagesSafe = () =>
   Array.isArray(filteredMessages.value) ? filteredMessages.value : [];
-// 编辑摘要卡片挂载点映射：工作段最后一条 assistant 的下标 → 该段编辑摘要。
-// 数据存于发起工作的 user 消息 metadata.edit_summary（后端实时写入并广播），
-// 老对话无此 metadata 自然不渲染；工作进行中随消息推进实时挂在段尾。
-const editSummarySegmentEnds = computed<Map<number, any>>(() => {
-  const map = new Map<number, any>();
-  const messages = getFilteredMessagesSafe();
-  // 显示时机（个人空间「编辑摘要实时显示」，默认关闭）：
-  // 关闭时仅在锚 user 消息的工作计时完成后显示卡片；开启后运行期间实时显示。
-  const liveDisplay = !!personalization.form.edit_summary_live_display;
-  let currentWork = -1;
-  if (!liveDisplay && props.streamingMessage) {
-    for (let i = messages.length - 1; i >= 0; i -= 1) {
-      if (messages[i]?.role === 'user' && messageStartsWork(messages[i])) {
-        currentWork = i;
-        break;
-      }
+// Match raw work anchors to visible replies before deciding where to render stats.
+// A hidden notification can start a round, and a visible notice can be inline.
+const assistantRounds = computed(() => {
+  const headers = new Map<number, any>();
+  const rounds: Array<{ anchor: any; first: number; last: number }> = [];
+  const visible = new Map<any, number>();
+  getFilteredMessagesSafe().forEach((message, index) => {
+    if (message?.role !== 'assistant') return;
+    for (const source of message.displaySourceMessages || [message]) visible.set(source, index);
+  });
+  for (const message of props.messages || []) {
+    if (message?.role === 'user' && messageStartsWork(message)) {
+      rounds.push({ anchor: message, first: -1, last: -1 });
+      continue;
     }
+    const index = visible.get(message);
+    const round = rounds[rounds.length - 1];
+    if (index === undefined || !round) continue;
+    if (round.first === -1) {
+      round.first = index;
+      headers.set(index, round.anchor);
+    }
+    round.last = index;
   }
-  for (let i = 0; i < messages.length; i += 1) {
-    const msg = messages[i];
-    if (!msg || msg.role !== 'user' || !messageStartsWork(msg)) continue;
-    const summary = msg.metadata?.edit_summary;
-    if (!summary || !Array.isArray(summary.files) || summary.files.length === 0) continue;
-    if (!liveDisplay) {
-      // Rust writes the summary before the turn finishes. Honor the display switch
-      // without relying on a timer; after a crash the last saved summary is still readable.
-      if (summary.in_progress === true && i === currentWork) continue;
-      const timerStatus = msg.metadata?.work_timer?.status;
-      // 工作进行中（working）不显示；无 timer 视为已完成（防御）
-      if (timerStatus && timerStatus !== 'completed') continue;
+  return { headers, rounds };
+});
+const editSummarySegmentEnds = computed(() => {
+  const map = new Map<number, any>();
+  const { rounds } = assistantRounds.value;
+  for (const round of rounds) {
+    const meta = round.anchor.metadata;
+    const summary = meta?.edit_summary;
+    if (round.last < 0 || !Array.isArray(summary?.files) || !summary.files.length) continue;
+    if (!personalization.form.edit_summary_live_display) {
+      if (meta.work_timer?.status === 'working') continue;
+      if (summary.in_progress && props.streamingMessage && round === rounds[rounds.length - 1])
+        continue;
     }
-    let lastAssistant = -1;
-    for (let j = i + 1; j < messages.length; j += 1) {
-      const next = messages[j];
-      if (next?.role === 'user' && messageStartsWork(next)) break;
-      if (next?.role === 'assistant') lastAssistant = j;
-    }
-    if (lastAssistant >= 0) {
-      map.set(lastAssistant, summary);
-    }
+    map.set(round.last, summary);
   }
   return map;
 });
-// 工作段边界来自原始消息，目标审核消息隐藏时也能找到各段最后一条可见回复。
-const assistantTokenSpeedEnds = computed<Map<number, any>>(() => {
-  const map = new Map<number, any>();
-  const assistantIndexes = new Map<any, number>();
-  getFilteredMessagesSafe().forEach((message, index) => {
-    if (message?.role !== 'assistant') return;
-    for (const source of message.displaySourceMessages || [message]) {
-      assistantIndexes.set(source, index);
+const assistantFooters = computed(() => {
+  const map = new Map<number, { speed: any; duration: string; copyable: boolean }>();
+  const messages = getFilteredMessagesSafe();
+  for (const { anchor, first, last } of assistantRounds.value.rounds) {
+    const timer = anchor.metadata?.work_timer;
+    const speed = anchor.metadata?.token_speed;
+    if (last < 0 || (timer && timer.status !== 'completed')) continue;
+    if (!timer && !(Number(speed?.avg_tps) > 0)) continue;
+    const end = Date.parse(timer?.finished_at);
+    const start = Date.parse(timer?.started_at);
+    const elapsed = timer?.duration_ms ?? end - start;
+    const duration = Number.isFinite(elapsed) ? formatDurationMs(elapsed) : '';
+    // An interrupted reply may end in a tool-only block. Keep the text action
+    // on the last model answer, never on a notification or an earlier round.
+    let index = last;
+    while (index >= first) {
+      const row = messages[index];
+      if (row?.role === 'assistant' && extractAssistantPlainText(row)) break;
+      index -= 1;
     }
-  });
-  let speed: any;
-  let lastTextAssistant: number | undefined;
-  for (const message of props.messages || []) {
-    if (message?.role === 'user' && messageStartsWork(message)) {
-      if (lastTextAssistant !== undefined) map.set(lastTextAssistant, speed);
-      speed = message.metadata?.token_speed;
-      lastTextAssistant = undefined;
-    } else if (
-      Number(speed?.avg_tps) > 0 &&
-      assistantIndexes.has(message) &&
-      extractAssistantPlainText(message)
-    ) {
-      lastTextAssistant = assistantIndexes.get(message);
-    }
+    if (index >= first) map.set(index, { speed, duration, copyable: true });
+    else if (duration) map.set(last, { speed: null, duration, copyable: false });
   }
-  if (lastTextAssistant !== undefined) map.set(lastTextAssistant, speed);
   return map;
 });
 const latestMessageIndex = computed(() => getFilteredMessagesSafe().length - 1);
@@ -2807,60 +2817,15 @@ function isFollowedBySubAgentNotice(index: number): boolean {
 
 function assistantWorkLabel(index: number): string {
   void currentLocale.value;
-  if (index <= 0) {
-    return '';
-  }
-  const workUser = findAssistantHeaderAnchorUser(index);
-  const timer = workUser?.metadata?.work_timer;
-  if (!timer || !timer.started_at) {
-    return '';
-  }
+  const timer = assistantRounds.value.headers.get(index)?.metadata?.work_timer;
+  if (timer?.status !== 'working') return '';
   const startMs = Date.parse(timer.started_at);
-  if (!Number.isFinite(startMs)) {
-    return '';
-  }
-  const status = timer.status || 'working';
-  if (status === 'working') {
-    return t('chat.workInProgress', { duration: formatDurationMs(nowMs.value - startMs) });
-  }
-  const durationMs =
-    typeof timer.duration_ms === 'number'
-      ? timer.duration_ms
-      : Math.max(
-          0,
-          (Number.isFinite(Date.parse(timer.finished_at || ''))
-            ? Date.parse(timer.finished_at)
-            : nowMs.value) - startMs
-        );
-  return t('chat.workCompleted', { duration: formatDurationMs(durationMs) });
+  if (!Number.isFinite(startMs)) return '';
+  return t('chat.workInProgress', { duration: formatDurationMs(nowMs.value - startMs) });
 }
 
 function shouldShowAssistantHeader(index: number): boolean {
-  return !!findAssistantHeaderAnchorUser(index);
-}
-
-function findAssistantHeaderAnchorUser(index: number): any | null {
-  if (index <= 0) {
-    return null;
-  }
-  const messages = getFilteredMessagesSafe();
-  const prev = messages[index - 1];
-  if (!prev || prev.role !== 'user') {
-    return null;
-  }
-  // assistant 头部属于“紧挨着它上方的一组连续 user-side 消息”。
-  // 只有 starts_work=true 的消息才会开启新 work segment；运行期 guidance
-  // 只是当前 segment 内的补充，不会重置头部与计时器。
-  for (let i = index - 1; i >= 0; i -= 1) {
-    const item = messages[i];
-    if (!item || item.role !== 'user') {
-      break;
-    }
-    if (messageStartsWork(item)) {
-      return item;
-    }
-  }
-  return null;
+  return assistantRounds.value.headers.has(index);
 }
 
 function userHeaderSource(msg: any): string {

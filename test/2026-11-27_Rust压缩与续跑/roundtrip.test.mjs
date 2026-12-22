@@ -91,14 +91,40 @@ test('a long Agent tool run completes, compresses in place, and continues from i
   const gate=mock.pauseNext();
   const queued=await createTask(gateway,task.conversationId,'Queue compression before the final answer.');
   await gate.arrived;
+  const bootstrap = async () => (await (await fetch(base+prefix+'/bootstrap',{headers})).json()).data;
+  const snapshot = async () => (await bootstrap()).messages;
+  const waiting = await bootstrap();
+  const active = waiting.messages.find(m => m.content === 'Queue compression before the final answer.');
+  assert.equal(active.metadata.work_timer.status, 'working');
+  assert.equal(waiting.display.messages.length, 1);
+  assert.equal(waiting.display.messages[0].awaitingFirstContent, true);
+  assert.equal(waiting.display.messages[0].taskId, queued.taskId);
   const queuedReply=await fetch(base+prefix+'/compress',{method:'POST',headers,body:'{}'});
   assert.equal(queuedReply.status,202);
   const acknowledgement = (await queuedReply.json()).data;
   assert.equal(acknowledgement.queued, true);
   assert.equal(acknowledgement.compression.stage, 'waiting_for_tools');
   assert.notEqual(acknowledgement.compression.summary_id, event.data.summary_id);
+  const summaryGate = mock.pauseNext();
   gate.resume();
+  await summaryGate.arrived;
+  const resumed = mock.pauseNext();
+  summaryGate.resume();
+  await resumed.arrived;
+  try {
+    const during = await snapshot();
+    assert.deepEqual(during.find(m => m.message_id === active.message_id).metadata.work_timer, active.metadata.work_timer);
+    assert.equal(during.filter(m => m.metadata?.work_timer?.status === 'working').length, 1);
+  } finally {
+    resumed.resume();
+  }
   await queued.until('queued summary and resumed reply',row=>row.status==='succeeded');
+  const finished = (await snapshot()).find(m => m.message_id === active.message_id).metadata.work_timer;
+  assert.equal(finished.started_at, active.metadata.work_timer.started_at);
+  assert.equal(finished.status, 'completed');
+  assert.equal(finished.duration_ms, Date.parse(finished.finished_at) - Date.parse(finished.started_at));
+  assert.deepEqual(queued.events.filter(e=>e.type==='work_timer_completed').map(e=>[e.data.message_id,e.data.work_timer]),
+    [[active.message_id, finished]]);
   assert.deepEqual(queued.events.filter(e=>e.type==='compression_state').map(e=>[e.data.stage,e.data.mode]),[
     ['waiting_for_tools','requested'],['generating_summary','requested'],
   ]);
