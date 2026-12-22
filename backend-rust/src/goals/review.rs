@@ -100,7 +100,7 @@ impl GoalReviewer {
         if active { tools.insert(0, command_tool()); }
         let mut messages = vec![
             json!({"role":"system","content":system_prompt(active)}),
-            json!({"role":"user","content":request.payload}),
+            crate::message_origin::notice("goal_review_evidence",request.payload),
         ];
         let emit = |data: Value| progress("goal_review_progress", json!({"conversation_id":request.conversation_id,"progress":data}));
         let mut saved = 0;
@@ -147,7 +147,7 @@ impl GoalReviewer {
                 messages.extend(results);
             } else {
                 messages.push(completion.message);
-                messages.push(json!({"role":"user","content":"必须调用 report_goal_status 返回审核结论。需要取证时，请使用可用的取证工具。"}));
+                messages.push(crate::message_origin::notice("goal_review_request", "必须调用 report_goal_status 返回审核结论。需要取证时，请使用可用的取证工具。"));
             }
         }
         Ok(Ok(Verdict::Blocked { reason: "review_invalid", message: format!("目标审核达到 {max_rounds} 轮，未产出有效结论。") }))

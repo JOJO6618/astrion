@@ -1,11 +1,7 @@
 //! The stored and displayed text stays untouched. Only model inputs carry the envelope.
 use serde_json::{Value, json};
 
-fn xml(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
+use crate::message_origin::{self as origin, escape as xml};
 
 pub(crate) fn user_message(row: &Value) -> Value {
     let meta = &row["metadata"];
@@ -25,6 +21,20 @@ pub(crate) fn user_message(row: &Value) -> Value {
             xml(text),
             sender = xml(name)
         ));
+    } else if let Some(text) = row["content"].as_str() {
+        let source = origin::source(meta);
+        if origin::is_initial(row) || (source == "asta_dispatch" && meta["source"].is_null()
+            && meta["runtime_injected"] != true && meta["is_auto_generated"] != true) {
+            return message;
+        }
+        if source == "guidance" && meta["runtime_guidance_original"].is_string() {
+            message["content"] = meta["runtime_guidance_original"].clone();
+        } else if source == "compression_handoff" && let Some(summary) = meta["summary_text"].as_str() {
+            message["content"] = json!(format!("{}\n{}", origin::block("conversation_summary",summary),
+                origin::event("runtime_state", meta["resume_state"].as_str().unwrap_or_default())));
+        } else if !origin::human(source) || meta["is_auto_generated"] == true || meta["runtime_injected"] == true {
+            message["content"] = json!(origin::event(source, text));
+        }
     }
     message
 }

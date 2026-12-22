@@ -154,7 +154,9 @@ impl SummaryJob {
         let previous = self.published.lock().ok()?.iter().map(|entry| entry.1.as_str()).collect::<Vec<_>>().join("\n");
         let input = &self.input;
         let previous = if previous.is_empty() { "无" } else { &previous };
-        let prompt = format!("请为如下内容生成思考摘要\n\n<用户原始输入>\n{input}\n</用户原始输入>\n\n<此前摘要>\n{previous}\n</此前摘要>\n\n<当前片段原文>\n{fragment}\n</当前片段原文>");
+        use crate::message_origin::block;
+        let prompt = format!("<summary_request>\n{}\n{}\n{}\n</summary_request>",
+            block("task_input",input),block("previous_summary",previous),block("excerpt",fragment));
         let messages = [json!({"role":"system","content":PROMPT}), json!({"role":"user","content":prompt})];
         let model = &self.model;
         let mut bill = self.runtime.billing.begin(BillingScope::thinking_summary(self.conversation.clone()), ModelPrice {

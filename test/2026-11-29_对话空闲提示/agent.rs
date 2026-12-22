@@ -54,7 +54,7 @@ async fn agent_sends_and_persists_idle_notice_before_user_input() {
     assert!(lines[1].starts_with("用户现发送消息的时间为 "));
     assert!(body["messages"].as_array().unwrap().windows(2).any(|pair| {
         pair[0]["role"] == "user"
-            && pair[0]["content"] == notice["content"]
+            && pair[0]["content"] == format!("<astrion_notice source=\"conversation_idle_notice\">\n{}\n</astrion_notice>", notice["content"].as_str().unwrap())
             && pair[1]["role"] == "user"
             && pair[1]["content"] == stored[index + 1]["content"]
     }));
@@ -130,7 +130,7 @@ async fn agent_idle_notice_survives_compression_before_first_reply() {
     assert_eq!(stored[index + 1]["content"], "resume after compression");
     assert!(body["messages"].as_array().unwrap().windows(2).any(|pair| {
         pair[0]["role"] == "user"
-            && pair[0]["content"] == stored[index]["content"]
+            && pair[0]["content"] == format!("<astrion_notice source=\"conversation_idle_notice\">\n{}\n</astrion_notice>", stored[index]["content"].as_str().unwrap())
             && pair[1]["role"] == "user"
             && pair[1]["content"] == "resume after compression"
     }));

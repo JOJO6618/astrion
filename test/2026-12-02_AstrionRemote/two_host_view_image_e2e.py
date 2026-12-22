@@ -161,14 +161,13 @@ class MediaModel(BaseHTTPRequestHandler):
                     results[call_id] = connect.result_of([message], call_id)
             media = []
             for message in messages:
-                if message.get("role") != "user" or not isinstance(
-                    message.get("content"), list
-                ):
+                if not isinstance(message.get("content"), list):
                     continue
                 for part in message["content"]:
                     part_type = part.get("type")
                     if part_type not in ("image_url", "video_url"):
                         continue
+                    assert message.get("role") == "tool" and message.get("tool_call_id") == CALL_VIEW
                     block = part.get(part_type)
                     url = block.get("url", "") if isinstance(block, dict) else ""
                     if not isinstance(url, str) or not url.startswith("data:"):

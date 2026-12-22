@@ -101,6 +101,7 @@ pub(crate) fn annotate(message: &mut Value, result: &Value) {
     message["metadata"]["media_refs"] = message["media_refs"].clone();
 }
 
+#[cfg(test)]
 pub(crate) fn model_messages<'a>(
     messages: &'a [Value],
     data: &Path,
@@ -134,14 +135,11 @@ pub(crate) fn project<'a>(
         return Cow::Borrowed(messages);
     };
     let mut projected = Vec::with_capacity(messages.len());
-    let mut pending = Vec::new();
     // Media payloads are built only in the outbound copy. A long conversation
     // may keep many video pages, so reserve the byte budget for the newest first.
     let mut pages = if local_video { super::video::replay_pages(messages, &store) } else { Default::default() };
     for (index, message) in messages.iter().enumerate() {
-        if message["role"] != "tool" {
-            push_parts(&mut projected, &mut pending);
-        } else if message["tool_call_id"]
+        if message["role"] == "tool" && message["tool_call_id"]
             .as_str()
             .is_some_and(|id| calls.contains(id))
         {
@@ -155,6 +153,7 @@ pub(crate) fn project<'a>(
                 projected.push(row);
                 continue;
             }
+            let mut parts = Vec::new();
             for reference in message["media_refs"].as_array().into_iter().flatten() {
                 let Some(mime) = reference["mime_type"].as_str() else { continue; };
                 let key = match reference["kind"].as_str() {
@@ -163,21 +162,33 @@ pub(crate) fn project<'a>(
                     _ => continue,
                 };
                 if let Some(bytes) = store.read(reference) {
-                    pending.push(json!({"type":key, (key):{"url":format!("data:{mime};base64,{}", STANDARD.encode(bytes))}}));
+                    parts.push(json!({"type":key, (key):{"url":format!("data:{mime};base64,{}", STANDARD.encode(bytes))}}));
                 }
+            }
+            if !parts.is_empty() {
+                let mut row = message.clone();
+                row["_tool_media"] = Value::Array(parts);
+                projected.push(row);
+                continue;
             }
         }
         projected.push(message.clone());
     }
-    push_parts(&mut projected, &mut pending);
     Cow::Owned(projected)
 }
 
-fn push_parts(messages: &mut Vec<Value>, parts: &mut Vec<Value>) {
-    if parts.is_empty() {
-        return;
-    }
-    let mut content = vec![json!({"type":"text","text":"上一批工具调用读取的本地媒体。"})];
-    content.append(parts);
-    messages.push(json!({"role":"user","content":content}));
+/// Only request the target browser's generated PNG through its scoped media reader.
+pub(crate) fn is_screenshot(path: &str) -> bool {
+    path.replace('\\', "/").strip_prefix(".astrion/browser_screenshots/")
+        .and_then(|name| name.strip_suffix(".png"))
+        .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+pub(crate) fn store_screenshot(data: &Path, image: Option<Value>, path: &str) -> Result<Value, String> {
+    let image = image.ok_or("无法读取截图。")?;
+    let payload = image["image_url"]["url"].as_str()
+        .and_then(|url| url.strip_prefix("data:image/png;base64,"))
+        .ok_or("无法识别截图格式。")?;
+    let bytes = STANDARD.decode(payload).map_err(|_| "截图数据损坏。")?;
+    crate::runtime::guidance::media::store_verified_media(data, &bytes, "image/png", "image", Some(path))
 }

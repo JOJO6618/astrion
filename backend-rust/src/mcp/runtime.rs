@@ -596,8 +596,7 @@ pub fn model_content(result: &Value, images: bool) -> Value {
     }
 }
 
-/// Keep tool-call pairs in their durable form and give vision models the MCP
-/// images in a user content message immediately after the complete tool batch.
+/// Legacy inline images stay with their originating call, just like blob-backed images.
 pub(crate) fn model_messages(messages: &[Value], images: bool) -> Cow<'_, [Value]> {
     let is_image_result = |message: &Value| {
         message["role"] == "tool" && !message["media_refs"].as_array().is_some_and(|refs| !refs.is_empty()) && message["content"].as_str().is_some_and(|content| {
@@ -608,11 +607,7 @@ pub(crate) fn model_messages(messages: &[Value], images: bool) -> Cow<'_, [Value
         return Cow::Borrowed(messages);
     }
     let mut projected = Vec::with_capacity(messages.len());
-    let mut pending_images = Vec::new();
     for message in messages {
-        if message["role"] != "tool" {
-            push_image_message(&mut projected, &mut pending_images);
-        }
         let mut message = message.clone();
         if is_image_result(&message)
             && let Ok(mut result) = serde_json::from_str::<Value>(message["content"].as_str().unwrap_or_default())
@@ -620,7 +615,7 @@ pub(crate) fn model_messages(messages: &[Value], images: bool) -> Cow<'_, [Value
             && result["content"].as_array().is_some_and(|items| items.iter().any(|item| item["type"] == "image"))
         {
             if images && let Value::Array(blocks) = model_content(&result, true) {
-                pending_images.extend(blocks.into_iter().filter(|block| block["type"] == "image_url"));
+                message["_tool_media"] = Value::Array(blocks.into_iter().filter(|block| block["type"] == "image_url").collect());
             }
             discard_image_bytes(&mut result["content"]);
             discard_image_bytes(&mut result["raw_result"]["content"]);
@@ -628,7 +623,6 @@ pub(crate) fn model_messages(messages: &[Value], images: bool) -> Cow<'_, [Value
         }
         projected.push(message);
     }
-    push_image_message(&mut projected, &mut pending_images);
     Cow::Owned(projected)
 }
 
@@ -638,11 +632,4 @@ pub(super) fn discard_image_bytes(content: &mut Value) {
             fields.shift_remove("data");
         }
     }
-}
-
-fn push_image_message(messages: &mut Vec<Value>, images: &mut Vec<Value>) {
-    if images.is_empty() { return; }
-    let content = std::iter::once(json!({"type":"text","text":"Images from the preceding MCP tool results."}))
-        .chain(std::mem::take(images)).collect::<Vec<_>>();
-    messages.push(json!({"role":"user","content":content}));
 }

@@ -160,3 +160,18 @@ fn local_iso_now() -> String {
                 .to_string()
         })
 }
+
+/// Chat's account-only context is outside the editable branch graph.
+pub(super) fn initial_context(root: &Path) -> Result<Option<Value>, ChatError> {
+    let (global, topics) = prompt_sections(root)?;
+    let mut sections = Vec::new();
+    if !global.is_empty() {
+        sections.push(crate::message_origin::block("global_memory", &global.join("\n")));
+    }
+    if !topics.is_empty() {
+        let index = topics.into_iter().map(|(key, value)| format!("{key}：{value}"))
+            .collect::<Vec<_>>().join("\n");
+        sections.push(crate::message_origin::block("memory_index", &index));
+    }
+    Ok((!sections.is_empty()).then(||crate::message_origin::initial(&sections)))
+}

@@ -131,7 +131,8 @@
             "tool_call_id": "call1",
             "content": [
               {
-                "type": "image_url"
+                "type": "image_url",
+                "image_url": {"url": "data:image/png;base64,c3ludGhldGlj"}
               },
               {
                 "type": "text",
@@ -278,16 +279,6 @@
             "content": [
               {
                 "type": "input_text",
-                "text": "[工具结果（tool）]\n{\"z\": 2, \"a\": \"提前到达\"}"
-              }
-            ]
-          },
-          {
-            "type": "message",
-            "role": "user",
-            "content": [
-              {
-                "type": "input_text",
                 "text": "混合内容"
               },
               {
@@ -356,22 +347,15 @@
           {
             "type": "function_call_output",
             "call_id": "call1",
-            "output": "[图片]\n结果"
+            "output": [
+              {"type": "input_image", "image_url": "data:image/png;base64,c3ludGhldGlj"},
+              {"type": "input_text", "text": "结果"}
+            ]
           },
           {
             "type": "function_call_output",
             "call_id": "call2",
             "output": ""
-          },
-          {
-            "type": "message",
-            "role": "user",
-            "content": [
-              {
-                "type": "input_text",
-                "text": "[工具结果（lost）]\n17\nNone\n[视频]"
-              }
-            ]
           }
         ],
         "store": false,

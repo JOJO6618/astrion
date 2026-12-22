@@ -140,7 +140,14 @@ pub(crate) async fn complete_with_updates(
     }
     apply_extra_params(&mut body, &options.extra_params);
     let headers = request_headers(&options.headers)?;
-    let response = post_sse(endpoint, api_key, &body, "Chat Completions", headers).await?;
+    let response = post_sse(endpoint, api_key, &body, "Chat Completions", headers).await.map_err(|error| {
+        if messages.iter().any(|row|row["role"] == "tool" && row["content"].as_array().is_some_and(|parts|
+            parts.iter().any(|p|matches!(p["type"].as_str(),Some("image_url" | "video_url")))))
+            && (error.starts_with("Chat Completions HTTP 400") || error.starts_with("Chat Completions HTTP 422"))
+        {
+            format!("{error}\n本次请求含多模态工具结果，请核对提供商是否支持 tool.content 中的图片或视频。未改用 user 消息。")
+        } else { error }
+    })?;
     let mut decoder = Decoder::default();
     let mut assistant = Assistant::default();
     let mut first_output = None;

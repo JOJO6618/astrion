@@ -16,7 +16,7 @@ pub(super) fn after_batch(
     runtime: &Runtime,
     id: &str,
     model: &ModelConfig,
-    messages: &mut [Value],
+    messages: &mut Vec<Value>,
 ) -> Result<(), String> {
     let mut store = runtime.store().map_err(|e| e.message)?;
     let Some(settings) = shallow_options(&store.data_dir).map_err(|e| e.to_string())? else {
@@ -29,6 +29,7 @@ pub(super) fn after_batch(
         .map_err(|e| e.message)?;
     let mut db = Database::open(path.parent().unwrap())?;
     let mut prompt = None;
+    let mut context = None;
     let changed = db.shallow_compress(
         &conversation,
         &settings,
@@ -47,9 +48,17 @@ pub(super) fn after_batch(
             system_prompt::invalidate_after_compression(
                 meta.as_object_mut().ok_or("Invalid metadata")?,
             );
-            system_prompt::freeze(runtime, &store, &ws, header, model, system_prompt::ToolContext {
+            if let Some(mut fresh) = system_prompt::freeze(runtime, &store, &ws, header, model, system_prompt::ToolContext {
                 writer: true, workflow: true, approval: store.tasks[id].approval.as_ref(),
-            }).map_err(|e| e.message)?;
+            }).map_err(|e| e.message)? {
+                let replaced = header["messages"].get(0).is_some();
+                if replaced { fresh["message_id"] = header["messages"][0]["message_id"].clone(); }
+                else if let Some(n) = header["metadata"]["total_messages"].as_u64() {
+                    header["metadata"]["total_messages"] = json!(n+1);
+                }
+                context = Some((replaced, crate::legacy::dispatch::user_message(&fresh)));
+                header["messages"] = Value::Array(vec![fresh]);
+            }
             prompt = header["metadata"]["frozen_system_prompt"]
                 .as_str()
                 .map(str::to_owned);
@@ -61,6 +70,9 @@ pub(super) fn after_batch(
         return Ok(());
     }
     let marked: HashSet<_> = changed.iter().map(String::as_str).collect();
+    if let Some((replaced, fresh)) = context {
+        if replaced { messages[1] = fresh; } else { messages.insert(1, fresh); }
+    }
     for msg in messages {
         if msg["_frozen_system_prompt"] == true
             && let Some(text) = &prompt
@@ -73,6 +85,7 @@ pub(super) fn after_batch(
                 .is_some_and(|key| marked.contains(key))
         {
             msg["content"] = json!(PLACEHOLDER);
+            msg.as_object_mut().unwrap().shift_remove("media_refs");
         }
     }
     writable_task(&mut store,id)?.emit("shallow_compression",json!({"conversation_id":conversation,"compressed_count":changed.len(),"keep_recent_tools":settings.recent_tools,"keep_user_turn_tools":settings.user_turns}));

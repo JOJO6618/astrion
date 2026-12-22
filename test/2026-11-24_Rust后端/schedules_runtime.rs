@@ -74,7 +74,7 @@ async fn explicit_tick_dispatches_real_runtime_once_against_local_model_fixture(
         let calls = mock_calls.clone();
         async move {
             assert_eq!(body["model"], MODEL);
-            assert_eq!(body["messages"].as_array().unwrap().last().unwrap()["content"], "schedule fixture");
+            assert_eq!(body["messages"].as_array().unwrap().last().unwrap()["content"], "<scheduled_task source=\"schedule\">\nschedule fixture\n</scheduled_task>");
             calls.fetch_add(1, Ordering::SeqCst);
             ([(header::CONTENT_TYPE,"text/event-stream")], concat!(
                 "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Fixture response\"},\"finish_reason\":null}]}\n\n",
@@ -300,7 +300,8 @@ async fn registered_workspaces_share_runtime_but_keep_separate_tools_and_pending
             let messages = body["messages"].as_array().unwrap();
             let last = messages.last().unwrap();
             let (finish_reason, delta) = if last["role"] == "tool" {
-                let instruction = messages.iter().find(|message| message["role"] == "user").unwrap()["content"].as_str().unwrap();
+                let instruction = messages.iter().find(|message| message["role"] == "user" && message["content"].as_str().is_some_and(|text| text.starts_with("<scheduled_task source=\"schedule\">\n"))).unwrap()["content"].as_str().unwrap();
+                let instruction = instruction.strip_prefix("<scheduled_task source=\"schedule\">\n").unwrap().strip_suffix("\n</scheduled_task>").unwrap();
                 let tool_text = last["content"].as_str().unwrap();
                 assert!(tool_text.contains(instruction), "{instruction}: {tool_text}");
                 assert!(!tool_text.contains(if instruction == "only-one" { "only-two" } else { "only-one" }));

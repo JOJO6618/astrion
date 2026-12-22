@@ -163,8 +163,8 @@ async fn host_file_grant_is_committed_with_message_and_survives_atomic_edits() {
         fixture
             .runtime
             .session_history("ws", &conversation)
-            .unwrap()["conversation"]["messages"][0]["metadata"]["files"]
-            .is_array()
+            .unwrap()["conversation"]["messages"].as_array().unwrap().iter()
+            .any(|row| row["metadata"]["files"].is_array())
     );
     assert!(!fixture.workspace.path.join(".astrion/user_upload").exists());
     fixture.assert_cannot_read(&task, &fixture.sibling).await;

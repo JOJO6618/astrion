@@ -58,6 +58,8 @@ async fn dream_delivery_waits_for_asta_reenable_then_reads_report_once() {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }}).await;
     assert!(completed.is_ok()&&calls.load(Ordering::SeqCst)>=3, "calls={}, snapshot={}", calls.load(Ordering::SeqCst), asta.snapshot().unwrap());
+    let read_request = requests.lock().unwrap()[1].clone();
+    assert!(read_request["messages"].as_array().unwrap().iter().any(|row| row["role"] == "tool" && row["tool_call_id"] == "read-dream" && row["content"].as_str().is_some_and(|text| text.contains("DREAM_HANDOFF_REPORT_CONTENT"))), "Dream report tool result missing: {read_request}");
     let visible=asta.history(None,20).unwrap();
     assert_eq!(visible["messages"].as_array().unwrap().len(),1);
     assert_eq!(visible["messages"][0]["text"],"Read Dream report successfully");
