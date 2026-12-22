@@ -57,7 +57,7 @@ impl Access {
     }
 
     pub(super) fn supports_worktree(self) -> bool {
-        matches!(self, Self::Workspace | Self::Full)
+        matches!(self, Self::Workspace | Self::Sandbox | Self::Full)
     }
 
     pub(super) fn check_parent(self, parent: ParentAccess) -> Result<(), String> {

@@ -70,7 +70,7 @@ Git 原生提供选择起点和创建分支；携带未提交修改由 Astrion �
 
 - 已启用工作树的父对话可在 `create_sub_agent` 提供 `worktree`。`{"action":"follow"}` 从父对话的当前执行根开始。省略 `worktree` 时沿用 `working_dir` 和原有父树跟随语义。原有子记录沿用原有跟随行为。
 - `{"action":"create","branch_name":"astrion/worker-task","start_ref":"HEAD","include_uncommitted":true}` 为该子智能体创建具名独立工作树。`HEAD` 和待复制修改以派发任务的当前 Git 工作树为基准。Git 保留源树的 staged、unstaged 及未跟踪文件。
-- `workspace_write` 和 `full_access` 子智能体可显式选择工作树。当前父任务在只读或计划模式时可显式派发跟随子智能体，创建独立树及授予自行切换工具需要父任务具备写权限。子智能体的工具能力随创建记录保存。
+- `workspace_write`、`sandbox_write` 和 `full_access` 子智能体可显式选择工作树。使用 `working_dir_write` 时省略 `worktree`，包括 `working_dir` 为 `"."` 的情况。只读或计划模式下可用 `workspace_write` 显式派发跟随，创建独立树及授予自行切换工具需要父任务具备写权限。子智能体的工具能力随创建记录保存。
 - 子 `enter_worktree` 可创建或进入同仓库下可用的工作树。若默认子目录位于普通工作区，创建新树时按该工作区的 Git 根解析起点。子 `exit_worktree` 释放独立绑定并恢复跟随父对话的实际当前执行根。切换须单独组成工具批次，自身仍有终端在原根运行时先关闭该终端。
 - 独立绑定在 idle、停止当前轮次及进程重启期间继续占用工作树。其它子智能体和主对话的进入操作会拒绝该目标。切到其它根或永久终结后释放占用，Git 分支、工作树和修改保留。独立子智能体的活动只影响其绑定目录。
 - 派发和独立切换先准备 Git，再提交绑定与上下文。提交失败时保留原绑定及占用。新建树仍处于刚创建的提交且没有文件改动时会清理工作树和分支。携带修改发生冲突或目标已有修改时保留新树，错误中会给出目录。

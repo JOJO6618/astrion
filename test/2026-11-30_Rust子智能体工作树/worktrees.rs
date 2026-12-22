@@ -172,7 +172,7 @@ fn omitted_selection_keeps_working_dir_and_explicit_follow_starts_in_parent_root
         json!(fixture.parent.root.join("requested"))
     );
 
-    let mut explicit = args("explicit", "workspace_write");
+    let mut explicit = args("explicit", "sandbox_write");
     explicit["working_dir"] = json!("requested");
     explicit["worktree"] = json!({"action":"follow"});
     let explicit = fixture.create(explicit, None).unwrap();
@@ -186,8 +186,17 @@ fn omitted_selection_keeps_working_dir_and_explicit_follow_starts_in_parent_root
     );
 
     let mut restricted = args("restricted", "working_dir_write");
-    restricted["worktree"] = create_target("attempt", false);
-    assert!(fixture.create(restricted, None).is_err());
+    restricted["working_dir"] = json!(".");
+    for target in [json!({"action":"follow"}), create_target("attempt", false)] {
+        restricted["worktree"] = target;
+        let error = fixture.create(restricted.clone(), None).unwrap_err();
+        assert!(error.contains("请省略 worktree 参数"), "{error}");
+    }
+    restricted.as_object_mut().unwrap().remove("worktree");
+    let restricted = fixture.create(restricted, None).unwrap();
+    assert_eq!(restricted["access_level"], "working_dir_write");
+    assert!(restricted.get("worktree").is_none());
+
     let metadata = json!({"git_worktree_enabled":false});
     let parent = ParentAccess {
         limited: false,
@@ -255,7 +264,7 @@ fn dispatch_copies_actual_parent_tree_and_idle_reservation_survives_restart() {
     .unwrap();
     fs::write(parent_tree.join("untracked.txt"), "only in parent tree").unwrap();
 
-    let mut create = args("working", "workspace_write");
+    let mut create = args("working", "sandbox_write");
     create["worktree"] = create_target("child-task", true);
     let result = fixture.create(create, Some(&parent_tree)).unwrap();
     let child_tree = PathBuf::from(result["worktree"]["directory"].as_str().unwrap());
@@ -352,7 +361,7 @@ fn dispatch_copies_actual_parent_tree_and_idle_reservation_survives_restart() {
 fn self_switches_persist_tool_receipts_and_rejoin_the_latest_parent_checkout() {
     let fixture = Fixture::new();
     fixture
-        .create(args("switcher", "workspace_write"), None)
+        .create(args("switcher", "sandbox_write"), None)
         .unwrap();
     let (id, _) = fixture.record("switcher");
     let (sender, _receiver) = watch::channel(Stop::Continue);
@@ -430,7 +439,8 @@ fn self_switches_persist_tool_receipts_and_rejoin_the_latest_parent_checkout() {
     assert!(!fixture.parent.root.join("child-write.txt").exists());
     let (process, child_root) = scope.process_scope(&id).unwrap();
     assert_eq!(process.execution_root, independent);
-    assert_eq!(child_root.as_deref(), Some(fixture.parent.root.as_path()));
+    assert_eq!(process.mode, ExecutionMode::Sandbox);
+    assert!(child_root.is_none());
 
     let parent = fixture
         .change_main(
@@ -496,7 +506,7 @@ fn child_has_no_implicit_authority_from_parent_external_checkout() {
     fixture
         .change_main(PARENT, Some(enter_target(&external)))
         .unwrap();
-    let mut request = args("follow-external", "workspace_write");
+    let mut request = args("follow-external", "sandbox_write");
     request["worktree"] = json!({"action":"follow"});
     assert!(
         fixture
