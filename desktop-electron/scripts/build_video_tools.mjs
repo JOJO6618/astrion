@@ -81,14 +81,32 @@ export function videoTools(arch = process.arch) {
   }
   fs.copyFileSync(decoder, path.join(bin, path.basename(decoder)));
   if (windows) {
-    const prefix = path.join(msys,'ucrt64/bin');
-    for (const dep of ['zlib1.dll','libwinpthread-1.dll','libgcc_s_seh-1.dll']) {
-      fs.copyFileSync(path.join(prefix, dep),path.join(bin,dep));
+    const prefix = path.join(msys, 'ucrt64/bin');
+    // UCRT64 zlib 1.4 ships two distinct DLLs. Follow the actual PE imports
+    // so older UCRT64 installations and the current toolchain both work.
+    const libraries = new Map([
+      ['libz-1.dll', 'zlib'], ['zlib1.dll', 'zlib'],
+      ['libwinpthread-1.dll', 'libwinpthread'], ['libgcc_s_seh-1.dll', 'libgcc'],
+    ]);
+    const packages = new Set(['dav1d']);
+    const pending = new Set(fs.readdirSync(bin));
+    for (const name of pending) {
+      const imports = execFileSync(path.join(prefix, 'objdump.exe'), ['-p', path.join(bin, name)], {
+        encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
+      });
+      for (const match of imports.matchAll(/DLL Name:\s+(\S+)/gi)) {
+        const dep = match[1].toLowerCase();
+        if (!libraries.has(dep) || pending.has(dep)) continue;
+        fs.copyFileSync(path.join(prefix, dep), path.join(bin, dep));
+        pending.add(dep);
+        packages.add(libraries.get(dep));
+      }
     }
     const licenses = path.join(prefix, '../share/licenses');
-    for (const pkg of ['zlib', 'winpthreads', 'gcc-libs', 'dav1d']) {
-      const dir = path.join(licenses, pkg);
-      if (fs.existsSync(dir)) fs.cpSync(dir, path.join(bin,'licenses',pkg), {recursive:true});
+    for (const pkg of packages) {
+      const aliases = { libwinpthread: 'winpthreads', libgcc: 'gcc-libs' };
+      const dir = path.join(licenses, fs.existsSync(path.join(licenses, pkg)) ? pkg : aliases[pkg] || pkg);
+      fs.cpSync(dir, path.join(bin, 'licenses', pkg), { recursive: true });
     }
   } else {
     for (const name of fs.readdirSync(bin)) {
@@ -107,13 +125,32 @@ export function videoTools(arch = process.arch) {
     }
   }
   if (arch === process.arch) {
-    for (const tool of ['ffmpeg','ffprobe']) execFileSync(path.join(bin, tool+(windows?'.exe':'')), ['-version'], {cwd:bin});
+    // Match the Rust Host's clean environment so PATH cannot mask missing DLLs.
+    const env = windows ? { SystemRoot: process.env.SystemRoot, PATH: '' } : process.env;
+    for (const tool of ['ffmpeg', 'ffprobe']) {
+      execFileSync(path.join(bin, tool + (windows ? '.exe' : '')), ['-version'], { cwd: bin, env });
+    }
   }
   if (!windows) fs.copyFileSync(path.join(dav1d,'COPYING'),path.join(bin,'COPYING.dav1d'));
   fs.copyFileSync(path.join(dir,'COPYING.LGPLv2.1'),path.join(bin,'COPYING.LGPLv2.1'));
   fs.writeFileSync(path.join(bin,'BUILD.txt'), `FFmpeg ${version} (LGPL v2.1 or later)\nUnmodified source: ${source}\nSHA-256: ${digest}\nBuild: ./configure ${args.map(a=>JSON.stringify(a)).join(' ')} && make\n`);
-  fs.renameSync(bin,out);
-  fs.rmSync(work, { recursive: true, force: true });
+  publishVideoTools(bin, out);
+  fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   return out;
+}
+
+// Windows can keep a just-launched executable's directory busy after exit.
+// Keep publication atomic and never replace an existing cache on retry.
+export function publishVideoTools(bin, out) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(bin, out);
+      return;
+    } catch (error) {
+      if (!windows || attempt >= 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)
+          || fs.existsSync(out)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 * (attempt + 1));
+    }
+  }
 }
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) console.log(videoTools(process.argv[2]));

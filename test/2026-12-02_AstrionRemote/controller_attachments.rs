@@ -25,6 +25,8 @@ fn remote_submissions_keep_uploaded_images_local_across_history_replay() {
         assert!(messages[1]["content"].as_str().unwrap().contains("local.txt"));
         history.extend(messages);
     }
+    // Release the media index lock and Windows directory handles before teardown.
+    drop(writer);
     let replay = model_media(&history, &data, &workspace, &workspace, &document);
     assert!(replay[0]["content"].as_array().unwrap().iter().any(|part| part["type"] == "image_url"));
     assert!(replay[local_count..].iter().all(|message| message["content"].is_string()));
