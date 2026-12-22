@@ -92,7 +92,7 @@ export function dataState() {
     compressionMode: '',
     compressionStage: '',
     compressionError: '',
-    compressionToastId: null,
+    compressionPreview: null,
     _scrollListenerReady: false,
     historyLoading: false,
     historyLoadingFor: null,

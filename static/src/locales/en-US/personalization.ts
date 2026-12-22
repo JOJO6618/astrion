@@ -218,10 +218,10 @@ export default {
   compactMessageBriefDesc: 'Replace system messages with a one-line summary',
   compactMessageHidden: 'Hide',
   compactMessageHiddenDesc:
-    'Hide notices, compression and other system messages; keep user messages and sub-agent messages',
+    'Hide system notices and keep user messages, sub-agent messages and compression summaries',
   compactMessageHideAll: 'Hide all',
   compactMessageHideAllDesc:
-    'Keep only user input and guidance; hide other user-role messages without splitting summary lines',
+    'Keep user input, guidance and compression summaries. Hidden messages do not split summary lines.',
   themeClassic: 'Classic',
   themeClassicDesc: 'Beige tones, soft and high-contrast',
   themeLight: 'Light',

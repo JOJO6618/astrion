@@ -40,7 +40,12 @@ impl Runtime {
             activity["tool_progress"] = task.chat_progress.display();
             activity
         });
-        let compression = super::compression::projection(task, conversation_id, &document.raw()["metadata"]);
+        let mut compression = super::compression::projection(task, conversation_id, &document.raw()["metadata"]);
+        // Only the display bootstrap owns a matching event cursor. Idle status
+        // probes must not transport or replace a partial summary.
+        if let Some(active) = task.filter(|_| compression["in_progress"] == true) {
+            compression["stream"] = active.compression_stream.snapshot();
+        }
         let goal_progress = self.read_goal_progress(&store, workspace_id, &document)?;
         let has_running_background_commands = Self::conversation_has_background(&store, workspace_id, conversation_id);
         let (children_running, children_pending) = self.child_activity(&store, workspace_id, conversation_id);

@@ -89,6 +89,7 @@ pub(super) struct Task {
     pub(super) compression_pending: bool,
     pub(super) closing_turn: bool,
     pub(super) compression_stage: Option<&'static str>,
+    pub(super) compression_stream: super::compression::CompressionStream,
     pub conversation_id: String,
     pub workspace_id: String,
     pub updated_at: f64,
@@ -653,6 +654,7 @@ impl Task {
             compression_pending: false,
             closing_turn: false,
             compression_stage: None,
+            compression_stream: Default::default(),
             start,
             workspace_id: workspace_id.into(),
             conversation_id,
@@ -726,6 +728,7 @@ impl Task {
         self.emit_at(kind, data, ts);
         self.finish_asta_activity();
         self.status = status;
+        self.compression_stream.clear_on_terminal();
         self.crosspet_finished();
         self.error = error;
         self.cancel = None;
@@ -760,6 +763,7 @@ impl Task {
         {
             self.monitor_execution_ids.insert(call.to_owned(), execution.to_owned());
         }
+        self.compression_stream.apply(kind, &mut data);
         self.crosspet_event(kind, &data);
         self.approval_display.apply(self.next_offset, kind, &data);
         if matches!(kind, "goal_progress" | "goal_completed" | "goal_stopped") {
@@ -825,7 +829,10 @@ impl Task {
     pub(super) fn chat_display_snapshot(&self, from: u64) -> Value {
         let mut activity = self.activity(from);
         activity["chat_progress"] = self.chat_progress.display();
-        activity["compressing"] = json!(self.status == Status::Running && self.compression_stage.is_some());
+        let active = self.status == Status::Running && !self.cancel_requested && self.compression_stage.is_some();
+        activity["compressing"] = json!(active);
+        if active { activity["compression"] = self.compression_stream.snapshot(); }
+        activity["compression_failed"] = json!(self.compression_stream.failed);
         activity
     }
 
