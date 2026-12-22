@@ -14,17 +14,20 @@
 
 - **本项目处于开发中，不要用于正式生产环境。**
 - 宿主机沙箱已在 **macOS（sandbox-exec）** 与 **Windows（WSL2）** 完成测试。**Linux 首批适配 Ubuntu 24.04**（bwrap + seccomp + AppArmor + systemd/cgroup IP 过滤），由管理员安装 Rust 沙箱助手，Astrion 本体以普通用户运行。Rust 助手的生产安装及其它 Linux 发行版尚需实机验收。详见 [Linux Host 沙箱](docs/agents_details/linux_host_sandbox.md)。
-- macOS 桌面包支持 Apple Silicon，Windows 提供 x64 安装包。Host Web 和 CLI 可以从源码运行。公开的 Astrion Remote（Beta）覆盖完整桌面端和 Linux x86_64 Relay。
+- [桌面端](https://astrion.io/docs.html#11-desktop)提供 macOS（Apple Silicon、Intel）和 Windows 10/11 x64 安装包。Host Web 和 CLI 可以从源码运行。
+- [Astrion Remote（Beta）](https://astrion.io/docs.html#19-device-pairing) 支持从手机访问桌面端、[连接另一台电脑的工作区](https://astrion.io/docs.html#21-remote-workspace)和[自托管 Linux x86_64 Relay](https://astrion.io/docs.html#17-relay-deploy)。
 - 多用户 Docker 版独立维护，现有部署沿用对应版本。仓库里的 `android-remote/` 是 Remote 客户端源码。旧 Docker Android 客户端沿用原部署与发布渠道。详见 [Docker 拆分记录](docs/docker_fork_split_plan.md)。
 - 本项目的大量设计借鉴了 **Codex、Claude Code、OpenCode、OpenClaw** 等智能体产品的优秀实践，特此致谢。
 
 ## 核心特性
 
-- **完整的 Agent 循环**：流式输出 + 工具调用编排，内置文件操作、持久终端、网络检索、图片/视频理解、待办与记忆等工具
-- **Host 优先**：Host Web、CLI 与桌面端共用同一个本机后端；终端执行走宿主机 OS 沙箱，不依赖 Docker
-- **双层安全模型**：权限模式（`readonly` / `approval` / `auto_approval` / `unrestricted`）× 执行环境（沙箱 / 直接执行）
-- **子智能体**可在后台并行处理任务，保留独立上下文并按名字续接。
-- **Asta（Beta）**是常驻个人助手，可以派发工作区任务与安排定时跟进。**Dream（Beta）**可按所选来源回顾对话并把结果交给 Asta。两项适用于已提供相应入口的版本。
+- **[电脑操作（Beta）](https://astrion.io/docs.html#24-computer-use)** 从本机桌面端 Agent 或 Asta 输入栏的「＋」开启。可查看窗口、操作获准的应用，使用前台键鼠时可按 Esc 接管。macOS 可将窗口移到虚拟显示器，Windows 可共享指定显示器。默认关闭，应用授权独立于命令审批。
+- **[内置浏览器（Beta）](https://astrion.io/docs.html#13-browser)** 支持在对话自己的标签中阅读网页、操作表单和验证本地页面。站点许可与电脑操作的应用授权分开管理。
+- **[视频与语音](https://astrion.io/docs.html#04-input-context)** 使用具备「GPT 视频（Responses）」能力的模型时，Agent 可按时间段读取本地视频画面与原声。macOS 桌面端可在 Agent、Chat、Asta 和快捷对话中用 Apple 语音识别输入文字。
+- **Agent** 可以在流式回复中调用文件、持久终端、网络检索、待办和记忆等工具。
+- **Host 优先**。Host Web、CLI 与桌面端共用本机后端，终端默认走操作系统沙箱。权限模式决定审批方式，执行环境决定命令的隔离范围。见[执行与安全](https://astrion.io/docs.html#05-execution-security)。
+- **[Swarm 与子智能体](https://astrion.io/docs.html#07-agent-capabilities)** 支持并行处理任务、保留独立上下文并按名字续接。可为不同任务分配独立的 Git 工作树。
+- **[Asta（Beta）](https://astrion.io/docs.html#22-asta)** 是常驻个人助手，可以向工作区派工、安排[定时跟进](https://astrion.io/docs.html#16-scheduled-tasks)。**[Dream（Beta）](https://astrion.io/docs.html#23-dream)** 可按所选来源回顾对话并把结果交给 Asta。
 - **技能系统（Skills）**从仓库的 `agentskills/` 提供内置技能，模型按需检索和读取。个人技能可通过设置与技能工具管理。
 - **MCP 扩展**支持接入 stdio 或 Streamable HTTP 服务，并按主智能体、子智能体与工作区配置生效范围。
 - **提供商与模型**支持 Chat Completions 和 OpenAI Responses，可连接 API、ChatGPT 订阅和本地推理服务。可按模型设置推理强度与多模态能力。
@@ -205,7 +208,8 @@ Host 运行态数据默认位于 **`~/.astrion/astrion/`**。桌面端默认使�
 | `thinkmode_status.type` | | `param_toggle`=同一模型通过参数切换思考（配 `fast_extra_parameter` / `thinking_extra_parameter`）；`switch_model`=快慢两个模型（配 `fast_model_id` / `thinking_model_id`） |
 | `visible` | | 前端是否可见（默认 `true`） |
 | `description` / `display_name` / `model_description` | | 展示描述；`model_description` 会注入系统提示词告知模型自身身份 |
-| `multimodal` | | `none` / `image` / `image,video` |
+| `multimodal` | | `none` / `image` / `video` / `image,video`，按服务实际支持填写 |
+| `supports_gpt_video` | | `true` 对应「GPT 视频（Responses）」，启用 Responses、图片与音频能力，供 Agent 按需读取本地视频。仅在模型和接口都支持时启用 |
 | `reasoning_capability` | | `fast` / `thinking` / `fast,thinking` |
 | `reasoning_effort` | | `true` 时思考模式下前端可选推理强度档位 |
 | `context_window` / `max_output_tokens` | | 上下文窗口 / 单轮输出上限 |
