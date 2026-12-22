@@ -18,14 +18,7 @@ export const chatMethods = {
     }
   },
   async compressConversation() {
-    if (!this.currentConversationId) {
-      this.uiPushToast({
-        title: t('appMessages.cannotCompressTitle'),
-        message: t('appMessages.cannotCompressMessage'),
-        type: 'info'
-      });
-      return;
-    }
+    if (!this.currentConversationId) return;
 
     if (this.compressionActiveForCurrentConversation || this.stopRequested) {
       return;
@@ -40,17 +33,7 @@ export const chatMethods = {
     this.compressionMode = 'manual';
     this.compressionStage = 'requesting';
     this.compressionError = '';
-    if (this.compressionToastId) {
-      this.uiDismissToast(this.compressionToastId);
-      this.compressionToastId = null;
-    }
-    this.compressionToastId = this.uiPushToast({
-      title: t('appMessages.compressingTitle'),
-      message: t('appMessages.compressingMessage'),
-      type: 'info',
-      duration: null,
-      closable: false
-    });
+    this.compressionPreview = null;
 
     try {
       const response = await fetch(`/api/conversations/${conversationId}/compress`, {
@@ -63,12 +46,12 @@ export const chatMethods = {
 
       if (response.ok && result.success && result.data?.task_id) {
         accepted = true;
+        // 压缩可能已经推进甚至完成，迟到的受理响应不得回退阶段。
+        if (this.compressionStage === 'requesting' && result.data.compression) {
+          this.handleCompressionState(result.data.compression);
+        }
         if (result.data.queued) {
           // 已有任务继续原游标，不能从 0 重放它的工具和文字。
-          // 等待期间事件可能已推进到压缩完成，迟到的 ACK 不得回退阶段。
-          if (this.compressionStage === 'requesting') {
-            this.handleCompressionState(result.data.compression);
-          }
           if (useTaskStore().currentTaskId !== result.data.task_id) {
             await this.refreshConversationSnapshot();
           }
@@ -81,28 +64,22 @@ export const chatMethods = {
         }
         await this.refreshRunningWorkspaceTasks?.();
       } else {
-        const message = result.message || result.error || t('appMessages.compressionFailed');
-        this.compressionError = message;
-        this.uiPushToast({
-          title: t('appMessages.compressionFailed'),
-          message,
-          type: 'error'
-        });
+        this.compressionError =
+          result.message || result.error || t('appMessages.compressionFailed');
       }
     } catch (error) {
       if (!owns()) return;
       console.error('压缩对话异常:', error);
       this.compressionError = error.message || t('common.retryLater');
-      this.uiPushToast({
-        title: t('appMessages.compressionErrorTitle'),
-        message: error.message || t('common.retryLater'),
-        type: 'error'
-      });
     } finally {
       if (owns()) this.compressing = false;
       // 受理成功后由任务事件结束压缩状态；切换对话不接管原对话。
-      if (!accepted && owns()) {
-        this.handleCompressionState({ conversation_id: conversationId, in_progress: false });
+      if (!accepted && owns() && this.compressionStage === 'requesting') {
+        this.handleCompressionState({
+          conversation_id: conversationId,
+          in_progress: false,
+          error: this.compressionError
+        });
       }
     }
   },

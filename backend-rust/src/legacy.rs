@@ -601,6 +601,15 @@ impl LegacyDocument {
 fn public_message(message: &Value) -> Value {
     let mut projected = public_history_message(message);
     crate::runtime::tool_loading::project_calls_for_display(&mut projected);
+    // Expose the summary separately for pre-summary_text Agent handoffs. Never
+    // change the stored handoff or the model's continuation instructions.
+    if agent::is_compression_handoff(message) && message["metadata"]["summary_text"].is_null()
+        && let Some(body) = message["content"].as_str()
+        && let Some((_, rest)) = body.split_once("\n本次压缩摘要：\n")
+        && let Some((summary, _)) = rest.rsplit_once("\n\n当前运行时状态：\n")
+    {
+        projected["metadata"]["summary_text"] = json!(summary);
+    }
     if let Some(metadata) = projected.get_mut("metadata").and_then(Value::as_object_mut) {
         metadata.shift_remove("responses_reasoning_items");
         metadata.shift_remove("responses_output_items");

@@ -237,7 +237,8 @@ export const bootstrapMethods = {
         this.pendingDraftRecoveryMessages = data.runtime_queue?.messages || [];
       }
       this.handleCompressionState(
-        data.compression || { conversation_id: normalizedId, in_progress: false }
+        data.compression || { conversation_id: normalizedId, in_progress: false },
+        true
       );
       const quickDock = useQuickDockStore();
       quickDock.setEditedFiles(data.edited_files || []);

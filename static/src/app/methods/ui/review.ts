@@ -6,14 +6,7 @@ export const reviewMethods = {
     if (this.compressing || this.stopRequested || !this.isConnected) {
       return;
     }
-    if (this.compressionActiveForCurrentConversation) {
-      this.uiPushToast({
-        title: t('appUi.conversationAutoCompressing'),
-        message: t('appUi.compressingNowPleaseWait'),
-        type: 'warning'
-      });
-      return;
-    }
+    if (this.compressionActiveForCurrentConversation) return;
     if (this.isPolicyBlocked('block_compress_conversation', t('appUi.policyBlockedCompress'))) {
       return;
     }

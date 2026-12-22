@@ -27,17 +27,18 @@ function fixture(messages, chatMode = false) {
     'isMultiAgentMessage', 'userHeaderSource', 'isHiddenUserMessage', 'isEmptyAssistantMessage',
     'filteredMessages', 'getFilteredMessagesSafe', 'isStackable', 'isEmptyTextAction', 'splitActionGroups'
   ], { props, computed, compactMessageDisplay: preference, ...visibility,
+    ...compile('static/src/components/chat/compressionDisplay.ts'),
     mergeAssistantDisplayRuns, isActionVisible: () => true, userMDebug: noop });
   return { ...api, preference, props };
 }
 const user = (source, metadata = {}) => ({ role: 'user', metadata: { message_source: source, ...metadata } });
 const assistant = id => ({ role: 'assistant', id, actions: [{ id, type: 'tool', tool: { name: id } }] });
 
-test('only user input and guidance survive hide-all, including legacy source locations', () => {
+test('hide-all keeps user input, guidance and compression rows, including legacy sources', () => {
   const visible = [user('user'), user('presend'), user('guidance', { visibility: 'compact' }),
     { role: 'user', content: 'legacy input' }, { role: 'user', source: 'guidance' },
-    { role: 'user', metadata: { source: 'USER' } }];
-  const hidden = ['compression', 'compression_handoff', 'sub_agent', 'multi_agent_notice',
+    { role: 'user', metadata: { source: 'USER' } }, user('compression'), user('compression_handoff')];
+  const hidden = ['sub_agent', 'multi_agent_notice',
     'background_command', 'goal', 'goal_review', 'workflow', 'notify', 'runtime_notice',
     'schedule', 'new_system_source'].map(source => user(source, { visibility: 'chat' }));
   hidden.push(user('sub_agent', { auto_message_type: 'multi_agent_output', visibility: 'chat' }),

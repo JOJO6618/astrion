@@ -260,13 +260,17 @@ export const lifecycleMethods = {
         );
         break;
       case 'compression_state':
-        this.handleCompressionState(eventData, eventIdx);
+        this.handleCompressionState(eventData);
+        break;
+      case 'compression_delta':
+      case 'compression_retry':
+        this.handleCompressionUpdate(eventType, eventData);
         break;
       case 'compression_finished':
-        this.handleCompressionFinished(eventData, eventIdx);
+        this.handleCompressionFinished(eventData);
         break;
       case 'shallow_compression':
-        this.handleShallowCompression(eventData, eventIdx);
+        // No generated summary or notification for tool-result compaction.
         break;
 
       case 'user_message':

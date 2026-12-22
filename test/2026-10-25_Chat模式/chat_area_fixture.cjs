@@ -24,7 +24,7 @@ function definition(name) {
   throw Error(`Missing production UI calculation ${name}`);
 }
 const names = ['RENDERABLE_ACTION_TYPES', 'isActionVisible', 'hasRenderableAssistantActions',
-  'isEmptyAssistantMessage', 'isHiddenUserMessage', 'filteredMessages', 'getFilteredMessagesSafe',
+  'userHeaderSource', 'isEmptyAssistantMessage', 'isHiddenUserMessage', 'filteredMessages', 'getFilteredMessagesSafe',
   'findAssistantHeaderAnchorUser', 'shouldShowAssistantHeader', 'assistantWorkLabel', 'getGeneratingLetters'];
 const template = compiler.compileTemplate({ source: descriptor.template.content, filename, id: 'chat-runtime-template' });
 assert.deepEqual(template.errors, []);

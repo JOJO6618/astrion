@@ -99,6 +99,8 @@
           ref="area"
           chat-mode
           :messages="messages"
+          :compression-preview="chat.viewingLeaf ? null : chat.display?.state.compression"
+          :compression-archives="compressionArchives"
           :editing-message-id="editing?.message_id"
           :icon-style="iconStyle"
           :expanded-blocks="expandedBlocks"
@@ -364,9 +366,13 @@ import {
   formatSearchTime,
   formatSearchDomains
 } from '@/utils/chatDisplay';
+import { chatArchiveRows } from '@/components/chat/compressionDisplay';
 const persistentDesktopSidebar = hasDesktopSidebar();
 const page = reactive(useChatPage());
 const { chat, draft, ui, personalization, collapsedGroups, expandedBlocks } = page;
+const compressionArchives = computed(() =>
+  chatArchiveRows(chat.path, chat.document?.metadata.chat.summaries)
+);
 const openingConversation = computed(() => !!chat.openingId || chat.openingFailed);
 
 /** 对话级深压缩阈值：对话文件里的值优先，老对话回退到 Chat 个人设置。 */
