@@ -137,10 +137,11 @@ fn estimate_chars(value: &Value) -> u64 {
             .map(|(key, field)| {
                 // An inline media URL carries bytes rather than prompt text. Its cost comes from usage.
                 let media_url =
-                    key == "url" || (key == "image_url" && value["type"] == "input_image");
+                    key == "url" || (key == "image_url" && value["type"] == "input_image")
+                    || (key == "audio_url" && value["type"] == "input_audio");
                 let inline_media = media_url
                     && field.as_str().is_some_and(|url| {
-                        url.starts_with("data:image/") || url.starts_with("data:video/")
+                        url.starts_with("data:image/") || url.starts_with("data:video/") || url.starts_with("data:audio/")
                     });
                 key.len() as u64
                     + if inline_media {

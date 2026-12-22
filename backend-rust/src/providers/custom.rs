@@ -15,7 +15,8 @@ use std::{
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-const ALLOWED: [&str; 15] = [
+const ALLOWED: [&str; 16] = [
+    "supports_gpt_video",
     "model_name",
     "display_name",
     "description",

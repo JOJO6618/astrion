@@ -12,6 +12,7 @@ pub mod read_file;
 pub mod write_file;
 pub(crate) mod web;
 pub(crate) mod media;
+pub(crate) mod video;
 pub(crate) mod vlm;
 pub(crate) mod easter_egg;
 

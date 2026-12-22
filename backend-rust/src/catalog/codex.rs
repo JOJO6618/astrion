@@ -65,11 +65,11 @@ fn append_models(source: &CatalogSource, catalog: &mut Catalog, account: &str, r
         public.supports_reasoning_effort = true;
         public.is_chatgpt_model = true;
         public.supports_chatgpt_fast_mode = crate::model::codex::supports_fast_mode(info);
-        if array(&info["input_modalities"])
-            .iter()
-            .any(|mode| mode == "image")
-        {
+        let inputs = array(&info["input_modalities"]);
+        public.supports_audio = inputs.iter().any(|mode| mode == "audio");
+        if inputs.iter().any(|mode| mode == "image") {
             public.multimodal = "image";
+            public.supports_gpt_video = public.supports_audio && info["tool_call"] != false;
         }
         public.set_context_windows(
             positive_limit(&info["context_window"]),

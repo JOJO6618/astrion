@@ -257,22 +257,25 @@ pub(super) fn has_attachments(payload: &Value) -> bool {
 
 pub(super) fn initial_media(
     payload: &Value, mut user: Value, data: &FsPath, workspace: &FsPath, execution_root: &FsPath,
-    document: &LegacyDocument, local_only: bool,
+    document: &LegacyDocument, local_only: bool, video_paths_only: bool,
 ) -> Result<(Vec<Value>, Vec<Value>), RuntimeError> {
     let item = guidance_item(payload)?;
     if user["message_id"].is_null() {
         user["message_id"] = json!(format!("msg_{}", Uuid::new_v4().simple()));
     }
     let mut writer = media::Writer::new(data, workspace, execution_root, document.raw());
-    let durable = attachment_messages(&mut writer, user, &item, local_only)?;
+    let durable = attachment_messages(&mut writer, user, &item, local_only, video_paths_only)?;
     let model = model_media(&durable, data, workspace, execution_root, document.raw());
     writer.publish_index(document.source_id(), &durable).map_err(RuntimeError::storage)?;
     Ok((durable, model))
 }
 
-fn attachment_messages(writer: &mut media::Writer<'_>, mut user: Value, item: &Value, local_only: bool) -> Result<Vec<Value>, RuntimeError> {
+fn attachment_messages(writer: &mut media::Writer<'_>, mut user: Value, item: &Value, local_only: bool, video_paths_only: bool) -> Result<Vec<Value>, RuntimeError> {
     let images = entries(&item["images"]);
     let videos = entries(&item["videos"]);
+    if video_paths_only && !videos.is_empty() {
+        user["metadata"]["video_paths_only"] = json!(true);
+    }
     let files = entries(&item["files"]);
     let local_only = local_only || item["local_attachments_only"] == true;
     let paths_only = local_only || truthy(&item["media_paths_only"]);
@@ -295,7 +298,8 @@ fn attachment_messages(writer: &mut media::Writer<'_>, mut user: Value, item: &V
         return Ok(durable);
     }
     let mut seen = HashSet::new();
-    let paths = path_lines(images.iter().chain(videos).map(media_path)
+    let direct = if video_paths_only { &[][..] } else { videos };
+    let paths = path_lines(images.iter().chain(direct).map(media_path)
         .filter(|path| !path.is_empty() && seen.insert(*path)));
     if !paths.is_empty() {
         let hint = if paths_only {
@@ -306,6 +310,12 @@ fn attachment_messages(writer: &mut media::Writer<'_>, mut user: Value, item: &V
         durable.push(runtime_message(
             "media_paths", &format!("{hint}\n本次消息附带的媒体文件路径：{paths}"), "hidden",
         ));
+    }
+    if video_paths_only && !videos.is_empty() {
+        let paths = path_lines(videos.iter().map(media_path).filter(|p| !p.is_empty() && !p.starts_with("data:") && seen.insert(*p)));
+        if !paths.is_empty() {
+            durable.push(runtime_message("file_paths", &format!("本次仅提供视频文件路径，尚未读取内容。需要时使用 view_video。{paths}"), "hidden"));
+        }
     }
     let paths = path_lines(files.iter().filter_map(Value::as_str));
     if !paths.is_empty() {
@@ -556,7 +566,7 @@ pub(super) fn consume(
         {
             durable.push(time);
         }
-        durable.extend(attachment_messages(&mut media, user, item, local_only)?);
+        durable.extend(attachment_messages(&mut media, user, item, local_only, task.video_paths_only)?);
         if task.asta && item["source"] == "asta_human" && let Some(text) = item["composer_notice"].as_str() {
             durable.push(json!({"role":"user","content":text,"message_id":Uuid::new_v4(),
                 "metadata":{"visibility":"hidden","source":"runtime_notice","message_source":"runtime_notice","starts_work":false}}));
@@ -673,3 +683,7 @@ impl Runtime {
 #[cfg(test)]
 #[path = "../../../test/2026-12-02_AstrionRemote/controller_attachments.rs"]
 mod controller_attachment_tests;
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-21_Agent视频理解/attachments.rs"]
+mod video_attachment_tests;

@@ -237,6 +237,7 @@ fn build(metadata: &mut Map<String, Value>, input: Inputs<'_>) -> Result<String,
     }
     parts.push(render(dynamic!("model"), &[("model_description", &model.prompt_description)]));
     parts.push(match model.prompt_multimodal {
+        "image,gpt_video" => dynamic!("vision_gpt_video"),
         "image,video" | "video" => dynamic!("vision_video"),
         "image" => dynamic!("vision_image"),
         _ => dynamic!("vision_text"),

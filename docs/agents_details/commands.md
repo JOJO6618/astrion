@@ -51,3 +51,11 @@
 桌面运行与构建统一在 `desktop-electron/`。`scripts/prepare_rust_backend.mjs` 从仓库根读取资源，图标位于 `assets/`，Windows 键盘与截图模块在 `native/windows-helper/src/`。正式 Windows 安装器仍支持旧客户端的升级参数、原位替换和用户数据保留。
 
 `desktop-electron/legacy-updater/` 只为 Windows 旧版更新提供签名工具、原公钥与发布历史，独立安装，禁止打入客户端。补签、双清单和旧版安装回归见 [Windows Electron](../windows_electron.md)。旧壳的实际 0.9.3 发布基线为 `e8493697`，退役前的源码记录见 `89f08d6f`。
+
+### 本地视频工具构建
+
+桌面 `stageRustBackend` 按目标架构调用 `desktop-electron/scripts/build_video_tools.mjs`，只在 `runtime/rust/video-tools` 装入本包的 FFmpeg、FFprobe、共享库和许可证。无需在最终用户设备上下载或修改 PATH。缓存位于 `desktop-electron/.cache/video/`，首次构建从 ffmpeg.org 获取 FFmpeg 8.1.2 并校验固定 SHA-256，离线构建可预置同名源码包 `ffmpeg-8.1.2.tar.xz`。macOS 需要 Xcode 命令行工具，分别用 `node desktop-electron/scripts/build_video_tools.mjs arm64` 和 `node desktop-electron/scripts/build_video_tools.mjs x64` 检查。Windows 本机构建需要 MSYS2 UCRT64、make、tar、bzip2、xz、MinGW-w64 GCC、pkgconf 及 zlib，默认 `C:\msys64`，可设置 `MSYS2_ROOT`。
+
+AV1 软件解码使用目标架构的 dav1d 7 ABI。macOS 需有 `pkg-config`，优先读取 `ASTRION_DAV1D_PREFIX` 或目标架构 Homebrew `opt/dav1d` 下的头文件、pkg-config、动态库及 COPYING。未指定前缀且没有对应 Homebrew 动态库时，`video_sources.mjs` 用 Python 3.9+、Ninja 和 clang 在构建缓存内编译 dav1d，不需要 Rosetta、NASM 或全局安装 Meson。离线构建可在同一缓存预置 VideoLAN 的 `dav1d-1.5.4.tar.xz` 和 PyPI 的 `meson-1.9.1-py3-none-any.whl`，脚本会验证 SHA-256。Windows 构建机需要 UCRT64 的 `mingw-w64-ucrt-x86_64-dav1d`。缺失必要的解码库会中止打包。
+
+发布前逐平台检查随包依赖和许可文件，并按 FFmpeg 许可要求提供对应源码与构建说明。源码 Host 使用本机提供的 FFmpeg/FFprobe，需支持 `fd:` 协议。纯浏览器或手机控制端无需安装。验证见 `test/2026-12-21_Agent视频理解/README.md`。
