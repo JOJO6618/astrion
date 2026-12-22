@@ -69,6 +69,11 @@ impl ToolCallStream {
                         .filter(|name| !name.is_empty()) else { return events; };
                     tool.name = target;
                 }
+            } else if delta.name == super::native_browser::protocol::NAME {
+                if !tool.prepared {
+                    let Some(action) = super::tool_intent::complete_string_field(delta.arguments, "action") else { return events; };
+                    tool.name = super::native_browser::protocol::action_name(&action).unwrap_or(delta.name).to_owned();
+                }
             } else { tool.name = delta.name.to_owned(); }
         }
         let (intent, complete) = if self.intent_enabled {

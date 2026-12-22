@@ -82,9 +82,9 @@ pub(in crate::runtime) fn resolve(
     Ok(args)
 }
 
-// Validate the JSON shapes used by the built-in deferred registry. Domain-specific
-// validation and all permission checks still run in the native execution path.
-fn validate_shape(schema: &Value, value: &Value, path: &str) -> Result<(), String> {
+// Shared by deferred tools and browser actions. Domain-specific validation
+// and all permission checks still run in the native execution path.
+pub(in crate::runtime) fn validate_shape(schema: &Value, value: &Value, path: &str) -> Result<(), String> {
     if let Some(choices) = schema["anyOf"].as_array() {
         if choices
             .iter()
@@ -171,7 +171,8 @@ pub(crate) fn project_calls_for_display(message: &mut Value) {
 }
 
 pub(in crate::runtime) fn display_function(function: &Value) -> Option<Value> {
-    if function["name"] != CALL {
+    use crate::runtime::native_browser::protocol as browser;
+    if function["name"] != CALL && function["name"] != browser::NAME {
         return None;
     }
     let stored = &function["arguments"];
@@ -182,8 +183,23 @@ pub(in crate::runtime) fn display_function(function: &Value) -> Option<Value> {
     } else {
         stored
     };
-    let target = envelope["tool_name"].as_str().filter(|s| !s.is_empty())?;
     let mut projected = function.clone();
+    let target = if function["name"] == CALL {
+        envelope["tool_name"].as_str().filter(|s| !s.is_empty())?
+    } else {
+        browser::NAME
+    };
+    if target == browser::NAME {
+        let nested;
+        let request = if function["name"] == CALL {
+            nested = unpack(envelope).ok()?;
+            &nested
+        } else { envelope };
+        let (name, args) = browser::resolve(request).ok()?;
+        projected["name"] = name.into();
+        projected["arguments"] = args.to_string().into();
+        return Some(projected);
+    }
     projected["name"] = target.into();
     if let Ok(args) = unpack(envelope) {
         projected["arguments"] = args.to_string().into();

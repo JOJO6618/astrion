@@ -12,7 +12,6 @@ pub(super) fn supports_media(model: &ModelConfig, name: &str) -> bool {
 pub(in crate::runtime) struct ToolMenu {
     pub(super) complete_schemas: Vec<Value>,
     pub(in crate::runtime) round_schemas: Vec<Value>,
-    pub(super) browser_names: HashSet<String>,
     pub(super) interaction_names: HashSet<String>,
     pub(super) process_names: HashSet<String>,
     pub(super) intent_enabled: bool,
@@ -77,12 +76,6 @@ pub(in crate::runtime) async fn for_round(
     } else {
         Vec::new()
     };
-    let browser_names = browser
-        .iter()
-        .filter_map(|schema| schema["function"]["name"].as_str())
-        .map(str::to_owned)
-        .collect::<HashSet<_>>();
-
     let mut schemas = tools.schemas();
     schemas.extend(browser);
     if workflow && let Some(schema) = runtime.computer_schema(task_id) {
@@ -176,7 +169,6 @@ pub(in crate::runtime) async fn for_round(
     Ok(ToolMenu {
         complete_schemas,
         round_schemas,
-        browser_names,
         interaction_names,
         process_names,
         intent_enabled,
@@ -188,8 +180,7 @@ pub(in crate::runtime) async fn for_round(
 
 fn for_asta(runtime:&Runtime,_task_id:&str,_tools:&dyn AgentTools)->Result<ToolMenu,String> {
     let schemas=super::super::asta::tools::profile(runtime);
-    let browser_names=schemas.iter().filter_map(|row|row["function"]["name"].as_str().filter(|name|name.starts_with("browser_")).map(str::to_owned)).collect();
     let process_names=schemas.iter().filter_map(|row|row["function"]["name"].as_str().filter(|name|*name=="run_command").map(str::to_owned)).collect();
-    Ok(ToolMenu{complete_schemas:schemas.clone(),round_schemas:schemas,browser_names,process_names,
+    Ok(ToolMenu{complete_schemas:schemas.clone(),round_schemas:schemas,process_names,
         interaction_names:HashSet::new(),intent_enabled:true,mcp:None,mcp_snapshot:Default::default(),deferred:None})
 }
