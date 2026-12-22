@@ -31,8 +31,17 @@
               }"
               @click="chatMode && (tappedChatMessageId = msg.messageId)"
             >
+              <CompressionSummary
+                v-if="compactMessageDisplay !== 'full' && isCompressionMessage(msg)"
+                :key="msg.id"
+                :message="msg"
+                :readers="compressionReaders"
+                @toggle="anchorCompression"
+              />
               <slot
-                v-if="msg.role === 'user' && editingMessageId && editingMessageId === msg.messageId"
+                v-else-if="
+                  msg.role === 'user' && editingMessageId && editingMessageId === msg.messageId
+                "
                 name="message-editor"
                 :message="msg"
               />
@@ -919,6 +928,14 @@ import { conversationFontFamily, conversationFontSize } from '@/utils/conversati
 import { mergeAssistantDisplayRuns } from './assistantDisplayRuns';
 import { collectConversationCitations, type CitationAnnotation } from './citationChips';
 import EditSummaryCard from './EditSummaryCard.vue';
+import CompressionSummary from './CompressionSummary.vue';
+import {
+  isCompressionMessage,
+  withCompressionRows,
+  type CompressionPreview,
+  type CompressionReader,
+  type chatArchiveRows
+} from './compressionDisplay';
 import { usePersonalizationStore } from '@/stores/personalization';
 import { useUiStore } from '@/stores/ui';
 import FileChips from '@/components/chat/FileChips.vue';
@@ -929,6 +946,8 @@ import { t, currentLocale } from '@/locales';
 const props = defineProps<{
   chatMode?: boolean;
   editingMessageId?: string;
+  compressionPreview?: CompressionPreview | null;
+  compressionArchives?: ReturnType<typeof chatArchiveRows>;
   messages: Array<any>;
   iconStyle: (key: string, size?: string) => Record<string, string>;
   expandedBlocks: Set<string>;
@@ -1449,16 +1468,14 @@ const isHiddenUserMessage = (message: any) => {
   if (getMessageVisibility(message) === 'hidden') {
     return true;
   }
+  const source = userHeaderSource(message);
+  if (source === 'compression' || source === 'compression_handoff') return false;
   if (compactMessageDisplay.value === 'hide_all') {
-    return (
-      isMultiAgentMessage(message) ||
-      !['user', 'presend', 'guidance'].includes(userHeaderSource(message))
-    );
+    return isMultiAgentMessage(message) || !['user', 'presend', 'guidance'].includes(source);
   }
   if (compactMessageDisplay.value !== 'hidden' || isMultiAgentMessage(message)) {
     return false;
   }
-  const source = userHeaderSource(message);
   // 引导消息等同用户消息：即使选了「不显示」系统消息也保留。
   return (
     getMessageVisibility(message) === 'compact' || !['user', 'presend', 'guidance'].includes(source)
@@ -1486,8 +1503,23 @@ const isEmptyAssistantMessage = (message: any) => {
   return !streaming;
 };
 
+const compressionReaders = new Map<string, CompressionReader>();
+function anchorCompression(element: HTMLElement, id: string, open: boolean) {
+  if (decideExpansionScroll() === 'anchor') {
+    anchorBlockElement(element, `compression-${id}`, {
+      direction: 'down',
+      duration: 220,
+      phase: open ? 'expand' : 'collapse'
+    });
+  }
+}
 const filteredMessages = computed(() => {
-  const source = props.messages || [];
+  const messages = props.messages || [];
+  const source =
+    compactMessageDisplay.value !== 'full' &&
+    (props.compressionPreview || props.compressionArchives?.size)
+      ? withCompressionRows(messages, props.compressionPreview, props.compressionArchives)
+      : messages;
   const result = source.filter((m) => {
     if (m && m.metadata && m.metadata.system_injected_image) {
       return false;

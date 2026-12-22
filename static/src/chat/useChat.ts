@@ -126,18 +126,24 @@ export function useChat(onTaskError: (data: Record<string, any>) => void, initia
       const cursor = display.value?.next_event_idx || 0;
       const result = await chatApi(`/tasks/${taskId}?from=${cursor}`);
       if (!owns(token) || task.value?.task_id !== taskId) return;
-      if (result.view) apply(result.view, token);
+      if (result.view) {
+        const preview = result.view.display?.state?.compression;
+        if (preview && preview.summary_id !== display.value?.state.compression?.summary_id) {
+          preview.enter = true;
+        }
+        apply(result.view, token);
+      }
       for (const event of result.events || []) {
         if (event.idx < cursor || !['error', 'quota_exceeded'].includes(event.type)) continue;
         const data =
           event.type === 'quota_exceeded'
             ? { ...event.data, error_type: 'quota_exceeded' }
             : event.data;
-        onTaskError(data);
+        if (!data.compression_failed) onTaskError(data);
         if (data.fatal || event.type === 'quota_exceeded') fatalNotifiedTaskId = taskId;
       }
       if (!activeStatuses.has(result.status)) {
-        if (result.error && fatalNotifiedTaskId !== taskId) {
+        if (result.error && !result.compression_failed && fatalNotifiedTaskId !== taskId) {
           onTaskError({ message: result.error });
           fatalNotifiedTaskId = taskId;
         }

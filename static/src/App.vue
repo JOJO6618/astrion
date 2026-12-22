@@ -155,6 +155,11 @@
             v-show="!migration.blockedAgent && chatDisplayMode === 'chat'"
             ref="messagesArea"
             :messages="messages"
+            :compression-preview="
+              !stopRequested && compressionPreview?.conversation_id === currentConversationId
+                ? compressionPreview
+                : null
+            "
             :icon-style="iconStyle"
             :expanded-blocks="expandedBlocks"
             :collapsing-blocks="collapsingBlocks"

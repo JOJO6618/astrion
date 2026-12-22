@@ -743,3 +743,6 @@ fn creates_private_directory_and_conversation_under_a_public_parent() {
 
 #[path = "../2026-11-29_对话空闲提示/agent.rs"]
 mod idle_notice;
+
+#[path = "../2026-12-22_压缩摘要展示/stream.rs"]
+mod compression_stream;

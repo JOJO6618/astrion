@@ -61,6 +61,8 @@ async fn chat_reuses_and_extends_its_branch_summary_before_regular_generation() 
     let compression_states: Vec<_> = events.iter().filter(|event| event["type"] == "compression_state")
         .map(|event| event["data"]["in_progress"].as_bool().unwrap()).collect();
     assert_eq!(compression_states, [true, false]);
+    let deltas = events.iter().filter(|e| e["type"] == "compression_delta").collect::<Vec<_>>();
+    assert_eq!(deltas.iter().filter_map(|e| e["data"]["text"].as_str()).collect::<String>(), "compact continuity facts");
     let updates = usage_updates(&finished);
     assert_eq!(updates.len(), 2);
     assert_eq!(updates[0]["total_input_tokens"], 721);
@@ -74,6 +76,9 @@ async fn chat_reuses_and_extends_its_branch_summary_before_regular_generation() 
     assert_eq!(updates[1]["total_cached_input_tokens"], 162);
     assert_eq!(updates[1]["current_context_tokens"], 91);
     let latest = &saved["metadata"]["chat"]["summaries"][1];
+    let input = saved["messages"].as_array().unwrap().iter().find(|m| m["content"] == "user three").unwrap();
+    assert_eq!(latest["after_message_id"], input["message_id"]);
+    assert_eq!(latest["id"], deltas[0]["data"]["summary_id"]);
     assert_eq!(latest["message_ids"], json!(["msg_user_1", "msg_answer_1"]));
     assert_eq!(latest["content"], "compact continuity facts");
     assert_eq!(saved["messages"][0]["content"], initial);

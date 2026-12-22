@@ -292,7 +292,15 @@ export const completionMethods = {
     }
 
     console.error('[TaskPolling] 任务错误:', data.message);
-    this.uiPushToast(taskErrorToast(data));
+    if (this.compressionActiveForCurrentConversation) {
+      this.handleCompressionState({
+        conversation_id: this.currentConversationId,
+        in_progress: false
+      });
+    }
+    if (!data.compression_failed && data.task_type !== 'compression') {
+      this.uiPushToast(taskErrorToast(data));
+    }
     this.clearResidualToolApprovals?.();
 
     // 清理状态（顺序：先清依赖 awaitingFirstContent 判定的空占位，再清残留流式字段）
