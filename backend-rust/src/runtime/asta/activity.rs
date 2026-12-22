@@ -72,7 +72,8 @@ impl Tracker {
                 let (Some(id), Some(tool)) = (data["id"].as_str(), data["name"].as_str()) else {
                     return;
                 };
-                if self.tools.iter().any(|(active, _)| active == id) {
+                // A silent finish has no user-facing action or message.
+                if tool == super::tools::END_TURN || self.tools.iter().any(|(active, _)| active == id) {
                     return;
                 }
                 self.accepts_summary = false;

@@ -62,15 +62,7 @@ async fn asta_personalization_notices_follow_human_inputs_and_keep_frozen_system
                     started.notify_one();
                     release.notified().await;
                 }
-                let args = json!({"intent":"Reply","type":"text","text":"Reply","end_turn":true});
-                let call = json!({"index":0,"type":"function","id":format!("prefs-{index}"),
-                    "function":{"name":"send_message_to_user","arguments":args.to_string()}});
-                let part = json!({"choices":[{"index":0,"delta":{"tool_calls":[call]},"finish_reason":null}]});
-                let end = json!({"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]});
-                (
-                    [("content-type", "text/event-stream")],
-                    format!("data: {part}\n\ndata: {end}\n\ndata: [DONE]\n\n"),
-                )
+                ([("content-type", "text/event-stream")], end_turn::chat_reply(index, "Reply"))
             }
         }
     };
