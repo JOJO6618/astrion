@@ -126,13 +126,12 @@ class MediaProjectModel(BaseHTTPRequestHandler):
                     results[call_id] = connect.result_of([message], call_id)
             images = []
             for message in messages:
-                if message.get("role") != "user" or not isinstance(
-                    message.get("content"), list
-                ):
+                if not isinstance(message.get("content"), list):
                     continue
                 for part in message["content"]:
                     if part.get("type") != "image_url":
                         continue
+                    assert message.get("role") == "tool" and message.get("tool_call_id") == CALL_VIEW
                     url = part.get("image_url", {}).get("url", "")
                     if not isinstance(url, str) or not url.startswith("data:"):
                         continue

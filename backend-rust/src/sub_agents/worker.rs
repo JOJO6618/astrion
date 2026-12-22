@@ -306,8 +306,21 @@ impl Worker<'_> {
             let external_id = context.document["external_session_id"].as_str().map(str::trim).filter(|id|!id.is_empty());
             let model = external_id.map_or_else(||selected.clone(),|id|selected.clone().with_session(id,false))
                 .with_opencode_headers(external_id.filter(|_|opencode),true);
-            let request = media::project(context.messages(), data, images, videos, selected.local_video());
-            let request = crate::mcp::model_messages(&request, images).into_owned();
+            let mut request = media::project(context.messages(), data, images, videos, selected.local_video()).into_owned();
+            for message in &mut request {
+                let text = message["content"].as_str().unwrap_or_default();
+                if message["metadata"]["compression"].is_object() {
+                    *message = crate::message_origin::notice("conversation_summary", text);
+                } else if crate::message_origin::is_initial(message) {
+                    *message = crate::legacy::dispatch::user_message(message);
+                } else if message["role"] == "user" {
+                    let source = if message["name"].as_str().is_some_and(|n|n.starts_with("worktree_change_")) {
+                        "worktree_change"
+                    } else { message["metadata"]["source"].as_str().unwrap_or("delegated_task") };
+                    *message = crate::message_origin::notice(source, text);
+                }
+            }
+            let request = crate::mcp::model_messages(&request, images);
             let mut calling = Calling::new(&self.app.registry, self.id);
             let (mut completion, billing) = {
                 let mut retries = TurnRetries::default();

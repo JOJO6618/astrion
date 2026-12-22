@@ -70,8 +70,10 @@ async fn custom_plan_delivers_hidden_notice_and_preserves_real_readonly_mode() {
     let (endpoint, server) = mock_model(|body| {
         let messages = body["messages"].as_array().unwrap();
         let suffix = &messages[messages.len() - 2..];
-        assert_eq!(suffix[0]["content"], "schedule fixture");
-        assert_eq!(suffix[1]["content"], ASK_USER_NOTICE);
+        assert_eq!(suffix[0]["role"], "user");
+        assert_eq!(suffix[0]["content"], "<scheduled_task source=\"schedule\">\nschedule fixture\n</scheduled_task>");
+        assert_eq!(suffix[1]["role"], "user");
+        assert_eq!(suffix[1]["content"], crate::message_origin::event("runtime_notice", ASK_USER_NOTICE));
         answer_response()
     })
     .await;

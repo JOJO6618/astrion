@@ -585,9 +585,7 @@ async fn summarize(mode: &ChatMode, job: &Job) -> Result<String, ChatError> {
             );
         }
     }
-    context.push(
-        json!({"role":"user","content":format!("{transcript}\n现在请给出供后续继续使用的总结。")}),
-    );
+    context.push(crate::message_origin::notice("chat_transcript", &transcript));
     let result = model
         .complete(&context, &[], |_| {})
         .await

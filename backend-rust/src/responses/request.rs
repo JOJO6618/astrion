@@ -285,16 +285,15 @@ pub fn chat_request_to_input(messages: &[Value]) -> Vec<Value> {
                         let mut blocks = vec![input_text(output)];
                         blocks.extend_from_slice(parts);
                         Value::Array(blocks)
+                    } else if content.is_array() {
+                        Value::Array(user_content(content))
                     } else { Value::String(output) };
                     input.push(
                         json!({"type": "function_call_output", "call_id": id, "output": output}),
                     );
-                } else {
-                    let name = python_string(value_or(&message["name"], &json!("tool")));
-                    input.push(user_message(vec![input_text(format!(
-                        "[工具结果（{name}）]\n{output}"
-                    ))]));
                 }
+                // Unpaired historical results have no valid provider call ID.
+                // Never promote their contents to a user instruction.
             }
             _ => {}
         }

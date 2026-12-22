@@ -21,7 +21,7 @@ async fn fixture(fail_first:bool)->(Fixture,Asta,ModelConfig,Arc<Mutex<Vec<Value
         let rows=if chat{&body["messages"]}else{&body["input"]};
         let content=&rows.as_array().unwrap().last().unwrap()["content"];
         let text=content.as_str().or_else(||content[0]["text"].as_str()).expect("lane prompt text");
-        let index=PROMPTS.iter().position(|prompt|prompt.replace("{compression_index}","1")==text).expect("known lane prompt");
+        let index=PROMPTS.iter().position(|prompt|(1..=2).any(|round|crate::message_origin::event("summary_request", &prompt.replace("{compression_index}",&round.to_string()))==text)).expect("known lane prompt for first or second compression");
         bodies.lock().unwrap().push(body);
         async move{
             tokio::time::timeout(std::time::Duration::from_secs(10),barrier.wait()).await.expect("all four requests must be in flight together");
@@ -92,7 +92,11 @@ async fn asta_compression_keeps_unanswered_inputs_and_failed_archives(){
     let prefs = json!({"enabled":true,"tone":"updated tone"});
     super::super::state::save(&fixture.data.join("personalization.json"), &prefs).unwrap();
     let projected = service.commit_compression(&mut next,&model,&dir).unwrap().unwrap();
+    assert_eq!(projected[0]["role"], "system");
+    assert_eq!(projected[1]["role"], "user");
     assert!(projected[0]["content"].as_str().unwrap().contains("updated tone"));
+    let context = projected[1]["content"].as_str().unwrap();
+    assert!(context.starts_with("<astrion_context>"));
     assert!(!projected.iter().any(|row| row["content"].as_str().is_some_and(|text| text.contains("outdated tone"))));
     let raw=service.0.runtime.store().unwrap().read("asta",&id).unwrap().into_raw();
     let rows=raw["messages"].as_array().unwrap();let handoff=rows.iter().position(|row|row["metadata"]["message_source"]=="compression_handoff").unwrap();

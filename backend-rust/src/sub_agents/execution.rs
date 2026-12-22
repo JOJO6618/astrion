@@ -281,7 +281,8 @@ impl SubAgents {
                 let prompt = format!("{system}\n\n你的名称：{name}\n远程目标：{} · {}\n工作目录（相对目标共享根）：{place}\n你的工具以该目标执行，父对话随后切换不会改变此绑定。",
                     remote.parent.target.device_name, remote.parent.target.name);
                 (prompt, format!("任务：{summary}\n\n{task}\n\n远程工作目录：{place}"))
-            } else { (super::compression::refresh_memory(&prompt,&parent.root,self.registry.data_dir()).map_err(storage)?, user) };
+            } else { (prompt, user) };
+            let initial = remote.is_none().then(|| super::compression::memory_message(&parent.root,self.registry.data_dir())).transpose().map_err(storage)?;
             let worktree_revision = super::worktree::revision(metadata);
             let mut record = json!({"task_id":task_id,"agent_id":agent_id,"name":name,"display_name":name,
                 "summary":summary,"task":task,"conversation_id":parent.conversation_id,
@@ -302,7 +303,8 @@ impl SubAgents {
             if assistant && metadata["asta_schedule"].is_object() {
                 input["asta_plan_input"] = json!(true);
             }
-            let context = Context::new(&record, &prompt);
+            let mut context = Context::new(&record, &format!("{prompt}\n\n{}",crate::message_origin::RULES));
+            if let Some(row) = initial { context.document["messages"].as_array_mut().unwrap().push(row); }
             doc["tasks"][&task_id] = record;
             sync_instance(&mut doc, &parent.conversation_id, &task_id)?;
             if assistant && let Some(plan) = metadata["asta_schedule"]["schedule_id"].as_str() {

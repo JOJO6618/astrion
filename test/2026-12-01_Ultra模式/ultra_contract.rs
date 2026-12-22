@@ -24,10 +24,13 @@ fn switch(result: Option<Value>) -> Value {
 }
 
 fn texts(document: &Value) -> Vec<String> {
-    document["messages"]
-        .as_array()
-        .expect("messages")
-        .iter()
+    let rows = document["messages"].as_array().expect("messages");
+    let initial = &rows[0];
+    assert_eq!(initial["role"], "user");
+    assert_eq!(initial["metadata"]["message_source"], "initial_context");
+    assert_eq!(initial["metadata"]["visibility"], "hidden");
+    assert!(initial["content"].as_str().unwrap().starts_with("<astrion_context>\n"));
+    rows.iter().skip(1)
         .filter_map(|message| message["content"].as_str().map(str::to_owned))
         .collect()
 }
@@ -272,8 +275,8 @@ async fn real_submission_freezes_the_first_prompt_and_notifies_later_switches() 
     let first_input = messages;
     assert_eq!(
         first_input.len(),
-        2,
-        "first input is frozen system + user message"
+        3,
+        "first input is frozen system + hidden context + user message"
     );
     assert_eq!(first_input[0]["role"], "system");
     assert!(
@@ -282,7 +285,9 @@ async fn real_submission_freezes_the_first_prompt_and_notifies_later_switches() 
             .expect("frozen system message")
             .contains(ENABLED.trim())
     );
-    assert_eq!(first_input[1]["content"], "first turn");
+    assert_eq!(first_input[1]["role"], "user");
+    assert!(first_input[1]["content"].as_str().unwrap().starts_with("<astrion_context>\n"));
+    assert_eq!(first_input[2]["content"], "first turn");
     assert!(
         !first_input
             .iter()
@@ -297,17 +302,17 @@ async fn real_submission_freezes_the_first_prompt_and_notifies_later_switches() 
     }));
     let document = fixture.document(&conversation);
     let exit = switch(Some(messages.last().cloned().expect("model input")));
-    assert_eq!(exit["content"], EXIT);
+    assert_eq!(exit["content"], crate::message_origin::event("ultra_mode", EXIT));
     assert_eq!(
         &messages[..first_input.len()],
         &first_input[..],
         "later input keeps the first-turn system + user prefix"
     );
     let stored = document["messages"].as_array().expect("messages");
-    assert_eq!(stored.len(), 3);
-    assert_eq!(stored[2]["content"], EXIT);
-    assert_eq!(stored[2]["metadata"]["visibility"], "hidden");
-    assert_eq!(stored[2]["metadata"]["source"], "ultra_mode");
+    assert_eq!(stored.len(), 4);
+    assert_eq!(stored[3]["content"], EXIT);
+    assert_eq!(stored[3]["metadata"]["visibility"], "hidden");
+    assert_eq!(stored[3]["metadata"]["source"], "ultra_mode");
     assert_eq!(document["metadata"]["ultra_effective"], false);
     assert_eq!(
         document["metadata"]["frozen_system_prompt"].as_str(),
@@ -321,7 +326,7 @@ async fn real_submission_freezes_the_first_prompt_and_notifies_later_switches() 
         "ultra_selected": true,
     }));
     let document = fixture.document(&conversation);
-    assert_eq!(messages.last().unwrap()["content"], ENABLED.trim());
+    assert_eq!(messages.last().unwrap()["content"], crate::message_origin::event("ultra_mode", ENABLED.trim()));
     assert_eq!(
         &messages[..first_input.len()],
         &first_input[..],
@@ -352,7 +357,8 @@ async fn first_submission_without_ultra_freezes_a_regular_prompt() {
     fixture.finish(&task);
 }
 
-/// 手动压缩清空冻结提示词后，下一轮先用旧 effective 重建常规提示词，再附上本次切换通知。
+/// 模拟没有初始化记录的旧格式未冻结历史：重建使用旧 effective，再附上本次切换通知。
+/// 当前手动压缩会原子重建冻结提示词和初始化记录，不会留下仅清空提示词的中间态。
 #[tokio::test]
 async fn manual_compression_rebuild_uses_the_previous_effective_state() {
     let fixture = Fixture::new();
@@ -363,9 +369,17 @@ async fn manual_compression_rebuild_uses_the_previous_effective_state() {
         false
     );
 
-    fixture.update(&conversation, |metadata| {
-        metadata["frozen_system_prompt"] = Value::Null
-    });
+    {
+        let store = fixture.runtime.store().expect("store");
+        let path = store.conversation_path(WORKSPACE, &conversation).unwrap();
+        let mut db = crate::conversation_db::Database::open(path.parent().unwrap()).unwrap();
+        let mut legacy = db.read(&conversation).unwrap().unwrap();
+        let summary = db.summary(&conversation).unwrap().unwrap();
+        legacy["messages"].as_array_mut().unwrap().retain(|row| !crate::message_origin::is_initial(row));
+        legacy["metadata"]["frozen_system_prompt"] = Value::Null;
+        legacy["metadata"]["total_messages"] = json!(legacy["messages"].as_array().unwrap().len());
+        db.save(&legacy, &summary).unwrap();
+    }
 
     let (task, _, messages) = fixture.admit(&json!({
         "conversation_id": conversation,
@@ -382,11 +396,16 @@ async fn manual_compression_rebuild_uses_the_previous_effective_state() {
     );
     assert_eq!(document["metadata"]["ultra_effective"], true);
     let notice = switch(Some(messages.last().cloned().expect("model input")));
-    assert_eq!(notice["content"], ENABLED.trim());
-    assert_eq!(
-        texts(&document),
-        ["history", "after compression", ENABLED.trim()]
-    );
+    assert_eq!(notice["content"], crate::message_origin::event("ultra_mode", ENABLED.trim()));
+    let rows = document["messages"].as_array().unwrap();
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[0]["content"], "history");
+    assert!(crate::message_origin::is_initial(&rows[1]));
+    assert!(rows[1]["content"].as_str().unwrap().starts_with("<astrion_context>\n"));
+    assert_eq!(rows[2]["content"], "after compression");
+    assert_eq!(rows[3]["content"], ENABLED.trim());
+    assert_eq!(rows[3]["metadata"]["source"], "ultra_mode");
+    assert_eq!(messages[1]["content"], rows[1]["content"]);
     fixture.finish(&task);
 }
 
@@ -434,27 +453,33 @@ async fn guidance_items_apply_the_selection_captured_when_queued() {
 
     let mut queued = fixture.task(&conversation, 3, "task_guidance");
     queued.guidance_inherited = 0;
-    {
+    let consumed = {
         let store = fixture.runtime.store().expect("store");
-        crate::runtime::guidance::consume(&store, &queued, &[], 2.0, false).expect("consume guidance");
-    }
+        crate::runtime::guidance::consume(&store, &queued, &[], 2.0, false).expect("consume guidance")
+    };
+    let model = consumed.publish(&mut queued);
+    assert_eq!(model[0]["content"], "A 任务");
+    assert_eq!(model[1]["content"], format!("<astrion_notice source=\"ultra_mode\">\n{}\n</astrion_notice>", ENABLED.trim()));
+    assert_eq!(model[2]["content"], "旧引导");
+    assert_eq!(model[3]["content"], "B 任务");
+    assert_eq!(model[4]["content"], format!("<astrion_notice source=\"ultra_mode\">\n{}\n</astrion_notice>", EXIT));
 
     let document = fixture.document(&conversation);
     assert_eq!(
         texts(&document),
         [
             "first turn",
-            "[系统通知|guidance]\nA 任务",
+            "A 任务",
             ENABLED.trim(),
-            "[系统通知|guidance]\n旧引导",
-            "[系统通知|guidance]\nB 任务",
+            "旧引导",
+            "B 任务",
             EXIT,
         ]
     );
     let messages = document["messages"].as_array().expect("messages");
-    assert_eq!(messages[2]["metadata"]["source"], "ultra_mode");
-    assert_eq!(messages[2]["metadata"]["visibility"], "hidden");
-    assert_eq!(messages[5]["metadata"]["source"], "ultra_mode");
+    assert_eq!(messages[3]["metadata"]["source"], "ultra_mode");
+    assert_eq!(messages[3]["metadata"]["visibility"], "hidden");
+    assert_eq!(messages[6]["metadata"]["source"], "ultra_mode");
     assert_eq!(document["metadata"]["ultra_effective"], false);
     assert_eq!(
         document["metadata"]["runtime_message_queue"]["guidance"],

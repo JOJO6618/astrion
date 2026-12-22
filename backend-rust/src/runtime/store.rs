@@ -533,8 +533,9 @@ pub(super) fn append_document(
         .is_some_and(Vec::is_empty);
     let title = if was_empty && document.raw()["metadata"]["title_locked"] != true {
         messages
-            .first()
-            .filter(|message| message["role"] == "user")
+            .iter()
+            .find(|message| message["role"] == "user" && message["metadata"]["visibility"] != "hidden"
+                && message["metadata"]["starts_work"] != false)
             .and_then(|message| message["content"].as_str())
             .map(|text| {
                 text.lines()

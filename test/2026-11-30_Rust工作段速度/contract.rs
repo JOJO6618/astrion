@@ -173,9 +173,11 @@ async fn agent_work_speed_is_weighted_and_published_before_completion() {
         .unwrap();
     let mut speed = events[0]["data"]["token_speed"].clone();
     assert_eq!(speed["message_id"], input["data"]["message_id"]);
-    assert_eq!(speed["message_id"], history["messages"][0]["message_id"]);
+    let input_row = history["messages"].as_array().unwrap().iter()
+        .find(|row| row["message_id"] == input["data"]["message_id"]).unwrap();
+    assert_eq!(speed["message_id"], input_row["message_id"]);
     speed.as_object_mut().unwrap().shift_remove("message_id");
-    assert_eq!(speed, history["messages"][0]["metadata"]["token_speed"]);
+    assert_eq!(speed, input_row["metadata"]["token_speed"]);
     assert_eq!(speed["requests"], 2);
     assert_eq!(speed["output_tokens"], 30);
     let duration = speed["duration_ms"].as_u64().unwrap();
@@ -201,14 +203,17 @@ async fn responses_work_speed_requires_reasoning_details() {
     )
     .await;
     let (task, history) = agent_run(&runtime, model.clone()).await;
-    let speed = &history["messages"][0]["metadata"]["token_speed"];
+    let input = history["messages"].as_array().unwrap().iter()
+        .find(|row| row["content"] == "speed fixture").unwrap();
+    let speed = &input["metadata"]["token_speed"];
     assert_eq!(speed_events(&task).len(), 1);
     assert_eq!(speed["output_tokens"], 7);
     assert!(speed["duration_ms"].as_u64().unwrap() > 0);
     let (task, history) = agent_run(&runtime, model).await;
     assert!(speed_events(&task).is_empty());
     assert!(
-        history["messages"][0]["metadata"]
+        history["messages"].as_array().unwrap().iter()
+            .find(|row| row["content"] == "speed fixture").unwrap()["metadata"]
             .get("token_speed")
             .is_none()
     );

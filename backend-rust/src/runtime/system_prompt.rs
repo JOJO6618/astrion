@@ -53,7 +53,8 @@ pub(super) struct ToolContext<'a> {
 pub(super) fn freeze(
     runtime: &Runtime, store: &Store, workspace_id: &str, document: &mut Value,
     model: &ModelConfig, tools: ToolContext<'_>,
-) -> Result<(), RuntimeError> {
+) -> Result<Option<Value>, RuntimeError> {
+    let mut context = Vec::new();
     let created = document["created_at"].clone();
     let created_at = created.as_str().unwrap_or_default().to_owned();
     let conversation_id = document["id"].as_str().unwrap_or_default().to_owned();
@@ -67,7 +68,7 @@ pub(super) fn freeze(
         } else { None };
         if asta {
             let service=runtime.asta_service().ok_or_else(||RuntimeError::storage("Asta service is unavailable"))?;
-            let mut prompt = super::asta::prompt::build(&service,metadata,model,&created_at)?;
+            let mut prompt = super::asta::prompt::build(&service,metadata,model,&created_at,&mut context)?;
             if store.native_browser.is_some() {
                 let enabled = metadata.get("browser_tools_enabled") == Some(&Value::Bool(true));
                 metadata.insert("browser_tools_notified".into(), Value::Bool(enabled));
@@ -140,8 +141,9 @@ pub(super) fn freeze(
             root, project_name, created_at: &created_at, knowledge: &knowledge, preferences: &preferences, model,
             modes, recent, features, catalog, disabled, history_dir,
         };
-        build(metadata, input)
-    })
+        build(metadata, input, &mut context)
+    })?;
+    Ok((!context.is_empty()).then(|| crate::message_origin::initial(&context)))
 }
 
 fn freeze_metadata(
@@ -216,19 +218,21 @@ fn feature_prompt(desktop: bool, browser_tools: Option<bool>) -> String {
     render(dynamic!("features"), &[("browser_state", browser_state), ("page_links", page_links.trim())])
 }
 
-fn build(metadata: &mut Map<String, Value>, input: Inputs<'_>) -> Result<String, RuntimeError> {
+fn build(metadata: &mut Map<String, Value>, input: Inputs<'_>, context: &mut Vec<String>) -> Result<String, RuntimeError> {
+    use crate::message_origin::{RULES, block, rules};
     let Inputs { root, project_name, created_at, knowledge, preferences, model, modes, recent, features, catalog, disabled, history_dir } = input;
-    let mut parts = vec![STATIC.trim().to_owned()];
+    let mut parts = vec![STATIC.trim().to_owned(), RULES.trim().to_owned()];
     parts.extend(sections::personalization(preferences));
     for (name, enabled) in [("AGENTS.md", "agents_md_auto_inject"), ("CLAUDE.md", "claude_md_auto_inject")] {
         if preferences[enabled] == true {
-            parts.extend(knowledge.prompt_rules(name).map(|rules| sections::project_rules(name, rules)));
+            context.extend(knowledge.prompt_rules(name).map(|file| rules(name, &sections::project_rules(name, file))));
         }
     }
     let skills = knowledge.skill_list_lines().unwrap_or_default();
-    let skills = if skills.is_empty() { "暂无可用的skills".into() } else { skills.join("\n") };
-    parts.push(render(dynamic!("skills"), &[("skills_list", &skills)]));
-    parts.push(sections::memory(knowledge, preferences));
+    if !skills.is_empty() {
+        context.push(block("available_skills", &render(dynamic!("skills"), &[("skills_list", &skills.join("\n"))])));
+    }
+    context.push(sections::memory(knowledge, preferences));
     if metadata.get("workspace_memory_enabled") == Some(&Value::Bool(true)) {
         let memory = knowledge.prompt_workspace_memory().map_err(RuntimeError::storage)?;
         let text = render(dynamic!("workspace_memory"), &[
@@ -236,7 +240,7 @@ fn build(metadata: &mut Map<String, Value>, input: Inputs<'_>) -> Result<String,
             ("workspace_memory_maintenance", "这是当前工作区的私有记忆。请遵循实际提供的记忆和文件工具权限。"),
             ("workspace_memory_content", if memory.text.is_empty() { "（当前记忆为空。）" } else { &memory.text }),
         ]);
-        parts.push(format!("<!-- astrion-workspace-memory:start -->\n{text}\n<!-- astrion-workspace-memory:end -->"));
+        context.push(block("workspace_memory", &text));
         metadata.insert("workspace_memory_write_version".into(), memory.record["version"].clone());
         metadata.insert("workspace_memory_snapshot".into(), memory.record);
     }
@@ -265,18 +269,18 @@ fn build(metadata: &mut Map<String, Value>, input: Inputs<'_>) -> Result<String,
         parts.push(render(dynamic!("disabled_tools"), &[("disabled_notice", &disabled)]));
     }
     if !recent.is_empty() {
-        parts.push(render(dynamic!("recent_conversations"), &[("recent_conversations", &recent)]));
+        context.push(block("conversation_history", &render(dynamic!("recent_conversations"), &[("recent_conversations", &recent)])));
     }
     let started = sections::start_time(created_at);
     let tree = format!("（以下为工作区根目录的部分文件和文件夹）\n{}", knowledge.prompt_tree());
     let limits = format!("工作区：{}。可用能力由当前对话的工具及审批配置确定。", root.display());
     let environment = format!("{} / {}，Astrion Host", std::env::consts::OS, std::env::consts::ARCH);
     let recent_uploads = knowledge.prompt_recent_uploads();
-    parts.push(render(include_str!("../../../prompts/workspace_system.txt"), &[
+    context.push(block("workspace_info", &render(include_str!("../../../prompts/workspace_system.txt"), &[
         ("project_name", project_name), ("runtime_environment", &environment),
         ("resource_limit", &limits), ("conversation_start_time", &started),
         ("file_tree", &tree), ("recent_uploads", &recent_uploads),
-    ]));
+    ])));
     if let Some(history) = history_dir {
         parts.push(render(dynamic!("modify_history"), &[("modify_history_dir", &history.to_string_lossy())]));
     }

@@ -53,6 +53,7 @@ impl<'a> Tree<'a> {
             .expect("validated messages array");
         tree.nodes.reserve(messages.len());
         for (index, message) in messages.iter().enumerate() {
+            if crate::message_origin::is_initial(message) { continue; }
             let id = required_id(&message["message_id"], "message identity")?;
             let relation = &message["metadata"]["chat"];
             let parent = nullable_id(relation.get("parent_id"), "parent_id")?;

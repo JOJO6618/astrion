@@ -401,7 +401,7 @@ async fn next_model_failure_preserves_the_durable_complete_tool_batch() {
         read_round(&mut socket, true);
         drop(socket);
         let (mut socket, body) = request(&server);
-        assert_eq!(body["messages"][4]["tool_call_id"], "call_1");
+        assert_eq!(body["messages"][5]["tool_call_id"], "call_1");
         stream_head(&mut socket);
         delta(&mut socket, json!({"content":"uncommitted followup"}), None);
         let error = json!({"error":{"code":"invalid_api_key","message":"fixture rejected the request"}});
@@ -418,12 +418,15 @@ async fn next_model_failure_preserves_the_durable_complete_tool_batch() {
     );
     assert_eq!(
         roles(&document["messages"]),
-        ["user", "assistant", "tool", "tool", "assistant"]
+        ["user", "user", "assistant", "tool", "tool", "assistant"]
     );
-    assert_eq!(document["messages"][3]["tool_call_id"], "call_1");
-    assert_eq!(document["messages"][4]["content"], "uncommitted followup");
-    assert_eq!(document["messages"][4]["metadata"]["interrupted"], true);
-    assert_eq!(document["messages"][4]["display_blocks"][0]["type"], "text");
+    assert_eq!(document["messages"][0]["metadata"]["message_source"], "initial_context");
+    assert!(document["messages"][0]["content"].as_str().unwrap().starts_with("<astrion_context>\n"));
+    assert_eq!(document["messages"][1]["content"], "start");
+    assert_eq!(document["messages"][4]["tool_call_id"], "call_1");
+    assert_eq!(document["messages"][5]["content"], "uncommitted followup");
+    assert_eq!(document["messages"][5]["metadata"]["interrupted"], true);
+    assert_eq!(document["messages"][5]["display_blocks"][0]["type"], "text");
 }
 
 #[tokio::test]
@@ -462,13 +465,15 @@ async fn mixed_tool_batch_preserves_raw_evidence_and_sends_paired_text() {
     mock.join().unwrap();
     assert_eq!(finished["status"], "succeeded");
     let messages = &dir.disk(&id)["messages"];
-    assert_eq!(roles(messages), ["user", "assistant", "tool", "tool", "assistant"]);
-    let read: Value = serde_json::from_str(messages[2]["content"].as_str().unwrap()).unwrap();
-    let error: Value = serde_json::from_str(messages[3]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(roles(messages), ["user", "user", "assistant", "tool", "tool", "assistant"]);
+    assert_eq!(messages[0]["metadata"]["message_source"], "initial_context");
+    assert_eq!(messages[1]["content"], "start");
+    let read: Value = serde_json::from_str(messages[3]["content"].as_str().unwrap()).unwrap();
+    let error: Value = serde_json::from_str(messages[4]["content"].as_str().unwrap()).unwrap();
     assert_eq!(read["content"], "first");
     assert_eq!(error["success"], false);
     assert_eq!(error["error_code"], "invalid_arguments");
-    assert_eq!(messages[4]["content"], "continued");
+    assert_eq!(messages[5]["content"], "continued");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -486,7 +491,7 @@ async fn cancel_drops_pending_upstream_after_checkpoint_and_releases_session_gat
         assert_eq!(socket.read(&mut [0; 1]).unwrap(), 0);
         drop(socket);
         let (mut socket, body) = request(&server);
-        assert_eq!(body["messages"][3]["tool_call_id"], "call_0");
+        assert_eq!(body["messages"][4]["tool_call_id"], "call_0");
         stream_head(&mut socket);
         delta(&mut socket, json!({"content":"recovered"}), Some("stop"));
         done(&mut socket);
@@ -497,7 +502,7 @@ async fn cancel_drops_pending_upstream_after_checkpoint_and_releases_session_gat
         .unwrap();
     assert_eq!(
         roles(&dir.disk(&id)["messages"]),
-        ["user", "assistant", "tool"]
+        ["user", "user", "assistant", "tool"]
     );
     let next = json!({"conversation_id":id,"message":"retry"});
     assert_eq!(
@@ -558,7 +563,7 @@ fn restart_recovers_index_and_preserves_checkpoint_without_resuming_task() {
     let checkpoint = dir.disk(&id);
     assert_eq!(
         roles(&checkpoint["messages"]),
-        ["user", "assistant", "tool"]
+        ["user", "user", "assistant", "tool"]
     );
     assert!(!checkpoint.to_string().contains("volatile fragment"));
     // Model a process exit after the authoritative file was replaced but before index replace.
@@ -575,7 +580,7 @@ fn restart_recovers_index_and_preserves_checkpoint_without_resuming_task() {
     .unwrap();
     let reopened = dir.runtime();
     assert!(marker.exists()); // historical JSON metadata remains intact
-    assert_eq!(dir.db().summary(&id).unwrap().unwrap()["total_messages"],3);
+    assert_eq!(dir.db().summary(&id).unwrap().unwrap()["total_messages"],4);
     let index: Value = serde_json::from_slice(&fs::read(dir.index()).unwrap()).unwrap();
     assert!(index.get(&id).is_none());
     assert_eq!(index["conv_unrelated"]["custom"], 42);

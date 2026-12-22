@@ -52,7 +52,8 @@ fn tagged_handoff_checks_the_real_artifact_without_a_counter() {
     fs::create_dir_all(path.join(".astrion/compact_result")).unwrap();
     fs::write(path.join(relative), "真实压缩记录").unwrap();
     let history = document.agent_history_with_media(path, path, path).unwrap();
-    assert_eq!(history[5]["content"], guide);
+    assert_eq!(history[5]["role"], "user");
+    assert_eq!(history[5]["content"], format!("<conversation_summary>\n{guide}\n</conversation_summary>"));
 }
 
 #[test]

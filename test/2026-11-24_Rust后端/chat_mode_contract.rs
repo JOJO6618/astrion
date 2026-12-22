@@ -1002,8 +1002,12 @@ async fn account_settings_and_memory_match_python_documents() {
     assert_eq!(raw_memory["topics"]["topic_a"]["content"], "topic body");
 
     let prompt = mode.system_prompt(&data.raw(CONVERSATION)).unwrap();
-    assert!(prompt.contains("## Chat 全局记忆\n1. replaced entry"));
-    assert!(prompt.contains("## Chat 专题记忆索引\ntopic_a：when to use it"));
+    assert!(!prompt.contains("replaced entry") && !prompt.contains("when to use it"));
+    let row = super::memory::initial_context(&mode.root).unwrap().unwrap();
+    assert!(crate::message_origin::is_initial(&row));
+    let context = row["content"].as_str().unwrap();
+    assert!(context.contains("<global_memory>\nreplaced entry"));
+    assert!(context.contains("<memory_index>\ntopic_a：when to use it"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

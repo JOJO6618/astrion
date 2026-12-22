@@ -479,7 +479,8 @@ impl LegacyDocument {
         if tail.iter().any(agent::is_compression_handoff) {
             return self.agent_history_with_media(data,workspace,execution_root);
         }
-        let projected = json!({"messages":tail, "metadata":self.raw["metadata"]});
+        let initial = rows[..start.min(rows.len())].iter().find(|row|crate::message_origin::is_initial(row));
+        let projected = json!({"messages":initial.into_iter().chain(tail).collect::<Vec<_>>(), "metadata":self.raw["metadata"]});
         let blockers = agent::state_blockers_in_context(&projected,true);
         if !blockers.is_empty() { return Err(LegacyError::unsupported(&blockers)); }
         let mut history = agent::model_history(&projected).map_err(|err| LegacyError::unsupported(&[err]))?;
@@ -497,7 +498,8 @@ impl LegacyDocument {
             .or_else(|| meta["deep_compression_records"].as_array()?.last());
         let has_deep = agent::has_deep_compression_metadata(meta)
             || rows.iter().any(|message| deep(message) || agent::is_compression_handoff(message));
-        if !has_deep && !rows.iter().any(shallow) {
+        let misplaced = rows.iter().skip(1).any(crate::message_origin::is_initial);
+        if !has_deep && !misplaced && !rows.iter().any(shallow) {
             let mut history = self.agent_history()?;
             media::attach(&self.raw, &mut history[1..], data, workspace, execution_root);
             return Ok(history);
@@ -508,6 +510,7 @@ impl LegacyDocument {
         if options.is_some() {
             for message in active.iter_mut().filter(|m|shallow(m)) {
                 message["content"] = json!(crate::runtime::shallow::PLACEHOLDER);
+                message["media_refs"] = Value::Null;
             }
         }
         let guide = active.iter().rev()
@@ -538,7 +541,12 @@ impl LegacyDocument {
                 ensure_local_compact_file(path, workspace, execution_root)?;
             }
         }
-        if guide.is_none() && let Some(summary) = summary { active.insert(0,json!({"role":"user","content":summary})); }
+        if guide.is_none() && let Some(summary) = summary {
+            active.insert(0,json!({"role":"user","content":summary,"metadata":{"message_source":"compression_handoff"}}));
+        }
+        if let Some(index) = active.iter().position(crate::message_origin::is_initial) {
+            active[..=index].rotate_right(1);
+        }
         let projected = json!({"messages":active,"metadata":meta});
         let mut history = agent::model_history(&projected).map_err(|e| LegacyError::unsupported(&[e]))?;
         media::attach(&projected,&mut history[1..],data,workspace,execution_root);

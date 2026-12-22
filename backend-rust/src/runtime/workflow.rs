@@ -533,6 +533,7 @@ impl Runtime {
         let mut durable_message = message.clone();
         durable_message["message_id"] = json!(message_id);
         durable_message["metadata"] = metadata.clone();
+        let message = crate::legacy::dispatch::user_message(&durable_message);
         let messages = completed
             .cloned()
             .into_iter()

@@ -81,7 +81,7 @@ fn chat_idle_threshold_preserves_branch_versions_and_model_order() {
     assert_eq!(input_start(&path, 2), 1);
     assert_eq!(path[2]["content"], "exact_user");
     let history = document.chat_turn_history(exact_turn).unwrap();
-    assert_eq!(history[history.len() - 2]["content"], path[1]["content"]);
+    assert_eq!(history[history.len() - 2]["content"], crate::message_origin::event("conversation_idle_notice", path[1]["content"].as_str().unwrap()));
     assert_eq!(history[history.len() - 1]["content"], "exact_user");
     assert_eq!(
         document.chat_siblings("exact_user").unwrap(),
