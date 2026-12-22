@@ -10,7 +10,11 @@ Agent、Chat、Asta 和 Quick Chat 共用听写控件。点击发送按钮左侧
 
 ## 权限与数据
 
-仅 macOS 的两套顶层 preload 暴露 `window.astrionSpeech`。设置页 `/settings/voice` 仅在 macOS 桌面壳出现。偏好保存在 Electron `userData` 下的 `speech.json`，默认启用、跟随系统语言、仅本机识别、长按 Fn。进入设置只查询权限。系统拒绝权限后可从该页进入对应隐私面板。
+仅 macOS 的两套顶层 preload 暴露 `window.astrionSpeech`。设置页 `/settings/voice` 仅在 macOS 桌面壳出现。偏好保存在 Electron `userData` 下的 `speech.json`，默认启用、跟随系统语言、仅本机识别、长按 Fn。
+
+进入设置只查询权限。用户可以对尚未决定的语音识别和麦克风分别点击「请求授权」。原生请求只针对所选服务，不启动听写。拒绝后提供对应的系统设置入口，受限或已允许时不显示申请按钮。返回页面时复查。麦克风与语音识别的拒绝和受限枚举值顺序相反。
+
+强化运行时下主应用必须带 `com.apple.security.device.audio-input`。正式 macOS 构建使用 `desktop-electron/build/entitlements.mac.plist`，签名后由 `scripts/check_mac_permissions.cjs` 校验实际签名、两项用途说明及原生资源。以未启用强化运行时的本地调试包测试不能覆盖此项。`node --test test/2026-12-20_macOS系统授权/*.test.mjs` 验证授权分流及签名样本，不改用户权限。
 
 默认设置 `requiresOnDeviceRecognition = true`，所选语言的本机能力不可用时直接报错。用户关闭「仅在本机识别」后由 macOS 决定是否将音频发给 Apple。Astrion 不把音频写入文件或发送到 Rust 后端。已插入的文字遵循原有草稿与发送规则。
 

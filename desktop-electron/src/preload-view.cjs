@@ -32,8 +32,8 @@ contextBridge.exposeInMainWorld('astrionQuickSettings', {
   info: () => ipcRenderer.invoke('quick:info'),
   configure: (patch) => ipcRenderer.invoke('quick:configure', patch),
   permissions: () => ipcRenderer.invoke('quick:permissions'),
-  capturePermission: () => ipcRenderer.invoke('quick:capture-permission'),
-  inputPermission: () => ipcRenderer.invoke('quick:input-permission'),
+  capturePermission: options => ipcRenderer.invoke('quick:capture-permission', options),
+  inputPermission: options => ipcRenderer.invoke('quick:input-permission', options),
   open: () => ipcRenderer.invoke('quick:open')
 });
 contextBridge.exposeInMainWorld('__ASTRION_DESKTOP__', true);

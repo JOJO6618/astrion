@@ -7,6 +7,7 @@ import UiSwitch from '@/components/ui/UiSwitch.vue';
 import { useModelStore } from '@/stores/model';
 import { usePersonalizationStore } from '@/stores/personalization';
 import { t } from '@/locales';
+import { onViewVisibilityChange } from '@/app/methods/ui/viewVisibility';
 import { isWindowsDesktopShell } from '@/utils/desktopPlatform';
 
 const windowsShell = isWindowsDesktopShell();
@@ -36,10 +37,11 @@ interface SettingsBridge {
     inputPermission: PermissionStatus;
     error?: string;
   }>;
-  capturePermission(): Promise<PermissionStatus>;
-  inputPermission(): Promise<PermissionStatus>;
+  capturePermission(options: PanelOptions): Promise<PermissionStatus>;
+  inputPermission(options: PanelOptions): Promise<PermissionStatus>;
   open(): Promise<void>;
 }
+type PanelOptions = { title: string; instruction: string; theme?: string };
 type PermissionStatus = 'granted' | 'denied' | 'unknown';
 declare global {
   interface Window {
@@ -122,16 +124,24 @@ async function authorize(kind: 'screenPermission' | 'inputPermission') {
   if (!bridge || authorizing.value || checkingPermissions.value) return;
   authorizing.value = true;
   try {
+    const options = {
+      title: t(
+        kind === 'screenPermission' ? 'quickEntry.permission' : 'quickEntry.inputPermissionAction'
+      ),
+      instruction: t('quickEntry.dragApplication'),
+      theme: document.documentElement.dataset.theme
+    };
     permissions.value[kind] = await (kind === 'screenPermission'
-      ? bridge.capturePermission()
-      : bridge.inputPermission());
+      ? bridge.capturePermission(options)
+      : bridge.inputPermission(options));
     permissionError.value = '';
-  } catch (exception) {
-    permissionError.value = String(exception);
+  } catch {
+    permissionError.value = t('quickEntry.panelError');
+    return;
   } finally {
     authorizing.value = false;
-    void refreshPermissions();
   }
+  void refreshPermissions();
 }
 async function openQuickChat() {
   if (!bridge) return;
@@ -177,7 +187,11 @@ onMounted(async () => {
     error.value = String(exception);
   }
 });
+const stopVisibility = onViewVisibilityChange((visible) => {
+  if (visible && !windowsShell) void refreshPermissions();
+});
 onBeforeUnmount(() => {
+  stopVisibility();
   window.removeEventListener('focus', refreshPermissions);
 });
 </script>

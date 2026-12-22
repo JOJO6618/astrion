@@ -11,6 +11,16 @@ if (process.platform === 'darwin') {
   const stage = path.join(desktop, target.stage);
   buildSpeech();
   mkdirSync(stage, { recursive: true });
+  // Like speech.node, the permission panel is shared by both macOS packages.
+  const panel = path.join(desktop, '.cache/permission-panel');
+  const slices = ['arm64', 'x86_64'].map(arch => {
+    const output = `${panel}-${arch}`;
+    execFileSync('/usr/bin/swiftc', ['-parse-as-library', '-target', `${arch}-apple-macosx12.0`,
+      '-module-cache-path', path.join(desktop, '.cache/speech-modules'),
+      path.join(desktop, 'native/PermissionPanel.swift'), '-o', output], { stdio: 'inherit' });
+    return output;
+  });
+  execFileSync('/usr/bin/lipo', ['-create', ...slices, '-output', panel], { stdio: 'inherit' });
   const nodeHeaders = path.resolve(path.dirname(process.execPath), '../include/node');
   execFileSync('/usr/bin/clang', [
     '-arch', target.cpu,

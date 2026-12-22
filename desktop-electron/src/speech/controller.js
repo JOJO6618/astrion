@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import { createSpeechSession, speechPreferences } from './session.js';
+import { createSpeechPermissions } from './permissions.js';
 
 let session;
 export function cancelSpeech(sender) { if (sender) session?.cancel(sender); }
@@ -28,6 +29,7 @@ export function registerSpeech({ origin, quick, quickURL, isManagedView }) {
   let native, fnOwner;
   function receive(json) {
     const packet = JSON.parse(json);
+    if (packet.type === 'permission-result') return permissions.complete(packet.id);
     if (packet.type.startsWith('fn-')) {
       if (packet.type === 'fn-down') {
         fnOwner = webContents.getFocusedWebContents();
@@ -38,6 +40,7 @@ export function registerSpeech({ origin, quick, quickURL, isManagedView }) {
     } else session.receive(packet);
   }
   const command = packet => JSON.parse(native.command(JSON.stringify(packet), receive));
+  const permissions = createSpeechPermissions(command);
   session = createSpeechSession(command, deliver);
   try {
     const folder = app.isPackaged ? process.resourcesPath : fileURLToPath(new URL('../../.cache/', import.meta.url));
@@ -61,6 +64,7 @@ export function registerSpeech({ origin, quick, quickURL, isManagedView }) {
     if (type === 'preferences') return { preferences: prefs };
     if (!native) return { error: 'unavailable' };
     if (type === 'info' && settings) return { preferences: prefs, ...command({ type, language: prefs.language }) };
+    if (type === 'authorize' && settings && wc.isFocused()) return permissions.request(value);
     if (type === 'privacy' && settings && ['microphone', 'speech'].includes(value)) {
       const pane = value === 'speech' ? 'SpeechRecognition' : 'Microphone';
       return shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?Privacy_${pane}`);
@@ -79,6 +83,7 @@ export function registerSpeech({ origin, quick, quickURL, isManagedView }) {
     }
     if (settings || !['start', 'stop', 'cancel'].includes(type)) throw new Error('Invalid speech command');
     if (type === 'start' && !wc.isFocused()) return { error: 'cancelled' };
+    if (type === 'start' && permissions.busy) return { error: 'busy' };
     return { error: session.handle(wc, type, value, prefs) };
   });
 }

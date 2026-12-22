@@ -28,6 +28,7 @@ interface SpeechBridge {
   request(type: 'info' | 'configure', patch?: Partial<SpeechPreferences>): Promise<SpeechInfo>;
   request(type: 'start' | 'stop' | 'cancel', id: string): Promise<{ error?: string }>;
   request(type: 'privacy', value: 'microphone' | 'speech'): Promise<void>;
+  request(type: 'authorize', value: 'microphone' | 'speech'): Promise<{ error?: string }>;
   listen(listener: (event: SpeechEvent) => void): () => void;
 }
 declare global {

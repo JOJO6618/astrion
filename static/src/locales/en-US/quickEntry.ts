@@ -18,6 +18,8 @@ export default {
   screenPermissionTitle: 'Screen recording permission',
   inputPermissionTitle: 'Double-tap shortcut permission',
   inputPermissionAction: 'Enable input monitoring',
+  dragApplication: 'Drag the app into the list in System Settings and turn it on.',
+  panelError: 'Could not open the permission window. Please try again.',
   permissionChecking: 'Checking…',
   permissionGranted: 'Granted',
   permissionDenied: 'Not granted',

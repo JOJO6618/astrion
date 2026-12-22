@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createPermissionPanel } from '../permission-panel.js';
 import { QuickGateway } from './gateway.js';
 import { startQuickAssets } from './assets.js';
 import { CaptureController } from './capture.js';
@@ -131,24 +132,38 @@ export async function startQuickEntry({ debug = false, port, dataRoot, dataDir, 
     if (!trusted(event)) throw new Error('Untrusted sender');
     return { ...config, debug };
   });
+  let panel, authorizationRevision = 0;
+  app.on('before-quit', () => { authorizationRevision++; panel?.close(); });
   ipcMain.handle('quick:permissions', async (event) => {
     if (!trusted(event)) throw new Error('Untrusted sender');
+    const ticket = panel?.snapshot();
     const [screenStatus, inputStatus] = await Promise.allSettled([capture.permission(), inputPermission()]);
     if (inputStatus.status === 'fulfilled' && inputStatus.value === 'granted' && !listener && config.enabled) installListener();
-    return {
+    const status = {
       screenPermission: screenStatus.status === 'fulfilled' ? screenStatus.value : 'unknown',
       inputPermission: inputStatus.status === 'fulfilled' ? inputStatus.value : 'unknown',
       error: [screenStatus, inputStatus].filter(result => result.status === 'rejected').map(result => String(result.reason)).join('\n')
     };
-  });
-  ipcMain.handle('quick:input-permission', async (event) => {
-    if (!trusted(event)) throw new Error('Untrusted sender');
-    hideQuickEntry();
-    const status = await inputPermission(true);
-    if (status === 'granted') installListener();
-    else if (process.platform === 'darwin') await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent');
+    panel?.checked(ticket, status);
     return status;
   });
+  async function authorize(event, field, options) {
+    if (!trusted(event) || event.sender === quickWindow.webContents ||
+        !/^\/settings(?:\/|$)/.test(new URL(event.sender.getURL()).pathname)) throw new Error('Untrusted sender');
+    hideQuickEntry();
+    const revision = ++authorizationRevision;
+    const check = field === 'inputPermission' ? inputPermission : request => capture.permission(request);
+    const status = await check(process.platform !== 'darwin');
+    if (revision !== authorizationRevision || event.sender.isDestroyed() || !trusted(event)) return status;
+    if (status === 'granted' && field === 'inputPermission') installListener();
+    if (process.platform === 'darwin' && status !== 'granted') {
+      const folder = app.isPackaged ? process.resourcesPath : path.resolve(here, '../../.cache');
+      panel ??= createPermissionPanel(path.join(folder, 'permission-panel'), url => shell.openExternal(url));
+      await panel.open(event.sender, field, options);
+    }
+    return status;
+  }
+  ipcMain.handle('quick:input-permission', (event, options) => authorize(event, 'inputPermission', options));
   ipcMain.handle('quick:configure', async (event, patch) => {
     if (!trusted(event)) throw new Error('Untrusted sender');
     const previous = { ...config };
@@ -178,13 +193,7 @@ export async function startQuickEntry({ debug = false, port, dataRoot, dataDir, 
   ipcMain.on('quick:pointer', (event) => {
     if (trusted(event) && event.sender === quickWindow.webContents) inputRegions.syncCursor();
   });
-  ipcMain.handle('quick:capture-permission', async (event) => {
-    if (!trusted(event)) throw new Error('Untrusted sender');
-    hideQuickEntry();
-    const status = await capture.permission(true);
-    if (status !== 'granted' && process.platform === 'darwin') await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
-    return status;
-  });
+  ipcMain.handle('quick:capture-permission', (event, options) => authorize(event, 'screenPermission', options));
   await quickWindow.loadURL(assets.url);
   const trayImage = process.platform === 'win32'
     ? nativeImage.createFromPath(app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.resolve(here, '../../assets/icon.ico'))

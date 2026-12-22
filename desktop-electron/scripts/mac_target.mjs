@@ -33,6 +33,7 @@ export function prepareMacPackage(root, target) {
     verifyMacBinary(binary, target);
   }
   verifyMacBinary(path.join(root, '.cache/speech.node'), target);
+  verifyMacBinary(path.join(root, '.cache/permission-panel'), target);
   process.env.ASTRION_MAC_STAGE = target.stage;
 }
 
