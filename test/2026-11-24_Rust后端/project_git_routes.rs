@@ -860,10 +860,13 @@ async fn review_dispatch_persists_and_executes_with_real_runtime_and_fixed_git_t
         .as_array()
         .unwrap()
         .iter()
-        .find(|msg| msg["role"] == "user")
+        .find(|msg| msg["role"] == "user" && msg["metadata"]["message_source"] == "git_review")
         .unwrap();
     let prompt = user_msg["content"].as_str().unwrap();
     assert!(prompt.contains(&base) && prompt.contains(&head));
+    let model_user = request["messages"].as_array().unwrap().iter()
+        .find(|msg| msg["role"] == "user" && msg["content"].as_str().is_some_and(|s| s.starts_with("<git_review source=\"git_review\">\n"))).unwrap();
+    assert_eq!(model_user["content"], crate::message_origin::event("git_review", prompt));
     let polled = runtime.poll_task(WORKSPACE, task, 0).unwrap();
     assert_eq!(polled["data"]["message_source"], "git_review");
     assert_eq!(polled["data"]["status"], "running");

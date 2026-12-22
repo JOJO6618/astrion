@@ -138,3 +138,5 @@ async fn unsupported_evidence_calls_and_provider_failure_cannot_approve() {
 }
 
 include!("../2026-12-07_RemotePermissionsNavigation/review_tools.rs");
+
+include!("../2026-12-22_消息来源与工具媒体/review.rs");

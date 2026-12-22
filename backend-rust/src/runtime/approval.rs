@@ -901,10 +901,23 @@ fn capture(store: &Store, item: &Approval, batch: &[Value]) -> Result<Arc<Review
     if let Some(guidance)=document["metadata"]["runtime_message_queue"]["guidance"].as_array() {
         for item in guidance {
             let text=item.as_str().or(item["text"].as_str()).unwrap_or_default();
-            pending.push(json!({"role":"user","content":text,"metadata":{"message_source":"guidance","runtime_guidance_original":text}}));
+            let source = match item["source"].as_str() {
+                Some("asta_notice") => item["host_source"].as_str().unwrap_or("asta_notice"),
+                Some("asta_human" | "guidance") | None => "guidance",
+                Some(other) => other,
+            };
+            let mut meta = json!({"source":source,"message_source":source,"pending_delivery":true});
+            if source == "guidance" { meta["runtime_guidance_original"] = json!(text); }
+            else { meta["is_auto_generated"] = json!(true); }
+            pending.push(json!({"role":"user","content":text,"metadata":meta}));
         }
     }
-    let snapshot=Arc::new(ReviewSnapshot::capture(item,&task.start.message,rows,&pending,goal));
+    let anchor = task.work_speed_message_id.as_ref().or(task.version_message_id.as_ref())
+        .and_then(|id| rows.iter().rev().find(|row| row["role"] == "user" && row["message_id"] == id.as_str()));
+    let source = anchor.map(|row|crate::message_origin::source(&row["metadata"]))
+        .or(task.start.message_source.as_deref()).unwrap_or("user");
+    let trigger = anchor.and_then(|row|row["content"].as_str()).unwrap_or(&task.start.message);
+    let snapshot=Arc::new(ReviewSnapshot::capture_from(item,trigger,source,rows,&pending,goal));
     *cache=Some(CachedReview{task_id:scope.task_id().to_owned(),approval:item.approval_id.clone(),batch_hash,goal:goal.map(str::to_owned),database,revision,snapshot:snapshot.clone()});
     Ok(snapshot)
 }

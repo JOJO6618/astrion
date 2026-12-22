@@ -44,8 +44,11 @@ impl Runtime {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter(|m| m["role"] == "user")
+                .filter(|m| m["role"] == "user" && !crate::message_origin::is_initial(m))
                 .count();
+            if raw["messages"].as_array().is_some_and(|rows|rows.iter().any(crate::message_origin::is_initial)) {
+                messages = messages.saturating_sub(1);
+            }
             counted += 1;
             if let Some(stats) = validated_token_statistics(raw.get("token_statistics")) {
                 input = input.saturating_add(stats["total_input_tokens"].as_u64().unwrap_or(0));

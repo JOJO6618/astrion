@@ -132,7 +132,7 @@ impl Runtime {
             content,
             notice["metadata"].clone(),
         );
-        Ok(Some(json!({"role":"user","content":content})))
+        Ok(Some(crate::legacy::dispatch::user_message(&notice)))
     }
 }
 

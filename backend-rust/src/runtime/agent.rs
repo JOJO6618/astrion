@@ -80,7 +80,7 @@ async fn run_inner(
         messages.extend(guidance);
         rounds += 1;
         if workflow {
-            messages.extend(runtime.take_remote_notices(task_id)?);
+            messages.extend(runtime.take_remote_notices(task_id)?.iter().map(crate::legacy::dispatch::user_message));
             if !tools.is_asta(){
                 runtime.queue_auto_compression(task_id)?;
                 let preserve_input=std::mem::take(&mut before_first_request);
@@ -93,7 +93,7 @@ async fn run_inner(
         if workflow {
             // 运行期模式切换在完整工具批次后生效；通知必须随本轮请求送达模型。
             for notice in runtime.apply_pending_host_modes(task_id, rounds == 1)? {
-                messages.push(json!({"role": "user", "content": notice["content"].clone()}));
+                messages.push(crate::legacy::dispatch::user_message(&notice));
             }
             if let Some(notice) = runtime.computer_notice(task_id).await? {
                 messages.push(notice);
@@ -137,7 +137,7 @@ async fn run_inner(
         messages.extend(guidance);
         let with_instructions = workflow_prompt.map(|prompt| {
             let mut request = messages.clone();
-            request.push(json!({"role":"system","content":prompt}));
+            request.push(crate::message_origin::notice("workflow_notice", &prompt));
             request
         });
         // New input/notices invalidate the previous send acknowledgement.
@@ -336,7 +336,6 @@ async fn run_inner(
             questions.push((call.id.as_str(), &call.arguments));
         }
         let mut answers = runtime.wait_for_questions(task_id, questions, &interrupt).await?;
-        let mut browser_images = Vec::new();
         let independent_tool = calls.len() == 1;
         let mut asta_introduction_failed = false;
         let mut finish_after_batch = tools.is_asta()
@@ -637,21 +636,25 @@ async fn run_inner(
                 // Only the controller's verified media importer may attach a local blob.
                 if !media_allowed(&call.name) { fields.remove("media_ref"); }
             }
-            if call.name == super::computer_use::NAME && result["media_ref"].is_object() && model.supports_images() {
-                result["image_attached"] = json!(true);
-            } else if remote.is_none() && call.name == super::computer_use::NAME && model.supports_images()
-                && let Some(path) = result["screenshot_path"].as_str()
-                && let Some(image) = runtime.computer_image(task_id,path)
-            {
-                browser_images.push(image);
-                result["image_attached"] = json!(true);
-            }
-            if remote.is_none() && call.name == "browser_take_screenshot" && model.supports_images()
-                && let Some(path) = result["screenshot_path"].as_str()
-                && let Some(image) = runtime.browser_screenshot(task_id, std::path::Path::new(path))
-            {
-                browser_images.push(image);
-                result["image_attached"] = json!(true);
+            if images && matches!(call.name.as_str(), super::computer_use::NAME | "browser_take_screenshot") {
+                if !result["media_ref"].is_object() && let Some(path) = result["screenshot_path"].as_str() {
+                    let reference = if let Some(binding) = &remote {
+                        if call.name == "browser_take_screenshot" && media::is_screenshot(path) {
+                            runtime.read_remote_media(task_id, binding, media::IMAGE, &json!({"path":path}), &media_data)
+                                .await.map(|mut row| row["media_ref"].take())
+                        } else { Err("无法验证远程截图路径。".into()) }
+                    } else {
+                        let image = if call.name == super::computer_use::NAME {
+                            runtime.computer_image(task_id, path)
+                        } else { runtime.browser_screenshot(task_id, std::path::Path::new(path)) };
+                        media::store_screenshot(&media_data, image, path)
+                    };
+                    match reference {
+                        Ok(reference) => result["media_ref"] = reference,
+                        Err(error) => result["image_error"] = json!(error),
+                    }
+                }
+                if result["media_ref"].is_object() { result["image_attached"] = json!(true); }
             }
             if let Some((id, args)) = monitor && result["success"] != false {
                 runtime.capture_process_monitor(task_id, &id, MonitorStage::After, &call.name, &args).await;
@@ -693,10 +696,6 @@ async fn run_inner(
             if row["role"]=="tool" { row.as_object_mut().unwrap().remove("name"); }
         }
         messages.extend(batch);
-        if !browser_images.is_empty() {
-            browser_images.insert(0, json!({"type":"text","text":"本轮工具请求的截图"}));
-            messages.push(json!({"role":"user","content":browser_images}));
-        }
         messages.extend(guidance);
         if workflow { super::shallow::after_batch(runtime,task_id,&model,&mut messages)?; }
     }

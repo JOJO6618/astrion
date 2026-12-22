@@ -15,6 +15,7 @@ pub mod knowledge;
 pub mod legacy;
 pub mod interactions;
 pub mod mcp;
+mod message_origin;
 pub mod model;
 pub mod native_actions;
 pub mod net;

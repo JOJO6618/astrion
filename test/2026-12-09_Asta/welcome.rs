@@ -27,7 +27,7 @@ async fn asta_welcome_uses_machine_event_shared_name_and_only_explicit_send(){
     assert!(system.starts_with(include_str!("../../prompts/asta/static.txt").trim()));
     let welcome = include_str!("../../prompts/asta/welcome.txt").trim();
     assert!(captured[0]["messages"].as_array().unwrap().iter().any(|row| {
-        row["role"] == "user" && row["content"].as_str() == Some(welcome)
+        row["role"] == "user" && row["content"].as_str() == Some(crate::message_origin::event("welcome", welcome).as_str())
     }));
     service.flush().unwrap();assert_eq!(calls.load(Ordering::SeqCst),2);
     let identity=service.state().unwrap().conversation_id.clone();

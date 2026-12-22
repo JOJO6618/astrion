@@ -360,8 +360,9 @@ impl Runtime {
                 },
             )
             .map_err(|error| error.message)?;
+        let projected = crate::message_origin::notice(crate::message_origin::source(&metadata), content);
         emit_user_message(writable_task(&mut store, task_id)?, content, metadata);
-        Ok(Some(json!({"role":"user","content":content})))
+        Ok(Some(projected))
     }
 
     pub(super) async fn execute_browser_tool(

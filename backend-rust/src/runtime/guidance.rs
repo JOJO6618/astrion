@@ -192,8 +192,7 @@ fn guidance_item(payload: &Value) -> Result<Value, RuntimeError> {
     let text = match payload.get("message").filter(|value| truthy(value)) {
         Some(value) => value
             .as_str()
-            .ok_or_else(|| RuntimeError::bad_request("Guidance message must be text"))?
-            .trim(),
+            .ok_or_else(|| RuntimeError::bad_request("Guidance message must be text"))?,
         None => "",
     };
     let files = file_paths(payload);
@@ -211,14 +210,14 @@ fn guidance_item(payload: &Value) -> Result<Value, RuntimeError> {
             }
         }
     }
-    if text.is_empty() && images.is_empty() && videos.is_empty() && files.is_empty() {
+    if text.trim().is_empty() && images.is_empty() && videos.is_empty() && files.is_empty() {
         return Err(RuntimeError::bad_request(
             "Guidance content cannot be empty",
         ));
     }
     let mut item = json!({
         "id":Uuid::new_v4(),"source":"guidance","created_at":0,
-        "text":if text.is_empty() { ATTACHMENT_PROMPT } else { text },
+        "text":if text.trim().is_empty() { ATTACHMENT_PROMPT } else { text },
         "media_paths_only":truthy(&payload["media_paths_only"]),
     });
     for (key, values) in [
@@ -538,7 +537,7 @@ pub(super) fn consume(
         }
         let raw_text = item.as_str().or_else(||item["text"].as_str()).unwrap_or_default();
         let asta=matches!(item["source"].as_str(),Some("asta_human"|"asta_notice"));
-        let text=if asta {raw_text}else{raw_text.trim()};
+        let text=raw_text;
         if text.trim().is_empty() {continue;}
         let mut user = if asta {
             json!({"message_id":item["id"],"role":"user","content":text,
@@ -549,7 +548,11 @@ pub(super) fn consume(
                         "is_auto_generated":true,
                         "starts_work":false,
                     })}})
-        }else{runtime_message("guidance", text, "chat")};
+        } else if matches!(item["source"].as_str(), None | Some("guidance")) {
+            json!({"message_id":Uuid::new_v4(),"role":"user","content":text,
+                "metadata":{"source":"guidance","message_source":"guidance","visibility":"chat",
+                    "runtime_guidance":true,"runtime_guidance_original":text,"starts_work":false,"inline":true}})
+        } else { runtime_message(item["source"].as_str().unwrap_or("runtime_notice"), text, "chat") };
         if item["source"] == "asta_notice" && item["host_source"] == "asta_dispatch" {
             user["metadata"]["asta_sender"] = item["asta_sender"].clone();
             user["metadata"]["asta_dispatch"] = json!(true);

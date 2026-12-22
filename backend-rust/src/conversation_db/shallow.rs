@@ -79,7 +79,25 @@ impl Database {
             for (seq, _) in &rows {
                 tx.execute("UPDATE messages SET body=json_set(body,'$.metadata',json_set(CASE WHEN json_type(body,'$.metadata')='object' THEN json_extract(body,'$.metadata') ELSE '{}' END,'$.auto_shallow_compacted',json('true'),'$.auto_shallow_compacted_at',?3,'$.auto_shallow_compact_round',?4)) WHERE conversation=?1 AND seq=?2",params![id,seq,stamp,round]).map_err(error)?;
             }
+            // Give the refresh callback only the context row, never the whole transcript.
+            use rusqlite::OptionalExtension;
+            let existing: Option<(usize,String)> = tx.query_row(
+                "SELECT seq,body FROM messages WHERE conversation=? AND role='user'
+                 AND json_extract(body,'$.metadata.message_source')='initial_context'
+                 AND json_extract(body,'$.metadata.visibility')='hidden'
+                 AND json_extract(body,'$.metadata.is_auto_generated')=1 ORDER BY seq LIMIT 1",
+                [id], |r| Ok((r.get(0)?,r.get(1)?))).optional().map_err(error)?;
+            let old: Option<Value> = existing.as_ref().map(|(_,body)|serde_json::from_str(body)).transpose().map_err(error)?;
+            header["messages"] = Value::Array(old.into_iter().collect());
             refresh(&mut header)?;
+            if let Some(row) = header["messages"].get(0).filter(|row| crate::message_origin::is_initial(row)) {
+                let seq = if let Some((seq,_)) = existing { seq } else {
+                    let seq: usize = tx.query_row("SELECT message_count FROM conversations WHERE id=?",[id],|r|r.get(0)).map_err(error)?;
+                    tx.execute("UPDATE conversations SET message_count=message_count+1 WHERE id=?",[id]).map_err(error)?;
+                    seq
+                };
+                super::write_message(&tx,id,seq,row).map_err(error)?;
+            }
         }
         sync_header(&tx, id, &header).map_err(error)?;
         tx.commit().map_err(error)?;

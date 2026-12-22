@@ -466,7 +466,7 @@ impl Runtime {
                 }
                 task.checkpoint_events();
             }
-            messages.into_iter().map(|message| json!({"role":"user","content":message["content"]})).collect()
+            messages.iter().map(crate::legacy::dispatch::user_message).collect()
         };
         self.ack_remote_notices(&workspace, &conversation, ids).await;
         Ok(updated)
@@ -583,7 +583,7 @@ impl Runtime {
             emit_user_message(task, message["content"].as_str().unwrap_or_default(), message["metadata"].clone());
         }
         task.checkpoint_events();
-        Ok(messages.into_iter().map(|message| json!({"role":"user","content":message["content"]})).collect())
+        Ok(messages.iter().map(crate::legacy::dispatch::user_message).collect())
     }
 
     pub(crate) async fn fetch_remote_process_state(

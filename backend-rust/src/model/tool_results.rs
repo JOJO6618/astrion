@@ -27,18 +27,26 @@ pub(crate) fn projected(messages: &[Value]) -> impl Iterator<Item = Cow<'_, Valu
         }
         let target = row["tool_call_id"].as_str().and_then(|id| calls.remove(id));
         let name = target.as_deref().or_else(|| row["name"].as_str());
-        let Some(text) = name.and_then(|name| format_result(name, row["content"].as_str()?)) else {
+        let text = name.and_then(|name| format_result(name, row["content"].as_str()?));
+        let media = row.get("_tool_media").and_then(Value::as_array);
+        if text.is_none() && media.is_none() {
             return Cow::Borrowed(row);
-        };
+        }
         // Avoid cloning the potentially large raw result just to overwrite it.
         let mut fields: Fields = row
             .as_object()
             .expect("tool row")
             .iter()
-            .filter(|(key, _)| !matches!(key.as_str(), "content" | "metadata" | "media_refs"))
+            .filter(|(key, _)| !matches!(key.as_str(), "content" | "metadata" | "media_refs" | "_tool_media"))
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
-        fields.insert("content".into(), Value::String(text));
+        let text = text.unwrap_or_else(|| row["content"].as_str().unwrap_or_default().to_owned());
+        let content = if let Some(parts) = media.filter(|parts| !parts.is_empty()) {
+            let mut blocks = vec![serde_json::json!({"type":"text", "text":text})];
+            blocks.extend_from_slice(parts);
+            Value::Array(blocks)
+        } else { Value::String(text) };
+        fields.insert("content".into(), content);
         let result = Value::Object(fields);
         Cow::Owned(result)
     })

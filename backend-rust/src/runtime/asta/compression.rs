@@ -183,8 +183,8 @@ impl Asta {
             let batch=shared.lock().map_err(|e|e.to_string())?;
             if batch.lanes[index].text.is_some()||batch.lanes[index].skipped{return Ok(());}
             let mut request=batch.request.clone();
-            request.push(json!({"role":"user","content":PROMPTS[index].replace("{compression_index}",&batch.index.to_string())}));
-            let request=crate::tools::media::model_messages(&request,self.0.catalog.host_data_dir(),model.supports_images(),model.supports_videos());
+            request.push(crate::message_origin::notice("summary_request", &PROMPTS[index].replace("{compression_index}",&batch.index.to_string())));
+            let request=crate::tools::media::project(&request,self.0.catalog.host_data_dir(),model.supports_images(),model.supports_videos(),model.local_video());
             (crate::mcp::model_messages(&request,model.supports_images()).into_owned(),batch.tools.clone(),format!("asta-compact-{}-{index}",batch.id))
         };
         loop {
@@ -247,7 +247,9 @@ impl Asta {
             current["metadata"]["asta_compaction_id"]=json!(batch.id);current["metadata"]["compression_count"]=json!(batch.index);
             current["metadata"]["context_baseline_pending"]=json!(true);
             super::super::system_prompt::invalidate_after_compression(current["metadata"].as_object_mut().unwrap());
-            super::super::system_prompt::freeze(&self.0.runtime,&store,&state.workspace_id,&mut current,model,super::super::system_prompt::ToolContext{workflow:true,writer:true,approval:None}).map_err(|e|e.message)?;
+            if let Some(initial) = super::super::system_prompt::freeze(&self.0.runtime,&store,&state.workspace_id,&mut current,model,super::super::system_prompt::ToolContext{workflow:true,writer:true,approval:None}).map_err(|e|e.message)? {
+                crate::message_origin::install(&mut current,initial);
+            }
             current["token_statistics"]["current_context_tokens"]=json!(0);
             current["metadata"]["asta_request_estimate"]=Value::Null;
             store.persist(&state.workspace_id,LegacyDocument::from_value(current.clone()).map_err(|e|e.message)?,false).map_err(|e|e.message)?;

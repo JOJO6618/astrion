@@ -646,7 +646,9 @@ fn failed_switch_keeps_current_occupation_and_preserves_only_the_dirty_checkout(
         json!(original)
     );
     let stored = Context::load(&fixture.children.registry, &id).unwrap();
-    assert_eq!(stored.messages().len(), 1);
+    assert_eq!(stored.messages().len(), 2);
+    assert_eq!(stored.messages()[0]["role"], "system");
+    assert!(crate::message_origin::is_initial(&stored.messages()[1]));
 }
 
 #[path = "../2026-12-20_子智能体父对话锁/worktrees.rs"]

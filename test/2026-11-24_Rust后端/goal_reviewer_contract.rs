@@ -91,7 +91,7 @@ async fn goal_review_replays_reminder_and_settles_each_round_from_catalog_profil
         assert_eq!(call["model"], "goal-upstream");
         assert_eq!(call["temperature"], 0.25);
         assert_eq!(call["max_tokens"], 1);
-        assert_eq!(call["messages"][1]["content"], "Fixture goal to inspect");
+        assert_eq!(call["messages"][1], crate::message_origin::notice("goal_review_evidence", "Fixture goal to inspect"));
         let tools = call["tools"].as_array().unwrap();
         assert_eq!(tools.len(), 1);
         assert_eq!(tools[0]["function"]["name"], "report_goal_status");

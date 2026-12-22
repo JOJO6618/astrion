@@ -5,7 +5,7 @@ use tokio::sync::Notify;
 
 use crate::runtime::asta::personalization::{BASELINE, FROZEN, is_notice};
 
-const NOTICE: &str = "<astrion_event source=\"personalization_change\">";
+const NOTICE: &str = "<astrion_notice source=\"personalization_change\">";
 
 fn notices(rows: &[Value]) -> impl Iterator<Item = &str> {
     rows.iter().filter_map(|row| {

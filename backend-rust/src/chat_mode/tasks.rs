@@ -648,9 +648,10 @@ impl ChatMode {
             }));
         }
         if let Some((_, content)) = summary {
-            messages.insert(1, json!({
-                "role":"system","content":format!("前文对话摘要（以当前系统设置为准）：\n{content}"),
-            }));
+            messages.insert(1, crate::message_origin::notice("conversation_summary", &content));
+        }
+        if let Some(context) = raw["messages"].as_array().and_then(|rows|rows.iter().find(|r|crate::message_origin::is_initial(r))) {
+            messages.insert(1, crate::legacy::dispatch::user_message(context));
         }
         Ok((messages, used_ids))
     }
@@ -680,24 +681,7 @@ impl ChatMode {
         {
             parts.push(format!("## Chat 专属个人指令\n{instructions}"));
         }
-        let (global, topics) = super::memory::prompt_sections(&self.root)?;
-        if !global.is_empty() {
-            let entries = global
-                .iter()
-                .enumerate()
-                .map(|(index, entry)| format!("{}. {entry}", index + 1))
-                .collect::<Vec<_>>()
-                .join("\n");
-            parts.push(format!("## Chat 全局记忆\n{entries}"));
-        }
-        if !topics.is_empty() {
-            let index = topics
-                .iter()
-                .map(|(name, description)| format!("{name}：{description}"))
-                .collect::<Vec<_>>()
-                .join("\n");
-            parts.push(format!("## Chat 专题记忆索引\n{index}"));
-        }
+        parts.push(crate::message_origin::RULES.trim().to_owned());
         let network = if raw["metadata"]["network_enabled"] == true {
             "开启"
         } else {

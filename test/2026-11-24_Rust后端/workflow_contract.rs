@@ -859,10 +859,11 @@ async fn scoped_http_activation_runs_main_review_and_branch_and_records_the_acto
                 && event["data"]["workflow_activate"] == true)
     );
     let history = runtime.session_history("main", cid).unwrap();
-    assert_eq!(
-        history["conversation"]["messages"][0]["metadata"]["message_source"],
-        "workflow"
-    );
+    let rows = history["conversation"]["messages"].as_array().unwrap();
+    assert_eq!(rows[0]["metadata"]["message_source"], "initial_context");
+    assert_eq!(rows[0]["metadata"]["visibility"], "hidden");
+    let workflow = rows.iter().find(|row| row["metadata"]["message_source"] == "workflow").unwrap();
+    assert_eq!(workflow["role"], "user");
     assert_eq!(state(&data, cid)["exit_reason"], "completed");
     let ledger: Value = serde_json::from_slice(
         &fs::read(data.join("api_costs").join(format!("{cid}.json"))).unwrap(),
@@ -878,6 +879,10 @@ async fn scoped_http_activation_runs_main_review_and_branch_and_records_the_acto
     );
     assert_eq!(ledger["actors"]["main"]["requests"], 3);
     let received = mock.requests.lock().unwrap();
+    let main_request = received.iter().find(|request| request["model"] != "audit-upstream").unwrap();
+    let expected = crate::message_origin::event("workflow", workflow["content"].as_str().unwrap());
+    assert!(main_request["messages"].as_array().unwrap().iter().any(|row|
+        row["role"] == "user" && row["content"] == expected));
     let reviews: Vec<_> = received
         .iter()
         .filter(|request| request["model"] == "audit-upstream")

@@ -3,7 +3,8 @@ use std::{collections::BTreeMap,path::Path};
 use serde_json::{Map,Value};
 use super::{Asta,ModelConfig,RuntimeError};
 
-pub(in crate::runtime) fn build(service:&Asta,metadata:&mut Map<String,Value>,model:&ModelConfig,created:&str)->Result<String,RuntimeError> {
+pub(in crate::runtime) fn build(service:&Asta,metadata:&mut Map<String,Value>,model:&ModelConfig,created:&str,context:&mut Vec<String>)->Result<String,RuntimeError> {
+    use crate::message_origin::{block,RULES};
     let config = super::personalization::read_config(service.0.catalog.host_data_dir()).unwrap_or_default();
     let preferences = service.resolve_preferences(&config).map_err(RuntimeError::storage)?;
     let root=service.workspace().map_err(RuntimeError::storage)?.path;
@@ -43,9 +44,10 @@ pub(in crate::runtime) fn build(service:&Asta,metadata:&mut Map<String,Value>,mo
     let mut parts=vec![include_str!("../../../../prompts/asta/static.txt").trim().to_owned()];
     parts.push(preferences.render());
     parts.push(expand(include_str!("../../../../prompts/asta/dynamic/capabilities.txt")));
-    parts.push(expand(include_str!("../../../../prompts/asta/dynamic/environment.txt")));
-    parts.push(expand(include_str!("../../../../prompts/asta/dynamic/memory.txt")));
-    if !skills.is_empty(){parts.push(format!("可用技能名称：\n{skills}\n需要具体用法时先读取技能全文。"));}
+    parts.push(RULES.trim().to_owned());
+    context.push(block("workspace_info", &expand(include_str!("../../../../prompts/asta/dynamic/environment.txt"))));
+    context.push(block("workspace_memory", &expand(include_str!("../../../../prompts/asta/dynamic/memory.txt"))));
+    if !skills.is_empty(){context.push(block("available_skills", &skills));}
     if let Some(custom)=metadata.get("custom_system_prompt").and_then(Value::as_str).filter(|s|!s.is_empty()) {parts.push(custom.into());}
     let snapshot=serde_json::to_value(preferences).map_err(RuntimeError::storage)?;
     metadata.insert(super::personalization::FROZEN.into(),snapshot.clone());

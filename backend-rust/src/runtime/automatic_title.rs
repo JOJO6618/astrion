@@ -138,7 +138,7 @@ async fn generate_title(model: ModelConfig, first_message: &str) -> Option<Strin
     );
     let messages = [
         json!({"role":"system","content":TITLE_PROMPT}),
-        json!({"role":"user","content":request}),
+        crate::message_origin::notice("title_request", &request),
     ];
     let completion = model.complete(&messages, &[], |_| {}).await.ok()?;
     let title: String = completion.message["content"].as_str()?

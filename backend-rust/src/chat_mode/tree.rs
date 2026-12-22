@@ -204,6 +204,9 @@ pub(super) fn begin(
                 .as_array()
                 .is_none_or(Vec::is_empty);
             let mut raw = apply_configured(document.raw().clone(), configured)?;
+            if empty && let Some(initial) = super::memory::initial_context(paths.root())? {
+                crate::message_origin::install(&mut raw, initial);
+            }
             if images {
                 raw["metadata"]["has_images"] = json!(true);
             }

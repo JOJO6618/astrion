@@ -4,15 +4,15 @@
 
 ## 机制一句话
 
-系统提示词只注入**已启用技能的名称**（按目录分组，不含 description）；用途说明靠常驻工具 `search_skills` 检索 SKILL.md 获得，命中后用 `read_skill` 读全文。不设开关，旧的「名称＋描述」全量列表已移除。
+隐藏的初始化消息只注入**已启用技能的名称**（按目录分组，不含 description）。用途说明靠常驻工具 `search_skills` 检索 SKILL.md 获得，命中后用 `read_skill` 读全文。不设单独的描述开关。
 
 ## 注入（名称列表）
 
 - 唯一生成点 `modules/skills_manager.py::build_skills_list(catalog, enabled_ids)`，返回行列表：
   - 每个目录一行：`.astrion/skills/：a, b, c`、`.agents/skills/：x, y`（按首次出现顺序）。
   - 同名冲突末尾单独一行：`同名重复（read_skill 会报错，请用 read_file 按具体路径读取）：id（.astrion/skills/ 与 .agents/skills/ 各一份）`。
-- 主智能体：`core/main_terminal_parts/context/system_prompt.py::_skills` → 模板 `prompts/main_agent/dynamic/skills.txt`，进入冻结系统提示词快照（只在新建／压缩重建时生成；已有对话保留旧列表直到下次压缩，但新工具立即可用）。
-- 子智能体：`modules/multi_agent/sub_agent_context.py::_build_skills_section`，列全部技能（不区分启用），文案内联在该函数。
+- Rust 主智能体由 `Knowledge::skill_list_lines()` 与模板 `prompts/main_agent/dynamic/skills.txt` 生成 `<available_skills>` 段，写入隐藏的 `initial_context` 消息。首次受理和实际压缩才刷新。Asta 也按所属工作区生成该段。
+- 旧 Python 子智能体的 `_build_skills_section` 对应迁移前实现。Rust 子智能体遵循 `sub_agents/worker.rs` 的可用工具和固定权限。
 - 固定使用规则在 `prompts/main_agent/static.txt`「## Skills 使用规则」：产出型任务先检索、关键词带英文、命中后必须 read_skill 读全文、未命中不换同义词重试。
 - 旧模板 `prompts/skills_system.txt` 已删除（无引用）。
 
