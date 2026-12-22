@@ -246,7 +246,6 @@ impl Worker<'_> {
         if scope.can_write(){base_schemas.push(web::save_definition());}
         if !scope.can_write(){base_schemas.retain(|tool|!matches!(tool["function"]["name"].as_str(),Some(WRITE_NAME|EDIT_NAME)));}
         base_schemas.extend(todos::schemas());
-        base_schemas.push(media::definition(media::READ));
         if context.document["asta_owner"]==true&&context.document["browser_enabled"]==true{base_schemas.extend(self.app.runtime.browser_schemas());}
         let mut selected=self.model.clone();
         let mut attempted=HashSet::from([selected.key().to_owned()]);
@@ -284,6 +283,7 @@ impl Worker<'_> {
                 snapshot = mcp.prepare_tools() => snapshot,
             }) } else { None };
             let mut schemas = base_schemas.clone();
+            schemas.push(if selected.local_video() { crate::tools::video::definition(media::READ) } else { media::definition(media::READ) });
             if let Some(snapshot) = &mcp_snapshot { schemas.extend_from_slice(snapshot.schemas()); }
             if let Some(execution) = &remote_execution {
                 if execution.process_available { schemas.extend(crate::process_runtime::child_schemas()); }
@@ -300,7 +300,7 @@ impl Worker<'_> {
             let external_id = context.document["external_session_id"].as_str().map(str::trim).filter(|id|!id.is_empty());
             let model = external_id.map_or_else(||selected.clone(),|id|selected.clone().with_session(id,false))
                 .with_opencode_headers(external_id.filter(|_|opencode),true);
-            let request = media::model_messages(context.messages(), data, images, videos);
+            let request = media::project(context.messages(), data, images, videos, selected.local_video());
             let request = crate::mcp::model_messages(&request, images).into_owned();
             let mut calling = Calling::new(&self.app.registry, self.id);
             let (mut completion, billing) = {
@@ -415,7 +415,7 @@ impl Worker<'_> {
                                 else { std::future::pending::<()>().await; }
                             } => return Ok(End::Timeout),
                             result = self.app.runtime.remote_child_tool(self.parent, child, execution,
-                                self.id, id, name, args, data, images, videos) => result,
+                                self.id, id, name, args, data, images, videos, selected.local_video()) => result,
                         }
                     }
                     name if crate::worktree::tools::supports(name) => {
@@ -435,6 +435,14 @@ impl Worker<'_> {
                     }
                     media::READ => {
                         match scope.file_path(&self.app.runtime, &args["path"]) {
+                            Ok(path) if selected.local_video() && crate::tools::video::is_video(&path) => {
+                                let root = scope.media_root(&self.app.runtime,&path)?;
+                                tokio::select! {
+                                    biased;
+                                    _ = stop.changed() => return Ok(End::Failed("子智能体已停止。".into())),
+                                    result = crate::tools::video::local(data.to_owned(),root.clone(),root,&Value::Null,&path,args) => Ok(result),
+                                }
+                            }
                             Ok(path) => {
                                 let root = scope.media_root(&self.app.runtime,&path)?;
                                 let execution = root.clone();

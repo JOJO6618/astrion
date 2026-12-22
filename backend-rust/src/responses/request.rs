@@ -281,6 +281,11 @@ pub fn chat_request_to_input(messages: &[Value]) -> Vec<Value> {
                 let id = &message["tool_call_id"];
                 let output = flatten_content(content);
                 if is_truthy(id) && call_ids.contains(&id) {
+                    let output = if let Some(parts) = message["_video_parts"].as_array() {
+                        let mut blocks = vec![input_text(output)];
+                        blocks.extend_from_slice(parts);
+                        Value::Array(blocks)
+                    } else { Value::String(output) };
                     input.push(
                         json!({"type": "function_call_output", "call_id": id, "output": output}),
                     );

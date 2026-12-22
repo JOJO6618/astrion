@@ -72,6 +72,12 @@ fn custom_profile(source: &CatalogSource, item: &Value) -> Option<Profile> {
         "image,video" | "video,image" => "image,video",
         _ => "none",
     };
+    if item["supports_gpt_video"] == true {
+        public.api_protocol = super::RESPONSES.into();
+        public.multimodal = "image";
+        public.supports_audio = true;
+        public.supports_gpt_video = true;
+    }
     let reasoning = scalar_text(&item["reasoning_capability"])
         .replace(' ', "")
         .to_ascii_lowercase();
@@ -244,6 +250,16 @@ pub(super) fn load_providers(source: &CatalogSource, catalog: &mut Catalog) {
                 Some(modalities) => modalities_name(modalities),
                 None => "image,video",
             };
+            public.supports_audio = array(&model_meta["modalities_input"]).iter().any(|m| m == "audio");
+            // Only a first-party endpoint can opt in automatically. A compatible
+            // gateway can expose the same model name without audio tool results.
+            if catalog_id == "openai-api" && base_url == "https://api.openai.com/v1"
+                && public.multimodal == "image" && public.supports_audio && model_meta["tool_call"] == true
+                && matches!(public.api_protocol.as_str(), CHAT | super::RESPONSES)
+            {
+                public.api_protocol = super::RESPONSES.into();
+                public.supports_gpt_video = true;
+            }
             apply_provider_limits(&mut public, model, model_meta);
             catalog.insert(Profile {
                 public,

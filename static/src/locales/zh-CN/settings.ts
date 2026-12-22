@@ -303,6 +303,7 @@ export default {
     '提供商同步的模型不可编辑（元数据随同步更新）；只有自定义模型可编辑/删除。模型可见性开关为每用户独立设置。',
   capImage: '图片',
   capVideo: '视频',
+  capGptVideo: 'GPT 视频（Responses）',
   capThinking: '思考',
   editLabel: '编辑',
   customModelAddTitle: '添加自定义模型',

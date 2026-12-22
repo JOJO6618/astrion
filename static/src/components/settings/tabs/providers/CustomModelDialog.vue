@@ -32,7 +32,7 @@ const description = ref(init?.description || '');
 const url = ref(init?.url || '');
 const apikey = ref(init?.apikey || '');
 const modelId = ref(init?.model_id || '');
-const multimodal = ref(init?.multimodal || 'none');
+const multimodal = ref(init?.supports_gpt_video ? 'gpt_video' : init?.multimodal || 'none');
 const reasoningCapability = ref(init?.reasoning_capability || 'fast');
 const reasoningEffort = ref(!!init?.reasoning_effort);
 const visible = ref(init?.visible !== false);
@@ -41,7 +41,7 @@ const maxOutputTokens = ref(init?.max_output_tokens ? String(init.max_output_tok
 const submitting = ref(false);
 const errorText = ref('');
 
-const MULTIMODAL_OPTIONS = ['none', 'image', 'video', 'image,video'] as const;
+const MULTIMODAL_OPTIONS = ['none', 'image', 'video', 'image,video', 'gpt_video'] as const;
 const REASONING_OPTIONS = ['fast', 'thinking', 'fast,thinking'] as const;
 
 const multimodalLabel = (value: string): string => {
@@ -52,6 +52,8 @@ const multimodalLabel = (value: string): string => {
       return t('settings.capVideo');
     case 'image,video':
       return t('settings.customModelCapImageVideo');
+    case 'gpt_video':
+      return t('settings.capGptVideo');
     default:
       return t('settings.customModelCapNone');
   }
@@ -89,7 +91,8 @@ const submit = async () => {
     url: url.value.trim(),
     apikey: apikey.value.trim(),
     model_id: modelId.value.trim(),
-    multimodal: multimodal.value,
+    multimodal: multimodal.value === 'gpt_video' ? 'image' : multimodal.value,
+    supports_gpt_video: multimodal.value === 'gpt_video',
     reasoning_capability: reasoningCapability.value,
     reasoning_effort: reasoningEffort.value,
     visible: visible.value

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { videoTools } from './build_video_tools.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const catalogSeeds = [
@@ -70,6 +71,10 @@ export function stageRustBackend({ binary, staticRoot, destination, executable =
   stageRustResources(destination);
   fs.copyFileSync(binary, path.join(destination, executable));
   fs.chmodSync(path.join(destination, executable), 0o755);
+  if (process.platform === 'darwin' || process.platform === 'win32') {
+    const arch = process.platform === 'darwin' ? process.env.ASTRION_MAC_ARCH || process.arch : 'x64';
+    copyPublicTree(videoTools(arch), path.join(destination, 'video-tools'));
+  }
   const stagedStatic = path.join(destination, 'static');
   fs.mkdirSync(stagedStatic);
   for (const name of staticPayload) copyPublicTree(path.join(staticRoot, name), path.join(stagedStatic, name));

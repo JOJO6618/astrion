@@ -203,6 +203,7 @@ ChatGPT 订阅连接行额外带 `account_hash`，`auth="codex_oauth"`。
       "model_id": "qwen3-coder",
       "visible": true,
       "multimodal": "none|image|video|image,video",
+      "supports_gpt_video": false,
       "reasoning_capability": "fast|thinking|fast,thinking",
       "reasoning_effort": true,
       "context_window": 262144,
@@ -245,6 +246,8 @@ provider 同步模型与手写 custom / Codex 模型同构输出，新增字段�
 所选模型 key 就是请求路由依据：provider 模型按 key 所属连接的 base_url/api_key 请求；Codex 模型由 profile 的 `responses_account_id` 精确路由到该账号凭证与模型缓存。标题/子智能体/审核等辅助调用同样按 key 解析 profile，因此严格使用所选连接。
 
 Chat Completions 公共请求入口在快速模式下，为实际请求模型名末段以 `qwen` 开头（忽略大小写）的模型默认添加顶层 `enable_thinking: false`，覆盖主模型、标题、思考摘要及其他共用调用。显式 `extra_params.enable_thinking` 优先；思考模式、非 Qwen 模型及 Responses 请求不自动添加该字段。上游是否支持并执行该开关需按具体网关验证。
+
+模型目录可选字段 `supports_audio`、`supports_gpt_video` 缺省均为 false。后者只为 Agent 开启本地按需视频理解，要求 Responses 多模态工具回执。自定义模型显式开启时选择 Responses 协议并保留图像输入。自动识别及工具结构见 [提供商细则](agents_details/settings_and_providers.md)。
 
 ## 用户级模型可见性
 

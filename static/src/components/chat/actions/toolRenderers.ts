@@ -651,6 +651,24 @@ function renderMcpImages(result: any): string {
 }
 
 function renderViewVideo(result: any, args: any): string {
+  if (result.success && Number.isFinite(result.duration_seconds)) {
+    const fps = Number.isFinite(result.source_fps)
+      ? ` ${Number(result.source_fps.toFixed(3))} fps`
+      : '';
+    const page = result.page_seconds;
+    return (
+      meta(param(L('path'), args.path), pendingStatus(result)) +
+      summaryRows(
+        lv(L('videoDuration'), seconds(result.duration_seconds)),
+        lv(L('videoDimensions'), `${result.width} × ${result.height}${fps}`),
+        lv(L('videoAudio'), yesNo(result.has_audio)),
+        Array.isArray(page) ? `${seconds(page[0])} – ${seconds(page[1])}` : '',
+        result.frame_count ? lv(L('videoFrames'), result.frame_count) : '',
+        result.audio_status === 'present' ? lv(L('videoSound'), yesNo(true)) : '',
+        result.next_cursor ? L('videoMore') : ''
+      )
+    );
+  }
   const url = storedMediaUrl(result, 'video');
   const path = args.path || result.path;
   const size = result.size || result.media_ref?.size;

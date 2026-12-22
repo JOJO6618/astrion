@@ -4,7 +4,7 @@ use std::sync::Arc;
 pub(super) fn supports_media(model: &ModelConfig, name: &str) -> bool {
     match name {
         media::IMAGE => model.supports_images(),
-        media::VIDEO => model.supports_videos(),
+        media::VIDEO => model.supports_videos() || model.local_video(),
         _ => false,
     }
 }
@@ -104,7 +104,9 @@ pub(in crate::runtime) async fn for_round(
             [media::IMAGE, media::VIDEO]
                 .into_iter()
                 .filter(|name| supports_media(model, name))
-                .map(media::definition),
+                .map(|name| if name == media::VIDEO && model.local_video() {
+                    crate::tools::video::definition(name)
+                } else { media::definition(name) }),
         );
     }
     let mut round_schemas = schemas;

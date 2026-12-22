@@ -44,7 +44,7 @@ async fn run_inner(
     let videos = model.supports_videos();
     let media_allowed = |name: &str| match name {
         media::IMAGE => images,
-        media::VIDEO => videos,
+        media::VIDEO => videos || model.local_video(),
         _ => false,
     };
     if workflow {
@@ -144,7 +144,7 @@ async fn run_inner(
         // Media added by this tool batch and wire projections do not.
         if messages.len() != prior_message_count { asta_sent_batch = false; }
         let requested_binding = if workflow { runtime.remote_binding(task_id)? } else { None };
-        let request = media::model_messages(with_instructions.as_deref().unwrap_or(&messages), &media_data, images, videos);
+        let request = media::project(with_instructions.as_deref().unwrap_or(&messages), &media_data, images, videos, model.local_video());
         let request = crate::mcp::model_messages(&request, images);
         let mut retries = crate::model::retry::TurnRetries::default();
         let mut attempt = 0;
@@ -399,7 +399,15 @@ async fn run_inner(
                 }
             } else if let Some(binding)=&remote && !super::remote_connection::local_while_connected(&call.name) {
                 if matches!(call.name.as_str(), media::IMAGE | media::VIDEO) {
-                    if media_allowed(&call.name) {
+                    if call.name == media::VIDEO && model.local_video() {
+                        super::guidance::cancellable_tool(&interrupt, async {
+                            let decoded = match runtime.fetch_remote_media(task_id,binding,media::VIDEO,&call.arguments).await {
+                                Ok((bytes,_,_,_)) => crate::tools::video::remote(&media_data,bytes,&call.arguments).await,
+                                Err(error) => Err(error),
+                            };
+                            decoded.unwrap_or_else(|error| json!({"success":false,"error":error}))
+                        }).await
+                    } else if media_allowed(&call.name) {
                         runtime.read_remote_media(task_id, binding, &call.name, &call.arguments, &media_data).await
                             .unwrap_or_else(|error| json!({"success":false,"error":error}))
                     } else { json!({"success":false,"error":"当前模型不支持该类媒体。"}) }
@@ -535,6 +543,11 @@ async fn run_inner(
                     json!({"success":false,"error":"缺少本地媒体路径。"})
                 } else {
                     match runtime.media_roots(task_id, path, &transfer_paths) {
+                        Ok((workspace, execution)) if call.name == media::VIDEO && model.local_video() => {
+                            super::guidance::cancellable_tool(&interrupt,crate::tools::video::local(
+                                media_data.clone(),workspace,execution,&transfer_paths,path,&call.arguments,
+                            )).await
+                        }
                         Ok((workspace, execution)) => {
                             let (name, path, data, aliases) = (call.name.clone(), path.to_owned(), media_data.clone(), transfer_paths.clone());
                             tokio::task::spawn_blocking(move || media::execute(&data, &workspace, &execution, &aliases, &name, &path, images, videos))

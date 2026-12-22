@@ -98,3 +98,9 @@
 - 全部隐藏仅保留真实用户输入（`user`、历史 `presend`、无来源的普通旧消息）和运行期引导（`guidance`）。其他 user 消息全部隐藏，包括多智能体通信；原有隐藏附件通知仍不显示。
 - 全部隐藏在摘要分组前移除隐藏消息，`starts_work=true` 也不会产生显示分隔。连续助手步骤复用 `mergeAssistantDisplayRuns` 合并，用户输入、引导及助手正文仍保留各自边界；不改原始历史和模型上下文。旧 `hidden` 保留通信豁免与工作段分组行为。
 - 默认配置和校验位于 `backend-rust/src/web_assets/personalization/schema.{json,rs}`，前端表单／缓存／设置选项同步。回归见 `test/2026-12-08_全部隐藏消息/`。
+
+### Agent 本地视频理解
+
+`supports_gpt_video` 独立于 `multimodal` 的原生 `video`。Codex 目录同时提供 image 和 audio 且未禁用工具调用时启用。官方 OpenAI API 连接还要求实际地址为 `https://api.openai.com/v1`，models.dev 明确声明图像、音频、工具调用且无直接视频输入。自定义模型可通过「GPT 视频（Responses）」显式选择，选中后该连接走 Responses，请填写 API 基址。不要仅凭模型名向第三方网关发送音频。旧缓存缺工具声明时等目录正常刷新。
+
+Agent 主工具复用 `view_video`，子智能体复用 `read_mediafile`。Chat 不开放工作区媒体工具。用户上传时只将视频路径通知模型。`video_paths_only` 标识与整条消息的 `media_paths_only` 分开。工具未指定 `modalities` 或传 `[]` 时只查元数据，`frames`、`audio` 可独立或同时读取。同一页最多 12 帧、60 秒原声，按实际片段和 `next_cursor` 继续。普通视频模型仍走原协议。增强工具在 Responses 请求副本中以有序 `function_call_output` 内容数组传入时间戳、PNG 和 WAV。工具历史使用媒体引用。同一请求从最新一页向前回放，媒体页受 48 MiB 原始字节总预算约束，超预算的历史页保留明确的未附带说明。首次装配和压缩重建使用 `vision_gpt_video.txt`，旧冻结快照不回写。

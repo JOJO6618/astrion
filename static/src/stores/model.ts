@@ -17,6 +17,7 @@ export interface ModelOption extends ModelLimits {
   multimodal?: string;
   supportsImage?: boolean;
   supportsVideo?: boolean;
+  supportsGptVideo?: boolean;
   fastOnly: boolean;
   supportsThinking: boolean;
   thinkingOnly?: boolean;
@@ -108,7 +109,9 @@ export const useModelStore = defineStore('model', {
         .map((item: any) => {
           const multimodal = String(item.multimodal || 'none');
           const supportsImage = multimodal === 'image' || multimodal === 'image,video';
-          const supportsVideo = multimodal === 'video' || multimodal === 'image,video';
+          const supportsGptVideo = item.supports_gpt_video === true;
+          const supportsVideo =
+            supportsGptVideo || multimodal === 'video' || multimodal === 'image,video';
           return {
             key: String(item.model_key),
             label: String(item.name || item.model_key),
@@ -117,6 +120,7 @@ export const useModelStore = defineStore('model', {
             multimodal,
             supportsImage,
             supportsVideo,
+            supportsGptVideo,
             apiProtocol: item.api_protocol || 'chat_completions',
             ...readModelLimits(item),
             fastOnly: !!item.fast_only,

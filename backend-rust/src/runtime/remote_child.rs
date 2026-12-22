@@ -235,6 +235,7 @@ impl Runtime {
         data: &Path,
         images: bool,
         videos: bool,
+        local_video: bool,
     ) -> Result<Value, String> {
         let operation = format!("{actor}/{call}");
         match name {
@@ -255,7 +256,7 @@ impl Runtime {
                         crate::tools::shared_media::format(path, media::VIDEO).map(|_| media::VIDEO)
                     })
                     .ok_or("不支持的目标项目媒体。")?;
-                if name == media::IMAGE && !images || name == media::VIDEO && !videos {
+                if name == media::IMAGE && !images || name == media::VIDEO && !videos && !local_video {
                     return Err("子智能体模型不支持该媒体类型。".into());
                 }
                 let directory = directory.as_str();
@@ -265,6 +266,9 @@ impl Runtime {
                         self.pinned_request(parent, child, execution, request).await
                     })
                     .await?;
+                if name == media::VIDEO && local_video {
+                    return crate::tools::video::remote(data,bytes,&args).await;
+                }
                 let mut reference =
                     super::guidance::media::store_verified_media(data, &bytes, mime, kind, None)?;
                 reference["remote_source"] = json!({"device":execution.target.device_name,"workspace":execution.target.name,"path":path});

@@ -90,8 +90,9 @@ fn execute_with_store(
 pub(crate) fn annotate(message: &mut Value, result: &Value) {
     if result["media_ref"].is_object() {
         message["media_refs"] = json!([result["media_ref"]]);
-    } else if result["tool_alias"].as_str().is_some_and(|name| name.starts_with("mcp__"))
-        && result["media_refs"].is_array()
+    } else if result["media_refs"].is_array()
+        && (result["tool_alias"].as_str().is_some_and(|name| name.starts_with("mcp__"))
+            || result["media_refs"][0]["video_timestamp"].is_number())
     {
         message["media_refs"] = result["media_refs"].clone();
     } else {
@@ -105,6 +106,12 @@ pub(crate) fn model_messages<'a>(
     data: &Path,
     images: bool,
     videos: bool,
+) -> Cow<'a, [Value]> {
+    project(messages, data, images, videos, false)
+}
+
+pub(crate) fn project<'a>(
+    messages: &'a [Value], data: &Path, images: bool, videos: bool, local_video: bool,
 ) -> Cow<'a, [Value]> {
     if !images && !videos {
         return Cow::Borrowed(messages);
@@ -128,13 +135,26 @@ pub(crate) fn model_messages<'a>(
     };
     let mut projected = Vec::with_capacity(messages.len());
     let mut pending = Vec::new();
-    for message in messages {
+    // Media payloads are built only in the outbound copy. A long conversation
+    // may keep many video pages, so reserve the byte budget for the newest first.
+    let mut pages = if local_video { super::video::replay_pages(messages, &store) } else { Default::default() };
+    for (index, message) in messages.iter().enumerate() {
         if message["role"] != "tool" {
             push_parts(&mut projected, &mut pending);
         } else if message["tool_call_id"]
             .as_str()
             .is_some_and(|id| calls.contains(id))
         {
+            if message["media_refs"][0]["video_timestamp"].is_number() {
+                let mut row = message.clone();
+                if let Some(parts) = pages.remove(&index) {
+                    row["_video_parts"] = Value::Array(parts);
+                } else {
+                    row["content"] = json!("此视频页的音画未随本轮发送。如需分析，请按原时间段重新读取。");
+                }
+                projected.push(row);
+                continue;
+            }
             for reference in message["media_refs"].as_array().into_iter().flatten() {
                 let Some(mime) = reference["mime_type"].as_str() else { continue; };
                 let key = match reference["kind"].as_str() {

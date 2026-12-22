@@ -116,6 +116,10 @@ struct PublicModel {
     is_chatgpt_model: bool,
     supports_chatgpt_fast_mode: bool,
     multimodal: &'static str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    supports_audio: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    supports_gpt_video: bool,
     context_window: Value,
     default_context_window: Option<i64>,
     max_context_window: Option<i64>,
@@ -149,6 +153,8 @@ impl PublicModel {
             is_chatgpt_model: false,
             supports_chatgpt_fast_mode: false,
             multimodal: "none",
+            supports_audio: false,
+            supports_gpt_video: false,
             context_window: Value::Null,
             default_context_window: None,
             max_context_window: None,
@@ -309,7 +315,8 @@ impl Catalog {
             context_window: profile.public.context_window.as_u64().filter(|limit| *limit > 0),
             chat_default_max_output_tokens: self.chat_default_max_output_tokens.unwrap_or(32_768),
             prompt_description,
-            prompt_multimodal: profile.public.multimodal,
+            // Keep direct video capability separate. Chat still checks the original modalities.
+            prompt_multimodal: if profile.public.supports_gpt_video { "image,gpt_video" } else { profile.public.multimodal },
             price_identity: PriceIdentity {
                 provider_id: profile.public.provider_id.clone(),
                 modelsdev_key: profile.modelsdev_key.clone(),
