@@ -6,7 +6,8 @@ use super::{Asta,ModelConfig,Runtime};
 use super::super::{AgentTools,ToolFuture};
 
 pub(super) struct Tools {pub base:ToolSet}
-const BUILTINS:&[&str]=&["send_message_to_user","list_workspaces","read_mediafile","update_memory",
+pub(in crate::runtime) const END_TURN: &str = "end_turn";
+const BUILTINS:&[&str]=&["send_message_to_user",END_TURN,"list_workspaces","read_mediafile","update_memory",
     "read_skill","search_project_memory","recall_project_memory","update_project_memory","manage_dream_settings",
     "manage_personalization","web_search","extract_webpage","conversation_search","conversation_review","create_workspace_conversation","send_to_conversation","get_conversation_status","stop_conversation_task",
     "create_sub_agent","send_message_to_sub_agent","get_sub_agent_status","answer_sub_agent_question","stop_sub_agent","terminate_sub_agent","query_schedules","submit_schedule","manage_schedule"];
@@ -36,14 +37,15 @@ impl AgentTools for Tools {
         for key in parameters["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
             if args[key].is_null(){return Err(format!("{key} is required"));}
         }
-        if args.as_object().unwrap().keys().any(|key|parameters["properties"].get(key).is_none()){return Err("Unknown tool argument".into());}
         if name == "send_message_to_user" {
-            for key in ["end_turn", "notify"] {
-                if !args[key].is_null() && !args[key].is_boolean() {
-                    return Err(format!("{key} must be a boolean"));
-                }
+            if args.get("end_turn").is_some() {
+                return Err("请移除发送参数 end_turn 后重试。若本批完成即可收尾，同批并行调用独立工具 end_turn()。".into());
+            }
+            if !args["notify"].is_null() && !args["notify"].is_boolean() {
+                return Err("notify must be a boolean".into());
             }
         }
+        if args.as_object().unwrap().keys().any(|key|parameters["properties"].get(key).is_none()){return Err("Unknown tool argument".into());}
         Ok(())
     }
     fn execute<'a>(&'a self,name:&'a str,args:Value)->ToolFuture<'a>{Box::pin(self.base.execute(name,args))}
@@ -66,6 +68,8 @@ impl AgentTools for Tools {
                     super::super::writable_task(&mut store,&task)?;
                 }
                 match name.as_str(){
+                // Only the loop can finish, after committing the entire batch.
+                END_TURN => Ok(json!({"success":true,"end_turn_requested":true})),
                 "send_message_to_user"=>{let result=service.send_message(&task,&call,&args);if result.is_err(){service.interrupt_messages(&task,&std::collections::BTreeSet::from([call.clone()]))?;}result},
                 "query_schedules"|"submit_schedule"|"manage_schedule"=>service.schedule_tool(&task,&name,&args),
                 "create_sub_agent"|"send_message_to_sub_agent"|"get_sub_agent_status"|"answer_sub_agent_question"|"stop_sub_agent"|"terminate_sub_agent"=>service.child_tool(&task,&model,&name,&args),
