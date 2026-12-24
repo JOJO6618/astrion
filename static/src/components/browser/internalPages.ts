@@ -4,6 +4,7 @@ export const internalPageIcons: Record<BrowserInternalSection, string> = {
   history: 'clock',
   downloads: 'download',
   settings: 'settings',
+  permissions: 'siteControls',
   passwords: 'keyboard',
   import: 'folderOpen',
   clear: 'trash'

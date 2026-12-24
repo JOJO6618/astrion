@@ -5,7 +5,7 @@ import { useBrowserSurface } from './useBrowserSurface';
 import { displayBrowserAddress } from './address';
 import { useAddressSuggestions } from './useAddressSuggestions';
 import { browserTabLabel } from './internalPages';
-import type { BrowserEvent } from './types';
+import type { BrowserEvent, SiteChange } from './types';
 
 export function useBrowserControls() {
   const store = useNativeBrowserStore();
@@ -20,6 +20,8 @@ export function useBrowserControls() {
     tabQuery = ref(''),
     siteInfo = ref(false),
     downloadsOpen = ref(false);
+  const siteAnchor = ref<HTMLElement | null>(null);
+  const resetTarget = ref<{ id: string; origin: string | null } | null>(null);
   const context = ref<{
     x: number;
     y: number;
@@ -29,11 +31,11 @@ export function useBrowserControls() {
     editable?: boolean;
   } | null>(null);
   const addressSuggestions = useAddressSuggestions(addressText);
-  const permission = computed(() => store.snapshot?.permissions[0]);
+  const permission = computed(() =>
+    store.snapshot?.permissions.find((row) => row.tabId === store.active?.id)
+  );
   const permissionName = computed(() =>
-    t(
-      `browser.${({ 'clipboard-read': 'clipboard' } as Record<string, string>)[permission.value?.permission || ''] || permission.value?.permission || 'permissionTitle'}`
-    )
+    permission.value?.permissions.map((key) => t(`browser.${key}`)).join(' / ')
   );
   const filteredTabs = computed(() =>
     store.tabs.filter((tab) =>
@@ -77,6 +79,7 @@ export function useBrowserControls() {
       downloadsOpen.value ||
       addressSuggestions.open.value ||
       !!store.externalAddress ||
+      !!resetTarget.value ||
       !!context.value ||
       !!permission.value ||
       store.resizing,
@@ -87,8 +90,9 @@ export function useBrowserControls() {
       !!store.snapshot?.credentials?.fill
   );
   watch(
-    [() => store.active?.id, () => store.active?.url],
+    [() => store.active?.id, () => store.active?.url, () => store.snapshot?.lease],
     () => {
+      resetTarget.value = null;
       addressText.value = displayBrowserAddress(store.active?.url);
       store.findText = '';
       store.findOpen = false;
@@ -96,12 +100,16 @@ export function useBrowserControls() {
     },
     { immediate: true }
   );
-  watch(permission, (value) => {
-    if (value)
-      void nextTick(() =>
-        panel.value?.querySelector<HTMLButtonElement>('.nb-permission button')?.focus()
-      );
-  });
+  watch(
+    () => permission.value?.id,
+    (value) => {
+      if (value) closePopovers();
+      if (value)
+        void nextTick(() =>
+          panel.value?.querySelector<HTMLButtonElement>('.nb-permission button')?.focus()
+        );
+    }
+  );
   function closePopovers() {
     addressSuggestions.close();
     store.menu = false;
@@ -120,10 +128,31 @@ export function useBrowserControls() {
     closePopovers();
     picker.value = show;
   }
-  function toggleSite() {
+  function toggleSite(event: MouseEvent) {
     const show = !siteInfo.value;
     closePopovers();
+    siteAnchor.value = event.currentTarget as HTMLElement;
     siteInfo.value = show;
+  }
+  function closeSite(restoreFocus: boolean) {
+    siteInfo.value = false;
+    if (restoreFocus) siteAnchor.value?.focus({ preventScroll: true });
+  }
+  function changeSiteRule(change: SiteChange) {
+    const id = store.active?.id;
+    if (!id) return;
+    if (change.value === 'reset') {
+      closeSite(false);
+      resetTarget.value = { id, origin: change.origin };
+      return;
+    }
+    void store.command('site-rule', change, id);
+  }
+  function confirmReset() {
+    const target = resetTarget.value;
+    resetTarget.value = null;
+    if (!target || store.active?.id !== target.id) return;
+    void store.command('site-rule', { origin: target.origin, key: '*', value: 'reset' }, target.id);
   }
   function toggleDownloads() {
     const show = !downloadsOpen.value;
@@ -239,6 +268,10 @@ export function useBrowserControls() {
       return;
     }
     if (event.key === 'Escape') {
+      if (permission.value) {
+        void store.command('permission', 'deny', permission.value.id);
+        return;
+      }
       closePopovers();
       if (store.findOpen) closeFind();
       return;
@@ -346,7 +379,9 @@ export function useBrowserControls() {
     const target = event.target as Node;
     const insidePopover =
       target instanceof Element &&
-      target.closest('.nb-floating-status, .nb-popover, .nb-menu, .nb-permission-scrim');
+      target.closest(
+        '.nb-floating-status, .nb-popover, .nb-menu, .nb-permission-scrim, .ui-popover'
+      );
     if (!insidePopover && (!panel.value?.contains(target) || surface.value?.contains(target)))
       closePopovers();
   }
@@ -370,6 +405,11 @@ export function useBrowserControls() {
     picker,
     tabQuery,
     siteInfo,
+    siteAnchor,
+    closeSite,
+    changeSiteRule,
+    resetTarget,
+    confirmReset,
     downloadsOpen,
     context,
     permission,

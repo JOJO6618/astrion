@@ -467,27 +467,6 @@ html.desktop-workspace:not(.desktop-detached) .native-browser-panel {
   height: 32px;
   margin-bottom: 4px;
 }
-.nb-site-info {
-  top: 88px;
-  left: 110px;
-  max-width: calc(100% - 122px);
-  width: 320px;
-  padding: 12px;
-  font-size: 13px;
-}
-.nb-site-info strong {
-  font-weight: 600;
-}
-.nb-site-info p {
-  overflow-wrap: anywhere;
-  color: var(--text-secondary);
-  font-size: 12px;
-  margin: 8px 0;
-}
-.nb-site-info small {
-  color: var(--state-warning);
-  font-size: 12px;
-}
 .nb-context {
   width: 210px;
 }
@@ -587,14 +566,9 @@ html.desktop-workspace:not(.desktop-detached) .native-browser-panel {
   font-weight: 500;
   margin: 18px 0;
 }
-.nb-permission small {
-  display: block;
-  color: var(--text-tertiary);
-  font-size: 12px;
-}
 .nb-permission footer {
-  display: flex;
-  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: 1fr;
   gap: 8px;
   margin-top: 20px;
 }
@@ -619,7 +593,6 @@ html.desktop-workspace:not(.desktop-detached) .native-browser-panel {
 .nb-recent-downloads {
   transform-origin: top right;
 }
-.nb-site-info,
 .nb-context,
 .nb-shortcut-menu {
   transform-origin: top left;

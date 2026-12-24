@@ -10,11 +10,25 @@ export type BrowserInternalSection =
   | 'history'
   | 'downloads'
   | 'settings'
+  | 'permissions'
   | 'passwords'
   | 'import'
   | 'clear';
+export type SiteRules = Record<string, string>;
+export interface SiteChange {
+  origin: string | null;
+  key: string;
+  value: string;
+}
+export interface SiteSettings {
+  canResetDefaults: boolean;
+  sites: Record<string, SiteRules>;
+}
 export interface BrowserTab {
   id: string;
+  site?: { origin: string; rules: SiteRules };
+  audible?: boolean;
+  muted?: boolean;
   section?: BrowserInternalSection;
   url: string;
   title: string;
@@ -49,7 +63,7 @@ export interface BrowserDownload {
 export interface BrowserPermission {
   id: string;
   tabId: string;
-  permission: string;
+  permissions: string[];
   origin: string;
 }
 export interface BrowserSnapshot {
@@ -60,6 +74,8 @@ export interface BrowserSnapshot {
   history: BrowserHistory[];
   downloads: BrowserDownload[];
   permissions: BrowserPermission[];
+  siteDefaults?: SiteRules;
+  siteSettings?: SiteSettings;
   credentials?: CredentialSnapshot;
   /** Empty searchEngine means "not chosen yet"; the panel fills a language-based default. */
   settings?: { searchEngine?: BrowserSearchEngine | ''; followAi?: boolean };

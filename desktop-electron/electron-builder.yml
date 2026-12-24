@@ -43,7 +43,10 @@ afterSign: ./scripts/check_mac_permissions.cjs
 mac:
   entitlements: build/entitlements.mac.plist
   extendInfo:
-    NSMicrophoneUsageDescription: 使用麦克风将你的语音输入当前对话，停止听写后释放麦克风。
+    NSMicrophoneUsageDescription: 使用麦克风进行语音输入，或供你允许的内置浏览器网站采集声音。
+    NSCameraUsageDescription: 允许你授权的内置浏览器网站使用摄像头进行视频通话或拍摄。
+    NSLocationUsageDescription: 为你授权的内置浏览器网站提供当前位置。
+    NSLocationWhenInUseUsageDescription: 在使用内置浏览器时为你授权的网站提供当前位置。
     NSSpeechRecognitionUsageDescription: 将口述内容转换为文字。默认在本机识别，关闭仅本机识别后音频可能发送给 Apple。
   category: public.app-category.productivity
   icon: assets/icon.icns
