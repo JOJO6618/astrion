@@ -95,6 +95,10 @@
     background: radial-gradient(circle at 100% 0, transparent 8px, var(--surface-base) 8.5px);
   }
 }
+.nb-tab:has(.nb-tab-sound) {
+  min-width: 132px;
+  gap: 5px;
+}
 .nb-tab > .nb-icon {
   width: 15px;
   height: 15px;
@@ -121,6 +125,10 @@
 .nb-tab-close .nb-icon {
   width: 12px;
   height: 12px;
+}
+.nb-tab-sound .nb-icon {
+  width: 15px;
+  height: 15px;
 }
 /* 非激活标签整块已有 hover 底色（DESIGN.md §3 第 14 条）：关闭按钮只提亮；激活标签无 hover，才给关闭按钮底色 */
 .nb-tab-close:hover {
@@ -193,6 +201,10 @@
   height: 28px;
   flex-basis: 28px;
   border-radius: 4px;
+}
+.nb-address .nb-site-trigger[aria-expanded='true'] {
+  background: var(--hover-bg);
+  color: var(--text-primary);
 }
 .nb-address .nb-icon {
   width: 14px;

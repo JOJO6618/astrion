@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { app, shell, webContents } from 'electron';
 import { safeFilename } from './policy.js';
+import { SitePermissions } from './site-permissions.js';
 import { TabDriver } from './ai/driver.js';
 import { chromiumDownloadPath, createStagedDownload, publishStagedDownload } from './downloadDestination.js';
 
@@ -11,7 +12,8 @@ const SPEED_STALL_MS = 3000;
 export class BrowserFeatures {
   constructor(manager, profile) {
     this.manager = manager; this.profile = profile;
-    this.pending = new Map(); this.items = new Map(); this.grants = new Set();
+    this.sites = new SitePermissions(manager, profile);
+    this.items = new Map();
     this.downloadTimer = null;
     const ses = profile.session;
     ses.webRequest.onBeforeRequest({ urls: ['file:///*', 'http://127.0.0.1/*'] }, ({ url, webContentsId, resourceType, frame }, done) => {
@@ -37,20 +39,7 @@ export class BrowserFeatures {
         } else done({ cancel: false });
       } catch { done({ cancel: true }); }
     });
-    ses.setPermissionCheckHandler((wc, permission, origin) => {
-      const tab = manager.byContents(wc);
-      return !!tab && tab.profile === profile && this.grants.has(`${origin}:${permission}`);
-    });
-    ses.setPermissionRequestHandler((wc, permission, callback, details) => {
-      const tab = manager.byContents(wc);
-      if (!tab || tab.profile !== profile || !manager.hostFor(tab.owner) || !['geolocation', 'notifications', 'media', 'clipboard-read'].includes(permission)) { callback(false); return; }
-      let origin;
-      try { origin = new URL(details.requestingUrl || wc.getURL()).origin; } catch { callback(false); return; }
-      const id = randomUUID();
-      const timer = setTimeout(() => this.resolve(id, false), 60000);
-      this.pending.set(id, { id, owner: tab.owner, tabId: tab.id, permission, origin, callback, timer });
-      manager.publish();
-    });
+
     this.downloadHandler = (_event, item, wc) => this.download(item, wc);
     ses.on('will-download', this.downloadHandler);
   }
@@ -60,12 +49,26 @@ export class BrowserFeatures {
     const ai = [tab.aiDownload, tab.openingDownload].find(call => call && Date.now() < call.until);
     if (ai?.denied) { ai.deniedCount = (ai.deniedCount || 0) + 1; item.cancel(); return; }
     if (tab.remote && !ai) { item.cancel(); return; }
+    const source = this.manager.tabs.get(tab.downloadOpener) || tab;
+    // Chromium requires the destination synchronously. Hold subsequent transfers
+    // in private staging until consent, even if a tiny response beats pause().
+    let approved, waiting, settle, cancelRequest;
+    if (source.downloadStarted) {
+      waiting = new Promise(resolve => { settle = resolve; });
+      cancelRequest = this.sites.request(source, ['multipleDownloads'], allowed => {
+        approved = allowed;
+        settle(allowed);
+      });
+      if (approved === false) { item.cancel(); return; }
+      if (approved === undefined) item.pause();
+    }
+    source.downloadStarted = true;
     const directory = chromiumDownloadPath(ai ? ai.dir : path.join(app.getPath('downloads'), 'Astrion'));
     const id = randomUUID(), name = safeFilename(item.getFilename());
     let target, staged;
     try {
       fs.mkdirSync(directory, { recursive: true });
-      if (tab.remote) {
+      if (tab.remote || (waiting && approved === undefined)) {
         staged = createStagedDownload(directory, name);
         item.setSavePath(staged.file);
       } else {
@@ -80,6 +83,7 @@ export class BrowserFeatures {
       }
     } catch (error) {
       if (staged) void fs.promises.rm(staged.directory, { recursive: true, force: true }).catch(() => {});
+      cancelRequest?.();
       item.cancel();
       this.manager.message(error.message, tab.owner);
       return;
@@ -96,9 +100,16 @@ export class BrowserFeatures {
     this.profile.data.downloads.unshift(row);
     this.trimDownloads();
     item.on('updated', (_event, status) => this.updateDownload(entry, status));
+    if (waiting && approved === undefined) void waiting.then(allowed => {
+      if (entry.finalizing) return;
+      if (allowed) item.resume();
+      else item.cancel();
+    });
     item.once('done', async (_event, status) => {
       entry.finalizing = true;
+      if (status !== 'completed') cancelRequest?.();
       this.updateDownload(entry, staged && status === 'completed' ? 'progressing' : status);
+      if (waiting && status === 'completed' && !(await waiting)) status = 'cancelled';
       if (staged) {
         try {
           if (status === 'completed') {
@@ -170,28 +181,8 @@ export class BrowserFeatures {
     return (id === undefined ? rows.slice(0, 10) : rows.filter(row => row.id === id))
       .map(row => this.downloadInfo(row, true));
   }
-  resolve(id, allowed) {
-    const request = this.pending.get(id); if (!request) return;
-    this.pending.delete(id); clearTimeout(request.timer);
-    const tab = this.manager.tabs.get(request.tabId);
-    const valid = tab && !!this.manager.hostFor(tab.owner) && tab.profile === this.profile;
-    let sameOrigin = false;
-    try { sameOrigin = new URL(tab?.view.webContents.getURL()).origin === request.origin; } catch { /* Navigation invalidates permission requests. */ }
-    const grant = allowed === true && valid && sameOrigin;
-    if (grant) this.grants.add(`${request.origin}:${request.permission}`);
-    request.callback(grant); this.manager.publish();
-  }
-  denyStale() {
-    for (const request of this.pending.values()) {
-      const tab = this.manager.tabs.get(request.tabId);
-      let sameOrigin = false;
-      try { sameOrigin = new URL(tab?.view.webContents.getURL()).origin === request.origin; } catch { /* No active origin. */ }
-      if (!tab || !this.manager.hostFor(tab.owner) || !sameOrigin) this.resolve(request.id, false);
-    }
-  }
-  snapshot(owner) {
-    return [...this.pending.values()].filter(row => row.owner === owner).map(({ id, tabId, permission, origin }) => ({ id, tabId, permission, origin }));
-  }
+  denyStale() { this.sites.denyStale(); }
+  snapshot(owner) { return this.sites.snapshot(owner); }
   async command(action, id) {
     const row = this.profile.data.downloads.find(item => item.id === id);
     if (!row) throw new Error('unknown_browser_download');
@@ -206,14 +197,11 @@ export class BrowserFeatures {
     for (const { item, row } of this.items.values()) if (row.owner === owner) item.cancel();
   }
   dispose() {
-    for (const request of [...this.pending.values()]) this.resolve(request.id, false);
+    this.sites.dispose();
     clearInterval(this.downloadTimer);
     this.downloadTimer = null;
     for (const { item } of this.items.values()) item.cancel();
     this.profile.session.removeListener('will-download', this.downloadHandler);
     this.profile.session.webRequest.onBeforeRequest(null);
-    this.profile.session.setPermissionCheckHandler(null);
-    this.profile.session.setPermissionRequestHandler(null);
-    this.grants.clear();
   }
 }

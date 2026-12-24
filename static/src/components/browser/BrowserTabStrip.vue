@@ -22,8 +22,25 @@
         <BrowserIcon v-if="tab.section" :name="internalPageIcons[tab.section]" />
         <BrowserIcon v-else-if="tab.loading && !tab.favicon" name="refreshCw" class="nb-spinning" />
         <BrowserSiteIcon v-else :src="tab.favicon" :url="tab.url" />
-        <span class="nb-tab-title">{{ browserTabLabel(tab) }}</span
-        ><button
+        <span class="nb-tab-title">{{ browserTabLabel(tab) }}</span>
+        <button
+          v-if="tab.site && tab.audible"
+          type="button"
+          class="nb-tab-close nb-tab-sound"
+          :aria-label="$t(tab.muted ? 'browser.unmuteSite' : 'browser.muteSite')"
+          :data-tooltip="$t(tab.muted ? 'browser.unmuteSite' : 'browser.muteSite')"
+          @keydown.stop
+          @click.stop="
+            store.command(
+              'site-rule',
+              { origin: tab.site.origin, key: 'sound', value: tab.muted ? 'allow' : 'block' },
+              tab.id
+            )
+          "
+        >
+          <BrowserIcon :name="tab.muted ? 'volumeOff' : 'volumeOn'" />
+        </button>
+        <button
           class="nb-tab-close"
           tabindex="-1"
           :aria-label="$t('browser.closeTab')"

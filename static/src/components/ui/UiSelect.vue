@@ -16,6 +16,8 @@ const props = withDefaults(
     label?: string;
     icon?: string;
     disabled?: boolean;
+    /** 在父浮层的键盘导航中登记触发按钮。 */
+    popoverItem?: boolean;
     /** 规则锁定时点击只提示原因，不展开。 */
     lockedReason?: string;
     /** 触发器靠右（设置行右列）时菜单右缘对齐触发器 */
@@ -53,6 +55,7 @@ function toggle() {
 <template>
   <UiSelectTrigger
     ref="trigger"
+    :data-popover-item="popoverItem ? '' : undefined"
     :text="selected?.label || placeholder"
     :placeholder="!selected"
     :open="open"

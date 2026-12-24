@@ -1,4 +1,4 @@
-export const INTERNAL_SECTIONS = ['history', 'downloads', 'settings', 'passwords', 'import', 'clear'];
+export const INTERNAL_SECTIONS = ['history', 'downloads', 'settings', 'permissions', 'passwords', 'import', 'clear'];
 export function internalURL(section) {
   if (!INTERNAL_SECTIONS.includes(section)) throw new Error('unknown_browser_internal_page');
   return `astrion://browser/${section}`;
