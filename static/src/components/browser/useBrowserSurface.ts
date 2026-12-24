@@ -9,6 +9,7 @@ const floatingSelector = [
   '[role="tooltip"]',
   '[role="dialog"]',
   '[role="menu"]',
+  '[role="listbox"]',
   '[aria-modal="true"]',
   '[class*="overlay"]',
   '[class*="backdrop"]',

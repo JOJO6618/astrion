@@ -20,13 +20,7 @@
         ><BrowserIcon v-if="tab.id === store.active?.id" name="check" />
       </button></div
   ></Transition>
-  <Transition name="nb-popover"
-    ><div v-if="siteInfo" class="nb-popover nb-site-info">
-      <strong>{{ $t('browser.connection') }}</strong>
-      <p>{{ store.active?.url }}</p>
-      <small v-if="!store.active?.url.startsWith('https:')">{{ $t('browser.unverified') }}</small>
-    </div></Transition
-  >
+  <BrowserSitePopover />
   <Transition name="nb-popover"
     ><div
       v-if="context"
@@ -55,16 +49,17 @@
       <BrowserIcon name="info" />
       <h2>{{ $t('browser.permissionTitle') }}</h2>
       <p>{{ permission.origin }}</p>
-      <strong>{{ permissionName }}</strong
-      ><small>{{ $t('browser.permissionHint') }}</small>
+      <strong>{{ permissionName }}</strong>
       <footer>
-        <button class="nb-text-button" @click="store.command('permission', false, permission.id)">
-          {{ $t('browser.deny') }}</button
-        ><button
-          class="nb-text-button primary"
-          @click="store.command('permission', true, permission.id)"
+        <button
+          v-for="decision in ['once', 'always', 'deny', 'block']"
+          :key="decision"
+          type="button"
+          class="nb-text-button"
+          :class="{ primary: decision === 'once' }"
+          @click="store.command('permission', decision, permission.id)"
         >
-          {{ $t('browser.allow') }}
+          {{ $t(`browser.${decision === 'block' ? 'never' : decision}`) }}
         </button>
       </footer>
     </section>
@@ -74,6 +69,7 @@
 import { inject } from 'vue';
 import { browserControlsKey } from './useBrowserControls';
 import BrowserIcon from './BrowserIcon.vue';
+import BrowserSitePopover from './BrowserSitePopover.vue';
 import BrowserSiteIcon from './BrowserSiteIcon.vue';
 import BrowserDownloadsPopover from './BrowserDownloadsPopover.vue';
 import { browserTabLabel, internalPageIcons } from './internalPages';
@@ -81,7 +77,6 @@ const {
   store,
   picker,
   tabQuery,
-  siteInfo,
   downloadsOpen,
   context,
   permission,

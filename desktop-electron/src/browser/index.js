@@ -296,6 +296,7 @@ export class NativeBrowser {
         if (tab.section) return internalSnapshot(tab);
         const wc = tab.view?.webContents;
         return { id: tab.id, url: tab.url, title: tab.title, favicon: tab.favicon || '', loading: (wc?.isLoading() || false) || !!tab.pendingURL, pending: !!tab.pendingURL, error: tab.error, suspended: tab.suspended,
+          ...features?.sites?.tabState(tab),
           canGoBack: wc?.navigationHistory.canGoBack() || false, canGoForward: wc?.navigationHistory.canGoForward() || false, zoom: Math.round((wc?.getZoomFactor() || tab.zoom || 1) * 100), find: tab.find };
       }),
       history: profile?.data.history || [],
@@ -303,6 +304,8 @@ export class NativeBrowser {
       shortcuts: profile?.data.shortcuts || { pinned: [], hidden: [] },
       downloads: (profile?.data.downloads || []).map(row => features.downloadInfo(row)),
       credentials: this.credentials.snapshot(host),
+      siteDefaults: features?.sites?.policy.defaults,
+      siteSettings: !detached && active?.section === 'permissions' ? features.sites.settings() : undefined,
       permissions: features && !detached ? features.snapshot(host.owner) : [] };
   }
   publish() { for (const host of this.hosts()) if (host.lease) host.send('browser:state', this.snapshot(host)); }
@@ -363,7 +366,7 @@ export class NativeBrowser {
       ? this.conversationLinkCommand(host, payload.value) : payload;
     const owner = host.owner, profile = host.profile;
     if (!PROFILE_ACTIONS.has(action)) this.retention.visit(owner);
-    if (!['close', 'reorder', 'duplicate', 'new', 'internal'].includes(action) && !PROFILE_ACTIONS.has(action)) {
+    if (!['close', 'reorder', 'duplicate', 'new', 'internal', 'site-rule', 'permission'].includes(action) && !PROFILE_ACTIONS.has(action)) {
       const target = this.tabs.get(id || this.selected.get(owner));
       if (target?.owner === owner) this.retention.resume(target);
     }
@@ -389,8 +392,11 @@ export class NativeBrowser {
       if (value.length !== current.length || new Set(value).size !== current.length || value.some(id => !current.some(tab => tab.id === id))) throw new Error('invalid_browser_order');
       const others = [...this.tabs.values()].filter(tab => tab.owner !== owner);
       this.tabs = new Map([...others, ...value.map(id => this.tab(host, id))].map(tab => [tab.id, tab])); this.registry.persist(owner);
-    } else if (action === 'permission') features.resolve(id, value === true);
-    else if (action.startsWith('download-')) {
+    } else if (action === 'permission' || action === 'site-rule') {
+      if (!host.lease || payload.lease !== host.lease) throw new Error('stale_browser_view');
+      if (action === 'permission') features.sites.resolve(host, id, value);
+      else features.sites.editTab(host, this.tab(host, id), value);
+    } else if (action.startsWith('download-')) {
       if (!['download-cancel', 'download-reveal', 'download-remove'].includes(action)) throw new Error('unsupported_browser_action');
       await features.command(action, id);
     } else if (action === 'search-engine') profile.setSearchEngine(value);
@@ -399,7 +405,7 @@ export class NativeBrowser {
     else if (action === 'history-remove') { profile.data.history = profile.data.history.filter(row => row.id !== id); profile.save(); }
     else if (action === 'clear') {
       if (!value || !['history', 'cookies', 'cache'].every(key => typeof value[key] === 'boolean')) throw new Error('invalid_browser_clear');
-      if (value.cookies) { await profile.session.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'] }); features.grants.clear(); }
+      if (value.cookies) await profile.session.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'] });
       if (value.cache) await profile.session.clearCache();
       if (value.history) { profile.data.history = []; profile.save(); }
     } else {
@@ -410,7 +416,7 @@ export class NativeBrowser {
       if (action === 'back') { if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); }
       else if (action === 'forward') { if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); }
       else if (action === 'reload') { tab.error = ''; wc.reload(); }
-      else if (action === 'stop') { wc.stop(); tab.pendingURL = ''; tab.url = wc.getURL() || 'about:blank'; }
+      else if (action === 'stop') { wc.stop(); tab.pendingURL = ''; tab.url = wc.getURL() || 'about:blank'; features.sites.syncAudio(tab); }
       else if (action === 'zoom') { if (!Number.isFinite(value)) throw new Error('invalid_browser_zoom'); wc.setZoomFactor(Math.max(50, Math.min(200, value)) / 100); }
       else if (action === 'find') {
         if (typeof value?.text !== 'string' || value.text.length > 1000) throw new Error('invalid_browser_find');

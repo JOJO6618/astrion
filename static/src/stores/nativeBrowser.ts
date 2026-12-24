@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import {
   browserBridge,
+  type BrowserInternalSection,
   type BrowserScope,
   type BrowserSnapshot,
   type BrowserRect,
@@ -10,14 +11,7 @@ import { isDesktopShell } from '@/utils/desktopPlatform';
 import { currentLocale, t } from '@/locales';
 import { browserContextMenuLabels } from '@/components/browser/contextMenuLabels';
 
-export type BrowserSection =
-  | ''
-  | 'history'
-  | 'downloads'
-  | 'settings'
-  | 'passwords'
-  | 'import'
-  | 'clear';
+export type BrowserSection = '' | BrowserInternalSection;
 export const nativeBrowserAvailable = () => isDesktopShell() && !!browserBridge();
 let connectEpoch = 0;
 let layoutSequence = 0;

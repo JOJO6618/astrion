@@ -83,6 +83,16 @@ export class BrowserTabs {
       openingDownload: options.openingDownload,
       previousId: manager.selected.get(owner) };
     const wc = view.webContents;
+    const sites = manager.profileFeatures(profile)?.sites;
+    if (sites) {
+      wc.setAudioMuted(true);
+      tab.downloadOpener = options.downloadOpener;
+      wc.on('audio-state-changed', ({ audible }) => {
+        if (manager.tabs.get(tab.id) !== tab || tab.view?.webContents !== wc || tab.retiredDownload) return;
+        tab.audible = audible;
+        manager.publish();
+      });
+    }
     manager.tabs.set(tab.id, tab); manager.attach(tab);
     view.setBounds(manager.boundsFor(owner) || { x: 0, y: 0, width: 1280, height: 800 });
     if (!options.nativeOptions) manager.retention.visit(owner);
@@ -107,6 +117,8 @@ export class BrowserTabs {
       if (tab.loadRequest?.committedURL) tab.loadRequest = null;
       manager.credentials?.navigating(tab, destination);
       tab.pendingURL = destination; tab.url = destination; tab.error = ''; tab.textDocument = false;
+      tab.gestureUntil = tab.popupUntil = 0;
+      sites?.syncAudio(tab);
       update();
     };
     wc.on('did-start-navigation', navigating);
@@ -115,6 +127,10 @@ export class BrowserTabs {
       if (tab.retiredDownload) return;
       if (tab.loadRequest) tab.loadRequest.committedURL = destination;
       tab.error = ''; tab.pendingURL = ''; tab.url = destination; tab.favicon = '';
+      tab.audible = false;
+      tab.downloadStarted = false;
+      tab.downloadOpener = undefined;
+      sites?.syncAudio(tab);
       if (destination !== 'about:blank') {
         tab.committedDocument = true;
         tab.openingDownload = null;
@@ -140,10 +156,15 @@ export class BrowserTabs {
     wc.on('will-redirect', (event, destination) => { try { navigationURL(destination); } catch { event.preventDefault(); } });
     wc.on('will-attach-webview', event => event.preventDefault());
     wc.on('input-event', (_event, input) => {
-      if (!tab.aiSendingInput && ['mouseDown', 'rawKeyDown', 'keyDown', 'touchStart'].includes(input.type)) {
-        manager.retention.visit(tab.owner);
-        this.clearDownloadAttribution(tab);
+      if (!['mouseDown', 'rawKeyDown', 'keyDown', 'touchStart'].includes(input.type)) return;
+      tab.popupUntil = Date.now() + 1000;
+      if (tab.aiSendingInput || tab.automating) return;
+      if (sites?.foreground(tab) && input.key !== 'Escape') {
+        tab.gestureUntil = Date.now() + 1500;
+        tab.downloadStarted = false;
       }
+      manager.retention.visit(tab.owner);
+      this.clearDownloadAttribution(tab);
     });
     wc.on('before-input-event', (event, input) => {
       const host = manager.hostFor(tab.owner);
@@ -160,9 +181,10 @@ export class BrowserTabs {
     wc.setWindowOpenHandler(({ url: destination }) => {
       try { if (isLocalFile(wc.getURL())) manualNavigationURL(destination); else navigationURL(destination); } catch { return { action: 'deny' }; }
       if ((!manager.hostFor(tab.owner) && !manager.ai?.drivers.has(tab.id)) || [...manager.tabs.values()].filter(row => row.owner === owner).length >= 48) return { action: 'deny' };
+      if (sites && !sites.popupAllowed(tab)) return { action: 'deny' };
       // Adopted popups are browser tabs: keep their lifetime independent of the opener.
       return { action: 'allow', outlivesOpener: true, overrideBrowserWindowOptions: { webPreferences: preferences },
-        createWindow: nativeOptions => this.create(null, { owner: tab.owner, profile, nativeOptions, remote: tab.remote,
+        createWindow: nativeOptions => this.create(null, { owner: tab.owner, profile, nativeOptions, remote: tab.remote, downloadOpener: tab.id,
           targetURL: destination, openingDownload: tab.aiDownload }).view.webContents };
     });
     wc.once('destroyed', () => { if (tab.view !== view) return; manager.ai?.release(tab); this.remove(tab); });
@@ -191,6 +213,7 @@ export class BrowserTabs {
       tab.pendingURL = '';
       if (error.code === 'ERR_ABORTED') tab.url = wc.getURL() || 'about:blank';
       else tab.error = error.message;
+      this.manager.profileFeatures?.(tab.profile)?.sites?.syncAudio(tab);
       this.manager.layout(); this.manager.publish();
     }).finally(() => {
       if (tab.loadRequest === request) tab.loadRequest = null;
@@ -203,6 +226,7 @@ export class BrowserTabs {
     if (!tab.closeOnDownload || tab.committedDocument) {
       if (tab.pendingURL && item.getURLChain().includes(tab.pendingURL)) {
         tab.pendingURL = ''; tab.url = tab.view.webContents.getURL() || 'about:blank';
+        manager.profileFeatures(tab.profile).sites.syncAudio(tab);
         this.persist(tab.owner); manager.layout(); manager.publish();
       }
       return;

@@ -51,6 +51,7 @@ export class BrowserProfile {
         this.data.history = Array.isArray(saved.history) ? saved.history : [];
         this.data.downloads = Array.isArray(saved.downloads) ? saved.downloads.slice(0, 100).map(row => ({ ...row, state: row.state === 'progressing' ? 'interrupted' : row.state })) : [];
         this.data.owners = saved.owners && typeof saved.owners === 'object' && !Array.isArray(saved.owners) ? saved.owners : {};
+        this.data.sitePolicy = saved.sitePolicy;
         const engine = saved.settings?.searchEngine;
         this.data.settings = {
           searchEngine: Object.hasOwn(SEARCH_ENGINES, engine) ? engine : '',
