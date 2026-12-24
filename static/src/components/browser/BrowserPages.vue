@@ -53,6 +53,13 @@
         />
       </div>
       <button
+        class="nb-setting nb-setting-link nb-permissions-link"
+        @click="store.showSection('permissions')"
+      >
+        <span>{{ $t('browser.permissions') }}</span>
+        <BrowserIcon name="chevronDown" />
+      </button>
+      <button
         v-if="importSupported"
         class="nb-setting nb-setting-link"
         @click="store.showSection('import')"
@@ -94,6 +101,7 @@
         </button>
       </div>
     </template>
+    <BrowserSiteSettings v-else-if="store.section === 'permissions'" :key="store.snapshot?.lease" />
     <BrowserImport v-else-if="store.section === 'import'" :key="store.snapshot?.lease" />
     <BrowserPasswords v-else-if="store.section === 'passwords'" :key="store.snapshot?.lease" />
   </section>
@@ -111,6 +119,7 @@ import BrowserSiteIcon from './BrowserSiteIcon.vue';
 import BrowserDownloadList from './BrowserDownloadList.vue';
 import BrowserImport from './BrowserImport.vue';
 import BrowserPasswords from './BrowserPasswords.vue';
+import BrowserSiteSettings from './BrowserSiteSettings.vue';
 import { browserBridge, type BrowserSearchEngine } from './types';
 const store = useNativeBrowserStore();
 const importSupported = browserBridge()?.credentialImport !== false;

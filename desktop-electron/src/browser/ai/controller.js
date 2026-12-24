@@ -204,6 +204,8 @@ export class BrowserAI {
       const download = DOWNLOAD_OPS.has(op) && (payload.download_dir || payload.allow_downloads === false) ? { dir: payload.download_dir, denied: payload.allow_downloads === false, until: Infinity, items: [] } : null;
       if (download) tab.aiDownload = download;
       let result;
+      tab.automating = ACTION_OPS.has(op);
+      if (tab.automating) tab.gestureUntil = 0;
       try {
         result = await this.operate(op, args, { owner, profile, tab, driver, payload, signal, download });
         signal.throwIfAborted();
@@ -212,6 +214,7 @@ export class BrowserAI {
         if (signal.aborted || error.code === 'path_not_allowed' || !pageClosed || !download?.items.length) throw error;
         result = { notes: [DOWNLOAD_WITHOUT_SNAPSHOT] };
       } finally {
+        tab.automating = false;
         if (download) {
           const trackDelayedDownloads = (result && result.success !== false) || download.items.length > 0;
           download.until = trackDelayedDownloads ? Date.now() + DOWNLOAD_GRACE_MS : 0;

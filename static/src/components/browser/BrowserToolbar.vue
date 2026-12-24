@@ -21,9 +21,12 @@
     </div>
     <form class="nb-address" @submit.prevent="navigate">
       <BrowserButton
-        name="globe"
+        name="siteControls"
+        class="nb-site-trigger"
+        aria-haspopup="dialog"
+        :aria-expanded="siteInfo"
         :label="$t('browser.siteInfo')"
-        :disabled="!!store.section"
+        :disabled="!!store.section || !store.active || !!store.active.pending"
         @click="toggleSite"
       /><input
         ref="address"
@@ -153,6 +156,7 @@ const {
   navigate,
   toggleMenu,
   toggleSite,
+  siteInfo,
   toggleDownloads,
   downloadsOpen,
   device,

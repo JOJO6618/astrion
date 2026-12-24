@@ -49,7 +49,7 @@ onMounted(load);
 <template>
   <section class="stg-page">
     <div class="stg-section-divider">
-      <span class="stg-section-divider__label">{{ $t('settings.browserTitle') }}</span>
+      <span class="stg-section-divider__label">{{ $t('browser.aiControls') }}</span>
     </div>
     <div class="stg-card">
       <label class="stg-toggle-row"
