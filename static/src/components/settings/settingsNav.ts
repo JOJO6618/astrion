@@ -127,7 +127,13 @@ const P = 'personalization.';
 
 const SEARCH_ENTRIES: SearchEntry[] = [
   ...entries('asta', [['asta.freePokes', 'asta.freePokesDesc']]),
-  ...entries('dream', ['dream.enabled', 'dream.nightlyTime', 'dream.groupModel', 'dream.summaryModel', 'dream.sources']),
+  ...entries('dream', [
+    'dream.enabled',
+    'dream.nightlyTime',
+    'dream.groupModel',
+    'dream.summaryModel',
+    'dream.sources'
+  ]),
   ...entries('model-pref', [
     `${P}defaultModelTitle`,
     `${P}defaultThinkingModeTitle`,
@@ -249,7 +255,11 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     'browser.aiDefaultOn',
     'browser.aiAutoOpen',
     'browser.aiDownloadDir',
-    'browser.aiSites'
+    'browser.aiSites',
+    'browser.vaultTitle',
+    'browser.vaultSaveSetting',
+    'browser.vaultAutofillSetting',
+    'browser.vaultStatus'
   ]),
   ...entries('sub-agents', [
     `${P}subAgentModelTitle`,

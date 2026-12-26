@@ -7,8 +7,11 @@
     >
       <ComposerApprovalDock
         v-if="!chatMode"
-        :visible="approvalDockVisible"
-        :collapsed="dockCollapsed"
+        :visible="approvalDockVisible || passwordDockVisible"
+        :collapsed="passwordDockVisible ? false : dockCollapsed"
+        :password-prompt="passwordDockVisible ? vaultPrompt : null"
+        :password-busy="vaultBusy"
+        @password-decision="decideVaultPrompt"
         :application="application"
         :approvals="toolApprovals || []"
         :deciding-approval-ids="decidingApprovalIds"
@@ -89,7 +92,10 @@
       <transition name="floating-status-motion">
         <div v-if="floatingStatusVisible" class="floating-status-row" @click.stop>
           <div v-status-layout class="floating-project-status" @click.stop>
-            <span v-if="projectGitSummaryForRender || remoteTarget" class="floating-project-status__left">
+            <span
+              v-if="projectGitSummaryForRender || remoteTarget"
+              class="floating-project-status__left"
+            >
               <span class="floating-project-status__menu-wrap" data-status="other">
                 <button
                   type="button"
@@ -113,13 +119,28 @@
                     role="menu"
                     @click.stop
                   >
-                    <button v-if="remoteTarget" type="button" role="menuitem" @click.stop="disconnectRemote">
+                    <button
+                      v-if="remoteTarget"
+                      type="button"
+                      role="menuitem"
+                      @click.stop="disconnectRemote"
+                    >
                       {{ $t('input.remoteDisconnect') }}
                     </button>
-                    <button v-else type="button" role="menuitem" @click.stop="openProjectInFileManager">
+                    <button
+                      v-else
+                      type="button"
+                      role="menuitem"
+                      @click.stop="openProjectInFileManager"
+                    >
                       {{ $t('input.openInFileManager') }}
                     </button>
-                    <button v-if="!remoteTarget" type="button" role="menuitem" @click.stop="copyProjectPath">
+                    <button
+                      v-if="!remoteTarget"
+                      type="button"
+                      role="menuitem"
+                      @click.stop="copyProjectPath"
+                    >
                       {{ $t('input.copyPath') }}
                     </button>
                   </div>
@@ -835,7 +856,8 @@ import { usePersonalizationStore } from '@/stores/personalization';
 import { useResourceStore } from '@/stores/resource';
 import { useUiStore } from '@/stores/ui';
 import { useWorkflowStore } from '@/stores/workflow';
-import { withWorkspaceScope } from '@/app/methods/workspaceRequestScope';
+import { withWorkspaceScope, workspaceScopedFetch } from '@/app/methods/workspaceRequestScope';
+import { beginAuxiliaryStoreRequest } from '@/app/methods/auxiliaryOwnership';
 import { t, currentLocale } from '@/locales';
 import { pickComposerPlaceholderKey } from '@/utils/composerPlaceholders';
 import { modelInputCapacity } from '@/utils/modelLimits';
@@ -1282,7 +1304,9 @@ const projectGitSummaryForRender = computed(() => {
     projectPath: String(summary.project_path || '').trim(),
     // detached 工作树没有分支名，必须显式显示 HEAD，不能回退成主仓库分支。
     branch:
-      !remoteTarget.value && gitWorktreeStore.enabled && (gitWorktreeStore.branch || gitWorktreeStore.head)
+      !remoteTarget.value &&
+      gitWorktreeStore.enabled &&
+      (gitWorktreeStore.branch || gitWorktreeStore.head)
         ? gitWorktreeStore.branch || `detached @ ${String(gitWorktreeStore.head).slice(0, 7)}`
         : branch,
     additions: Math.max(0, Number(summary.additions || 0)),
@@ -1308,6 +1332,104 @@ function toggleApprovalPanel() {
   else appPermission.collapse();
 }
 
+// A generation belongs to one visible conversation, including repeated visits to the same id.
+const vaultPrompt = ref<{ id: string; origin: string; username: string; update: boolean } | null>(
+  null
+);
+const vaultBusy = ref(false);
+let vaultGeneration = 0;
+const vaultRequestOwner = {};
+let ownsVaultPrompt: () => boolean = () => false;
+let vaultTimer: ReturnType<typeof setTimeout> | null = null;
+watch(
+  [
+    () => props.chatMode,
+    () => props.currentConversationId,
+    () => props.currentHostWorkspaceId,
+    () => props.projectGitSummary?.remote
+  ],
+  ([chat, conversation, , remote], _old, onCleanup) => {
+    const generation = ++vaultGeneration;
+    vaultPrompt.value = null;
+    ownsVaultPrompt = () => false;
+    vaultBusy.value = false;
+    if (vaultTimer) clearTimeout(vaultTimer);
+    if (chat || !conversation || remote || (window as any).astrionBrowser) return;
+    let active = true;
+    const poll = async () => {
+      if (vaultBusy.value || document.hidden) {
+        if (active && generation === vaultGeneration) vaultTimer = setTimeout(poll, 2000);
+        return;
+      }
+      if (!ownsVaultPrompt()) vaultPrompt.value = null;
+      const ownsView = beginAuxiliaryStoreRequest(vaultRequestOwner, 'vault-prompt', conversation);
+      try {
+        const response = await workspaceScopedFetch(
+          `/api/browser-vault?conversation_id=${encodeURIComponent(conversation)}`,
+          { cache: 'no-store' }
+        );
+        const data = await response.json();
+        if (active && generation === vaultGeneration && ownsView() && data?.success) {
+          if (!data.linux || !data.available) {
+            vaultPrompt.value = null;
+            return;
+          }
+          vaultPrompt.value = data.vaultAvailable !== false ? data.prompt || null : null;
+          ownsVaultPrompt = ownsView;
+        }
+      } catch {
+        /* Retry on the next poll. */
+      }
+      if (active && generation === vaultGeneration) vaultTimer = setTimeout(poll, 2000);
+    };
+    void poll();
+    onCleanup(() => {
+      active = false;
+      if (vaultTimer) clearTimeout(vaultTimer);
+    });
+  },
+  { immediate: true, flush: 'sync' }
+);
+const passwordDockVisible = computed(
+  () =>
+    !!vaultPrompt.value &&
+    !application.value &&
+    !(props.toolApprovals || []).length &&
+    !skillSlashMenuOpen.value &&
+    !fileAtOpen.value &&
+    !props.quickMenuOpen
+);
+async function decideVaultPrompt(action: 'accept' | 'dismiss') {
+  const prompt = vaultPrompt.value;
+  const conversation = props.currentConversationId;
+  const generation = vaultGeneration;
+  if (!prompt || !conversation || vaultBusy.value || !ownsVaultPrompt()) return;
+  const ownsDecision = ownsVaultPrompt;
+  vaultBusy.value = true;
+  try {
+    const response = await workspaceScopedFetch('/api/browser-vault', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, conversation_id: conversation, id: prompt.id })
+    });
+    const data = await response.json();
+    if (generation !== vaultGeneration || !ownsDecision() || vaultPrompt.value?.id !== prompt.id)
+      return;
+    if (!response.ok || !data?.success) throw new Error('vault decision failed');
+    vaultPrompt.value = null;
+  } catch {
+    if (generation === vaultGeneration && ownsDecision()) {
+      useUiStore().pushToast({ title: t('browser.vaultError'), type: 'error' });
+    }
+  } finally {
+    if (generation === vaultGeneration) vaultBusy.value = false;
+  }
+}
+onBeforeUnmount(() => {
+  vaultGeneration++;
+  if (vaultTimer) clearTimeout(vaultTimer);
+});
+
 // Typed / and @ menus temporarily own the composer slot. Requests remain pending.
 const approvalPanelTransitioning = ref(false);
 const approvalDockVisible = computed(
@@ -1318,7 +1440,9 @@ const approvalDockVisible = computed(
     !props.quickMenuOpen &&
     (!!application.value || !props.approvalPanelCollapsed || !!props.toolApprovals?.length)
 );
-const approvalExpanded = computed(() => approvalDockVisible.value && !dockCollapsed.value);
+const approvalExpanded = computed(
+  () => (approvalDockVisible.value && !dockCollapsed.value) || passwordDockVisible.value
+);
 // 审批面板收起且仍有待人工决定的请求：按钮内嵌在状态栏里，状态栏因此单独出现（无 git 时也一样）。
 // AI 审核中、人工已批准等待自动审核、自动单闸等无需人工的条目不再常驻入口。
 const approvalRestoreVisible = computed(
@@ -1391,9 +1515,12 @@ const closeWorktreeDialog = () => {
   nextTick(() => worktreeMenuRef.value?.focus());
 };
 
-watch(() => remoteTarget.value?.id, () => {
-  worktreeDialogOpen.value = false;
-});
+watch(
+  () => remoteTarget.value?.id,
+  () => {
+    worktreeDialogOpen.value = false;
+  }
+);
 
 const closeProjectGitMenu = () => {
   projectGitMenuOpen.value = null;

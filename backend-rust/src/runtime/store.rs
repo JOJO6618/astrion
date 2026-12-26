@@ -34,7 +34,7 @@ pub(crate) struct Store {
     pub approvals: ApprovalStore,
     pub(super) review_snapshot: std::cell::RefCell<Option<super::approval::CachedReview>>,
     pub(super) interactions: crate::interactions::InteractionStore,
-    pub(super) native_browser: Option<super::DesktopBrowser>,
+    pub(super) native_browser: Option<super::native_browser::BrowserBridge>,
     pub(super) process_resources: crate::process_runtime::ProcessResources,
     pub(super) mcp_clients: HashMap<(String, String), Arc<crate::mcp::Runtime>>,
     pub(super) draft_categories: HashMap<String, Value>,
@@ -330,7 +330,14 @@ impl Store {
         if !db.delete(id).map_err(RuntimeError::storage)? {
             return Err(RuntimeError::session_not_found());
         }
-        // Dispatch after deletion, without holding the store lock across desktop I/O.
+        // Dispatch after deletion, without holding the store lock across browser I/O.
+        if let Some(super::native_browser::BrowserBridge::Linux(bridge)) = self.native_browser.clone()
+            && let Ok(handle) = tokio::runtime::Handle::try_current() {
+            let identity = json!({"username":"host","workspace_id":workspace,"conversation_id":id});
+            handle.spawn(async move {
+                let _ = bridge.post("release", &json!({"identity":identity}), std::time::Duration::from_secs(3)).await;
+            });
+        }
         if super::computer_use::PLATFORM_SUPPORTED
             && let Some(bridge) = self.native_browser.clone()
             && let Ok(handle) = tokio::runtime::Handle::try_current() {

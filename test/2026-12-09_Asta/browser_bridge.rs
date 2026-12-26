@@ -3,7 +3,7 @@ use axum::{Router, routing::post, response::IntoResponse};
 use std::sync::Arc;
 use tokio::sync::Notify;
 
-async fn fixture(mode: &'static str) -> (DesktopBrowser, Arc<Notify>, tokio::sync::mpsc::UnboundedReceiver<Value>, tokio::task::JoinHandle<()>) {
+async fn fixture(mode: &'static str) -> (BrowserBridge, Arc<Notify>, tokio::sync::mpsc::UnboundedReceiver<Value>, tokio::task::JoinHandle<()>) {
     let (send, receive) = tokio::sync::mpsc::unbounded_channel();
     let started = Arc::new(Notify::new());
     let app = Router::new()
@@ -22,7 +22,7 @@ async fn fixture(mode: &'static str) -> (DesktopBrowser, Arc<Notify>, tokio::syn
     let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let bridge=DesktopBrowser{client:reqwest::Client::builder().no_proxy().build().unwrap(),port:listener.local_addr().unwrap().port(),token:HeaderValue::from_static("synthetic-test-token")};
     let server=tokio::spawn(async move { axum::serve(listener,app).await.unwrap(); });
-    (bridge,started,receive,server)
+    (BrowserBridge::Electron(bridge),started,receive,server)
 }
 
 #[tokio::test]

@@ -124,8 +124,8 @@ pub(super) fn freeze(
         } else {
             None
         };
-        // The desktop shell still handles links when the Agent cannot use browser tools.
-        let desktop = store.native_browser.is_some()
+        // A Linux browser can execute tools without a desktop link handler.
+        let desktop = store.native_browser.as_ref().is_some_and(|bridge| bridge.desktop().is_some())
             || std::env::var_os("ASTRION_DESKTOP_VERSION").is_some_and(|version| !version.is_empty());
         let browser_tools = (store.native_browser.is_some() && tools.workflow && tools.approval.is_some())
             .then(|| settings["browser_tools_enabled"] == true);

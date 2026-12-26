@@ -6,6 +6,7 @@
 
 ## 20) Linux Host 沙箱
 
+- 普通账户构建完整 Rust workspace 默认成员后，`sudo bash scripts/setup-linux.sh` 默认安装沙箱助手、无头 Chrome、AppArmor 配置与自动解锁密码库。`--skip-browser` 只安装沙箱，`--browser` 只安装浏览器组件。统一脚本支持 `--dry-run` / `--status` 和 `--user <普通账户>`，不依赖 CLI，不启动 Host 后端。详见 [Linux 浏览器](../linux_browser.md)。
 - **独立安装入口**：普通账户执行 `cargo build --locked --release --manifest-path backend-rust/Cargo.toml -p astrion-linux-sandbox`，再运行 `sudo bash scripts/setup-linux-sandbox.sh`。默认授权 `SUDO_USER`，root 直接安装须加 `--user <普通账户>`。支持 `--dry-run`、`--status`、`--no-install-dependencies`；安装不启动 Astrion 后端。安装器由独立二进制的 `install` 子命令运行。
 - **首批环境**：Ubuntu 24.04、kernel 6.8、systemd 255、cgroup v2、AppArmor、libseccomp。安装器可装系统依赖，并在发布服务前核对 bubblewrap 支持 `--bind-fd` 和 `--ro-bind-fd`。不具备所需能力时停止安装。禁止关闭 AppArmor、放宽 userns 限制或回退到 direct。生产全局安装与网页 sudo 仍需实机验收。
 - **可信助手**：服务运行 `/usr/local/libexec/astrion-sandbox/astrion-linux-sandbox serve /etc/astrion-sandbox/helper.json`。二进制、配置和 BPF 均由管理员安装并保护。成功升级保留旧助手备份，验收失败回滚旧文件及服务状态。Rust 后端需要 v2 助手，旧安装须经过原安装入口升级。

@@ -3,11 +3,15 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { profileKey, manualNavigationURL } from '../policy.js';
-import { browserBounds } from '../geometry.js';
 import { TabDriver, BrowserToolError, withTimeout } from './driver.js';
 import { chooseSnapshot, truncate, ACTION_SNAPSHOT_LIMIT, EXPLICIT_SNAPSHOT_LIMIT } from './snapshot-text.js';
 import { siteOf } from './site.js';
-import { passwordOrigin } from '../passwords/vault.js';
+function passwordOrigin(value) {
+  const url = new URL(value);
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('密码网站地址必须是 HTTP 或 HTTPS。');
+  return url.origin;
+}
+// Each browser host supplies its own viewport. The controller has no Electron dependency.
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const ACTION_OPS = new Set(['click', 'type', 'fill_form', 'select_option', 'press_key', 'drag', 'drop', 'file_upload', 'evaluate', 'fill_saved_login']);
@@ -67,7 +71,7 @@ export class BrowserAI {
     return fallback;
   }
   /** 网页应有的尺寸：显示该对话的宿主面板（Windows 共享脚本的 manager 代理没有宿主，回退原逻辑）。 */
-  panelBounds(owner) { return this.manager.boundsFor ? this.manager.boundsFor(owner) : browserBounds(this.manager); }
+  panelBounds(owner) { return this.manager.boundsFor?.(owner) ?? null; }
   driver(tab) {
     let driver = this.drivers.get(tab.id);
     if (!driver) {
@@ -141,8 +145,17 @@ export class BrowserAI {
     }
     controller.owner = owner;
     this.calls.set(payload.call_id, controller);
-    try { return await this.dispatch(payload, controller.signal); }
-    finally {
+    try {
+      let result = await this.dispatch(payload, controller.signal);
+      // site is a private approval preflight, never a model-facing action.
+      if (payload.op !== 'site') {
+        for (const tab of this.ownerTabs(owner)) {
+          const driver = this.drivers.get(tab.id);
+          if (driver?.secrets.size) result = driver.protectResult(result);
+        }
+      }
+      return result;
+    } finally {
       this.calls.delete(payload.call_id);
       if (files && this.remoteFileURLs.get(owner) === files) this.remoteFileURLs.delete(owner);
     }
@@ -172,7 +185,7 @@ export class BrowserAI {
     }
     if (op === 'navigate' && !args.tab_id && !this.ownerTabs(owner).length) {
       if (!args.url) throw new BrowserToolError('no_tab', '本对话还没有浏览器标签，请提供 url。');
-      const tab = manager.registry.create('about:blank', { owner, profile, ai: true, select: false, remote: payload.identity.remote === true });
+      const tab = await manager.registry.create('about:blank', { owner, profile, ai: true, select: false, remote: payload.identity.remote === true });
       this.ownerState(owner).current = tab.id;
       manager.follow(owner, tab);
     }
@@ -252,7 +265,7 @@ export class BrowserAI {
     if (action === 'new') {
       if (this.ownerTabs(owner).length >= 48) throw new BrowserToolError('tab_limit', '本对话浏览器标签数量已达上限（48），请先关闭不用的标签。');
       const url = args.url ? this.navigationTarget(args.url, payload, profile) : 'about:blank';
-      const tab = manager.registry.create('about:blank', { owner, profile, ai: true, select: false, remote: payload.identity.remote === true });
+      const tab = await manager.registry.create('about:blank', { owner, profile, ai: true, select: false, remote: payload.identity.remote === true });
       state.current = tab.id;
       manager.follow(owner, tab);
       if (url === 'about:blank') return { success: true, tab: this.tabInfo(owner, tab), message: '已新建空白标签。' };
@@ -279,7 +292,7 @@ export class BrowserAI {
     if (action === 'close') {
       const info = this.tabInfo(owner, tab);
       this.release(tab);
-      manager.registry.close(tab);
+      await manager.registry.close(tab);
       if (state.current === tab.id) state.current = this.ownerTabs(owner).filter(row => row.id !== tab.id).at(-1)?.id || '';
       return { success: true, tab: info, message: `已关闭标签 ${info.id}。` };
     }
@@ -429,29 +442,45 @@ export class BrowserAI {
     if (payload.identity.remote === true && origin !== passwordOrigin(payload.approved_url)) {
       throw new BrowserToolError('site_not_approved', '登录页面与本次批准的来源不一致。');
     }
-    let matches;
-    try { matches = this.manager.credentials.vault(tab.profile).matches(origin); }
-    catch (error) { throw new BrowserToolError('vault_locked', `密码库无法读取：${error.message}`); }
-    if (!matches.length) throw new BrowserToolError('no_saved_login', `浏览器没有保存 ${origin} 的账号密码。请用户自己登录，或在对话中提供账号密码。`);
-    const usernames = matches.map(row => row.username || '(无用户名)');
-    let account;
-    if (typeof args.username === 'string' && args.username) {
-      account = matches.find(row => row.username === args.username);
-      if (!account) throw new BrowserToolError('unknown_account', `没有保存账号「${args.username}」。已保存的账号：${usernames.join('、')}`);
-    } else if (matches.length === 1) account = matches[0];
-    else throw new BrowserToolError('choose_account', `${origin} 保存了多个账号，请用 username 指定：${usernames.join('、')}`);
-    const isPassword = await driver.world(`isPassword(${JSON.stringify(passwordRef)})`);
-    if (!isPassword) throw new BrowserToolError('not_password_field', 'password_target 必须是密码输入框。');
-    if (usernameRef) {
-      if (!account.username) throw new BrowserToolError('no_username', '这条保存记录没有用户名，请省略 username_target。');
-      await driver.type(usernameRef, account.username);
+    const validate = async () => {
+      if (passwordOrigin(tab.view.webContents.getURL()) !== origin) throw new BrowserToolError('site_not_approved', '登录页面的来源已变化，请重新批准。');
+      const result = await driver.world(`validateLogin(${JSON.stringify(passwordRef)}, ${JSON.stringify(usernameRef || null)}, ${JSON.stringify(origin)})`);
+      if (result.error) throw new BrowserToolError(result.error, '登录表单或目标输入框不安全，请检查页面。');
+    };
+    await validate();
+    let filled = false;
+    const fill = async account => {
+      if (filled) throw new BrowserToolError('invalid_argument', '登录信息已经填写。');
+      if (!account || typeof account.password !== 'string' || !account.password) throw new BrowserToolError('no_saved_login', '保存的密码不可用。');
+      if (usernameRef && !account.username) throw new BrowserToolError('no_username', '这条保存记录没有用户名，请省略 username_target。');
+      await validate();
+      driver.rememberSecret(account.password);
+      const result = await driver.world(`fillLogin(${JSON.stringify(passwordRef)}, ${JSON.stringify(usernameRef || null)}, ${JSON.stringify(origin)}, ${JSON.stringify(account.username || '')}, ${JSON.stringify(account.password)}, ${account.autoUsername === true})`);
+      if (result.error) throw new BrowserToolError(result.error, '登录表单或目标输入框已变化，未填写密码。');
+      filled = true;
+    };
+    let username;
+    if (typeof this.manager.credentials.fillSavedLogin === 'function') {
+      ({ username } = await this.manager.credentials.fillSavedLogin({ tab, driver, args, passwordRef, usernameRef, origin, payload, fill }));
+    } else {
+      let matches;
+      try { matches = await this.manager.credentials.vault(tab.profile).matches(origin); }
+      catch (error) { throw new BrowserToolError('vault_locked', `密码库无法读取：${error.message}`); }
+      if (!matches.length) throw new BrowserToolError('no_saved_login', `浏览器没有保存 ${origin} 的账号密码。请用户自己登录，或在对话中提供账号密码。`);
+      const usernames = matches.map(row => row.username || '(无用户名)');
+      let account;
+      if (typeof args.username === 'string' && args.username) {
+        account = matches.find(row => row.username === args.username);
+        if (!account) throw new BrowserToolError('unknown_account', `没有保存账号「${args.username}」。已保存的账号：${usernames.join('、')}`);
+      } else if (matches.length === 1) account = matches[0];
+      else throw new BrowserToolError('choose_account', `${origin} 保存了多个账号，请用 username 指定：${usernames.join('、')}`);
+      await fill(account);
+      username = account.username;
     }
-    if (passwordOrigin(tab.view.webContents.getURL()) !== origin) {
-      throw new BrowserToolError('site_not_approved', '登录页面的来源已变化，请重新批准。');
-    }
-    await driver.type(passwordRef, account.password);
-    return settleAndSnap({ notes: [`已用浏览器保存的账号「${account.username || '(无用户名)'}」填写登录信息（密码不会显示），尚未提交。`] });
+    if (!filled) throw new BrowserToolError('no_saved_login', '未填写保存的登录信息。');
+    return settleAndSnap({ notes: [`已用浏览器保存的账号「${username || '(无用户名)'}」填写登录信息（密码不会显示），尚未提交。`] });
   }
+
   checkPaths(paths, payload) {
     if (!Array.isArray(paths) || paths.length > 20 || paths.some(item => typeof item !== 'string')) throw new BrowserToolError('invalid_argument', 'paths 必须是不超过 20 项的路径数组。');
     const allowed = Array.isArray(payload.readable_paths) ? payload.readable_paths : null;

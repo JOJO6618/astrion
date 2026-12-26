@@ -46,7 +46,7 @@
 | 子智能体固定权限 / 单次完全访问 / 审批面板 | `AD/sub_agent_access.md` |
 | 运行中对话显示快照 | `AD/display_snapshot.md` |
 | 桌面标签导航 / 多视图 | `desktop_navigation.md`、`desktop_multi_view.md` |
-| 桌面内置浏览器 | `native_browser.md` |
+| 桌面与 Linux 内置浏览器、密码库 | `native_browser.md`、`linux_browser.md` |
 | 本机电脑操作、虚拟显示器、接管与预览 | `computer_use.md` |
 | 桌面更新策略 | `desktop_update_policy.md` |
 | Linux host 沙箱 | `AD/linux_host_sandbox.md` |
@@ -451,7 +451,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 ## 20) Linux host 沙箱
 
-- **安装入口**：普通账户构建 `astrion-linux-sandbox`，再执行 `sudo bash scripts/setup-linux-sandbox.sh`（默认授权 `SUDO_USER`；root 直接装须 `--user <普通账户>`）。支持 `--dry-run`/`--status`/`--no-install-dependencies`，不依赖 CLI，不启动后端。
+- 源码构建后执行 `sudo bash scripts/setup-linux.sh` 安装沙箱和无头浏览器。单独安装、授权与预检见 `AD/linux_host_sandbox.md`。
 - **首批环境**：Ubuntu 24.04 / kernel 6.8 / systemd 255 / cgroup v2 / AppArmor / libseccomp，**其它发行版不自动放行**；可装系统依赖，但**不得靠关闭 AppArmor/userns 或降级 direct 绕过失败**；全局安装与 sudo/polkit 仍待实机验收。
 - **可信助手**：`/usr/local/libexec/astrion-sandbox/astrion-linux-sandbox` + `/etc/astrion-sandbox/helper.json` + `astrion-sandbox.service`。二进制、配置与 BPF 必须 root-owned 且不可由普通用户写入，升级保留备份。安装、客户端与特权服务共用独立 Rust crate。
 - **身份**：SEQPACKET socket 传严格 JSON 和三个 stdio FD。核验 SO_PEERCRED、SO_PEERSEC 和 peer pidfd，拒绝 UID0 与递归调用。UID、groups、助手路径与 unit 属性只能取自内核和可信配置。用户命令只能在 Rust 入口降到真实 UID/GID、清除能力、开启 NNP 后执行。
