@@ -49,7 +49,7 @@ pub(in crate::runtime) fn initial(
     {
         return None;
     }
-    let bridge = store.native_browser.clone()?;
+    let bridge = store.native_browser.as_ref()?.desktop()?.clone();
     let envelope = json!({"workspace":workspace,"conversation":conversation,
         "created":created,"draft":meta.get("computer_use_draft")});
     let (tx, rx) = std::sync::mpsc::sync_channel(1);

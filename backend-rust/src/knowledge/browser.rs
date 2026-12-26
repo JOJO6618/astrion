@@ -31,8 +31,9 @@ use super::{
 };
 
 pub use retention::{BrowserKind, BrowserObservation, BrowserScope};
+mod vault;
 
-const UNSUPPORTED: &str = "内置浏览器工具仅在 macOS/Windows 桌面版 Agent 对话中可用";
+const UNSUPPORTED: &str = "当前环境没有可用的内置浏览器。";
 const STORAGE_UNAVAILABLE: &str = "无法访问浏览器偏好。";
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
@@ -94,6 +95,8 @@ impl BrowserError {
 /// must check activity and update the owning document under the shared task gate. A running
 /// task receives a pending switch for the tool-batch boundary; `release_pages` handles off.
 pub trait BrowserRuntime: Send + Sync {
+    fn host_runtime(&self) -> Option<&Runtime> { None }
+
     fn supported(&self) -> bool {
         false
     }
@@ -214,6 +217,7 @@ impl BrowserPreferences {
         Router::new()
             .route("/api/browser-retention", get(load_retention))
             .route("/api/browser-tools", get(load_tools).post(save_tools))
+            .route("/api/browser-vault", get(vault::load).post(vault::change))
             .route(
                 "/api/browser-site-permissions",
                 get(load_sites).delete(remove_site),
@@ -474,6 +478,8 @@ struct RuntimeQueries {
 }
 
 impl BrowserRuntime for RuntimeQueries {
+    fn host_runtime(&self) -> Option<&Runtime> { Some(&self.runtime) }
+
     fn supported(&self) -> bool {
         self.runtime.desktop_browser_supported()
     }

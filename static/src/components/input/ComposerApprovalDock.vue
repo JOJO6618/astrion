@@ -10,7 +10,32 @@
     @leave-cancelled="finishPanelTransition"
   >
     <div v-if="panelVisible" ref="panelRoot" class="composer-approval-dock">
+      <section v-if="passwordPrompt" class="vault-prompt" aria-live="polite">
+        <strong>{{
+          $t(passwordPrompt.update ? 'browser.vaultUpdatePrompt' : 'browser.vaultSavePrompt')
+        }}</strong>
+        <div>{{ $t('browser.vaultSite') }}: {{ passwordPrompt.origin }}</div>
+        <div>{{ $t('browser.vaultAccount') }}: {{ passwordPrompt.username }}</div>
+        <div class="vault-prompt__actions">
+          <button
+            type="button"
+            :disabled="passwordBusy"
+            @click="$emit('password-decision', 'dismiss')"
+          >
+            {{ $t('browser.vaultNotNow') }}
+          </button>
+          <button
+            type="button"
+            class="vault-prompt__accept"
+            :disabled="passwordBusy"
+            @click="$emit('password-decision', 'accept')"
+          >
+            {{ $t(passwordPrompt.update ? 'browser.vaultUpdate' : 'browser.vaultSave') }}
+          </button>
+        </div>
+      </section>
       <ToolApprovalPanel
+        v-else
         :key="displayApplication?.id || 'tools'"
         :application="displayApplication"
         :approvals="displayApprovals"
@@ -32,6 +57,8 @@ import type { ApplicationDecision, ApplicationPrompt } from '../computer-use/use
 import type { ToolApproval, ApprovalReviewRecord } from './approvalModel';
 
 const props = defineProps<{
+  passwordPrompt?: { id: string; origin: string; username: string; update: boolean } | null;
+  passwordBusy?: boolean;
   application?: ApplicationPrompt | null;
   visible: boolean;
   collapsed: boolean;
@@ -40,6 +67,7 @@ const props = defineProps<{
   reviewRecords?: ApprovalReviewRecord[];
 }>();
 const emit = defineEmits<{
+  (event: 'password-decision', decision: 'accept' | 'dismiss'): void;
   (event: 'layout-change'): void;
   (event: 'transitioning', active: boolean): void;
   (event: 'collapse'): void;
@@ -98,6 +126,46 @@ onBeforeUnmount(() => observer?.disconnect());
 </script>
 
 <style scoped>
+.vault-prompt {
+  padding: 16px;
+  border: 1px solid var(--border-default);
+  border-radius: 9px 9px 0 0;
+  background: var(--group-card-bg);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.vault-prompt > div:not(.vault-prompt__actions) {
+  height: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vault-prompt strong {
+  display: block;
+  margin-bottom: 12px;
+}
+.vault-prompt div + div {
+  margin-top: 6px;
+}
+.vault-prompt__actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-top: 10px;
+}
+.vault-prompt__actions button {
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 12px;
+  background: var(--group-card-control);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.vault-prompt__actions .vault-prompt__accept {
+  background: var(--text-primary);
+  color: var(--surface-base);
+}
 .composer-approval-dock {
   position: absolute;
   left: 5%;

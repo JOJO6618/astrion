@@ -19,6 +19,7 @@ export class TabDriver {
     this.dialog = null; this.dialogWaiters = new Set(); this.fileChooser = null; this.interceptFiles = false;
     this.requests = new Map(); this.requestOrder = []; this.requestSeq = 0; this.inflight = new Set();
     this.console = []; this.consoleSeq = 0;
+    this.secrets = new Set(); this.hasSubmittedBody = false;
     this.listeners = [];
     this.queue = Promise.resolve();
   }
@@ -105,7 +106,12 @@ export class TabDriver {
     } else if (method === 'Network.requestWillBeSent') {
       const known = this.requests.get(params.requestId);
       const row = known || { seq: ++this.requestSeq, id: params.requestId, loaderId: params.loaderId };
-      Object.assign(row, { method: params.request.method, url: params.request.url, type: params.type || 'Other', requestHeaders: params.request.headers, postData: params.request.postData, hasPostData: !!params.request.hasPostData, status: 0, failed: '', done: false });
+      // Do not retain posted bytes (even for later CDP lookup). Keep the bit
+      // across redirects so a final GET cannot expose the form response.
+      const hasPostData = !!(row.hasPostData || params.request.hasPostData || params.request.postData ||
+        !['GET', 'HEAD', 'OPTIONS'].includes(String(params.request.method || '').toUpperCase()));
+      if (hasPostData && this.secrets.size) this.hasSubmittedBody = true;
+      Object.assign(row, { method: params.request.method, url: params.request.url, type: params.type || 'Other', requestHeaders: params.request.headers, hasPostData, status: 0, failed: '', done: false });
       if (!known) { this.requests.set(params.requestId, row); this.requestOrder.push(params.requestId); }
       if (this.requestOrder.length > 500) { const drop = this.requestOrder.shift(); this.requests.delete(drop); this.inflight.delete(drop); }
       if (SETTLE_TYPES.has(row.type)) this.inflight.add(params.requestId);
@@ -156,9 +162,16 @@ export class TabDriver {
   }
   /** 隐藏标签的渲染视口可能是 0×0（不会随 setBounds 更新）；此时用固定尺寸模拟，标签显示后撤销。 */
   async fixViewport(size, force = false) {
+    if (this.dialog) return;
     if (this.tab.view.getVisible()) { await this.clearViewport(); return; }
     if (this.metricsOverride) return;
-    const current = await this.cdp('Runtime.evaluate', { expression: '[innerWidth, innerHeight]', returnByValue: true });
+    const current = await new Promise((resolve, reject) => {
+      const wake = () => { this.dialogWaiters.delete(wake); resolve(null); };
+      this.dialogWaiters.add(wake);
+      this.cdp('Runtime.evaluate', { expression: '[innerWidth, innerHeight]', returnByValue: true }).then(value => { this.dialogWaiters.delete(wake); resolve(value); }, error => { this.dialogWaiters.delete(wake); if (this.dialog) resolve(null); else reject(error); });
+      if (this.dialog) wake();
+    });
+    if (!current || this.dialog) return;
     const [width, height] = current.result.value || [0, 0];
     if (force || width < 100 || height < 100) {
       // 按面板实际尺寸模拟，标签显示时排版不跳变；没有面板尺寸时用 1280×800。
@@ -218,6 +231,7 @@ export class TabDriver {
     if (focused.error === 'stale_ref') throw staleRef(ref);
     if (focused.error) throw new BrowserToolError(focused.error, `元素 ${focused.element || ref} 不可输入。`);
     if (!focused.ok) { await this.click(ref); }
+    if (focused.password && text) this.rememberSecret(text);
     if (!slowly) {
       if (text) await this.input('Input.insertText', { text });
       else for (const event of keyEvents('Delete')) await this.input('Input.dispatchKeyEvent', event);
@@ -399,6 +413,30 @@ export class TabDriver {
       await sleep(60);
     }
   }
+  rememberSecret(value) {
+    if (typeof value !== 'string' || !value) return;
+    this.secrets.add(value);
+    this.secrets.add(encodeURIComponent(value.toWellFormed()));
+    this.secrets.add(new URLSearchParams({ value }).toString().slice(6));
+  }
+  // Also cover text echoed by a page outside the password input (console,
+  // evaluate, titles, request URLs and HTML). Never rewrite binary payloads.
+  protectResult(value) {
+    if (!this.secrets.size) return value;
+    const secrets = [...this.secrets].sort((a,b) => b.length - a.length);
+    const visit = item => {
+      if (typeof item === 'string') {
+        for (const secret of secrets) {
+          if (item.includes(secret)) item = item.split(secret).join('[已隐藏]');
+        }
+        return item;
+      }
+      if (Array.isArray(item)) return item.map(visit);
+      if (!item || typeof item !== 'object') return item;
+      return Object.fromEntries(Object.entries(item).map(([key, child]) => [key, key === 'image_base64' ? child : visit(child)]));
+    };
+    return visit(value);
+  }
   consoleMessages(level = 'info') {
     const order = ['debug', 'info', 'warning', 'error'];
     const min = order.indexOf(level === 'warn' ? 'warning' : level);
@@ -412,23 +450,29 @@ export class TabDriver {
     const row = [...this.requests.values()].find(item => item.seq === seq);
     if (!row) throw new BrowserToolError('unknown_request', `没有编号为 ${seq} 的请求（页面跳转后旧请求会清空）。`);
     const redact = headers => Object.fromEntries(Object.entries(headers || {}).map(([k, v]) => [k, SECRET_HEADERS.test(k) ? '[已隐藏]' : String(v).slice(0, 1000)]));
+    // Request bodies can contain credentials under arbitrary field names (or binary encodings).
+    // Once a body has been sent, responses may echo it, including after redirects.
     let body = '', bodyNote = '';
-    if (row.failed) bodyNote = `请求失败：${row.failed}`;
+    const hasBody = row.hasPostData || !!row.postData || !['GET', 'HEAD', 'OPTIONS'].includes(String(row.method || '').toUpperCase());
+    if (hasBody || this.hasSubmittedBody) bodyNote = '可能包含提交的数据，响应体已隐藏';
+    else if (row.failed) bodyNote = `请求失败：${row.failed}`;
     else if (row.done || row.status) {
       try {
         const res = await this.cdp('Network.getResponseBody', { requestId: row.id });
         row.done = true;
         this.inflight.delete(row.id);
-        if (res.base64Encoded) bodyNote = '二进制内容未显示';
-        else { body = res.body.slice(0, 20000); if (res.body.length > 20000) bodyNote = `已截断，共 ${res.body.length} 字符`; }
+        if (this.hasSubmittedBody) bodyNote = '可能包含提交的数据，响应体已隐藏';
+        else if (res.base64Encoded) bodyNote = '二进制内容未显示';
+        else {
+          body = res.body;
+          for (const secret of this.secrets) body = body.split(secret).join('[已隐藏]');
+          body = body.slice(0, 20000);
+          if (res.body.length > 20000) bodyNote = `已截断，共 ${res.body.length} 字符`;
+        }
       } catch { bodyNote = row.done ? '响应体已不可用' : '请求尚未完成'; }
     } else bodyNote = '请求尚未完成';
-    let postData = row.postData || '';
-    if (!postData && row.hasPostData) {
-      try { postData = (await this.cdp('Network.getRequestPostData', { requestId: row.id })).postData; } catch { /* unavailable */ }
-    }
     return { seq: row.seq, method: row.method, url: row.url, type: row.type, status: row.status, statusText: row.statusText || '', mimeType: row.mimeType || '', failed: row.failed, done: row.done,
-      requestHeaders: redact(row.requestHeaders), responseHeaders: redact(row.responseHeaders), postData: String(postData || '').slice(0, 4000), body, bodyNote };
+      requestHeaders: redact(row.requestHeaders), responseHeaders: redact(row.responseHeaders), postData: hasBody ? '[已隐藏]' : '', body, bodyNote };
   }
 }
 
