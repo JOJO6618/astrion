@@ -249,10 +249,14 @@
                 @click.stop="$emit('open-git-changes-panel')"
               >
                 <span class="floating-project-status__label">
-                  <span class="floating-project-status__add"
+                  <span
+                    class="floating-project-status__add"
+                    :class="{ 'is-zero': projectGitSummaryForRender.additions === 0 }"
                     >+<RollingNumber :value="projectGitSummaryForRender.additions"
                   /></span>
-                  <span class="floating-project-status__del"
+                  <span
+                    class="floating-project-status__del"
+                    :class="{ 'is-zero': projectGitSummaryForRender.deletions === 0 }"
                     >-<RollingNumber :value="projectGitSummaryForRender.deletions"
                   /></span>
                 </span>
@@ -3626,7 +3630,7 @@ onBeforeUnmount(() => {
   --status-gap: 6px;
   gap: calc(2 * var(--status-gap));
   padding: 3px;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   border-radius: 14px;
   background: var(--surface-soft);
   box-shadow: none;
@@ -3777,6 +3781,7 @@ onBeforeUnmount(() => {
 }
 
 .floating-project-status__button--project {
+  color: var(--text-navigation);
   font-weight: 600;
 }
 
@@ -3811,6 +3816,10 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   color: var(--git-diff-del-text);
+}
+
+body[data-theme='light'] .floating-project-status__stats .is-zero {
+  color: var(--text-meta);
 }
 
 .floating-project-status__terminal {
