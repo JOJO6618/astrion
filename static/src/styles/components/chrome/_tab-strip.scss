@@ -50,8 +50,7 @@
   padding: 0;
   background: transparent;
   border-radius: 7px;
-  // 常态即 hover 色（不要暗色），hover 只变化背景
-  color: var(--text-primary);
+  color: var(--text-navigation);
   transition: background 0.15s;
 }
 .chrome-tab-strip .chrome-icon:hover {
@@ -117,7 +116,7 @@
   align-items: center;
   gap: 6px;
   padding: 0 8px 0 10px;
-  color: var(--text-primary);
+  color: var(--text-navigation);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -132,6 +131,7 @@
 }
 
 .chrome-tab-strip .tab.active {
+  color: var(--text-primary);
   cursor: default;
 }
 .chrome-tab-strip .tab.active::before {

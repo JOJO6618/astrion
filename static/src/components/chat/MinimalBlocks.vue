@@ -992,9 +992,9 @@ onBeforeUnmount(() => {
   height: 18px;
 }
 
-/* 明亮主题的静态摘要维持三级文字色；运行扫光由独立组件与语义 token 控制。 */
+/* 静态摘要与回复统计同级，运行扫光由独立组件控制。 */
 body[data-theme='light'] .summary-content-wrapper {
-  color: var(--text-tertiary);
+  color: var(--text-meta);
 }
 
 /* 步骤容器 */

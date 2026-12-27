@@ -117,7 +117,7 @@
   display: flex;
   align-items: center;
   overflow: hidden;
-  color: var(--text-tertiary);
+  color: var(--text-description);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -139,7 +139,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--text-primary);
+  color: var(--text-navigation);
   font: inherit;
   font-size: 13px;
   text-align: left;
@@ -154,6 +154,7 @@
 
 .stg-nav-item.is-active {
   background: var(--tab-active);
+  color: var(--text-primary);
   font-weight: 500;
 }
 
@@ -343,7 +344,7 @@
 .stg-row-desc {
   display: block;
   margin-top: 1px;
-  color: var(--text-tertiary);
+  color: var(--text-description);
   font-size: 12px;
   line-height: 18px;
 }
@@ -419,7 +420,7 @@
 
 .stg-section-desc {
   margin: 0 0 8px;
-  color: var(--text-tertiary);
+  color: var(--text-description);
   font-size: 12px;
   line-height: 18px;
 }

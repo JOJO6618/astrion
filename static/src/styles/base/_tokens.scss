@@ -86,6 +86,12 @@
   --theme-overlay-scrim: var(--overlay-scrim);
   --git-diff-add-text: var(--diff-add-text);
   --git-diff-del-text: var(--diff-del-text);
+  /* 经典、深色和首屏沿用原层级，浅色在主题块内单独区分。 */
+  --text-navigation: var(--text-primary);
+  --text-description: var(--text-tertiary);
+  --text-meta: var(--text-secondary);
+  --border-subtle: var(--border-default);
+  --nav-hover: var(--tab-active);
   /* 合并项：下列旧名与上面某新名同值，统一指向合并后的语义 token */
   --theme-control-border: var(--border-default);
   --theme-control-border-strong: var(--border-strong);
@@ -197,54 +203,53 @@
 :root[data-theme='light'] {
   color-scheme: light;
   --effort-track-bg: var(--surface-muted);
-  /* Surface 表面层级 —— ChatGPT 亮色冷白盘 */
+  /* 阅读与编辑保留白底，导航、分组和控件使用微冷灰。 */
   --surface-base: #ffffff;
   --surface-panel: #ffffff;
-  --surface-rail: #f9f9f9;
-  --surface-sidebar: #f9f9f9;
+  --surface-rail: #f7f8f9;
+  --surface-sidebar: #f7f8f9;
   --surface-card: #ffffff;
   --surface-raised: #ffffff;
-  --surface-soft: #f9f9f9;
-  --surface-muted: #f3f3f3;
-  /* Chrome 顶部对话标签条（桌面壳） */
-  --chrome-bar-bg: #ebebeb;
-  --chrome-bar-hover: rgba(255, 255, 255, 0.7);
+  --surface-soft: #f7f8f9;
+  --surface-muted: #f1f2f4;
+  --chrome-bar-bg: #f2f3f4;
+  --chrome-bar-hover: rgba(255, 255, 255, 0.55);
   /* 运行状态点：刻意固定色，不随主题变化 */
   --tab-status-running: #0285ff;
-  /* Text 文字 —— ChatGPT */
-  --text-primary: #0d0d0d;
-  --text-secondary: #5d5d5d;
-  --text-tertiary: #8f8f8f;
-  --text-muted: rgba(13, 13, 13, 0.35);
-  /* Border 边框 —— ChatGPT hairline */
-  --border-default: rgba(13, 13, 13, 0.1);
-  --border-strong: rgba(13, 13, 13, 0.15);
-  --border-card-strong: rgba(13, 13, 13, 0.1);
-  --chip-border: rgba(13, 13, 13, 0.05);
-  /* Accent 强调 —— ChatGPT primary（近黑，克制 CTA-only） */
-  --summary-text: #858585;
-  --summary-sweep: #303030;
-  --accent: #181818;
-  --accent-strong: #181818;
-  --accent-hover: #303030;
-  --accent-active: #414141;
-  --accent-deep: #5d5d5d;
-  --accent-deep-strong: #414141;
+  --text-primary: #1a1c1f;
+  --text-navigation: #464a50;
+  --text-secondary: #64686e;
+  --text-description: var(--text-secondary);
+  --text-meta: #707378;
+  --text-tertiary: #898d92;
+  --text-muted: #a5a8ad;
+  --border-subtle: #edeef0;
+  --border-default: #dedfe2;
+  --border-strong: #c8cbd0;
+  --border-card-strong: var(--border-default);
+  --chip-border: var(--border-subtle);
+  --summary-text: var(--text-meta);
+  --summary-sweep: #30343a;
+  --accent: var(--text-primary);
+  --accent-strong: var(--text-primary);
+  --accent-hover: #30343a;
+  --accent-active: #41454b;
+  --accent-deep: var(--text-secondary);
+  --accent-deep-strong: var(--text-navigation);
   --on-accent: #ffffff;
-  /* State 状态 —— ChatGPT semantic */
-  --state-success: #10b981;
-  --state-warning: #f59e0b;
-  --state-danger: #dc2626;
-  --state-danger-strong: #b91c1c;
-  --status-offline: #dc2626;
-  --state-info: #0285ff;
-  /* Highlight / 交互态 —— 中性冷灰 */
-  --highlight: rgba(13, 13, 13, 0.05);
-  --tab-active: rgba(13, 13, 13, 0.05);
-  --chip-bg: #f3f3f3;
-  --badge-bg: #f3f3f3;
-  --switch-track: #ececec;
-  --hover-bg: rgba(13, 13, 13, 0.05);
+  --state-success: #147447;
+  --state-warning: #a36519;
+  --state-danger: #b83a36;
+  --state-danger-strong: #992c29;
+  --status-offline: var(--state-danger);
+  --state-info: #3c66bf;
+  --highlight: rgba(26, 28, 31, 0.05);
+  --tab-active: #e9ebee;
+  --chip-bg: var(--surface-muted);
+  --badge-bg: var(--surface-muted);
+  --switch-track: #d8dbe0;
+  --hover-bg: rgba(26, 28, 31, 0.045);
+  --nav-hover: var(--hover-bg);
   --pulse-ring: rgba(0, 0, 0, 0.1);
   /* Shadow 阴影 */
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -254,8 +259,8 @@
   --shadow-color: rgba(0, 0, 0, 0.1);
   /* Popover 浮层菜单（输入栏 + 菜单等）：不透明底 + 收敛的中性投影 */
   --popover-surface: #ffffff;
-  --popover-border: rgba(13, 13, 13, 0.1);
-  --popover-shadow: 0 3px 10px rgba(0, 0, 0, 0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --popover-border: var(--border-subtle);
+  --popover-shadow: 0 3px 10px rgba(26, 28, 31, 0.07), 0 1px 2px rgba(26, 28, 31, 0.04);
   /* 分组卡片页（设置页）：页面底色压暗一级，悬浮面板与卡片比页面亮；卡内控件底色另取一级 */
   --asta-tint-peach: #fdece4;
   --asta-tint-lilac: #eeedfc;
@@ -264,22 +269,22 @@
   --asta-tint-butter: #fcf4dc;
   --asta-tint-rose: #fbe9ee;
   --asta-tint-teal: #e4f5f3;
-  --group-page-bg: #f4f4f4;
-  --group-card-bg: #ffffff;
-  --group-card-shadow: 0 4px 14px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.04);
-  --group-card-control: #f3f3f3;
-  --popover-switch-track: #ececec;
-  --popover-switch-on: #181818;
+  --group-page-bg: var(--surface-soft);
+  --group-card-bg: var(--surface-card);
+  --group-card-shadow: 0 4px 14px rgba(26, 28, 31, 0.035), 0 1px 2px rgba(26, 28, 31, 0.03);
+  --group-card-control: var(--surface-muted);
+  --popover-switch-track: var(--switch-track);
+  --popover-switch-on: var(--text-primary);
   --popover-switch-knob: #ffffff;
   /* Overlay / 移动端 */
   --overlay-scrim: rgba(0, 0, 0, 0.5);
   --mobile-menu: #ffffff;
   --mobile-menu-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   /* 专用色 */
-  --diff-add-text: #00e000;
-  --diff-del-text: #ff1a1a;
-  --diff-add-bg: rgba(22, 163, 74, 0.12);
-  --diff-del-bg: rgba(220, 38, 38, 0.12);
+  --diff-add-text: var(--state-success);
+  --diff-del-text: var(--state-danger);
+  --diff-add-bg: rgba(20, 116, 71, 0.09);
+  --diff-del-bg: rgba(184, 58, 54, 0.09);
   /* 数据可视化（用量统计热力图/图表）：heat 由浅到深 5 档 + 空格/无记录两种底；series 为分类色 */
   --heat-void: #f7f7f7;
   --heat-0: #ededed;
