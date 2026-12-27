@@ -75,8 +75,8 @@ defineProps<SummaryReelView>();
   white-space: nowrap;
 }
 
-:global(body[data-theme='light']) .summary-tool-reel-item {
-  color: var(--text-tertiary);
+body[data-theme='light'] .summary-tool-reel-item {
+  color: var(--text-meta);
 }
 
 @media (prefers-reduced-motion: reduce) {

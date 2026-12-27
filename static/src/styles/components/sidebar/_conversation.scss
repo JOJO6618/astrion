@@ -79,6 +79,7 @@
 
 .sidebar-nav-row {
   grid-template-columns: var(--conversation-icon-cell) minmax(0, 1fr);
+  color: var(--text-navigation);
   padding: 0;
   cursor: pointer;
   text-align: left;
@@ -120,9 +121,14 @@
 }
 
 .conversation-sidebar:not(.collapsed) .sidebar-nav-row:hover,
-.conversation-sidebar:not(.collapsed) .sidebar-nav-row:focus-visible,
+.conversation-sidebar:not(.collapsed) .sidebar-nav-row:focus-visible {
+  background: var(--nav-hover);
+  outline: none;
+}
+
 .conversation-sidebar:not(.collapsed) .sidebar-nav-row.active {
-  background: var(--theme-tab-active);
+  color: var(--text-primary);
+  background: var(--tab-active);
   outline: none;
 }
 
@@ -548,16 +554,18 @@ body[data-theme='dark']
 }
 
 .conversation-sidebar .conversation-item:hover,
-.conversation-sidebar .conversation-item:focus-within,
-.conversation-sidebar .conversation-item.active:hover,
-.conversation-sidebar .conversation-item.active:focus-within {
-  background: var(--theme-tab-active) !important;
-  box-shadow: none !important;
+.conversation-sidebar .conversation-item:focus-within {
+  background: var(--nav-hover);
+  box-shadow: none;
 }
 
 .conversation-sidebar .conversation-item.active {
-  background: var(--theme-tab-active) !important;
-  box-shadow: none !important;
+  background: var(--tab-active);
+  box-shadow: none;
+}
+
+.conversation-sidebar .conversation-item.active .conversation-title {
+  color: var(--text-primary);
 }
 
 :root[data-theme='dark'] .conversation-sidebar .conversation-item.active,
@@ -582,7 +590,7 @@ body[data-theme='dark'] .conversation-sidebar .conversation-item.active:focus-wi
   min-width: 0;
   padding-left: 12px;
   padding-right: 4px;
-  color: var(--text-primary);
+  color: var(--text-navigation);
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 13px;
   line-height: 1.25;
