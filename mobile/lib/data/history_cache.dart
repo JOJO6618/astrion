@@ -231,6 +231,10 @@ extension _HistoryCache on Conversations {
     page.liveTools = const [];
     page.items = page.committed = const [];
     page.timeline.clear();
+    if (page.lane == Lane.asta) {
+      page.astaActivity.clear();
+      page.aliases.clear();
+    }
     page.tree = null;
     page.cached = false;
     page.started = false;

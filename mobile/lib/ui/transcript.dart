@@ -540,6 +540,7 @@ class TranscriptState extends State<Transcript> {
                           child: AstaMessageRow(
                             first: prior == null,
                             user: user,
+                            activity: item.source == 'astaActivity',
                             groupTime: startsAstaGroup(prior?.time, item.time)
                                 ? item.time
                                 : null,
@@ -745,8 +746,9 @@ class _Line extends StatelessWidget {
     final user = item.role == 'user';
     final asta = data.lane == Lane.asta;
     final actions = reply != null && !asta;
+    final activity = asta && item.source == 'astaActivity';
     return GestureDetector(
-      onLongPressStart: item.text.isEmpty
+      onLongPressStart: activity || item.text.isEmpty
           ? null
           : (details) => messageOptions(
               context,
@@ -804,11 +806,21 @@ class _Line extends StatelessWidget {
                 padding: asta
                     ? const EdgeInsets.symmetric(horizontal: 16, vertical: 13)
                     : EdgeInsets.only(left: actions ? 10 : 0),
-                child: RichReply._bound(
-                  item.text,
-                  streaming: item.streaming,
-                  assets: _ReplyAssets(data, item, onLoad),
-                ),
+                child: activity
+                    ? Text(
+                        item.text,
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          height: 1.24,
+                          letterSpacing: -.12,
+                          color: context.ink,
+                        ),
+                      )
+                    : RichReply._bound(
+                        item.text,
+                        streaming: item.streaming,
+                        assets: _ReplyAssets(data, item, onLoad),
+                      ),
               ),
             ),
           if (user) SendingStatus(visible: item.optimistic && !item.failed),

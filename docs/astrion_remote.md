@@ -79,6 +79,8 @@ Agent 的 `GET /api/conversations/{id}/bootstrap`、Chat 的 `GET /api/chat/conv
 - Asta 通过 `revision` 和 `/api/asta/changes` 同步。第一次先显示最近 60 条，再通过 `before` 分批取更早的内容。旧页不推进修订号。新版 Host 在读取前后核对重置状态与对话身份，客户端丢弃不再属于当前对话的结果。
 - 下载按需发起，支持范围请求时每次请求 4 MiB，核对 `Content-Range`、长度和服务器提供的 `ETag`。普通文件与视频逐段写入专属临时目录，分享和 PDF 预览使用文件路径，完成或失败后清理。图片仍需解码显示。媒体沿用原访问检查。`/api/download/file` 读取会话单独授权的外部原件时复核签名、文件身份和当前权限。`GET /api/asta/messages/{id}/files/{index}` 通过消息记录定位文件并校验访问条件。原件被移除或授权失效后，缓存不能恢复原件。
 
+`GET /api/asta` 的 `activity` 保留实时状态。任务等待或状态暂空时，`activity_hint` 可提供本次任务最近一次回复之后的最后一项工具或思考状态，`activity_after` 为该任务最近已发布的助手消息 ID。手机据此区分同批收到的下一步活动和已被正文替换的旧活动。只保留最新一项，不重放全部工具。旧 Host 缺少这两个字段时，手机仍保留已看到的意图。临时状态不写进历史或离线缓存。
+
 现有 Relay 已透传查询参数、Range 和响应头，无需更新中转服务或提高原有单次响应上限。Agent、Chat 的历史增量和新增的原件下载路径需要配套 Host。旧 Host 连接仍可使用手机本地缓存。
 
 ## 从另一台电脑使用共享工作区

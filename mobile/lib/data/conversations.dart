@@ -4,6 +4,7 @@ import 'dart:io' show File;
 import 'package:flutter/foundation.dart';
 
 import '../network/remote.dart';
+import 'asta_activity.dart';
 import 'attachment_downloads.dart';
 import 'cache.dart';
 import 'completion_marks.dart';
@@ -62,6 +63,7 @@ class _View {
   String? previousConversation;
   bool draftModelSelected = false;
   Row asta = {};
+  final astaActivity = AstaActivity();
   List<ModelChoice> models = const [];
   ChatTree? tree;
   List<ChatItem> committed = const [];
@@ -145,6 +147,7 @@ class Conversations extends ChangeNotifier {
   /// request after a tool call must keep the tool caption instead.
   bool get waitingForFirstContent {
     if ((!running && !sending) ||
+        _page.astaActivity.bubble != null ||
         loading ||
         cached ||
         offline ||
@@ -285,8 +288,11 @@ class Conversations extends ChangeNotifier {
   transcript({required bool foldWork}) {
     final rows = projectMessages(foldWork: foldWork);
     final invitations = _handoffs(_page);
+    final bubble = _page.astaActivity.bubble;
     return (
-      rows: invitations.isEmpty ? rows : [...rows, ...invitations],
+      rows: invitations.isEmpty && bubble == null
+          ? rows
+          : [...rows, ...invitations, if (bubble != null) bubble],
       replies: _projection.replies,
       liveSummary: _projection.liveSummary,
     );

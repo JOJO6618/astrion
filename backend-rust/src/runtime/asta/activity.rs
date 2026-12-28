@@ -28,11 +28,25 @@ pub(in crate::runtime) struct Tracker {
     phase: Option<Activity>,
     tools: Vec<(String, Activity)>,
     accepts_summary: bool,
+    // Polling may miss both edges of a short tool. Keep only the last visible
+    // activity since the latest published message, separate from the live pose.
+    hint: Option<Activity>,
+    pub(super) last_message: Option<String>,
 }
 
 impl Tracker {
     pub fn new(sender: broadcast::Sender<Frame>) -> Self {
-        Self { sender, phase: None, tools: Vec::new(), accepts_summary: false }
+        Self {
+            sender, phase: None, tools: Vec::new(), accepts_summary: false,
+            hint: None, last_message: None,
+        }
+    }
+
+    pub(super) fn polling_hint(&self) -> Option<&Activity> {
+        match self.current() {
+            None | Some(Activity::Wait) => self.hint.as_ref(),
+            _ => None,
+        }
     }
 
     pub fn current(&self) -> Option<&Activity> {
@@ -63,8 +77,11 @@ impl Tracker {
                 self.accepts_summary = false;
                 self.phase = None;
             }
-            "asta_message" if data["status"] == "streaming" => {
+            "asta_message" => {
                 let Some(message_id) = data["id"].as_str() else { return; };
+                self.hint = None;
+                self.last_message = Some(message_id.to_owned());
+                if data["status"] != "streaming" { return; }
                 self.accepts_summary = false;
                 self.phase = Some(Activity::Reply { message_id: message_id.to_owned() });
             }
@@ -95,6 +112,16 @@ impl Tracker {
             _ => return,
         }
         if self.current() != previous.as_ref() {
+            match self.current() {
+                Some(Activity::Think) => self.hint = Some(Activity::Think),
+                Some(Activity::Tool { message_id, .. }) => {
+                    // A streaming send may already have a visible reply row.
+                    self.hint = self.current().filter(|_| {
+                        message_id.is_none() || message_id != &self.last_message
+                    }).cloned();
+                }
+                _ => {}
+            }
             let _ = self.sender.send(Frame {
                 task_id: Some(task_id.to_owned()),
                 activity: self.current().cloned(),

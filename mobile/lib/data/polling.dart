@@ -727,15 +727,20 @@ extension _Polling on Conversations {
     _bindRows(page, page.pending);
   }
 
-  void _applyAsta(_View page, Row state) {
+  void _applyAsta(_View page, Row state, [Row? data]) {
     page.asta = state;
     page.id = optional(state['conversation_id']);
     page.title = str(state['name'], 'Asta');
     page.settings = {'model_key': row(state['settings'])['model']};
     page.taskId = state['running'] == true ? optional(state['task_id']) : null;
-    page.activity =
-        optional(row(state['activity'])['intent']) ??
-        optional(row(state['activity'])['activity']);
+    page.astaActivity.receive(
+      task: page.taskId,
+      state: state,
+      timeline: page.timeline,
+      changes: rows(data?['messages']),
+      aliases: page.aliases,
+    );
+    if (data != null) _mergeAsta(page, data);
     if (optional(state['error']) != null) page.error = str(state['error']);
   }
 
@@ -751,8 +756,7 @@ extension _Polling on Conversations {
         page.revision <= revision &&
         (page.timeline.isNotEmpty || page.archive.base != null);
     if (same && revision == page.revision) {
-      _applyAsta(page, state);
-      _mergeAsta(page, const {});
+      _applyAsta(page, state, const {});
       return;
     }
     final data = await remote.get(
@@ -774,8 +778,7 @@ extension _Polling on Conversations {
       page.before = data['before'] as int?;
       page.older = data['has_more'] == true;
     }
-    _applyAsta(page, state);
-    _mergeAsta(page, data);
+    _applyAsta(page, state, data);
   }
 
   Future<void> _astaTick(_View page, int request) async {
@@ -797,8 +800,7 @@ extension _Polling on Conversations {
         page.rebase = true;
         return;
       }
-      _applyAsta(page, state);
-      _mergeAsta(page, data);
+      _applyAsta(page, state, data);
       if (page.taskId == null) _rememberThread(page);
     } else {
       _applyAsta(page, state);
