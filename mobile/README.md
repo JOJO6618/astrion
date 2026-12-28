@@ -13,6 +13,7 @@
 
 ## 手机上的对话与设置
 
+- 在「设置 → 这台手机 → 应用图标」选择形象、颜色及可用背景。选项只改变预览，点「应用图标」才会切换桌面图标。要恢复杏橘贴脸，先选「恢复默认」，再点「应用图标」。选择只影响当前手机。
 - 正文和展开的上下文摘要支持 Markdown，分隔线使用细线。代码块右上角可以单独复制代码。流式输出时只对新增文字做短暂淡入。上翻摘要可以停留阅读，滑回底部后继续跟随新增内容。点「回到最新」直接到达长对话尾段，再平滑滚到最新一行。滚到底时输入栏上方多留一行。
 - 侧栏用蓝色呼吸点表示运行中，转圈表示加载中。Chat 和 Agent 成功完成后，尚未在这台手机上查看的对话显示静止绿点。打开对话并加载最新内容后绿点消失。首次连接时已完成的历史对话不会批量标绿。
 - iOS 与 Android 使用同一套透明加号和应用内菜单。iOS 26 起顶栏按钮、输入栏和底栏选中项使用 Liquid Glass。正文可以滚到输入栏背后，常规玻璃自动模糊背景并调节亮度，方便阅读正在输入的文字。两端正文下界沿左下圆角、底部横线和右下圆角裁切，键盘上方去掉全宽模糊。底栏外层透明无框，选区滑过时局部折射图标，Android 用 Flutter 绘制。支持点击、横拖和长按固定项。iOS 14 起顶栏菜单由 UIButton 触发，iOS 17.4 起回复、长按和短选项用 UIMenu，旧系统使用系统操作表。收起所属区域后，子菜单随之关闭。设置页保留 UISwitch。Android 普通聊天页在右上角菜单切换对话模式。
@@ -49,6 +50,10 @@
 
 ## 构建
 
+工程已包含 241 款图标的运行资源，日常构建直接使用。默认杏橘贴脸的母图保留在 iOS 的 `AppIcon.appiconset`。经典银色款使用两端原有各尺寸资源和构建 29 的 Flutter PNG，同步工具始终跳过它。其余 239 张 1024 像素 RGB 母图放在 `artwork/app_icons/`，按永久标识命名，不进入应用包。
+
+更新 Asta 图稿时，在本目录使用 Python 3.9+ 和支持 WebP 的 Pillow 9.1+ 运行 `python3 tool/sync_app_icons.py`。工具同步 iOS 图标、Android 启动资源与别名、Flutter 预览。仅刷新 239 个 iOS 备用图标集可加 `--ios-only`。每套使用 11 张 RGB PNG 覆盖 iPhone 和 iPad 的 16 个系统槽位，相同像素尺寸共用文件。不要把这些母图放回资源目录或另加 1024 像素槽位。用 `flutter test --no-pub ../test/2026-12-28_MobileAppIcons/` 验证目录、尺寸、格式和选择器。
+
 本地验证使用 Flutter 3.35.7、JDK 17、Xcode 26.3 和 CocoaPods。目标为 Android API 24 起，iOS 13 起。使用 `pubspec.lock` 和 `ios/Podfile.lock`，在本目录执行以下命令。
 
 ```sh
@@ -62,6 +67,17 @@ flutter build ipa --release --export-method development
 Android 的应用 ID 是 `com.cyjai.astrion.mobile`。本地 Release 构建使用开发机的 debug 签名，安装包位于 `build/app/outputs/flutter-apk/app-release.apk`。商店分发需另行配置发布密钥。
 
 iOS 的应用 ID 是 `com.cyjai.astrion.astrionMobile`。在 `ios/Runner.xcworkspace` 选择自己的开发团队，或通过 Xcode 命令行设置 `DEVELOPMENT_TEAM`，使用相应的签名与描述文件导出开发 IPA。只有描述文件内登记的设备可在有效期内安装和运行。应用无需依赖 Web 前端构建。
+
+### iOS 开发包按机型导出
+
+同一份签名归档可同时导出通用版和机型版。把下面的路径换为实际 `.xcarchive` 和新的输出目录。`--model` 填硬件型号，示例为 iPhone 15 Pro Max。不要填设备序列号或 UDID。
+
+```sh
+python3 tool/export_ios.py build/ios/archive/Runner.xcarchive \
+  --model iPhone16,2 --output build/ios/verified-export
+```
+
+导出工具检查签名、版本、机型支持清单、编译后的图标尺寸、原生主图与经典款 PNG 和 241 张预览。两包均通过后输出 `universal/` 和 `iPhone16-2/`，各含 IPA 和 `SHA256SUMS`。用对应机型包安装，保留通用包供其他已登记设备使用。这个流程仅验证本地开发分发，App Store 发行前需另行核对营销图标和签名要求。
 
 ## 验证
 

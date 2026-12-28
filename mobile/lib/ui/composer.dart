@@ -7,6 +7,7 @@ import '../attachments/cover.dart';
 import '../attachments/flight.dart';
 import '../data/entities.dart';
 import 'composer_edge.dart' show composerSideInset;
+import 'composer_edit_menu.dart';
 import 'floating_menu.dart';
 import 'keyboard_viewport.dart';
 import 'style.dart';
@@ -70,6 +71,7 @@ class _ComposerState extends State<Composer>
   final plusKey = GlobalKey();
   final stripKey = GlobalKey();
   final uploads = ScrollController();
+  final editMenu = ComposerEditMenu();
   late final AnimationController expand;
   double measured = -1;
   bool get expanded =>
@@ -372,9 +374,16 @@ class _ComposerState extends State<Composer>
                             height: field + 18,
                             child: Listener(
                               behavior: HitTestBehavior.translucent,
-                              onPointerDown: (_) => dismissNativeMenus(),
+                              onPointerDown: (event) {
+                                dismissNativeMenus();
+                                editMenu.down(event);
+                              },
+                              onPointerMove: editMenu.move,
+                              onPointerUp: editMenu.up,
+                              onPointerCancel: editMenu.cancel,
                               child: TextField(
                                 key: fieldKey,
+                                contextMenuBuilder: editMenu.build,
                                 controller: widget.controller,
                                 focusNode: widget.focus,
                                 maxLines: null,
