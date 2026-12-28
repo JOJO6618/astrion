@@ -49,7 +49,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   testWidgets(
-    'iOS settings keeps its parent stationary on push and interactive pop',
+    'settings slides up and never captures the underlying conversation',
     (t) async {
       final data = Scene();
       addTearDown(data.dispose);
@@ -81,34 +81,31 @@ void main() {
       await t.pump();
       final title = find.text('Settings');
       await t.pump(const Duration(milliseconds: 85));
-      expect(t.getCenter(title).dx, greaterThan(initial.dx));
+      expect(t.getCenter(title).dx, closeTo(initial.dx, 1));
+      final entering = t.getCenter(title).dy;
       for (var i = 0; i < 4; i++) {
         await t.pump(const Duration(milliseconds: 63));
         expect(t.getCenter(origin), initial);
         expect(
-          t
-              .element(origin)
-              .getInheritedWidgetOfExactType<MaterialCapture>()
-              ?.active,
-          isTrue,
-        );
-        expect(
-          t
-              .element(title)
-              .getInheritedWidgetOfExactType<MaterialCapture>()
-              ?.active,
-          isNot(true),
+          t.element(origin).getInheritedWidgetOfExactType<MaterialCapture>(),
+          isNull,
         );
       }
       await t.pumpAndSettle();
       expect(t.getCenter(title).dx, closeTo(initial.dx, 1));
-      final swipe = await t.startGesture(const Offset(2, 355));
-      await swipe.moveBy(const Offset(45, 0));
+      final resting = t.getCenter(title);
+      expect(entering, greaterThan(resting.dy));
+      final swipe = await t.startGesture(t.getCenter(find.byType(SheetHandle)));
+      await swipe.moveBy(const Offset(0, 45));
       await t.pump();
-      await swipe.moveBy(const Offset(290, 0));
+      await swipe.moveBy(const Offset(0, 480));
       await t.pump();
-      expect(t.getCenter(title).dx, greaterThan(initial.dx + 201));
+      expect(t.getCenter(title).dy, greaterThan(resting.dy + 201));
       expect(t.getCenter(origin), initial);
+      expect(
+        t.element(origin).getInheritedWidgetOfExactType<MaterialCapture>(),
+        isNull,
+      );
       await swipe.up();
       await t.pumpAndSettle();
       expect(title, findsNothing);

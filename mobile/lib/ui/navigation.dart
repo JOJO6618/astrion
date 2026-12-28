@@ -302,6 +302,53 @@ class _DockState extends State<Dock> {
   }
 }
 
+/// Fade the scrolling foreground into the existing glass. A separate tinted
+/// surface here would change the sidebar's horizontal gradient.
+class _HistoryStatusEdge extends StatelessWidget {
+  const _HistoryStatusEdge({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.viewPaddingOf(context).top;
+    // Keep the list under the same parents on rotation. Reparenting would
+    // attach two scroll positions to the history controller for one frame.
+    final blur =
+        top > 0 && !context.still && !MediaQuery.highContrastOf(context);
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (rect) => const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Colors.transparent, Colors.white],
+      ).createShader(Rect.fromLTWH(0, top > 0 ? top - 4 : -28, rect.width, 28)),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          if (blur)
+            for (final (edge, sigma) in const [(17.0, 1.6), (9.0, 3.6)])
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: top + edge,
+                child: IgnorePointer(
+                  child: ClipRect(
+                    child: BackdropFilter(
+                      blendMode: BlendMode.src,
+                      filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The underlying thread keeps its original layout during the entire gesture.
 class HistoryGlass extends StatefulWidget {
   const HistoryGlass({
@@ -597,7 +644,7 @@ class _HistoryGlassState extends State<HistoryGlass> {
                     sigmaX: 10 * (1 - t),
                     sigmaY: 10 * (1 - t),
                   ),
-                  child: child,
+                  child: _HistoryStatusEdge(child: child!),
                 ),
               ),
             ),

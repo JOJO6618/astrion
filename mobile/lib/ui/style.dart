@@ -191,7 +191,9 @@ class Glass extends StatelessWidget {
     this.shadow = true,
     this.color,
     this.keepGlassWhenStill = false,
+    this.suspendNative = false,
   });
+  final bool suspendNative;
   final Widget child;
   final double radius, blur;
   final double? opacity;
@@ -221,6 +223,7 @@ class Glass extends StatelessWidget {
                 ? fallback
                 : IosSurface(
                     kind: SurfaceKind.glass,
+                    suspended: suspendNative,
                     dark: context.dark,
                     radius: radius,
                     tint: color == null ? null : fill,

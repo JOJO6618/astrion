@@ -11,10 +11,12 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var current: String? = null
     private var permission: MethodChannel.Result? = null
+    private var keyboardTarget: KeyboardTarget? = null
     private val alerts by lazy { AlertSettings(applicationContext) }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        keyboardTarget = KeyboardTarget(this, flutterEngine.dartExecutor.binaryMessenger)
         HistoryCipher.register(flutterEngine.dartExecutor.binaryMessenger)
         flutterEngine.platformViewsController.registry.registerViewFactory(
             ReplyReaderFactory.TYPE, ReplyReaderFactory(flutterEngine.dartExecutor.binaryMessenger)
@@ -92,6 +94,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        keyboardTarget?.dispose()
+        keyboardTarget = null
         permission?.success(false)
         permission = null
         current = null

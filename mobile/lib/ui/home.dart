@@ -7,6 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import '../alerts/alerts.dart';
+import '../attachments/cover.dart';
+import '../attachments/flight.dart';
+import '../attachments/media.dart' show AttachmentSource;
 import '../attachments/picker.dart';
 import '../data/conversations.dart';
 import '../network/remote.dart';
@@ -18,6 +21,7 @@ import 'flight.dart';
 import 'floating_menu.dart';
 import 'history_backdrop.dart';
 import 'ios_surface.dart';
+import 'keyboard_viewport.dart';
 import 'library.dart';
 import 'navigation.dart';
 import 'sidebar_swipe.dart';
@@ -35,7 +39,9 @@ class PhoneHome extends StatefulWidget {
     required this.disconnect,
     required this.preferences,
     this.conversations,
+    this.attachmentSource = const AttachmentSource(),
   });
+  final AttachmentSource attachmentSource;
   final Remote remote;
   final VoidCallback disconnect;
   final Appearance preferences;
@@ -91,6 +97,8 @@ class _HomeState extends State<PhoneHome>
   int epoch = 0;
   int speechRequest = 0;
   final attachments = <String, List<PickedFile>>{};
+  final attachmentCover = IosSurface.available ? AttachmentCover() : null;
+  AttachmentFlight? attachmentFlight;
   List<PickedFile> get photos => attachments[scope] ?? const [];
   String get scope => '${c.lane.name}/${c.workspaceId}/${c.conversationId}';
   String get branch => '${c.lane.name}/${c.workspaceId}';
@@ -150,6 +158,11 @@ class _HomeState extends State<PhoneHome>
 
   void keyboard() {
     composerReveal.animateTo(answering.hasFocus ? 0 : 1, curve: drift);
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      // The software keyboard can start much later than focus, or never appear.
+      redraw();
+      return;
+    }
     if (_modelOverKeyboard && !editing) {
       dock.value = 1;
     } else if (editing) {
@@ -202,6 +215,7 @@ class _HomeState extends State<PhoneHome>
         ++epoch;
         replace(c.draft);
         flightId = null;
+        attachmentFlight = null;
         viewport.currentState?.reset();
       } else if (attachments.containsKey(former)) {
         attachments[scope] = attachments.remove(former)!;
@@ -247,6 +261,7 @@ class _HomeState extends State<PhoneHome>
     dismissNativeMenus();
     menuTouches.dispose();
     composerGeometry.dispose();
+    attachmentCover?.dispose();
     c.removeListener(sync);
     if (!testing) {
       alerts.dispose();
@@ -294,24 +309,9 @@ class _HomeState extends State<PhoneHome>
         });
       }
     }
-    // Only the uncovered conversation follows each IME inset. Keep the same
-    // child across keyboard ticks; the new route reads the real view insets.
-    final body = Builder(builder: _page);
-    return Builder(
-      builder: (context) {
-        final media = MediaQuery.of(context);
-        return MediaQuery(
-          data: _modelOverKeyboard
-              ? media.copyWith(
-                  viewInsets: media.viewInsets.copyWith(bottom: 0),
-                  padding: media.padding.copyWith(
-                    bottom: media.viewPadding.bottom,
-                  ),
-                )
-              : media,
-          child: body,
-        );
-      },
+    return KeyboardViewport(
+      covered: _modelOverKeyboard,
+      child: Builder(builder: _page),
     );
   }
 
@@ -353,30 +353,55 @@ class _HomeState extends State<PhoneHome>
             child: AnimatedBuilder(
               animation: bottomMotion,
               builder: (context, _) {
-                // IME insets already move the panel. Let the dock catch up later
-                // during dismissal so the field never moves back over its own text.
-                final amount = context.still
-                    ? (editing ? 0.0 : 1.0)
-                    : dock.value;
-                // Keep the composer's existing footprint throughout IME motion.
-                // Split the free space around the dock, whose lens and icons
-                // share a center. The safe area signals a home indicator, but
-                // its top edge is lower than the safe-area boundary.
                 final ios = defaultTargetPlatform == TargetPlatform.iOS;
                 final dockGap = ios ? 16.0 : 0.0;
-                final dockHeight = (Dock.layoutHeight + dockGap) * amount;
+                final dockExtent = Dock.layoutHeight + dockGap;
                 final pad = math.max(12.0, safe.bottom - (ios ? 22.0 : 16.0));
+                // On iOS use one reversible trajectory. For every two points
+                // the keyboard moves, surrender at most one point of dock space.
+                // A delayed first frame or an interrupted dismissal cannot pull
+                // the composer back down while the keyboard is rising.
+                final spacing = ios || editing ? 12.5 : 9.0;
+                final travel = 2 * (dockExtent + pad - spacing);
+                double dockAt(double height) =>
+                    (1 - height / travel).clamp(0.0, 1.0);
+                final amount = ios
+                    ? dockAt(inset)
+                    : context.still
+                    ? (editing ? 0.0 : 1.0)
+                    : dock.value;
+                final dockHeight = dockExtent * amount;
                 const indicatorTop = 13.0; // Estimated from the screen bottom.
                 final lift = ios && safe.bottom > 0
                     ? ((dockGap + indicatorTop - pad) / 2).clamp(0.0, dockGap)
                     : 0.0;
-                final spacing = editing ? 12.5 : 9.0;
                 final foot = spacing + (pad - spacing) * amount;
                 final reveal = context.still
                     ? (answering.hasFocus ? 0.0 : 1.0)
                     : composerReveal.value;
                 final panelHeight = (more ? 44.0 : composerHeight) * reveal;
-                final lower = inset + foot + dockHeight + panelHeight;
+                final composerBottom = inset + foot + dockHeight;
+                // Only the flying thumbnails look ahead. The rest of the page
+                // stays attached to the keyboard's actual presentation frame.
+                final incoming = attachmentFlight;
+                if (incoming != null) {
+                  final target = KeyboardViewport.targetOf(context) ?? inset;
+                  final finalDock = ios ? dockAt(target) : 0.0;
+                  final destination =
+                      target +
+                      spacing +
+                      (pad + dockExtent - spacing) * finalDock;
+                  incoming.keyboardLift = destination - composerBottom;
+                  incoming.keyboardTop = inset > 0
+                      ? screen.height - inset
+                      : double.infinity;
+                  incoming.hasKeyboard = target > 0;
+                }
+                final keyboardLift = math.max(
+                  0.0,
+                  composerBottom - (dockExtent + pad),
+                );
+                final lower = composerBottom + panelHeight;
                 final room = math.max(56.0, screen.height - top - lower - 6);
                 final reserved = more
                     ? 0.0
@@ -394,7 +419,7 @@ class _HomeState extends State<PhoneHome>
                       body: ClipPath(
                         clipper: ComposerEdge(
                           composerGeometry,
-                          inset + foot + dockHeight,
+                          composerBottom,
                           blocked,
                           reveal: reveal,
                         ),
@@ -443,7 +468,7 @@ class _HomeState extends State<PhoneHome>
                                   bottom: readingBottom,
                                   landing: landing,
                                   flyingId: flightId,
-                                  empty: welcome(context, short),
+                                  empty: welcome(context, short, keyboardLift),
                                   onTap: dismiss,
                                   onRestore: recover,
                                 ),
@@ -549,6 +574,8 @@ class _HomeState extends State<PhoneHome>
                                         focus: focus,
                                         lane: c.lane,
                                         files: photos,
+                                        flight: attachmentFlight,
+                                        attachmentCover: attachmentCover,
                                         model: displayModel(c, context),
                                         effort: c.model == null
                                             ? ''

@@ -379,7 +379,12 @@ class _HostState extends State<_HostPage> {
       body: PullRefresh(
         onRefresh: load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 56),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            16,
+            56 + MediaQuery.paddingOf(context).bottom,
+          ),
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             for (final e in errors.entries)

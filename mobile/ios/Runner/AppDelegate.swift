@@ -8,6 +8,7 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate {
   private let alerts = TaskAlerts()
   private let menus = NativeMenus()
+  private let keyboardGeometry = KeyboardGeometry()
 
   override func application(
     _ application: UIApplication,
@@ -24,6 +25,7 @@ import UserNotifications
     UNUserNotificationCenter.current().delegate = self
     alerts.register(window?.rootViewController as? FlutterViewController)
     menus.register(window?.rootViewController as? FlutterViewController)
+    keyboardGeometry.register(window?.rootViewController as? FlutterViewController)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -263,7 +265,8 @@ private final class TaskAlerts {
       guard let route = row["route"], let id = row["id"], let body = row["body"],
             route.count == 64, id.count == 64 else { continue }
       let content = UNMutableNotificationContent()
-      content.title = "Astrion Remote"
+      let title = row["title"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      content.title = title.isEmpty ? "Astrion Remote" : title
       content.body = body
       content.sound = .default
       content.userInfo = ["route": route, "scope": target]

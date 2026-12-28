@@ -16,7 +16,7 @@ final class NativeToolbar: UIView {
   private var descriptors: NSDictionary?
   // Only commands that present a Flutter bottom sheet need a serial handoff.
   private static let sheetActions: Set<String> = [
-    "model", "context", "controls", "workspace", "tasks", "find", "rename", "modes"
+    "model", "context", "controls", "workspace", "tasks", "find", "rename", "modes", "settings"
   ]
 
   override init(frame: CGRect) {

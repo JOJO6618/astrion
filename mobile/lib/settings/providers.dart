@@ -683,7 +683,12 @@ class _DeviceAuthState extends State<_DeviceAuthorization> {
   Widget build(BuildContext context) => _SettingsFrame(
     title: context.tr('连接 ChatGPT', 'Connect ChatGPT'),
     body: ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 23, vertical: 32),
+      padding: EdgeInsets.fromLTRB(
+        23,
+        32,
+        23,
+        32 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         WebIcon.named('codex', size: 50, color: context.ink),
         const SizedBox(height: 20),

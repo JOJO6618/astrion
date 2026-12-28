@@ -3,9 +3,12 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../attachments/cover.dart';
+import '../attachments/flight.dart';
 import '../data/entities.dart';
 import 'composer_edge.dart' show composerSideInset;
 import 'floating_menu.dart';
+import 'keyboard_viewport.dart';
 import 'style.dart';
 
 typedef Submit = void Function(Rect? origin);
@@ -29,6 +32,8 @@ class Composer extends StatefulWidget {
     required this.onModel,
     required this.onStop,
     required this.onMic,
+    this.flight,
+    this.attachmentCover,
     this.onPreview,
     this.onSize,
     this.onGeometry,
@@ -42,6 +47,8 @@ class Composer extends StatefulWidget {
   final FocusNode focus;
   final Lane lane;
   final List<PickedFile> files;
+  final AttachmentFlight? flight;
+  final AttachmentCover? attachmentCover;
   final String model, effort;
   final bool running, busy, enabled, listening, hasConversation;
   final Submit onSubmit;
@@ -61,6 +68,8 @@ class _ComposerState extends State<Composer>
     with SingleTickerProviderStateMixin {
   final fieldKey = GlobalKey();
   final plusKey = GlobalKey();
+  final stripKey = GlobalKey();
+  final uploads = ScrollController();
   late final AnimationController expand;
   double measured = -1;
   bool get expanded =>
@@ -110,14 +119,43 @@ class _ComposerState extends State<Composer>
           oldWidget.controller == widget.controller,
     );
     moveField();
+    final flight = widget.flight;
+    if (flight != null && oldWidget.flight != flight) {
+      flight.strip = stripKey;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || widget.flight != flight || !uploads.hasClients) return;
+        uploads.jumpTo(uploads.position.maxScrollExtent);
+      });
+    }
   }
 
   @override
   void dispose() {
+    uploads.dispose();
     widget.controller.removeListener(changed);
     widget.focus.removeListener(changed);
     expand.dispose();
     super.dispose();
+  }
+
+  Widget _upload(PickedFile file, int index) {
+    final tile = _Upload(
+      file: file,
+      remove: () => widget.onRemove(index),
+      onPreview: widget.onPreview,
+    );
+    final flight = widget.flight;
+    final target = flight?.target(file);
+    if (flight == null || target == null) return tile;
+    return AnimatedBuilder(
+      animation: flight.animation,
+      child: tile,
+      builder: (_, child) => Opacity(
+        key: target,
+        opacity: flight.animation.value < .05 ? 1 : 0,
+        child: child,
+      ),
+    );
   }
 
   void attach() {
@@ -175,10 +213,14 @@ class _ComposerState extends State<Composer>
       color: context.ink,
     );
     final scale = MediaQuery.textScalerOf(context);
-    final maxH =
+    final available =
         MediaQuery.sizeOf(context).height -
-        MediaQuery.viewInsetsOf(context).bottom -
         MediaQuery.viewPaddingOf(context).top;
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    final flight = widget.flight;
+    final targetInset = flight == null
+        ? inset
+        : KeyboardViewport.targetOf(context) ?? inset;
     return LayoutBuilder(
       builder: (context, outer) {
         const side = composerSideInset;
@@ -198,12 +240,20 @@ class _ComposerState extends State<Composer>
               maxWidth: math.max(1, fieldWidth - expandedLeft - expandedRight),
             );
         final line = measure.preferredLineHeight;
-        final field = measure.height
-            .clamp(line, math.max(line, math.min(6 * line, maxH * .33)))
-            .toDouble();
+        final textHeight = measure.height;
         measure.dispose();
+        double fieldAt(double keyboard) => textHeight
+            .clamp(
+              line,
+              math.max(line, math.min(6 * line, (available - keyboard) * .33)),
+            )
+            .toDouble();
+        final field = fieldAt(inset);
+        final finalField = flight == null ? field : fieldAt(targetInset);
+        final photoHeight = widget.files.isEmpty ? 0.0 : 78.0;
+        final secondRow = line + 17.5;
         return TweenAnimationBuilder<double>(
-          tween: Tween(end: widget.files.isEmpty ? 0 : 78),
+          tween: Tween(end: photoHeight),
           duration: context.motion(glide),
           curve: settle,
           builder: (context, photos, _) => AnimatedBuilder(
@@ -212,7 +262,15 @@ class _ComposerState extends State<Composer>
               final t = context.still ? (expanded ? 1.0 : 0.0) : expand.value;
               final base = math.max(44.0, line + 18);
               final extra = field - line;
-              final height = base + (line + 17.5) * t + extra + photos;
+              final height = base + secondRow * t + extra + photos;
+              if (flight != null) {
+                // Account for both opening rows, including a multiline draft
+                // that will have a smaller height cap once the keyboard opens.
+                flight.composerGrowth =
+                    secondRow * (1 - t) +
+                    (photoHeight - photos) +
+                    (finalField - field);
+              }
               final radius = widget.searchField == null ? base / 2 : 22.0;
               // The paint clip follows this layout pass. Scroll padding may be
               // updated after the frame without exposing text below the field.
@@ -250,6 +308,8 @@ class _ComposerState extends State<Composer>
                   : 0.0;
               hintSize.dispose();
               return _ComposerMaterial(
+                cover: widget.attachmentCover,
+                flight: flight,
                 side: side,
                 radius: radius,
                 child:
@@ -258,23 +318,31 @@ class _ComposerState extends State<Composer>
                       height: height,
                       child: Stack(
                         children: [
-                          if (photos > 0 && widget.files.isNotEmpty)
+                          if (widget.files.isNotEmpty &&
+                              (photos > 0 || widget.flight != null))
                             Positioned(
                               left: 9,
                               right: 8,
                               top: 8,
                               height: 72,
                               child: Opacity(
+                                key: stripKey,
                                 opacity: (photos / 78).clamp(0, 1),
-                                child: ListView.separated(
+                                // At most nine files. Even a destination outside
+                                // the current viewport needs a measured box.
+                                child: SingleChildScrollView(
+                                  controller: uploads,
                                   scrollDirection: Axis.horizontal,
-                                  itemCount: widget.files.length,
-                                  separatorBuilder: (_, _) =>
-                                      const SizedBox(width: 7),
-                                  itemBuilder: (context, i) => _Upload(
-                                    file: widget.files[i],
-                                    remove: () => widget.onRemove(i),
-                                    onPreview: widget.onPreview,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      for (final (i, file)
+                                          in widget.files.indexed) ...[
+                                        if (i > 0) const SizedBox(width: 7),
+                                        _upload(file, i),
+                                      ],
+                                    ],
                                   ),
                                 ),
                               ),
@@ -496,24 +564,38 @@ class _ComposerState extends State<Composer>
 
 class _ComposerMaterial extends StatelessWidget {
   const _ComposerMaterial({
+    required this.cover,
+    required this.flight,
     required this.radius,
     required this.side,
     required this.child,
   });
+  final AttachmentCover? cover;
+  final AttachmentFlight? flight;
   final double radius, side;
   final Widget child;
+
+  Widget _glass(bool covered) => Glass(
+    key: cover?.glassKey,
+    suspendNative: covered,
+    radius: radius,
+    // The fill opacity applies to the fallback. UIKit manages legibility.
+    opacity: .86,
+    keepGlassWhenStill: true,
+    // A visible link behind the input must never receive a tap through it.
+    child: Listener(behavior: HitTestBehavior.opaque, child: child),
+  );
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.symmetric(horizontal: side),
-    child: Glass(
-      radius: radius,
-      // The fill opacity applies to the fallback. UIKit manages legibility.
-      opacity: .86,
-      keepGlassWhenStill: true,
-      // A visible link behind the input must never receive a tap through it.
-      child: Listener(behavior: HitTestBehavior.opaque, child: child),
-    ),
+    child: cover == null
+        ? _glass(false)
+        : ListenableBuilder(
+            listenable: Listenable.merge([cover, flight?.animation]),
+            builder: (_, _) =>
+                _glass(cover!.value || flight?.keepComposerCovered == true),
+          ),
   );
 }
 
@@ -530,8 +612,8 @@ class _Upload extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(14),
           child: SizedBox(
-            height: 71,
-            width: file.image ? 71 : 146,
+            height: uploadPhotoSize,
+            width: file.image ? uploadPhotoSize : 146,
             child: ColoredBox(
               color: context.wash,
               child: file.image

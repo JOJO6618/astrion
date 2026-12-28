@@ -274,9 +274,13 @@ extension _HomeActions on _HomeState {
       return;
     }
     cancelDictation();
+    AttachmentFlight? incoming;
     final selected = await pickAttachments(
       context,
       anchor: anchor,
+      source: widget.attachmentSource,
+      cover: attachmentCover,
+      onFlight: (flight) => incoming = flight,
       currentAnchor: currentAnchor,
       existing: photos,
       separateMedia: c.lane == Lane.agent,
@@ -284,8 +288,17 @@ extension _HomeActions on _HomeState {
       mediaOnly: c.lane == Lane.chat,
     );
     if (!mounted || id != epoch || selected.isEmpty) return;
-    change(() => attachments[scope] = [...photos, ...selected]);
+    final flight = incoming;
+    change(() {
+      attachmentFlight = flight;
+      attachments[scope] = [...photos, ...selected];
+    });
     focus.requestFocus();
+    if (flight == null) return;
+    await flight.finished;
+    if (mounted && attachmentFlight == flight) {
+      change(() => attachmentFlight = null);
+    }
   }
 
   void cancelDictation() {

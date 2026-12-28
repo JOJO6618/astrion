@@ -221,6 +221,7 @@ final class NativeMenuTests: XCTestCase {
     let controls: [String: Any] = [
       "scope": "test/first", "display": "聊天", "title": "对话",
       "actions": [["title": "复制", "icon": "copy", "id": "copy"],
+                  ["title": "设置", "icon": "settings", "id": "settings"],
                   ["title": "模型", "icon": "sliders", "id": "model"]],
       "lanes": [["title": "Agent", "icon": "terminal", "id": "agent", "checked": true]]
     ]
@@ -246,6 +247,9 @@ final class NativeMenuTests: XCTestCase {
         let model = try XCTUnwrap(bar.options.menu?.children.last as? UIAction)
         XCTAssertEqual(model.identifier.rawValue, "model")
         XCTAssertTrue(model.attributes.contains(.keepsMenuPresented))
+        let settings = try XCTUnwrap(bar.options.menu?.children[1] as? UIAction)
+        XCTAssertEqual(settings.identifier.rawValue, "settings")
+        XCTAssertTrue(settings.attributes.contains(.keepsMenuPresented))
         XCTAssertFalse(option.attributes.contains(.keepsMenuPresented))
         XCTAssertFalse(try XCTUnwrap(bar.mode.menu?.children.first as? UIAction).attributes.contains(.keepsMenuPresented))
       }

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart'
+    show PaintingContext, RenderStack, StackParentData;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode, launchUrl;
 import '../data/wire.dart' show str, row, rows, strings, pathPart;
@@ -18,6 +20,7 @@ part 'conversation_controls.dart';
 part '../settings/screen.dart';
 part '../settings/agents.dart';
 part '../settings/mcp.dart';
+part '../settings/settings_sheet.dart';
 part '../settings/widgets.dart';
 part '../settings/preferences.dart';
 part '../settings/providers.dart';
@@ -116,10 +119,14 @@ Future<void> settingsSheet(
     (ctx) => StatefulBuilder(
       builder: (ctx, update) => _SettingsFrame(
         title: ctx.tr('设置', 'Settings'),
-        root: true,
         body: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: Column(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            16,
+            8 + MediaQuery.paddingOf(ctx).bottom,
+          ),
+          child: _SettingsContent(
             children: [
               Row(
                 children: [
@@ -161,7 +168,7 @@ Future<void> settingsSheet(
                         ? ctx.tr('退出登录', 'Sign out')
                         : ctx.tr('切换电脑', 'Switch computer'),
                     () {
-                      Navigator.pop(ctx);
+                      _SettingsPanel.of(ctx).close();
                       exit();
                     },
                     arrow: true,
@@ -288,6 +295,13 @@ Future<void> settingsSheet(
       ),
     ),
   );
+}
+
+// Scroll the existing display list. The native switches follow their anchors
+// during composition, independently of the labels and group backgrounds.
+class _SettingsContent extends RepaintBoundary {
+  _SettingsContent({required List<Widget> children})
+    : super(child: Column(children: children));
 }
 
 class _Switch extends StatelessWidget {

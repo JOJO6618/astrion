@@ -2,114 +2,6 @@ part of '../ui/library.dart';
 
 typedef _Record = Map<String, dynamic>;
 
-// The old page's native top and bottom bars would split the incoming Flutter
-// page into platform overlays. Keep their state but paint the Flutter fallbacks
-// while covered, including during an interactive Cupertino back swipe.
-class _SettingsRoute<T> extends CupertinoPageRoute<T> {
-  _SettingsRoute({required super.builder}) : super(allowSnapshotting: false);
-
-  @override
-  DelegatedTransitionBuilder get delegatedTransition => _cover;
-
-  Widget _cover(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondary,
-    bool allowSnapshotting,
-    Widget? child,
-  ) => MaterialCapture(active: true, child: child!);
-}
-
-Future<T?> _openSettings<T>(BuildContext context, WidgetBuilder build) {
-  final duration = context.motion(const Duration(milliseconds: 190));
-  return Navigator.of(context).push<T>(
-    !context.still && Theme.of(context).platform == TargetPlatform.iOS
-        ? _SettingsRoute<T>(builder: build)
-        : PageRouteBuilder<T>(
-            pageBuilder: (c, _, _) => build(c),
-            transitionDuration: duration,
-            reverseTransitionDuration: duration,
-            transitionsBuilder: (c, animation, _, page) {
-              final curved = animation.drive(CurveTween(curve: settle));
-              return FadeTransition(
-                opacity: curved,
-                child: SlideTransition(
-                  position: Tween(
-                    begin: const Offset(.06, 0),
-                    end: Offset.zero,
-                  ).animate(curved),
-                  child: page,
-                ),
-              );
-            },
-          ),
-  );
-}
-
-class _SettingsFrame extends StatelessWidget {
-  const _SettingsFrame({
-    required this.title,
-    required this.body,
-    this.root = false,
-    this.trailing,
-    this.busy = false,
-  });
-  final String title;
-  final Widget body;
-  final Widget? trailing;
-  final bool root, busy;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 7, 14, 7),
-            child: Row(
-              children: [
-                Glass(
-                  radius: 24,
-                  child: Tap(
-                    size: 44,
-                    label: context.tr('返回', 'Back'),
-                    onTap: () => Navigator.maybePop(context),
-                    child: WebIcon(
-                      root ? CupertinoIcons.xmark : CupertinoIcons.chevron_back,
-                      size: 20,
-                      color: context.ink,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 18,
-                      ),
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: busy ? const WaitPulse() : trailing,
-                ),
-              ],
-            ),
-          ),
-          Expanded(child: body),
-        ],
-      ),
-    ),
-  );
-}
-
 class _SettingsLabel extends StatelessWidget {
   const _SettingsLabel(this.title);
   final String title;
@@ -293,7 +185,12 @@ Future<String?> _quickSetting(
   ];
   final choice = await (IosSurface.available
       ? nativeMenu(context, source ?? menuBounds(context), items, title: title)
-      : panel<String>(context, title, (ctx) => menuChoices(ctx, items)));
+      : panel<String>(
+          context.findAncestorStateOfType<_SettingsPanelState>()?.context ??
+              context,
+          title,
+          (ctx) => menuChoices(ctx, items),
+        ));
   final index = items.indexWhere((item) => item.id == choice);
   return index < 0 ? null : keys[index];
 }
@@ -318,7 +215,7 @@ Future<String?> _selectSetting(
   }
   var search = '';
   return panel<String>(
-    context,
+    _SettingsPanel.of(context).context,
     title,
     (ctx) => StatefulBuilder(
       builder: (ctx, update) {
@@ -428,8 +325,49 @@ class _EditorState extends State<_SettingsEditor> {
       f.key: TextEditingController(text: f.initial),
   };
   final errors = <String, String>{};
+  late final _SettingsPanelState panel;
+  bool dirty = false;
+  bool _confirming = false;
+
+  @override
+  void initState() {
+    super.initState();
+    panel = _SettingsPanel.of(context);
+    for (final controller in controllers.values) {
+      controller.addListener(_checkChanges);
+    }
+  }
+
+  void _checkChanges() {
+    final changed = widget.fields.any(
+      (f) => controllers[f.key]!.text != f.initial,
+    );
+    if (changed == dirty) return;
+    setState(() => dirty = changed);
+    panel.guardDraft(this, changed);
+  }
+
+  Future<bool> allowDiscard() async {
+    if (!dirty) return true;
+    if (_confirming || ModalRoute.of(context)?.isCurrent != true) return false;
+    _confirming = true;
+    try {
+      final discard = await confirm(
+        context,
+        context.tr('放弃更改？', 'Discard changes?'),
+        context.tr('未保存的内容将丢失。', 'Your unsaved changes will be lost.'),
+        context.tr('放弃', 'Discard'),
+        danger: true,
+      );
+      return mounted && discard && ModalRoute.of(context)?.isCurrent == true;
+    } finally {
+      _confirming = false;
+    }
+  }
+
   @override
   void dispose() {
+    if (panel.editor == this) panel.editor = null;
     for (final c in controllers.values) {
       c.dispose();
     }
@@ -471,7 +409,19 @@ class _EditorState extends State<_SettingsEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => _SettingsFrame(
+  Widget build(BuildContext context) => PopScope<Map<String, String>>(
+    canPop: !dirty,
+    onPopInvokedWithResult: (popped, _) async {
+      if (popped) {
+        panel.guardDraft(this, false);
+      } else if (await allowDiscard() && context.mounted) {
+        Navigator.pop(context);
+      }
+    },
+    child: _editor(context),
+  );
+
+  Widget _editor(BuildContext context) => _SettingsFrame(
     title: widget.title,
     trailing: Tap(
       size: 44,
@@ -481,7 +431,12 @@ class _EditorState extends State<_SettingsEditor> {
       child: WebIcon(CupertinoIcons.check_mark, size: 24, color: context.tint),
     ),
     body: ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+      padding: EdgeInsets.fromLTRB(
+        18,
+        8,
+        18,
+        28 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         if (widget.note != null)
           Padding(

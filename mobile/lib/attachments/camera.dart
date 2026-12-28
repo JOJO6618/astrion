@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
@@ -6,20 +7,23 @@ import 'package:flutter/services.dart';
 
 import '../ui/style.dart';
 import 'controls.dart';
+import 'flight.dart';
 import 'media.dart';
 
 class CameraPane extends StatefulWidget {
   const CameraPane({
     super.key,
     required this.source,
+    required this.loading,
     required this.back,
     required this.attach,
     required this.error,
   });
 
   final AttachmentSource source;
+  final bool loading;
   final VoidCallback back;
-  final Future<void> Function(Future<List<XFile>> Function()) attach;
+  final ImportMedia attach;
   final ValueChanged<Object> error;
 
   @override
@@ -31,7 +35,8 @@ class _CameraPaneState extends State<CameraPane> with WidgetsBindingObserver {
   List<CameraDescription> _lenses = const [];
   CameraLensDirection _direction = CameraLensDirection.back;
   Object? _failure;
-  XFile? _shot;
+  ({XFile file, ImageProvider image})? _shot;
+  final _viewfinder = GlobalKey();
   int _session = 0;
   bool _resume = false, _options = false, _capturing = false, _flash = false;
 
@@ -183,16 +188,40 @@ class _CameraPaneState extends State<CameraPane> with WidgetsBindingObserver {
       try {
         final shot = await camera.takePicture();
         if (_camera != camera) return;
-        setState(() {
-          _shot = shot;
-          _release();
-        });
+        // Decoding must not keep the hardware queue locked on cancellation.
+        unawaited(_prepareShot(camera, shot));
       } catch (_) {
         if (_camera == camera) {
           setState(() => _capturing = false);
           widget.error(PickIssue.capture);
         }
       }
+    });
+  }
+
+  Future<void> _prepareShot(CameraController camera, XFile shot) async {
+    // Keep the viewfinder painted until the first still frame can replace it.
+    // Reuse this exact provider for confirmation and the flight.
+    final image = ResizeImage(FileImage(File(shot.path)), width: 1100);
+    Object? failure;
+    try {
+      await precacheImage(
+        image,
+        context,
+        onError: (error, _) => failure = error,
+      );
+    } catch (error) {
+      failure = error;
+    }
+    if (!mounted || _camera != camera) return;
+    if (failure != null) {
+      setState(() => _capturing = false);
+      widget.error(PickIssue.capture);
+      return;
+    }
+    setState(() {
+      _shot = (file: shot, image: image);
+      _release();
     });
   }
 
@@ -264,10 +293,10 @@ class _CameraPaneState extends State<CameraPane> with WidgetsBindingObserver {
       fit: StackFit.expand,
       children: [
         if (shot != null)
-          Image.file(
-            File(shot.path),
+          Image(
+            image: shot.image,
+            key: _viewfinder,
             fit: BoxFit.cover,
-            cacheWidth: 1100,
             errorBuilder: (_, error, _) => _error(error),
           )
         else if (failure != null)
@@ -276,15 +305,6 @@ class _CameraPaneState extends State<CameraPane> with WidgetsBindingObserver {
           _preview(camera)
         else
           Center(child: WaitPulse(color: context.ink)),
-        if (_capturing && !context.still)
-          TweenAnimationBuilder<double>(
-            tween: Tween(begin: .80, end: 0),
-            duration: quick,
-            curve: Curves.easeOutCubic,
-            builder: (_, amount, _) => ColoredBox(
-              color: CupertinoColors.white.withValues(alpha: amount),
-            ),
-          ),
         Positioned(
           left: 20,
           right: 20,
@@ -306,7 +326,11 @@ class _CameraPaneState extends State<CameraPane> with WidgetsBindingObserver {
                   label: context.tr('使用照片', 'Use photo'),
                   icon: CupertinoIcons.checkmark,
                   primary: true,
-                  onTap: () => widget.attach(() async => [shot]),
+                  loading: widget.loading,
+                  onTap: () => widget.attach(
+                    () async => [shot.file],
+                    sources: [_viewfinder],
+                  ),
                 )
               else if (active) ...[
                 Transform.translate(
@@ -332,10 +356,14 @@ class _CameraPaneState extends State<CameraPane> with WidgetsBindingObserver {
                           ),
                         ],
                       ),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: CupertinoColors.white.withValues(alpha: .91),
+                      child: AnimatedScale(
+                        scale: _capturing ? .82 : 1,
+                        duration: context.motion(quick),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: CupertinoColors.white.withValues(alpha: .91),
+                          ),
                         ),
                       ),
                     ),

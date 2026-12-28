@@ -14,7 +14,7 @@ void main() {
   final ios = TargetPlatformVariant.only(TargetPlatform.iOS);
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
-  testWidgets('settings has no edge blur even when a back swipe is cancelled', (
+  testWidgets('settings sheet has no edge blur after a cancelled pull', (
     t,
   ) async {
     final data = Scene();
@@ -47,17 +47,20 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
     expect(find.byType(Mist), findsNothing);
-    final swipe = await t.startGesture(const Offset(1, 330));
-    await swipe.moveBy(const Offset(45, 0));
+    final title = find.text('Settings');
+    final initial = t.getCenter(title);
+    final swipe = await t.startGesture(t.getCenter(find.byType(SheetHandle)));
+    await swipe.moveBy(const Offset(0, 35));
     await t.pump();
-    await swipe.moveBy(const Offset(85, 0));
+    await swipe.moveBy(const Offset(0, 78));
     await t.pump(const Duration(milliseconds: 200));
-    expect(t.getCenter(find.text('Settings')).dx, greaterThan(400));
-    await swipe.cancel();
+    expect(t.getCenter(title).dy, greaterThan(initial.dy));
+    await swipe.up();
     await t.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
     expect(find.byType(Mist), findsNothing);
-    Navigator.pop(t.element(find.text('Settings')));
+    expect(t.getCenter(title), initial);
+    await t.tap(find.byType(SheetCloseButton));
     await t.pumpAndSettle();
     expect(find.text('launch'), findsOneWidget);
   }, variant: ios);

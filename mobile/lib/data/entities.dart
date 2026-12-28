@@ -138,8 +138,10 @@ class ChatFile {
     required this.mime,
     this.url,
     this.workspaceId,
+    this.uploadKey,
     this.bytes,
   });
+  final String? uploadKey;
   final String name;
   final String mime;
 

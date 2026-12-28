@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:astrion_mobile/attachments/media.dart';
 import 'package:astrion_mobile/attachments/picker.dart';
@@ -168,6 +169,14 @@ class Camera extends CameraPlatform {
   Widget buildPreview(int cameraId) =>
       ColoredBox(key: ValueKey('preview-$cameraId'), color: Colors.grey);
 
+  // The fake clock does not drive native file decoding. Supply one frame on
+  // the same file stream as the real preview. Tests may delay it independently.
+  Future<ImageInfo> previewFrame() async {
+    final picture = ui.PictureRecorder();
+    Canvas(picture).drawColor(Colors.grey, BlendMode.src);
+    return ImageInfo(image: picture.endRecording().toImageSync(8, 8));
+  }
+
   @override
   Future<XFile> takePicture(int cameraId) async {
     final dir = Directory.systemTemp.createTempSync('astrion-picker-test-');
@@ -176,6 +185,12 @@ class Camera extends CameraPlatform {
       file.deleteSync();
       dir.deleteSync();
     });
+    final preview = ResizeImage(FileImage(file), width: 1100);
+    final key = await preview.obtainKey(ImageConfiguration.empty);
+    imageCache.putIfAbsent(
+      key,
+      () => OneFrameImageStreamCompleter(previewFrame()),
+    );
     return png(file.path);
   }
 
@@ -450,8 +465,10 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      expect(source.requests, 1);
-      expect(source.checks, 1);
+      // Already authorized. Opening + and returning from Settings are both
+      // checks, neither should ask for a new permission grant.
+      expect(source.requests, 0);
+      expect(source.checks, 2);
       expect(photo(2), findsNothing);
       expect(find.text('All photos'), findsOneWidget);
       await press(tester, find.text('Manage access'));

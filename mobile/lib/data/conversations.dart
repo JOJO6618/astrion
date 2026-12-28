@@ -71,6 +71,7 @@ class _View {
   List<Row> liveTools = const [];
   List<PendingAction> pending = const [];
   final Map<String, String> aliases = {};
+  final sentImages = <(String, String), WeakReference<Uint8List>>{};
   final Map<String, Row> timeline = {};
   final Set<String> recovered = {};
   bool savingRecovery = false;
@@ -868,6 +869,16 @@ class Conversations extends ChangeNotifier {
   Future<List<ThreadInfo>> search(String query) => _search(query.trim());
 
   void setDraft(String text) => _journal.setDraft(_page.scope, text);
+
+  // Preview only. Opening an attachment still uses the Host's scoped URL.
+  Uint8List? sentPreview(String id, ChatFile file) {
+    final key = file.uploadKey;
+    if (key == null || !file.image || file.workspaceId != _page.workspace) {
+      return null;
+    }
+    return _page.sentImages[(id, key)]?.target;
+  }
+
   Future<Uint8List> download(ChatFile file) async {
     if (file.bytes != null) return file.bytes!;
     if (file.url == null) {

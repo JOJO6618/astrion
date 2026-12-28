@@ -23,6 +23,7 @@
 		A60D0F6AA703B7F1123456C0 /* HistoryCipher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456BF /* HistoryCipher.swift */; };
 		A60D0F6AA703B7F1123456BC /* ReplyReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456BB /* ReplyReader.swift */; };
 		A60D0F6AA703B7F1123456B4 /* NativeMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456B3 /* NativeMenus.swift */; };
+		A60D0F6AA703B7F1123456C2 /* KeyboardGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456C1 /* KeyboardGeometry.swift */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
@@ -73,6 +74,7 @@
 		A60D0F6AA703B7F1123456BF /* HistoryCipher.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HistoryCipher.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456BB /* ReplyReader.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ReplyReader.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456B3 /* NativeMenus.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NativeMenus.swift; sourceTree = "<group>"; };
+		A60D0F6AA703B7F1123456C1 /* KeyboardGeometry.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = KeyboardGeometry.swift; sourceTree = "<group>"; };
 		77CC4FE329E421DE23503FE2 /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
@@ -190,6 +192,7 @@
 				A60D0F6AA703B7F1123456BF /* HistoryCipher.swift */,
 				A60D0F6AA703B7F1123456BB /* ReplyReader.swift */,
 				A60D0F6AA703B7F1123456B3 /* NativeMenus.swift */,
+				A60D0F6AA703B7F1123456C1 /* KeyboardGeometry.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
@@ -418,6 +421,7 @@
 				A60D0F6AA703B7F1123456C0 /* HistoryCipher.swift in Sources */,
 				A60D0F6AA703B7F1123456BC /* ReplyReader.swift in Sources */,
 				A60D0F6AA703B7F1123456B4 /* NativeMenus.swift in Sources */,
+				A60D0F6AA703B7F1123456C2 /* KeyboardGeometry.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

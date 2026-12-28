@@ -780,6 +780,7 @@ class _Line extends StatelessWidget {
                     file: file,
                     load: () => onLoad(file),
                     retry: onRetry,
+                    sentPreview: user ? data.sentPreview(item.id, file) : null,
                     preview: !data.cached && !data.offline,
                   ),
               ],
@@ -1266,7 +1267,9 @@ class FileTile extends StatelessWidget {
     required this.load,
     required this.retry,
     this.preview = true,
+    this.sentPreview,
   });
+  final Uint8List? sentPreview;
   final Conversations data;
   final ChatFile file;
   final Future<Uint8List> Function() load;
@@ -1275,6 +1278,7 @@ class FileTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final local = file.bytes ?? sentPreview;
     return Tap(
       onTap: () async {
         final owner = data.modelOwner;
@@ -1317,7 +1321,7 @@ class FileTile extends StatelessWidget {
                     MediaQuery.sizeOf(context).width * .39,
                   ),
                   child: FutureBuilder<Uint8List>(
-                    future: load(),
+                    future: local != null ? SynchronousFuture(local) : load(),
                     builder: (context, snapshot) {
                       if (snapshot.hasError) {
                         return const WebIcon(CupertinoIcons.refresh);

@@ -135,7 +135,7 @@ final class MenuInteractions: XCTestCase {
     item("设置").tap()
     let appearance = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "外观")).firstMatch
     XCTAssertTrue(appearance.waitForExistence(timeout: 5))
-    item("返回").tap()
+    item("关闭").tap()
     XCTAssertTrue(appearance.waitForNonExistence(timeout: 4))
     XCTAssertTrue(row.waitForExistence(timeout: 4))
     point(app.frame.width - 9, app.frame.height * 0.65).tap()
