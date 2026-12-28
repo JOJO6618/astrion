@@ -17,6 +17,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         keyboardTarget = KeyboardTarget(this, flutterEngine.dartExecutor.binaryMessenger)
+        AppIcons(applicationContext).register(flutterEngine.dartExecutor.binaryMessenger)
         HistoryCipher.register(flutterEngine.dartExecutor.binaryMessenger)
         flutterEngine.platformViewsController.registry.registerViewFactory(
             ReplyReaderFactory.TYPE, ReplyReaderFactory(flutterEngine.dartExecutor.binaryMessenger)

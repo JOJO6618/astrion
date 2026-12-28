@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart'
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode, launchUrl;
 import '../data/wire.dart' show str, row, rows, strings, pathPart;
+import '../settings/app_icon_picker.dart';
+import '../settings/app_icons.dart';
 import '../settings/host_settings.dart';
 import '../data/session.dart' show deviceStorage;
 import '../data/conversations.dart';
@@ -130,10 +132,7 @@ Future<void> settingsSheet(
             children: [
               Row(
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Image.asset('assets/icon.png', width: 52),
-                  ),
+                  const CurrentAppIcon(52),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -228,6 +227,18 @@ Future<void> settingsSheet(
                       },
                       arrow: true,
                     ),
+                  ),
+                  MenuRow(
+                    CupertinoIcons.square_grid_2x2,
+                    ctx.tr('应用图标', 'App icon'),
+                    () => _openSettings<void>(
+                      ctx,
+                      (context) => _SettingsFrame(
+                        title: context.tr('应用图标', 'App icon'),
+                        body: const AppIconPicker(),
+                      ),
+                    ),
+                    arrow: true,
                   ),
                   Builder(
                     builder: (origin) => MenuRow(

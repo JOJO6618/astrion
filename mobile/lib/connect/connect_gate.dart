@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../network/remote.dart';
+import '../settings/app_icons.dart';
 import '../ui/style.dart';
 import 'session_store.dart';
 
@@ -367,15 +368,7 @@ class _ConnectGateState extends State<ConnectGate> with WidgetsBindingObserver {
 class _Mark extends StatelessWidget {
   const _Mark();
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(16),
-    child: Image.asset(
-      'assets/icon.png',
-      height: 64,
-      width: 64,
-      filterQuality: FilterQuality.medium,
-    ),
-  );
+  Widget build(BuildContext context) => const CurrentAppIcon(64);
 }
 
 class _Primary extends StatelessWidget {

@@ -16,6 +16,7 @@ import UserNotifications
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
     if let registrar = registrar(forPlugin: "AstrionMaterials") {
+      AppIcons.register(registrar.messenger())
       HistoryCipher.register(registrar.messenger())
       registrar.register(
         MaterialFactory(messenger: registrar.messenger()), withId: MaterialFactory.viewType)

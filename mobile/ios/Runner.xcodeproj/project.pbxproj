@@ -20,6 +20,7 @@
 		A60D0F6AA703B7F1123456B8 /* NativeControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456B7 /* NativeControls.swift */; };
 		A60D0F6AA703B7F1123456BA /* GlassDock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456B9 /* GlassDock.swift */; };
 		A60D0F6AA703B7F1123456BE /* LensTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456BD /* LensTabBar.swift */; };
+		C360E8E6BDB460332FC891D1 /* AppIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = C360E8E6BDB460332FC891D0 /* AppIcons.swift */; };
 		A60D0F6AA703B7F1123456C0 /* HistoryCipher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456BF /* HistoryCipher.swift */; };
 		A60D0F6AA703B7F1123456BC /* ReplyReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456BB /* ReplyReader.swift */; };
 		A60D0F6AA703B7F1123456B4 /* NativeMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456B3 /* NativeMenus.swift */; };
@@ -71,6 +72,7 @@
 		A60D0F6AA703B7F1123456B7 /* NativeControls.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NativeControls.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456B9 /* GlassDock.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GlassDock.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456BD /* LensTabBar.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LensTabBar.swift; sourceTree = "<group>"; };
+		C360E8E6BDB460332FC891D0 /* AppIcons.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppIcons.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456BF /* HistoryCipher.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HistoryCipher.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456BB /* ReplyReader.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ReplyReader.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456B3 /* NativeMenus.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NativeMenus.swift; sourceTree = "<group>"; };
@@ -189,6 +191,7 @@
 				A60D0F6AA703B7F1123456B7 /* NativeControls.swift */,
 				A60D0F6AA703B7F1123456B9 /* GlassDock.swift */,
 				A60D0F6AA703B7F1123456BD /* LensTabBar.swift */,
+				C360E8E6BDB460332FC891D0 /* AppIcons.swift */,
 				A60D0F6AA703B7F1123456BF /* HistoryCipher.swift */,
 				A60D0F6AA703B7F1123456BB /* ReplyReader.swift */,
 				A60D0F6AA703B7F1123456B3 /* NativeMenus.swift */,
@@ -418,6 +421,7 @@
 				A60D0F6AA703B7F1123456B8 /* NativeControls.swift in Sources */,
 				A60D0F6AA703B7F1123456BA /* GlassDock.swift in Sources */,
 				A60D0F6AA703B7F1123456BE /* LensTabBar.swift in Sources */,
+				C360E8E6BDB460332FC891D1 /* AppIcons.swift in Sources */,
 				A60D0F6AA703B7F1123456C0 /* HistoryCipher.swift in Sources */,
 				A60D0F6AA703B7F1123456BC /* ReplyReader.swift in Sources */,
 				A60D0F6AA703B7F1123456B4 /* NativeMenus.swift in Sources */,
@@ -513,6 +517,8 @@
 			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				ASSETCATALOG_COMPILER_OPTIMIZATION = space;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
@@ -695,6 +701,8 @@
 			baseConfigurationReference = 9740EEB21CF90195004384FC /* Debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				ASSETCATALOG_COMPILER_OPTIMIZATION = space;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
@@ -717,6 +725,8 @@
 			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				ASSETCATALOG_COMPILER_OPTIMIZATION = space;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
