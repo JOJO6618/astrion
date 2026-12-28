@@ -24,6 +24,7 @@ pub(super) fn router(asta:Asta)->Router {
         .route("/api/asta/welcome/retry",post(retry_welcome))
         .route("/api/asta/cards/{id}",get(card_details))
         .route("/api/asta/messages/{id}/files/{index}/open",post(open_attachment))
+        .route("/api/asta/messages/{id}/files/{index}",get(download_attachment))
         .route("/api/asta/open-file", post(open_file_link))
         .route("/api/asta/cards/{id}/answer",post(answer))
         .route("/api/asta/cards/{id}/enable",post(enable_plan))
@@ -64,12 +65,27 @@ struct ResetRequest { kind: super::reset::ResetKind, conversation_id: String }
 async fn reset(State(asta):State<Asta>,Json(request):Json<ResetRequest>)->Reply {
     blocking(move||asta.reset(request.kind,&request.conversation_id)).await
 }
+// A full reset can replace the timeline between the state and page requests.
+// Bind replies to the actual conversation on both sides of the SQLite read.
+fn scoped_timeline(asta: &Asta, read: impl FnOnce() -> Result<Value, String>) -> Result<Value, String> {
+    asta.require_no_reset()?;
+    let id = asta.state()?.conversation_id.clone();
+    let mut data = read()?;
+    asta.require_no_reset()?;
+    if asta.state()?.conversation_id != id { return Err("Asta conversation changed".into()); }
+    data["conversation_id"] = json!(id);
+    Ok(data)
+}
 #[derive(Deserialize)]
 struct Page {before:Option<i64>,limit:Option<usize>}
-async fn history(State(asta):State<Asta>,Query(page):Query<Page>)->Reply{blocking(move||asta.history(page.before,page.limit.unwrap_or(60))).await}
+async fn history(State(asta): State<Asta>, Query(page): Query<Page>) -> Reply {
+    blocking(move || scoped_timeline(&asta, || asta.history(page.before, page.limit.unwrap_or(60)))).await
+}
 #[derive(Deserialize)]
 struct Cursor {after:i64}
-async fn changes(State(asta):State<Asta>,Query(cursor):Query<Cursor>)->Reply{blocking(move||asta.0.timeline.changes(cursor.after)).await}
+async fn changes(State(asta): State<Asta>, Query(cursor): Query<Cursor>) -> Reply {
+    blocking(move || scoped_timeline(&asta, || asta.0.timeline.changes(cursor.after))).await
+}
 async fn send(State(asta):State<Asta>,Json(payload):Json<Value>)->Reply{blocking(move||asta.accept_user(&payload)).await}
 #[derive(Deserialize)]
 struct AvatarPoke {
@@ -119,6 +135,15 @@ async fn ack_notification(State(asta):State<Asta>,Path(id):Path<String>,Json(ack
 async fn upload_media(State(asta):State<Asta>, form:Result<axum::extract::Multipart,axum::extract::multipart::MultipartRejection>)->axum::response::Response {
     crate::chat_mode::media_http::upload_at(asta.0.catalog.host_data_dir().to_owned(),form).await
 }
-async fn download_media(State(asta):State<Asta>,Path(id):Path<String>)->axum::response::Response {
-    crate::chat_mode::media_http::download_at(asta.0.catalog.host_data_dir().to_owned(),id).await
+async fn download_media(State(asta):State<Asta>,Path(id):Path<String>,headers:axum::http::HeaderMap)->Response {
+    crate::chat_mode::media_http::download_at(asta.0.catalog.host_data_dir().to_owned(),id,headers).await
+}
+
+async fn download_attachment(
+    State(asta): State<Asta>, Path((id, index)): Path<(String, usize)>, headers: axum::http::HeaderMap,
+) -> Response {
+    match tokio::task::spawn_blocking(move || asta.download_attachment(&id, index)).await {
+        Ok(Ok((file, name))) => crate::web_status::attachment_response(file, name, &headers).await,
+        _ => (StatusCode::NOT_FOUND, Json(json!({"success":false,"error":"Attachment unavailable"}))).into_response(),
+    }
 }

@@ -148,3 +148,27 @@ impl Representation {
 fn invalid_response(_: impl std::fmt::Display) -> WebError {
     WebError(StatusCode::INTERNAL_SERVER_ERROR, "文件响应失败")
 }
+
+/// Media bytes have already been authorized by their owning store.
+pub(crate) async fn media_response(bytes: Vec<u8>, id: String, mime: String, headers: &HeaderMap) -> Response {
+    let mut response = Representation {
+        size: bytes.len() as u64, payload: Payload::Bytes(bytes.into()), name: id.clone(),
+        mime, attachment: false, modified: None, tag: Some(format!("\"{id}\"")),
+    }.respond(headers).await.unwrap_or_else(IntoResponse::into_response);
+    response.headers_mut().insert(header::CACHE_CONTROL, axum::http::HeaderValue::from_static("private, no-store"));
+    response
+}
+
+/// Keep the authorized file descriptor until the response stream is consumed.
+pub(crate) async fn attachment_response(file: File, name: String, headers: &HeaderMap) -> Response {
+    let Ok(metadata) = file.metadata() else { return StatusCode::NOT_FOUND.into_response() };
+    let modified = metadata.modified().ok();
+    let tag = modified.and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map(|time| format!("\"{:x}-{:x}\"", metadata.len(), time.as_nanos()));
+    let mut response = Representation {
+        size: metadata.len(), payload: Payload::File(file), name,
+        mime: "application/octet-stream".into(), attachment: true, modified, tag,
+    }.respond(headers).await.unwrap_or_else(IntoResponse::into_response);
+    response.headers_mut().insert(header::CACHE_CONTROL, axum::http::HeaderValue::from_static("private, no-store"));
+    response
+}

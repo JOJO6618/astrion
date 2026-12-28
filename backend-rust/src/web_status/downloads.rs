@@ -107,17 +107,28 @@ async fn file(
             .filter(|s| !s.is_empty())
             .ok_or(WebError::invalid("缺少 path"))?;
         let (root, path) = locate(&app, &meta, raw)?;
-        let file = open_download(
-            &root,
-            &app.data_dir,
-            path.to_str().ok_or(WebError::invalid("无效路径"))?,
-        )
-        .map_err(|e| match e.kind() {
-            ErrorKind::NotFound | ErrorKind::IsADirectory | ErrorKind::NotADirectory => {
-                WebError(StatusCode::NOT_FOUND, "文件不存在")
-            }
-            _ => WebError::invalid("文件不可访问"),
-        })?;
+        let grant = if attachment && Path::new(raw).is_absolute()
+            && let Some(id) = location.scope.conversation_id.as_deref()
+            && path == Path::new(raw)
+        {
+            crate::runtime::file_attachments::download_granted(
+                &app.runtime, &app.workspace_id, &app.project_path, &conversation_id(id)?, &path,
+            )?
+        } else { None };
+        let file = match grant {
+            Some(file) => file,
+            None => open_download(
+                &root,
+                &app.data_dir,
+                path.to_str().ok_or(WebError::invalid("无效路径"))?,
+            )
+            .map_err(|e| match e.kind() {
+                ErrorKind::NotFound | ErrorKind::IsADirectory | ErrorKind::NotADirectory => {
+                    WebError(StatusCode::NOT_FOUND, "文件不存在")
+                }
+                _ => WebError::invalid("文件不可访问"),
+            })?,
+        };
         let stat = file
             .metadata()
             .map_err(|_| WebError::invalid("无法读取文件信息"))?;

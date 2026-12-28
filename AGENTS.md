@@ -23,7 +23,7 @@
 | 启动 / 构建 / 打包 | `AD/commands.md` |
 | 测试写法与回归执行 | `AD/testing.md` |
 | 公共执行层（文件/进程/终端/远程边界） | `execution_contract.md` |
-| Astrion Remote 手机入口、Relay 部署与设备配对 | `astrion_remote.md` |
+| Astrion Remote、Relay、配对 | `astrion_remote.md`、`../mobile/README.md` |
 | 私有项目常驻记忆（MEMORY.md） | `workspace_memory.md` |
 | Git worktree、执行根、主子环境同步 | `git_worktree.md` |
 | 主子版本管理、文件回溯与冲突报告 | `actor_versioning.md` |
@@ -74,7 +74,7 @@
 - **入口**：Host Web 使用 `./start.sh` 或 `start.bat`；Web、CLI headless 和 Electron 都使用 `backend-rust/src/main.rs`。
 - **后端**：`backend-rust/src/runtime/`、`process_runtime/`、`tools/` 维护任务与执行边界。REST 任务轮询为唯一实时通道。下文旧 Python 文件指针可查迁移快照 `fb0a27032`。已绑定后端失败不得回退控制端（`docs/execution_contract.md`）。
 - **产品资源与维护工具**：`config/` 提供配置种子。宿主机技能和开发测试可以使用 Python，官网维护脚本独立部署。
-- **前端**：`static/src/`（Vue 3 + TS）、`cli/src/`（opentui + React 19）。终端使用对话内 REST 面板，独立 `/terminal` 已退役。
+- **前端**：`static/src/`（Vue 3 + TS）、`cli/src/`（opentui + React 19）、`mobile/`（Flutter）。终端使用对话内 REST 面板，独立 `/terminal` 已退役。
 - **子项目**：`desktop-electron/`（macOS + Windows 共用 Electron，含原生助手、资源装配与 `legacy-updater/` 独立补签工具）、`easyagent/`（已弃用）、`_experiments/`（不入 git，见 §7）。旧 Tauri 壳已退役，旧用户升级仍须兼容，见 `docs/windows_electron.md`。
 - 完整目录职责与监控动画核心文件见 `AD/project_structure.md`
 
@@ -210,7 +210,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 ## 8) Host 主仓范围
 
-主仓维护 Host 浏览器界面、本机沙箱、CLI/headless、桌面端、Quick Chat，以及 `android-remote/` 中单独的 Android Remote 客户端和自托管 Relay。原 Android WebView 客户端的发布、普通账号、API 用户与容器执行归独立 Docker 版。Host 通过 `/api/v1/models` 提供模型目录，网页登录和 CLI 认证分别走 `/host-login` 与本机 Gateway Bearer。部署与拆分边界见 `docs/astrion_remote.md`、`docs/docker_fork_split_plan.md`。
+主仓维护 Host 浏览器界面、本机沙箱、CLI/headless、桌面端、Quick Chat、`mobile/` 中的 iOS 与 Android 客户端，以及 `android-remote/` 中的 Android Remote 和自托管 Relay。原 Android WebView 客户端的发布、普通账号、API 用户与容器执行归独立 Docker 版。Host 通过 `/api/v1/models` 提供模型目录，网页登录和 CLI 认证分别走 `/host-login` 与本机 Gateway Bearer。部署与拆分边界见 `docs/astrion_remote.md`、`docs/docker_fork_split_plan.md`。
 
 ## 9) 给 Agent 的硬性要求
 
