@@ -396,7 +396,7 @@ class _PickerState extends State<_Picker> {
       slivers: [
         PinnedHeaderSliver(
           child: ColoredBox(
-            color: context.paper,
+            color: context.providerHeading,
             child: Tap(
               key: ValueKey('provider-${group.id}'),
               scale: .985,

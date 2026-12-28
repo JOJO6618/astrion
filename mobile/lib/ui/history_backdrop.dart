@@ -149,7 +149,9 @@ class _HistoryBackdropState extends State<HistoryBackdrop>
                             sigmaY: 22 * t,
                           ),
                           child: ColoredBox(
-                            color: context.paper.withValues(alpha: .58 * t),
+                            color: context.paper.withValues(
+                              alpha: (context.dark ? .08 : .58) * t,
+                            ),
                           ),
                         ),
                       )
@@ -160,15 +162,7 @@ class _HistoryBackdropState extends State<HistoryBackdrop>
               IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        context.ink.withValues(
-                          alpha: t * (context.dark ? .07 : .10),
-                        ),
-                        context.paper.withValues(alpha: t * .16),
-                        context.cell.withValues(alpha: t * .28),
-                      ],
-                    ),
+                    gradient: LinearGradient(colors: context.historyVeil(t)),
                   ),
                 ),
               ),

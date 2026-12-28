@@ -69,11 +69,21 @@ final class NativeToolbar: UIView {
     action?(scope, id)
   }
 
-  func apply(_ data: [String: Any], send: @escaping (String, String) -> Void) {
+  func apply(_ data: [String: Any], style: UIUserInterfaceStyle,
+             send: @escaping (String, String) -> Void) {
     action = send
     let next = data as NSDictionary
-    if descriptors == next { return }
-    let old = descriptors
+    // UIKit can reuse the first presentation's traits even when only the
+    // enclosing surface changed appearance. Invalidate both menu caches.
+    let restyle = overrideUserInterfaceStyle != style
+    if !restyle && descriptors == next { return }
+    if restyle {
+      overrideUserInterfaceStyle = style
+      for button in [options, mode] {
+        button.overrideUserInterfaceStyle = style
+      }
+    }
+    let old = restyle ? nil : descriptors
     descriptors = next
     let nextScope = data["scope"] as? String ?? ""
     if nextScope != scope || data["more"] as? Bool == true || data["asta"] as? Bool == true {

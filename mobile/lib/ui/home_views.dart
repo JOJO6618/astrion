@@ -76,6 +76,7 @@ extension _HomeViews on _HomeState {
       key: menu,
       kind: SurfaceKind.top,
       dark: context.dark,
+      tint: context.topTint,
       control: {
         'scope': scope,
         'display': display,

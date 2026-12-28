@@ -43,6 +43,20 @@ extension PhoneStyle on BuildContext {
   Color get tint => dark ? const Color(0xff2db4ff) : const Color(0xff00a5f6);
   Color get cell => dark ? const Color(0xff2c2c30) : Colors.white;
   Color get wash => ink.withValues(alpha: dark ? .115 : .065);
+  Color get sheetControl => dark ? Color.alphaBlend(wash, cell) : cell;
+  Color get providerHeading => dark ? Color.lerp(cell, ink, .045)! : paper;
+  Color? get topTint => dark ? paper.withValues(alpha: .94) : null;
+  List<Color> historyVeil(double t) => dark
+      ? [
+          const Color(0xff161618).withValues(alpha: .75 * t),
+          const Color(0xff171719).withValues(alpha: .62 * t),
+          const Color(0xff171719).withValues(alpha: .50 * t),
+        ]
+      : [
+          ink.withValues(alpha: .10 * t),
+          paper.withValues(alpha: .16 * t),
+          cell.withValues(alpha: .28 * t),
+        ];
   Color get bubble => dark ? const Color(0xff053d56) : const Color(0xffe2f6ff);
   Color get bubbleInk =>
       dark ? const Color(0xffa6ddff) : const Color(0xff006798);
@@ -297,11 +311,16 @@ class Mist extends StatelessWidget {
       return IosSurface(
         kind: top ? SurfaceKind.top : SurfaceKind.bottom,
         dark: context.dark,
+        tint: top ? context.topTint : null,
         underlay: Mist(top: top, transition: true),
       );
     }
     final frost = !reduced && (transition || native);
-    final alphas = frost
+    final blend = top && context.dark;
+    final base = blend && frost ? context.topTint!.a : 1.0;
+    final alphas = blend
+        ? const [1.0, 1.0, .86, .35, 0.0, 0.0]
+        : frost
         ? const [.76, .74, .67, .51, .26, .06, 0.0]
         : const [1.0, .97, .88, .69, .33, .085, 0.0];
     return IgnorePointer(
@@ -337,9 +356,11 @@ class Mist extends StatelessWidget {
                 end: -edge,
                 colors: [
                   for (final alpha in alphas)
-                    paper.withValues(alpha: alpha * strength),
+                    paper.withValues(alpha: alpha * base * strength),
                 ],
-                stops: const [0, .4, .63, .75, .86, .94, 1],
+                stops: blend
+                    ? const [0, .35, .52, .74, .97, 1]
+                    : const [0, .4, .63, .75, .86, .94, 1],
               ),
             ),
           ),
