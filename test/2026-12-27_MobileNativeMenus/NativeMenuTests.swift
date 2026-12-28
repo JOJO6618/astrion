@@ -216,8 +216,20 @@ final class NativeMenuTests: XCTestCase {
   }
 
   @MainActor
-  func testToolbarTouchesCommandsAndAppearanceChanges() throws {
+  func testToolbarTouchesCommandsAndAppearanceChanges() async throws {
     let surface = MaterialSurface(frame: CGRect(x: 0, y: 0, width: 402, height: 126))
+    // Isolate the menu from the Flutter host's own presentations and dismissals.
+    let previousWindow = try XCTUnwrap(UIApplication.shared.windows.first(where: { $0.isKeyWindow }))
+    let scene = try XCTUnwrap(previousWindow.windowScene)
+    let window = UIWindow(windowScene: scene)
+    let host = UIViewController()
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      previousWindow.makeKey()
+    }
+    host.view.addSubview(surface)
     let controls: [String: Any] = [
       "scope": "test/first", "display": "聊天", "title": "对话",
       "actions": [["title": "复制", "icon": "copy", "id": "copy"],
@@ -255,10 +267,63 @@ final class NativeMenuTests: XCTestCase {
       }
     }
     if #available(iOS 26.0, *) { XCTAssertNotNil(bar.sidebar.configuration) }
-    surface.apply(["kind": "top", "dark": true, "toolbar": controls])
-    XCTAssertTrue(bar === surface.toolbar)
-    XCTAssertEqual(surface.overrideUserInterfaceStyle, .dark)
-    XCTAssertNil(surface.animator)
+    guard #available(iOS 14.0, *) else { return }
+    let buttons = [bar.options, bar.mode]
+    for dark in [true, false, true] {
+      let original = try buttons.map { try XCTUnwrap($0.menu) }
+      let style: UIUserInterfaceStyle = dark ? .dark : .light
+      var config: [String: Any] = ["kind": "top", "dark": dark, "toolbar": controls]
+      if dark { config["tint"] = 0xf018181a }
+      surface.apply(config)
+      surface.layoutIfNeeded()
+      XCTAssertTrue(bar === surface.toolbar)
+      XCTAssertEqual(surface.overrideUserInterfaceStyle, style)
+      XCTAssertNil(surface.animator)
+      for (button, previous) in zip(buttons, original) {
+        XCTAssertEqual(button.overrideUserInterfaceStyle, style)
+        XCTAssertFalse(previous === button.menu)
+        XCTAssertEqual(button.menu?.children.count, previous.children.count)
+      }
+      let updated = try buttons.map { try XCTUnwrap($0.menu) }
+      let layer = surface.effectView
+      let mask = try XCTUnwrap(layer.mask?.layer as? CAGradientLayer)
+      let alpha = try XCTUnwrap(mask.colors as? [CGColor]).map { $0.alpha }
+      XCTAssertEqual(alpha[3], dark ? 0.35 : 0.97, accuracy: 0.005)
+      config["restoreBackdrop"] = true
+      surface.apply(config)
+      surface.layoutIfNeeded()
+      XCTAssertTrue(mask === layer.mask?.layer)
+      if !UIAccessibility.isReduceTransparencyEnabled && !UIAccessibility.isDarkerSystemColorsEnabled {
+        let opacity = try XCTUnwrap(layer.contentView.backgroundColor?.cgColor.alpha)
+        XCTAssertEqual(opacity, dark ? 240.0 / 255 : 0, accuracy: 0.005)
+      }
+      for (button, current) in zip(buttons, updated) { XCTAssertTrue(current === button.menu) }
+      // Verify the first actual presentation, not just the source button's traits.
+      if #available(iOS 17.4, *) {
+        func copyLabel() -> UILabel? {
+          var views: [UIView] = scene.windows.filter { !$0.isHidden }
+          while let view = views.popLast() {
+            if let label = view as? UILabel, label.text == "复制" { return label }
+            views.append(contentsOf: view.subviews)
+          }
+          return nil
+        }
+        bar.options.performPrimaryAction()
+        for _ in 0..<100 {
+          if copyLabel() != nil { break }
+          try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let label = try XCTUnwrap(copyLabel(), "Missing first menu after changing to \(style.rawValue)")
+        XCTAssertEqual(label.traitCollection.userInterfaceStyle, style)
+        bar.options.contextMenuInteraction?.dismissMenu()
+        for _ in 0..<100 {
+          if NativeMenuButton.canPresent(in: window) && copyLabel() == nil { break }
+          try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(NativeMenuButton.canPresent(in: window))
+        XCTAssertNil(copyLabel())
+      }
+    }
   }
 
   @MainActor

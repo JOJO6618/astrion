@@ -155,7 +155,7 @@ class SheetCloseButton extends StatelessWidget {
     onTap: onClose ?? () => Navigator.pop(context),
     child: DecoratedBox(
       decoration: BoxDecoration(
-        color: context.dark ? context.paper : Colors.white,
+        color: context.sheetControl,
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(

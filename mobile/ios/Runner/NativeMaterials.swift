@@ -88,13 +88,16 @@ private final class MaterialPlatformView: NSObject, FlutterPlatformView {
 private final class EdgeMask: UIView {
   override class var layerClass: AnyClass { CAGradientLayer.self }
 
-  init(frame: CGRect, top: Bool) {
+  init(frame: CGRect, top: Bool, dark: Bool) {
     super.init(frame: frame)
     let gradient = layer as! CAGradientLayer
     gradient.startPoint = CGPoint(x: 0.5, y: top ? 0 : 1)
     gradient.endPoint = CGPoint(x: 0.5, y: top ? 1 : 0)
-    gradient.locations = [0, 0.35, 0.56, 0.72, 0.83, 0.93, 1]
-    gradient.colors = [1, 1, 0.998, 0.97, 0.76, 0.26, 0].map {
+    // Match the paper fade in Flutter's Mist during settings transitions.
+    let blend = top && dark
+    gradient.locations = blend ? [0, 0.35, 0.52, 0.74, 0.97, 1] : [0, 0.35, 0.56, 0.72, 0.83, 0.93, 1]
+    let opacity: [CGFloat] = blend ? [1, 1, 0.86, 0.35, 0, 0] : [1, 1, 0.998, 0.97, 0.76, 0.26, 0]
+    gradient.colors = opacity.map {
       UIColor.white.withAlphaComponent($0).cgColor
     }
   }
@@ -164,7 +167,7 @@ final class MaterialSurface: NativeSurface {
         isUserInteractionEnabled = true
         accessibilityElementsHidden = false
       }
-      toolbar?.apply(data) { [weak self] in self?.send?($0, $1) }
+      toolbar?.apply(data, style: style) { [weak self] in self?.send?($0, $1) }
     } else if toolbar != nil {
       toolbar?.removeFromSuperview()
       toolbar = nil
@@ -176,7 +179,7 @@ final class MaterialSurface: NativeSurface {
     } else if restore && next == .top {
       // Rebind the backdrop without clearing the live gradient mask or briefly
       // exposing the transcript between two UIVisualEffectView layouts.
-      if !reduced { effectView.effect = UIBlurEffect(style: .systemUltraThinMaterial) }
+      if !reduced { bindEdgeEffect() }
       setNeedsLayout()
     } else if restore {
       rebuild()
@@ -212,10 +215,14 @@ final class MaterialSurface: NativeSurface {
         effectView.contentView.backgroundColor = tint
       }
     } else if kind?.edge == true {
-      // One static effect with a continuous mask. No paused property animator
-      // and no additional Flutter wash over the glass.
-      effectView.effect = UIBlurEffect(style: .systemUltraThinMaterial)
+      bindEdgeEffect()
     }
+  }
+
+  private func bindEdgeEffect() {
+    effectView.effect = UIBlurEffect(style: .systemUltraThinMaterial)
+    // Mask the tint with the blur. Toolbar controls are outside the effect view.
+    effectView.contentView.backgroundColor = tint ?? .clear
   }
 
   private func updateStrength() {
@@ -265,7 +272,8 @@ final class MaterialSurface: NativeSurface {
       // UIKit copies a directly assigned mask to the private effect layers.
       // Reassign after rotation / inset changes so those copies resize too.
       if resize || effectView.mask == nil {
-        effectView.mask = EdgeMask(frame: bounds, top: kind == .top)
+        effectView.mask = EdgeMask(frame: bounds, top: kind == .top,
+                                   dark: overrideUserInterfaceStyle == .dark)
       }
     } else if kind == .glass {
       let r = min(radius, min(bounds.width, bounds.height) / 2)
