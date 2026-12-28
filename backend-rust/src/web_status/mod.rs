@@ -8,6 +8,7 @@ mod project_files;
 mod gui_files;
 mod downloads;
 mod file_response;
+pub(crate) use file_response::{attachment_response, media_response};
 mod settings;
 pub(crate) use settings::{apply_pending_host_modes, recover_pending_host_modes};
 pub(crate) use preferences::effective_modes;
@@ -463,6 +464,7 @@ async fn conversation_bootstrap(
     Extension(app): Extension<App>,
     Path(id): Path<String>,
     Query(scope): Query<Scope>,
+    Query(sync): Query<crate::mobile_sync::SyncQuery>,
     preview: Option<Extension<crate::preview::Preview>>,
     workspace: Option<Extension<RegisteredWorkspace>>,
     headers: HeaderMap,
@@ -473,12 +475,9 @@ async fn conversation_bootstrap(
     let Json(mut payload) = snapshot(move || {
         let snapshot = app.runtime.web_snapshot(&app.workspace_id, &id)?;
         let prefs = Personalization::load(&app.data_dir);
-        Ok(success(bootstrap::build(
-            &app,
-            &id,
-            &prefs,
-            snapshot,
-        )))
+        let mut view = bootstrap::build(&app, &id, &prefs, snapshot);
+        crate::mobile_sync::encode(&mut view, sync.mobile_sync.as_deref());
+        Ok(success(view))
     }).await?;
     if let (Some(Extension(preview)), Some(Extension(workspace))) = (preview, workspace) {
         let (base, token) = preview.runtime_for(&headers, &workspace, &preview_id).await;

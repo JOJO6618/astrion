@@ -16,6 +16,7 @@ pub mod legacy;
 pub mod interactions;
 pub mod mcp;
 mod message_origin;
+mod mobile_sync;
 pub mod model;
 pub mod native_actions;
 pub mod net;

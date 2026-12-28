@@ -62,13 +62,27 @@ impl Asta {
             _=>Ok(json!({"success":true})),
         }
     }
-    pub(super) fn open_attachment(&self,id:&str,index:usize)->Result<Value,String>{
-        let row=self.0.timeline.get(id)?.ok_or("Message is unavailable")?;
-        let path=if row["role"]=="user"{row["files"].get(index).and_then(Value::as_str)}else{
-            if row["status"]!="sent"||row["type"]!="file"{return Err("File message is unavailable".into());}
-            row["attachments"].get(index).and_then(|file|file["path"].as_str())
+    fn attachment_path(&self, id: &str, index: usize) -> Result<String, String> {
+        let row = self.0.timeline.get(id)?.ok_or("Message is unavailable")?;
+        let path = if row["role"] == "user" {
+            row["files"].get(index).and_then(Value::as_str)
+        } else {
+            if row["status"] != "sent" || row["type"] != "file" { return Err("File message is unavailable".into()); }
+            row["attachments"].get(index).and_then(|file| file["path"].as_str())
         }.ok_or("Message attachment does not exist")?;
-        self.open_authorized_file(path)
+        Ok(path.to_owned())
+    }
+
+    pub(super) fn open_attachment(&self, id: &str, index: usize) -> Result<Value, String> {
+        self.open_authorized_file(&self.attachment_path(id, index)?)
+    }
+
+    pub(super) fn download_attachment(&self, id: &str, index: usize) -> Result<(std::fs::File, String), String> {
+        let path = self.attachment_path(id, index)?;
+        let (root, path) = self.authorized_file("", &path, false)?;
+        let file = self.file_reader(&root)?.open_registered_file(&path).map_err(|_| "Attachment unavailable")?;
+        let name = std::path::Path::new(&path).file_name().ok_or("Invalid attachment")?.to_string_lossy().into_owned();
+        Ok((file, name))
     }
 
     pub(super) fn open_authorized_file(&self, path: &str) -> Result<Value, String> {

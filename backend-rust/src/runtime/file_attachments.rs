@@ -252,6 +252,21 @@ pub(super) fn for_native(
     }))
 }
 
+/// A download may use an existing signed, single-file grant. Do not grant a
+/// directory or reopen the path after checking the identity of the file.
+pub(crate) fn download_granted(
+    runtime: &Runtime, workspace_id: &str, workspace: &Path, conversation: &str, path: &Path,
+) -> Result<Option<fs::File>, RuntimeError> {
+    let store = runtime.store()?;
+    verify_workspace_binding(&store, workspace_id, Some(workspace))?;
+    let Some(HostFileRoot::Attachment { path, identity }) =
+        for_native(&store, workspace_id, conversation, path)? else { return Ok(None) };
+    let data = store.data_dir.clone();
+    drop(store);
+    ReadFile::open_attachment(&path, &data, identity).map(Some)
+        .map_err(|_| RuntimeError::bad_request("附件不可用或已被替换"))
+}
+
 pub(super) fn for_process(
     store: &Store,
     workspace_id: &str,

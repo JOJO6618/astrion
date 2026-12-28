@@ -218,8 +218,15 @@ fn view_value(root: &std::path::Path, id: &str, task: &Value) -> Result<Value, C
     Ok(json!({"document":document,"display":display(task)}))
 }
 
-async fn bootstrap(State(mode): State<ChatMode>, Path(id): Path<String>) -> Reply {
-    run(move || Ok(json!({"success":true,"data":conversation_view(&mode,&id)?}))).await
+async fn bootstrap(
+    State(mode): State<ChatMode>, Path(id): Path<String>,
+    Query(sync): Query<crate::mobile_sync::SyncQuery>,
+) -> Reply {
+    run(move || {
+        let mut view = conversation_view(&mode, &id)?;
+        crate::mobile_sync::encode(&mut view, sync.mobile_sync.as_deref());
+        Ok(json!({"success":true,"data":view}))
+    }).await
 }
 
 #[derive(Deserialize)]
@@ -457,6 +464,7 @@ async fn send(State(mode): State<ChatMode>, Json(body): Json<Value>) -> Reply {
 #[derive(Deserialize)]
 struct Cursor {
     from: Option<u64>,
+    mobile_sync: Option<String>,
 }
 
 async fn poll(
@@ -464,34 +472,39 @@ async fn poll(
     Path(id): Path<String>,
     Query(query): Query<Cursor>,
 ) -> Reply {
-    run(move || mode.runtime.with_chat_task_display(&id, query.from.unwrap_or(0), |root, data| {
-        let conversation_id = data["conversation_id"].as_str().unwrap_or_default();
-        let view = view_value(root, conversation_id, &data).unwrap_or(Value::Null);
-        Ok(json!({
-        "success": true,
-        "data": {
-            "view": view,
-            "task_id": data["task_id"],
-            "workspace_id": Value::Null,
-            "conversation_kind": "chat",
-            "workspace_label": "Chat",
-            "status": data["status"],
-            "created_at": data["created_at"],
-            "updated_at": data["updated_at"],
-            "message": data["message"],
-            "conversation_id": data["conversation_id"],
-            "error": data["error"],
-            "compression_failed": data["compression_failed"],
-            "message_source": data["message_source"],
-            "goal_mode": false,
-            "goal_progress": Value::Null,
-            "task_type": "chat",
-            "events": data["events"],
-            "next_offset": data["next_offset"],
-            "window_start": data["window_start"],
-        }
-        }))
-    })).await
+    run(move || {
+        let mut reply = mode.runtime.with_chat_task_display(&id, query.from.unwrap_or(0), |root, data| {
+            let conversation_id = data["conversation_id"].as_str().unwrap_or_default();
+            let view = view_value(root, conversation_id, &data).unwrap_or(Value::Null);
+            Ok::<_, ChatError>(json!({
+                "success": true,
+                "data": {
+                    "view": view,
+                    "task_id": data["task_id"],
+                    "workspace_id": Value::Null,
+                    "conversation_kind": "chat",
+                    "workspace_label": "Chat",
+                    "status": data["status"],
+                    "created_at": data["created_at"],
+                    "updated_at": data["updated_at"],
+                    "message": data["message"],
+                    "conversation_id": data["conversation_id"],
+                    "error": data["error"],
+                    "compression_failed": data["compression_failed"],
+                    "message_source": data["message_source"],
+                    "goal_mode": false,
+                    "goal_progress": Value::Null,
+                    "task_type": "chat",
+                    "events": data["events"],
+                    "next_offset": data["next_offset"],
+                    "window_start": data["window_start"],
+                }
+            }))
+        })?;
+        // Fingerprinting must happen after the runtime releases the display lock.
+        crate::mobile_sync::encode(&mut reply["data"]["view"], query.mobile_sync.as_deref());
+        Ok(reply)
+    }).await
 }
 
 async fn cancel(State(mode): State<ChatMode>, Path(id): Path<String>) -> Reply {
