@@ -754,8 +754,7 @@ async fn stream_completion(
             let emitted = match delta {
                 StreamDelta::ContentBlock(block) => { thinking.select(block); Ok(()) }
                 StreamDelta::Thinking(delta) => thinking.push(delta),
-                StreamDelta::NativeSummaryThinking(delta) if is_asta => thinking.push_native(delta),
-                StreamDelta::NativeSummaryThinking(delta) => thinking.push(delta),
+                StreamDelta::NativeSummaryThinking(delta) => thinking.push_native(delta),
                 StreamDelta::NativeThinkingStart if is_asta => runtime.record_asta_activity(task_id, "asta_native_thinking", &Value::Null),
                 StreamDelta::NativeThinkingStart => Ok(()),
                 StreamDelta::NativeSummary(summary) => { thinking.native_summary(summary); Ok(()) }

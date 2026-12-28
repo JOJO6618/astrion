@@ -17,6 +17,7 @@ struct Block {
     kind: &'static str,
     order: u64,
     text: String,
+    native_summary: bool,
     summaries: Vec<String>,
     ended: bool,
     auxiliary: Option<SummaryStream>,
@@ -113,6 +114,7 @@ impl<'a> ThinkingStream<'a> {
             kind,
             order,
             text: String::new(),
+            native_summary,
             summaries: Vec::new(),
             ended: late,
             auxiliary,
@@ -138,7 +140,7 @@ impl<'a> ThinkingStream<'a> {
     pub(crate) fn push(&mut self, text: &str) -> Result<(), String> {
         self.push_kind("thinking", text, false)
     }
-    pub(super) fn push_native(&mut self, text: &str) -> Result<(), String> {
+    pub(crate) fn push_native(&mut self, text: &str) -> Result<(), String> {
         self.push_kind("thinking", text, true)
     }
     pub(crate) fn push_text(&mut self, text: &str) -> Result<(), String> {
@@ -151,6 +153,13 @@ impl<'a> ThinkingStream<'a> {
         }
         let index = self.ensure(kind, native_summary)?;
         let block = &mut self.blocks[index];
+        let paragraph;
+        let text = if native_summary && !block.text.is_empty() {
+            paragraph = format!("\n\n{text}");
+            &paragraph[..]
+        } else {
+            text
+        };
         block.text.push_str(text);
         if let Some(auxiliary) = &block.auxiliary {
             auxiliary.push(text);
@@ -229,27 +238,17 @@ impl<'a> ThinkingStream<'a> {
     }
 
     pub(crate) fn attach(&self, message: &mut Value) {
-        let blocks = self.display_blocks();
-        for (field, kind) in [("content", "text"), ("reasoning_content", "thinking")] {
-            if self.blocks.iter().any(|block| block.kind == kind) {
-                message[field] = json!(
-                    blocks
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .filter(|block| block["type"] == kind)
-                        .filter_map(|block| block["content"].as_str())
-                        .collect::<String>()
-                );
-            }
-        }
-        message["display_blocks"] = blocks;
-    }
-
-    pub(crate) fn display_blocks(&self) -> Value {
         let mut blocks: Vec<_> = self.blocks.iter().collect();
         blocks.sort_by_key(|block| block.order);
-        json!(
+        for (field, kind) in [("content", "text"), ("reasoning_content", "thinking")] {
+            if blocks.iter().any(|block| block.kind == kind) {
+                message[field] = json!(super::content_blocks::aggregate(
+                    blocks.iter().filter(|block| block.kind == kind)
+                        .map(|block| (block.text.as_str(), block.native_summary)),
+                ));
+            }
+        }
+        message["display_blocks"] = json!(
             blocks
                 .into_iter()
                 .map(|block| {
@@ -258,7 +257,14 @@ impl<'a> ThinkingStream<'a> {
                     item
                 })
                 .collect::<Vec<_>>()
-        )
+        );
+    }
+
+    #[cfg(test)]
+    pub(crate) fn display_blocks(&self) -> Value {
+        let mut message = json!({});
+        self.attach(&mut message);
+        message["display_blocks"].take()
     }
 
     pub(crate) fn keep(&mut self) {
