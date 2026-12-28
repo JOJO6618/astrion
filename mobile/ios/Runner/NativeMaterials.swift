@@ -54,6 +54,18 @@ private final class MaterialPlatformView: NSObject, FlutterPlatformView {
         result(FlutterMethodNotImplemented)
         return
       }
+      if options["restoreBackdrop"] as? Bool == true, let surface = self?.surface {
+        // Keep Flutter's backing until the mask and effect are committed together.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { result(nil) }
+        UIView.performWithoutAnimation {
+          surface.apply(options)
+          surface.layoutIfNeeded()
+        }
+        CATransaction.commit()
+        return
+      }
       self?.surface.apply(options)
       // Report the resting capsule to the Flutter copy used under a page
       // transition. Older iOS versions keep the existing compact preset.
@@ -138,7 +150,7 @@ final class MaterialSurface: NativeSurface {
         blue: CGFloat(argb & 255) / 255, alpha: CGFloat(argb >> 24) / 255)
     }
     let restore = (next == .history || next == .top) && options["restoreBackdrop"] as? Bool == true
-    let refresh = restore || kind != next || tint != color || overrideUserInterfaceStyle != style
+    let refresh = kind != next || tint != color || overrideUserInterfaceStyle != style
     kind = next
     tint = color
     overrideUserInterfaceStyle = style
@@ -160,6 +172,13 @@ final class MaterialSurface: NativeSurface {
       accessibilityElementsHidden = true
     }
     if refresh {
+      rebuild()
+    } else if restore && next == .top {
+      // Rebind the backdrop without clearing the live gradient mask or briefly
+      // exposing the transcript between two UIVisualEffectView layouts.
+      if !reduced { effectView.effect = UIBlurEffect(style: .systemUltraThinMaterial) }
+      setNeedsLayout()
+    } else if restore {
       rebuild()
     } else {
       updateStrength()

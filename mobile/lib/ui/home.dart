@@ -358,12 +358,18 @@ class _HomeState extends State<PhoneHome>
                 final amount = context.still
                     ? (editing ? 0.0 : 1.0)
                     : dock.value;
-                // Keep a 6 pt gap above the fully pressed iOS lens. Anchor the
-                // dock independently so extra clearance moves only the composer.
-                final ios = IosSurface.available;
-                final dockGap = ios ? 6.0 + Dock.pressedOutset : 0.0;
+                // Keep the composer's existing footprint throughout IME motion.
+                // Split the free space around the dock, whose lens and icons
+                // share a center. The safe area signals a home indicator, but
+                // its top edge is lower than the safe-area boundary.
+                final ios = defaultTargetPlatform == TargetPlatform.iOS;
+                final dockGap = ios ? 16.0 : 0.0;
                 final dockHeight = (Dock.layoutHeight + dockGap) * amount;
                 final pad = math.max(12.0, safe.bottom - (ios ? 22.0 : 16.0));
+                const indicatorTop = 13.0; // Estimated from the screen bottom.
+                final lift = ios && safe.bottom > 0
+                    ? ((dockGap + indicatorTop - pad) / 2).clamp(0.0, dockGap)
+                    : 0.0;
                 final spacing = editing ? 12.5 : 9.0;
                 final foot = spacing + (pad - spacing) * amount;
                 final reveal = context.still
@@ -589,8 +595,8 @@ class _HomeState extends State<PhoneHome>
                                   ),
                                 ),
                               ),
-                              if (dockGap > 0)
-                                SizedBox(height: dockGap * amount),
+                              if (ios)
+                                SizedBox(height: (dockGap - lift) * amount),
                               ClipRect(
                                 key: const ValueKey('persistent-dock'),
                                 clipBehavior: amount == 1
@@ -611,6 +617,7 @@ class _HomeState extends State<PhoneHome>
                                   ),
                                 ),
                               ),
+                              if (ios) SizedBox(height: lift * amount),
                             ],
                           ),
                         ),

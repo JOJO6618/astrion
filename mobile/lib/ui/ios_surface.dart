@@ -44,6 +44,7 @@ class IosSurface extends StatefulWidget {
     this.tint,
     this.fallback,
     this.underlay,
+    this.transitionBackdrop,
     this.suspended = false,
     this.control,
     this.onAction,
@@ -57,6 +58,7 @@ class IosSurface extends StatefulWidget {
   final double radius, strength;
   final Color? tint;
   final Widget? fallback, underlay;
+  final Widget Function(double strength)? transitionBackdrop;
   final Map<String, Object>? control;
   final ValueChanged<String>? onAction;
   final void Function(double width, double height)? onDockMetrics;
@@ -172,8 +174,12 @@ class _IosSurfaceState extends State<IosSurface> {
     final shareScroll =
         widget.kind == SurfaceKind.toggle &&
         Scrollable.maybeOf(context, axis: Axis.vertical) != null;
-    if (widget.underlay != null) {
-      _syncUnderlay(hidden || _channel == null || !TickerMode.of(context));
+    final backdrop = widget.transitionBackdrop;
+    if (widget.underlay != null || backdrop != null) {
+      // The sidebar pauses toolbar tickers while the native header remains
+      // visible. Only an actual cover needs a second backdrop there.
+      final paused = widget.kind != SurfaceKind.top && !TickerMode.of(context);
+      _syncUnderlay(hidden || _channel == null || paused);
     }
     return IgnorePointer(
       ignoring: !interactive || hidden,
@@ -182,7 +188,9 @@ class _IosSurfaceState extends State<IosSurface> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (widget.underlay != null)
+            if (backdrop != null)
+              _TransitionBackdrop(settled: _settled, builder: backdrop)
+            else if (widget.underlay != null)
               Offstage(offstage: _settled, child: widget.underlay),
             Offstage(
               offstage: hidden,
@@ -216,6 +224,33 @@ class _IosSurfaceState extends State<IosSurface> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Animate filter parameters directly. Opacity would put a BackdropFilter in
+/// an isolated layer, changing which pixels it can sample during the handoff.
+class _TransitionBackdrop extends StatelessWidget {
+  const _TransitionBackdrop({required this.settled, required this.builder});
+  final bool settled;
+  final Widget Function(double strength) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce =
+        MediaQuery.maybeDisableAnimationsOf(context) == true ||
+        MediaQuery.maybeAccessibleNavigationOf(context) == true;
+    if (reduce || !TickerMode.of(context)) {
+      return settled ? const SizedBox.shrink() : builder(1);
+    }
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: settled ? 0.0 : 1.0),
+      duration: settled ? const Duration(milliseconds: 140) : Duration.zero,
+      curve: Curves.easeOut,
+      builder: (_, value, _) {
+        if (!settled) return builder(1);
+        return value == 0 ? const SizedBox.shrink() : builder(value);
+      },
     );
   }
 }

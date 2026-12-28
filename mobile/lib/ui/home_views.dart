@@ -118,7 +118,8 @@ extension _HomeViews on _HomeState {
             }
         }
       },
-      underlay: const Mist(transition: true),
+      transitionBackdrop: (strength) =>
+          Mist(transition: true, strength: strength),
       fallback: Stack(
         fit: StackFit.expand,
         children: [

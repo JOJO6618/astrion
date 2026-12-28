@@ -103,21 +103,7 @@ class _SettingsFrame extends StatelessWidget {
               ],
             ),
           ),
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                body,
-                const Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: 10,
-                  child: Mist(),
-                ),
-              ],
-            ),
-          ),
+          Expanded(child: body),
         ],
       ),
     ),
