@@ -2,9 +2,9 @@ import '../network/remote.dart';
 import 'entities.dart';
 import 'wire.dart';
 
-/// The activity index supplies human tool approvals. The interaction APIs
-/// scope questions and plans to a Host workspace. Only ids enter the index or
-/// a notification. The conversation snapshot still owns the actual decision.
+/// The activity index supplies human tool approvals and conversation titles.
+/// Only ids are merged from the workspace question and plan APIs. The
+/// conversation snapshot still owns the actual decision.
 Future<List<TaskInfo>> taskActivity(
   Remote remote,
   Object? data, {

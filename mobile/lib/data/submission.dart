@@ -253,6 +253,19 @@ extension _Submitting on Conversations {
       op.uploads.add(await _upload(page, file));
     }
     final media = op.uploads.cast<Row>();
+    // Agent replaces upload paths with media URLs but keeps source_path.
+    // Chat and Asta keep the upload media_id. Never match on display names.
+    for (final (index, ref) in media.indexed) {
+      final file = op.files[index];
+      final key = optional(ref[agent ? 'path' : 'media_id']);
+      if (!file.image || key == null) continue;
+      if (page.sentImages.length >= 32) {
+        page.sentImages.remove(page.sentImages.keys.first);
+      }
+      page.sentImages[('user:${op.operation}', key)] = WeakReference(
+        file.bytes,
+      );
+    }
     // Agent path uploads are workspace-relative, never user-approved host paths.
     final files = [
       for (final m in media)

@@ -173,10 +173,7 @@ Future<void> pollAlerts() async {
       final keep = await _worker.invokeMethod<bool>('publish', {
         'scope': remote.scope,
         'value': scan.checkpoint,
-        'notices': [
-          for (final notice in scan.notices)
-            {'id': notice.id, 'route': notice.route, 'body': notice.body(zh)},
-        ],
+        'notices': [for (final notice in scan.notices) notice.toPayload(zh)],
       });
       if (keep != true) break;
       previous = scan.checkpoint;

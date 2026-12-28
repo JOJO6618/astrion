@@ -575,7 +575,7 @@ void main() {
     await t.dragFrom(const Offset(120, 580), const Offset(0, -448));
     await h.settle();
     await h.capture('settings-index');
-    Navigator.of(t.element(find.text('设置').first)).pop();
+    await t.tap(find.byType(SheetCloseButton));
     await h.settle();
   });
 

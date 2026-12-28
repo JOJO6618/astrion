@@ -48,6 +48,39 @@ void main() {
   final messenger = binding.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
+  test(
+    'only a real conversation title can become the notification heading',
+    () {
+      for (final (raw, expected) in [
+        ({'title': '  手机端\n动画优化  '}, '手机端 动画优化'),
+        ({'conversation_title': 'Review v2'}, 'Review v2'),
+        ({'title': '  ', 'conversation_title': '备用标题'}, '备用标题'),
+        ({'title': ''}, 'Astrion Remote'),
+        ({'title': ' \n\t'}, 'Astrion Remote'),
+        (<String, String>{}, 'Astrion Remote'),
+      ]) {
+        final thread = parseTask({...raw, 'message': 'private message'}).thread;
+        for (final kind in [
+          'succeeded',
+          'failed',
+          'approval',
+          'plan',
+          'question',
+        ]) {
+          final event = ActivityNotice('route', 'event', kind, thread);
+          for (final zh in [true, false]) {
+            expect(event.toPayload(zh), {
+              'title': expected,
+              'body': event.body(zh),
+              'route': 'route',
+              'id': 'event',
+            });
+          }
+        }
+      }
+    },
+  );
+
   test('cold background launch never reports preexisting history', () {
     final tasks = [activity('succeeded'), activity('failed', workspace: '')];
     for (final seed in [null, '', '{}']) {
@@ -87,6 +120,7 @@ void main() {
         event.route,
         isNot(alertRoute(scope, activity(state, workspace: '').thread)),
       );
+      expect(event.toPayload(true)['title'], 'private title');
       expect(event.body(true), isNot(contains('title')));
       expect(event.body(false), isNot(contains('secret')));
       scan = scanActivity(scope, [terminal], previous: scan.checkpoint);
@@ -110,6 +144,10 @@ void main() {
       scan = scanActivity(scope, [pending], previous: scan.checkpoint);
       expect(scan.notices.map((event) => event.kind), ['approval', 'question']);
       expect(scan.notices.map((e) => e.id).toSet(), hasLength(2));
+      expect(
+        scan.notices.map((e) => e.toPayload(false)['title']),
+        everyElement('private title'),
+      );
       for (final raw in [
         'chat-secret',
         'ws-secret',

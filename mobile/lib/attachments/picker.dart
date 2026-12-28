@@ -9,6 +9,8 @@ import '../data/entities.dart';
 import '../ui/style.dart';
 import 'camera.dart';
 import 'controls.dart';
+import 'cover.dart';
+import 'flight.dart';
 import 'gallery.dart';
 import 'media.dart';
 
@@ -19,6 +21,8 @@ Future<List<PickedFile>> pickAttachments(
   required Rect anchor,
   required int remaining,
   Rect? Function()? currentAnchor,
+  ValueChanged<AttachmentFlight>? onFlight,
+  AttachmentCover? cover,
   bool imagesOnly = false,
   bool mediaOnly = false,
   List<PickedFile> existing = const [],
@@ -45,9 +49,16 @@ Future<List<PickedFile>> pickAttachments(
     View.of(context).viewInsets.bottom / View.of(context).devicePixelRatio,
     context.still,
     policy,
+    onFlight,
+    cover,
   );
-  return await Navigator.of(context, rootNavigator: true).push(route) ??
-      const [];
+  cover?.bind(route);
+  try {
+    return await Navigator.of(context, rootNavigator: true).push(route) ??
+        const [];
+  } finally {
+    cover?.release(route);
+  }
 }
 
 class _PickerRoute extends PopupRoute<List<PickedFile>> {
@@ -57,7 +68,23 @@ class _PickerRoute extends PopupRoute<List<PickedFile>> {
     this.keyboard,
     this.still,
     this.policy,
+    this.onFlight,
+    this.cover,
   ) : super(requestFocus: false);
+
+  final AttachmentCover? cover;
+
+  final ValueChanged<AttachmentFlight>? onFlight;
+  AttachmentFlight? _departing;
+
+  void fly(AttachmentFlight flight) {
+    _departing = flight;
+    onFlight!(flight);
+  }
+
+  @override
+  Simulation? createSimulation({required bool forward}) =>
+      forward ? null : _departing?.transition();
 
   final Rect anchor;
   final Rect? Function()? currentAnchor;
@@ -187,7 +214,25 @@ class _Picker extends StatefulWidget {
   State<_Picker> createState() => _PickerState();
 }
 
-class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
+class _PickerState extends State<_Picker>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  GalleryPreload? _preload;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _preload = GalleryPreload(context, policy);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _preload?.cancel();
+      _preload = null;
+    }
+  }
+
   late final CurvedAnimation _opening = CurvedAnimation(
     parent: widget.opening,
     curve: const Cubic(.16, 1, .56, 1.062),
@@ -204,12 +249,45 @@ class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
   );
 
   AttachmentPolicy get policy => widget.route.policy;
+  final _surface = GlobalKey();
+  AttachmentFlight? _flight;
   _Pane? _pane;
   bool _loading = false;
   int _request = 0;
+  bool _checkingCover = false;
+
+  // The input can still move with the keyboard or change size while the tray
+  // is stationary. Observe existing frames only, without driving a ticker.
+  void _watchCover(Duration _) {
+    if (!mounted) return;
+    final route = widget.route;
+    if (!route.isCurrent ||
+        _pane == null ||
+        _flight != null ||
+        _expand.status == AnimationStatus.reverse ||
+        _expand.isDismissed) {
+      _checkingCover = false;
+      route.cover?.reveal(route);
+      return;
+    }
+    final frame = bounds(_surface);
+    // Late in expansion the pane is opaque and can already cover the whole
+    // field. Use the same changing corner as the visible sheet.
+    if (frame != null && _expand.value >= .98 && widget.opening.isCompleted) {
+      route.cover?.update(
+        route,
+        RRect.fromRectAndRadius(frame, Radius.circular(41 - _expand.value)),
+      );
+    } else {
+      route.cover?.reveal(route);
+    }
+    WidgetsBinding.instance.addPostFrameCallback(_watchCover);
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _preload?.cancel();
     _request++;
     _opening.dispose();
     _expand.dispose();
@@ -230,12 +308,17 @@ class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
       _pane = pane;
     });
     _expand.animateTo(1, curve: const Cubic(.283, .796, .297, .959));
+    if (widget.route.cover != null && !_checkingCover) {
+      _checkingCover = true;
+      WidgetsBinding.instance.addPostFrameCallback(_watchCover);
+    }
   }
 
   // An outside tap closes the whole tray to +. The chevron and system Back
   // instead step back through the menu and keep the route alive.
   void _dismiss([List<PickedFile>? result]) {
     if (!widget.route.isCurrent) return;
+    widget.route.cover?.reveal(widget.route);
     _request++;
     if (_pane != null) {
       _expand.stop();
@@ -255,6 +338,7 @@ class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
       _dismiss();
       return;
     }
+    widget.route.cover?.reveal(widget.route);
     _request++;
     setState(() {
       _loading = false;
@@ -263,7 +347,11 @@ class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
       await _expand
           .animateBack(0, curve: const Cubic(.188, .01, .25, .995))
           .orCancel;
-      if (mounted && _expand.isDismissed) setState(() => _pane = null);
+      if (mounted && _expand.isDismissed) {
+        _preload?.cancel();
+        _preload = GalleryPreload(context, policy);
+        setState(() => _pane = null);
+      }
     } on TickerCanceled {
       // The whole route may have closed during a camera or album transition.
     }
@@ -279,7 +367,10 @@ class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
     );
   }
 
-  Future<void> _import(Future<List<XFile>> Function() choose) async {
+  Future<void> _import(
+    Future<List<XFile>> Function() choose, {
+    List<GlobalKey> sources = const [],
+  }) async {
     if (_loading ||
         !widget.route.isCurrent ||
         _expand.status == AnimationStatus.reverse) {
@@ -294,9 +385,27 @@ class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
       final selected = await choose();
       if (!current() || selected.isEmpty) return;
       final files = await policy.readSelection(selected, current);
-      if (mounted && current()) {
-        _dismiss(files);
+      if (!current()) return;
+      final frame = bounds(_surface);
+      final route = widget.route;
+      if (!route.still &&
+          route.onFlight != null &&
+          frame != null &&
+          sources.length == files.length &&
+          files.any((file) => file.image)) {
+        final flight = AttachmentFlight(
+          files: files,
+          sources: sources,
+          panel: frame,
+          camera: _pane == _Pane.camera,
+          coveredComposer: route.cover?.value == true,
+          animation: widget.opening,
+          finished: route.completed.then<void>((_) {}),
+        );
+        _flight = flight;
+        route.fly(flight);
       }
+      _dismiss(files);
     } catch (error) {
       if (current()) _explain(error);
     } finally {
@@ -451,12 +560,16 @@ class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
       null => null,
       _Pane.camera => CameraPane(
         source: policy.source,
+        loading: _loading,
         back: _back,
         attach: _import,
         error: _explain,
       ),
       _Pane.gallery => PhotoPane(
         policy: policy,
+        preload: _preload,
+        departing: _flight != null,
+        loading: _loading,
         back: _back,
         attach: _import,
         error: _explain,
@@ -480,7 +593,13 @@ class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
             AnimatedBuilder(
               animation: Listenable.merge([_opening, _expand]),
               builder: (context, _) {
-                final open = _opening.value;
+                final flying = _flight != null;
+                // Fade every tile in place underneath the moving images.
+                final fade = _flight?.galleryOpacity ?? 1.0;
+                if (flying && (_pane == _Pane.camera || fade == 0)) {
+                  return const SizedBox.shrink();
+                }
+                final open = flying ? 1.0 : _opening.value;
                 final progress = _expand.value;
                 final live = widget.route.currentAnchor?.call();
                 final anchor = live != null && live.isFinite && !live.isEmpty
@@ -489,7 +608,7 @@ class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
                 final menu = menuAt(anchor);
                 final retreat = _expand.status == AnimationStatus.reverse;
                 final closing = _opening.status == AnimationStatus.reverse;
-                final strength = (open * 5).clamp(0.0, 1.0);
+                final strength = (open * 5).clamp(0.0, 1.0) * fade;
                 final target = Rect.lerp(menu, panel, progress)!;
                 final frame = Rect.lerp(anchor, target, open)!;
                 final corner = ui.lerpDouble(
@@ -500,6 +619,7 @@ class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
                 return Positioned.fromRect(
                   rect: frame,
                   child: GestureDetector(
+                    key: _surface,
                     behavior: HitTestBehavior.opaque,
                     // Fading an ancestor of BackdropFilter puts it in a
                     // separate layer, revealing sharp text behind the tray.
@@ -517,7 +637,8 @@ class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
                             _layer(
                               content,
                               panel.size,
-                              open *
+                              fade *
+                                  open *
                                   (retreat
                                       ? (progress - .37) / .48
                                       : math.min(1.0, progress / .62)),
@@ -560,11 +681,20 @@ class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
                                 ),
                               ),
                             ),
-                          if (_loading)
-                            ColoredBox(
-                              color: context.cell.withValues(alpha: .58),
-                              child: Center(
-                                child: WaitPulse(color: context.ink),
+                          if (_loading && _pane == null)
+                            TweenAnimationBuilder<double>(
+                              tween: Tween(begin: 0, end: 1),
+                              duration: context.motion(
+                                const Duration(milliseconds: 260),
+                              ),
+                              curve: const Interval(.55, 1),
+                              builder: (_, opacity, child) =>
+                                  Opacity(opacity: opacity, child: child),
+                              child: ColoredBox(
+                                color: context.cell.withValues(alpha: .58),
+                                child: Center(
+                                  child: WaitPulse(color: context.ink),
+                                ),
                               ),
                             ),
                         ],
@@ -574,6 +704,7 @@ class _PickerState extends State<_Picker> with SingleTickerProviderStateMixin {
                 );
               },
             ),
+            if (_flight case final flight?) flight.build(context),
           ],
         ),
       ),

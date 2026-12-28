@@ -15,6 +15,18 @@ class ActivityNotice {
   const ActivityNotice(this.route, this.id, this.kind, this.thread);
   final String route, id, kind;
   final ThreadInfo thread;
+
+  // The display title is deliberately outside the checkpoint and tap identity.
+  Map<String, String> toPayload(bool zh) {
+    final title = thread.title.trim().replaceAll(RegExp(r'\s+'), ' ');
+    return {
+      'id': id,
+      'route': route,
+      'title': title.isEmpty ? 'Astrion Remote' : title,
+      'body': body(zh),
+    };
+  }
+
   String body(bool zh) => switch (kind) {
     'approval' => zh ? '有操作等待你批准' : 'An action needs your approval',
     'plan' => zh ? '有计划等待你审核' : 'A plan needs your review',

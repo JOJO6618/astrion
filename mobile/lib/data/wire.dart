@@ -105,9 +105,10 @@ TaskInfo parseTask(Row item) {
     lane: isChat ? Lane.chat : Lane.agent,
     workspaceId: workspace,
     workspaceName: str(item['workspace_label']),
+    // Activity titles can appear on the lock screen. Never substitute a message.
     title: str(
-      item['title'],
-      str(item['conversation_title'], str(item['message'])),
+      str(item['title']).trim(),
+      str(item['conversation_title']).trim(),
     ),
     status: str(
       item['run_status'],

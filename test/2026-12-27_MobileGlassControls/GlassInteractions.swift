@@ -46,7 +46,7 @@ final class GlassInteractions: XCTestCase {
     app.buttons["astrion.options"].tap()
     item("设置").tap()
     XCTAssertTrue(app.switches["astrion.switch.在底部固定 Agent"].waitForExistence(timeout: 5))
-    point(30, 100).tap()
+    item("关闭").tap()
     XCTAssertTrue(app.buttons["astrion.attach"].waitForExistence(timeout: 4))
     assertDockCenters()
   }
@@ -253,6 +253,38 @@ final class GlassInteractions: XCTestCase {
     XCTAssertEqual(swarm.value as? String, "0")
   }
 
+  func testSettingsFromToolbarAndSidebar() {
+    start()
+    let pin = app.switches["astrion.switch.在底部固定 Agent"]
+    let close = item("关闭")
+    for viaMenu in [true, false, true] {
+      let origin = viaMenu ? "astrion.options" : "astrion.sidebar"
+      XCTAssertTrue(app.buttons[origin].waitForExistence(timeout: 5))
+      app.buttons[origin].tap()
+      let settings = item("设置")
+      XCTAssertTrue(settings.waitForExistence(timeout: 5))
+      settings.tap()
+      XCTAssertTrue(pin.waitForExistence(timeout: 6))
+      XCTAssertTrue(close.waitForExistence(timeout: 3))
+      XCTAssertTrue(pin.isHittable)
+      if viaMenu {
+        let original = pin.value as? String
+        pin.tap()
+        XCTAssertNotEqual(pin.value as? String, original)
+        pin.tap()
+        XCTAssertEqual(pin.value as? String, original)
+      } else {
+        let y = pin.frame.midY
+        let start = pin.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.08, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -125)))
+        XCTAssertLessThan(pin.frame.midY, y - 35)
+      }
+      close.tap()
+      XCTAssertTrue(pin.waitForNonExistence(timeout: 5))
+      if !viaMenu { point(app.frame.width - 9, app.frame.height * 0.65).tap() }
+    }
+  }
+
   func testPhoneSwitches() {
     start()
     app.buttons["astrion.options"].tap()
@@ -263,7 +295,7 @@ final class GlassInteractions: XCTestCase {
     pin.tap()
     XCTAssertEqual(pin.value as? String, "1")
     shot("preferences")
-    point(30, 100).tap()
+    item("关闭").tap()
     let agent = app.buttons["astrion.tab.agent"]
     XCTAssertTrue(agent.waitForExistence(timeout: 4))
     assertDockCenters(pinned: true)

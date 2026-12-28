@@ -6,6 +6,8 @@ Future<T?> showPhoneSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool enableDrag = true,
+  VoidCallback? onBarrierDismiss,
+  TransitionBuilder? wrapSheet,
 }) {
   final navigator = Navigator.of(context);
   final labels = MaterialLocalizations.of(context);
@@ -18,18 +20,22 @@ Future<T?> showPhoneSheet<T>({
       barrierLabel: labels.scrimLabel,
       barrierOnTapHint: labels.scrimOnTapHint(labels.bottomSheetLabel),
       enableDrag: enableDrag,
+      onBarrierDismiss: onBarrierDismiss,
       modalBarrierColor: Colors.black.withValues(
         alpha: context.dark ? .4 : .20,
       ),
       sheetAnimationStyle: context.still ? AnimationStyle.noAnimation : null,
-      builder: (context) => SafeArea(
-        top: false,
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-          child: RepaintBoundary(child: Builder(builder: builder)),
-        ),
-      ),
+      builder: (context) {
+        final content = SafeArea(
+          top: false,
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: RepaintBoundary(child: Builder(builder: builder)),
+          ),
+        );
+        return wrapSheet?.call(context, content) ?? content;
+      },
     ),
   );
 }
@@ -40,6 +46,7 @@ class _PhoneSheet<T> extends ModalBottomSheetRoute<T> {
     required super.barrierLabel,
     required super.barrierOnTapHint,
     required super.enableDrag,
+    required this.onBarrierDismiss,
     required super.modalBarrierColor,
     required super.sheetAnimationStyle,
     required super.builder,
@@ -48,6 +55,27 @@ class _PhoneSheet<T> extends ModalBottomSheetRoute<T> {
          useSafeArea: true,
          backgroundColor: Colors.transparent,
        );
+
+  // A sheet with its own navigator distinguishes touching outside (close
+  // the sheet) from system back (go up one level). Keep Flutter's scrim.
+  final VoidCallback? onBarrierDismiss;
+
+  @override
+  Widget buildModalBarrier() {
+    final barrier = super.buildModalBarrier();
+    if (onBarrierDismiss == null || barrier is! AnimatedModalBarrier) {
+      return barrier;
+    }
+    return AnimatedModalBarrier(
+      color: barrier.color,
+      dismissible: barrier.dismissible,
+      semanticsLabel: barrier.semanticsLabel,
+      barrierSemanticsDismissible: barrier.barrierSemanticsDismissible,
+      clipDetailsNotifier: barrier.clipDetailsNotifier,
+      semanticsOnTapHint: barrier.semanticsOnTapHint,
+      onDismiss: onBarrierDismiss,
+    );
+  }
 
   @override
   Simulation? createSimulation({required bool forward}) {
@@ -115,7 +143,8 @@ class PhoneSheetSurface extends StatelessWidget {
 }
 
 class SheetCloseButton extends StatelessWidget {
-  const SheetCloseButton({super.key});
+  const SheetCloseButton({super.key, this.onClose});
+  final VoidCallback? onClose;
   static const diameter = 44.0;
   static const inset = PhoneSheetSurface.radius - diameter / 2;
 
@@ -123,7 +152,7 @@ class SheetCloseButton extends StatelessWidget {
   Widget build(BuildContext context) => Tap(
     label: context.tr('关闭', 'Close'),
     size: diameter,
-    onTap: () => Navigator.pop(context),
+    onTap: onClose ?? () => Navigator.pop(context),
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: context.dark ? context.paper : Colors.white,

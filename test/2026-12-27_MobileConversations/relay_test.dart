@@ -78,6 +78,11 @@ void main() {
         expect(c.running, isTrue);
         expect(c.messages.first.id, initial.id);
         expect(c.messages.first.text, sent);
+        expect(
+          c.sentPreview(initial.id, c.messages.first.files.single),
+          same(pixel),
+          reason: 'reuse the local preview on $mode receipt',
+        );
         final id = c.conversationId!;
         await until(
           c,
@@ -160,6 +165,7 @@ void main() {
       final user = c.messages.singleWhere((m) => m.id == id);
       expect(user.optimistic, isFalse);
       expect(user.text, 'Hello from mobile Asta');
+      expect(c.sentPreview(id, user.files.single), same(pixel));
       expect(await c.download(user.files.single), pixel);
       await c.setAstaEnabled(false);
       expect(c.astaEnabled, isFalse);

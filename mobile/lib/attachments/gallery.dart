@@ -1,24 +1,99 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cross_file/cross_file.dart';
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/cupertino.dart';
 
 import '../ui/style.dart';
 import 'controls.dart';
+import 'flight.dart';
 import 'media.dart';
+
+/// One menu opening owns one permission check and the first four grid rows.
+/// Share in-progress requests too, so a quick tap cannot start a second batch.
+class GalleryPreload {
+  GalleryPreload(BuildContext context, AttachmentPolicy policy) {
+    recent = _prepare(context, policy);
+  }
+
+  late final Future<Recents?> recent;
+  Recents? _ready;
+  bool _valid = true;
+  void cancel() {
+    _valid = false;
+    _ready = null;
+  }
+
+  Future<Recents?> _prepare(
+    BuildContext context,
+    AttachmentPolicy policy,
+  ) async {
+    try {
+      final result = await policy.source.recent(
+        imagesOnly: policy.imagesOnly,
+        request: false,
+      );
+      if (!_valid || !context.mounted || result.denied) return null;
+      return _ready = (
+        denied: false,
+        limited: result.limited,
+        photos: [
+          for (final (i, photo) in result.photos.indexed)
+            i < 12 ? _warm(context, photo) : photo,
+        ],
+      );
+    } catch (_) {
+      // Only the explicit Photos entry may request access or report errors.
+      return null;
+    }
+  }
+
+  GalleryPhoto _warm(BuildContext context, GalleryPhoto photo) {
+    Uint8List? ready;
+    Future<Uint8List?> read() async {
+      try {
+        final bytes = await photo.thumbnail();
+        if (!_valid || !context.mounted || bytes == null) return null;
+        ready = bytes;
+        unawaited(
+          precacheImage(MemoryImage(bytes), context, onError: (_, _) {}),
+        );
+        return bytes;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final pending = read();
+    return GalleryPhoto(
+      id: photo.id,
+      seconds: photo.seconds,
+      open: photo.open,
+      thumbnail: () => ready != null
+          ? SynchronousFuture(ready)
+          : pending.then((bytes) => bytes ?? photo.thumbnail()),
+    );
+  }
+}
 
 class PhotoPane extends StatefulWidget {
   const PhotoPane({
     super.key,
+    this.preload,
     required this.policy,
     required this.back,
     required this.attach,
     required this.error,
+    required this.departing,
+    required this.loading,
   });
 
+  final GalleryPreload? preload;
+  final bool departing, loading;
   final AttachmentPolicy policy;
   final VoidCallback back;
-  final Future<void> Function(Future<List<XFile>> Function()) attach;
+  final ImportMedia attach;
   final ValueChanged<Object> error;
 
   @override
@@ -27,6 +102,7 @@ class PhotoPane extends StatefulWidget {
 
 class _PhotoPaneState extends State<PhotoPane> with WidgetsBindingObserver {
   final _selection = <String, GalleryPhoto>{};
+  final _origins = <String, GlobalKey>{};
   // A glimpse of the next row makes the compact tray's scrolling discoverable.
   final _scroll = ScrollController(initialScrollOffset: 6);
   Recents? _recent;
@@ -39,7 +115,9 @@ class _PhotoPaneState extends State<PhotoPane> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _load(request: true);
+    // When the menu was open long enough, build the grid on its first frame.
+    _recent = widget.preload?._ready;
+    if (_recent == null) _load(request: true, preload: widget.preload);
   }
 
   @override
@@ -56,20 +134,25 @@ class _PhotoPaneState extends State<PhotoPane> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed && !_system) _load();
   }
 
-  Future<void> _load({bool request = false}) async {
+  Future<void> _load({bool request = false, GalleryPreload? preload}) async {
     if (_checking) return;
     _checking = true;
     try {
-      final recent = await policy.source.recent(
-        imagesOnly: policy.imagesOnly,
-        request: request,
-      );
+      final prepared = await preload?.recent;
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+      final recent =
+          (preload?._valid == true ? prepared : null) ??
+          await policy.source.recent(
+            imagesOnly: policy.imagesOnly,
+            request: request,
+          );
       if (!mounted) return;
       final current = {for (final item in recent.photos) item.id: item};
       setState(() {
         _recent = recent;
         _failed = false;
         _selection.removeWhere((id, _) => !current.containsKey(id));
+        _origins.removeWhere((id, _) => !current.containsKey(id));
         _selection.updateAll((id, _) => current[id]!);
       });
     } catch (_) {
@@ -146,7 +229,7 @@ class _PhotoPaneState extends State<PhotoPane> with WidgetsBindingObserver {
         files.add(await photo.open());
       }
       return files;
-    });
+    }, sources: [for (final photo in selected) _origins[photo.id]!]);
   }
 
   Widget _content(BuildContext context) {
@@ -193,11 +276,15 @@ class _PhotoPaneState extends State<PhotoPane> with WidgetsBindingObserver {
       itemBuilder: (context, i) {
         final photo = recent.photos[i];
         final order = _selection.keys.toList().indexOf(photo.id) + 1;
+        // Removing the source exposes the white grid backing as the flight
+        // shrinks. Keep the decoded image in place until the whole pane fades.
         return _Tile(
           key: ValueKey(photo.id),
+          origin: _origins.putIfAbsent(photo.id, GlobalKey.new),
           photo: photo,
           index: i + 1,
           order: order,
+          departing: widget.departing,
           onTap: () => _toggle(photo),
         );
       },
@@ -256,6 +343,7 @@ class _PhotoPaneState extends State<PhotoPane> with WidgetsBindingObserver {
                         : context.tr('添加 ($n)', 'Add ($n)'),
                     onTap: _choose,
                     primary: n > 0,
+                    loading: widget.loading,
                   ),
                 ),
               ),
@@ -273,11 +361,15 @@ class _Tile extends StatefulWidget {
     required this.photo,
     required this.index,
     required this.order,
+    required this.departing,
     required this.onTap,
+    required this.origin,
   });
 
+  final GlobalKey origin;
   final GalleryPhoto photo;
   final int index, order;
+  final bool departing;
   final VoidCallback onTap;
 
   @override
@@ -320,6 +412,7 @@ class _TileState extends State<_Tile> {
                   borderRadius: BorderRadius.circular(2.2),
                   child: Image.memory(
                     bytes,
+                    key: widget.origin,
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
                     errorBuilder: (_, _, _) => fallback,
@@ -344,33 +437,37 @@ class _TileState extends State<_Tile> {
                 ),
               ),
             ),
-          Positioned(
-            top: 9,
-            right: 9,
-            child: AnimatedScale(
-              duration: context.motion(quick),
-              scale: selected ? 1 : 0,
-              curve: Curves.easeOutBack,
-              child: Container(
-                height: 23,
-                width: 23,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: context.tint,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: CupertinoColors.white, width: 1.4),
-                ),
-                child: Text(
-                  widget.order.toString(),
-                  style: const TextStyle(
-                    color: CupertinoColors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+          if (!widget.departing)
+            Positioned(
+              top: 9,
+              right: 9,
+              child: AnimatedScale(
+                duration: context.motion(quick),
+                scale: selected ? 1 : 0,
+                curve: Curves.easeOutBack,
+                child: Container(
+                  height: 23,
+                  width: 23,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: context.tint,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: CupertinoColors.white,
+                      width: 1.4,
+                    ),
+                  ),
+                  child: Text(
+                    widget.order.toString(),
+                    style: const TextStyle(
+                      color: CupertinoColors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

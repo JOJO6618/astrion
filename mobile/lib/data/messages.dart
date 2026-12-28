@@ -225,7 +225,16 @@ List<ChatFile> attachments(
           : kind,
     );
     files.add(
-      ChatFile(name: name, mime: mime, url: url, bytes: bytes, workspaceId: ws),
+      ChatFile(
+        name: name,
+        mime: mime,
+        url: url,
+        bytes: bytes,
+        workspaceId: ws,
+        uploadKey: lane == Lane.agent
+            ? (_uploaded(location) ? location : null)
+            : optional(ref['media_id']),
+      ),
     );
   }
 

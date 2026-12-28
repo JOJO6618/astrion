@@ -112,6 +112,7 @@ internal class AlertSettings(private val context: Context) {
             val route = row["route"] as? String ?: continue
             val tag = row["id"] as? String ?: continue
             val body = row["body"] as? String ?: continue
+            val title = (row["title"] as? String)?.trim().orEmpty().ifBlank { "Astrion Remote" }
             if (!DIGEST.matches(route) || !DIGEST.matches(tag)) continue
             val intent = Intent(context, MainActivity::class.java).apply {
                 action = "com.cyjai.astrion.alert.$tag"
@@ -124,7 +125,7 @@ internal class AlertSettings(private val context: Context) {
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, GROUP)
                           else Notification.Builder(context)
             val notification = builder.setSmallIcon(android.R.drawable.stat_notify_chat)
-                .setContentTitle("Astrion Remote").setContentText(body)
+                .setContentTitle(title).setContentText(body)
                 .setAutoCancel(true).setOnlyAlertOnce(true).setContentIntent(launch)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).build()
             try {

@@ -46,6 +46,7 @@ class IosSurface extends StatefulWidget {
     this.underlay,
     this.transitionBackdrop,
     this.suspended = false,
+    this.passThroughScroll = false,
     this.control,
     this.onAction,
     this.onDockMetrics,
@@ -54,7 +55,7 @@ class IosSurface extends StatefulWidget {
   static bool get available => Platform.isIOS;
   static const viewType = 'com.cyjai.astrion.mobile/material';
   final SurfaceKind kind;
-  final bool dark, suspended;
+  final bool dark, suspended, passThroughScroll;
   final double radius, strength;
   final Color? tint;
   final Widget? fallback, underlay;
@@ -197,9 +198,13 @@ class _IosSurfaceState extends State<IosSurface> {
               child: UiKitView(
                 key: ValueKey(widget.kind),
                 viewType: IosSurface.viewType,
-                hitTestBehavior: interactive
-                    ? PlatformViewHitTestBehavior.opaque
-                    : PlatformViewHitTestBehavior.transparent,
+                // Switches painted above a list still share the pointer with
+                // the scrollable under their original row.
+                hitTestBehavior: !interactive
+                    ? PlatformViewHitTestBehavior.transparent
+                    : widget.passThroughScroll
+                    ? PlatformViewHitTestBehavior.translucent
+                    : PlatformViewHitTestBehavior.opaque,
                 gestureRecognizers: shareScroll
                     ? {
                         Factory<TapGestureRecognizer>(TapGestureRecognizer.new),

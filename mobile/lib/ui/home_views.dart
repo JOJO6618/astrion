@@ -322,7 +322,35 @@ extension _HomeViews on _HomeState {
     );
   }
 
-  Widget welcome(BuildContext context, bool short) {
+  Widget _taskSpace(
+    BuildContext context,
+    double lift, {
+    required Widget child,
+  }) {
+    final card = AnimatedSize(
+      duration: context.motion(glide),
+      curve: settle,
+      child: child,
+    );
+    if (defaultTargetPlatform != TargetPlatform.iOS) return card;
+    // Removing the card on focus re-centres the whole welcome column before
+    // the keyboard moves. Release its space more slowly than the keyboard
+    // consumes it, allowing for the card's padding and two scaled text lines.
+    final distance = 120 + 6 * MediaQuery.textScalerOf(context).scale(14);
+    if (lift >= distance) return const SizedBox.shrink();
+    return Align(
+      heightFactor: 1 - lift / distance,
+      child: Visibility(
+        visible: !editing && lift == 0,
+        maintainState: true,
+        maintainAnimation: true,
+        maintainSize: true,
+        child: card,
+      ),
+    );
+  }
+
+  Widget welcome(BuildContext context, bool short, double keyboardLift) {
     final hour = DateTime.now().hour;
     final greeting = hour < 5
         ? context.tr('哈啰，夜猫子 🥱', 'Hello, night owl 🥱')
@@ -334,6 +362,7 @@ extension _HomeViews on _HomeState {
     final t =
         c.tasks.where((task) => task.waiting).firstOrNull ??
         c.tasks.where((task) => task.running).firstOrNull;
+    final ios = defaultTargetPlatform == TargetPlatform.iOS;
     if (c.error != null) {
       return Center(
         child: SingleChildScrollView(
@@ -445,10 +474,10 @@ extension _HomeViews on _HomeState {
                   height: 1.45,
                 ),
               ),
-            AnimatedSize(
-              duration: context.motion(glide),
-              curve: settle,
-              child: !editing && !short && t != null
+            _taskSpace(
+              context,
+              keyboardLift,
+              child: (ios || !editing) && !short && t != null
                   ? Padding(
                       padding: const EdgeInsets.fromLTRB(22, 24, 22, 8),
                       child: Tap(

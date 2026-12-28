@@ -33,8 +33,10 @@ class LensButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.primary = false,
+    this.loading = false,
   });
 
+  final bool loading;
   final IconData? icon;
   final String label;
   final VoidCallback? onTap;
@@ -59,33 +61,65 @@ class LensButton extends StatelessWidget {
           child: SizedBox(
             height: 41,
             width: icon == null ? null : 41,
-            child: icon == null
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18.5),
-                    child: Center(
-                      widthFactor: 1,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: CupertinoColors.white,
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w500,
+            child: _progress(
+              context,
+              icon == null
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18.5),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: CupertinoColors.white,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
+                    )
+                  : WebIcon(
+                      icon,
+                      size: icon == CupertinoIcons.ellipsis ? 22 : 18,
+                      color: CupertinoColors.white,
                     ),
-                  )
-                : WebIcon(
-                    icon,
-                    size: icon == CupertinoIcons.ellipsis ? 22 : 18,
-                    color: CupertinoColors.white,
-                  ),
+            ),
           ),
         ),
       ),
     ),
   );
+
+  Widget _progress(BuildContext context, Widget content) {
+    if (!loading) return content;
+    // Keep the label's footprint. Fast local files never show a spinner.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: context.motion(const Duration(milliseconds: 500)),
+      curve: const Interval(.8, 1),
+      child: content,
+      builder: (_, value, child) => Stack(
+        alignment: Alignment.center,
+        children: [
+          Opacity(opacity: 1 - value, child: child),
+          if (value > 0)
+            Positioned.fill(
+              child: Center(
+                child: Opacity(
+                  opacity: value,
+                  child: const WaitPulse(
+                    radius: 8,
+                    color: CupertinoColors.white,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class TrayFallback extends StatelessWidget {
