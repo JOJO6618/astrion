@@ -1,6 +1,6 @@
 # Astrion Remote 手机端开发进度
 
-更新于 2026-12-29。最近安装版本 **1.1.7（构建 38）**。iPhone 15 Pro Max 已从 37 原位更新，设备两次回读为 38。Android 最近的 Release APK 为构建 27。配套 Rust Host 已本地编译，正在运行的桌面程序未替换。各版本均未发布。
+更新于 2026-12-29。iPhone 15 Pro Max 已从 40 原位更新为 **1.1.7（构建 41）**，设备两次回读为 41。Android 最近的 Release APK 为构建 42，用户已确认原机侧栏停稳后显示正常。配套 Rust Host 已本地编译，正在运行的桌面程序未替换。各版本均未发布。
 
 ## 从哪里继续
 
@@ -27,7 +27,18 @@
 - iOS 26 底栏使用 `UITabBar`，支持点按和拖动。应用内底部弹窗由 Flutter 管理，iOS 模型面板在入场结束后使用原生推理滑轨与开关。输入与搜索共享材质。正文由 Flutter 绘制，交互卡片与 HTML 文件由隔离的系统网页视图渲染，PDF 使用原生预览。
 - 代码从 [Flutter 桥接](lib/ui/ios_surface.dart) 进入 [原生材质](ios/Runner/NativeMaterials.swift)、[菜单](ios/Runner/NativeMenus.swift)、[底栏](ios/Runner/GlassDock.swift) 与 [控件](ios/Runner/NativeControls.swift)。视觉参数见 [移动端设计说明](DESIGN.md)。
 
-## 1.1.7 构建 38（iOS 已安装）
+## 1.1.7 构建 42（Android 侧栏真机验收通过）
+
+- [侧栏停稳回归](../test/2026-12-29_MobileAndroidSidebar/README.md)覆盖 Android 分组局部渐隐和顶部模糊分层，20 项通过。模拟器未复现构建 41 的花屏。用户确认构建 42 在原手机上展开停稳后显示正常。
+- `output/Astrion-Remote-1.1.7/build-42/Astrion-Remote-1.1.7-b42.apk` 共 68,595,161 字节，三架构、签名、CRC、图标及 SHA-256 已核验。与构建 41 证书相同。
+
+## 1.1.7 构建 41（iOS 已安装，Android 已打包）
+
+- Android 安装包 `output/Astrion-Remote-1.1.7/build-41/Astrion-Remote-1.1.7-b41.apk` 共 68,578,777 字节。支持 arm64-v8a、armeabi-v7a、x86_64，最低 API 24。已核对版本、签名、对齐、CRC、241 张图标预览与 SHA-256。沿用构建 27 的本地调试证书。
+- [空白对话任务卡边界回归](../test/2026-12-29_MobileGalleryTaskCard/README.md)复现选图时的浅色矩形。相册与相机分别判断任务提示卡和输入栏是否被完全覆盖。两台 iOS 26.2 模拟器的浅深色相册停稳后，任务卡四边色阶极差均为 0。65 项 Flutter 专项通过，真机视觉待验。
+- 使用 `lib/main.dart` 归档。机型签名包 43,098,603 字节，通用签名包 82,691,395 字节。机型包原位安装，回执见 `output/Astrion-Remote-1.1.7/build-41/install-41.log`。
+
+## 1.1.7 构建 38（iOS 已被构建 39 替代）
 
 - 2026-12-29 使用 `lib/main.dart` 归档 Release，机型包 43,093,053 字节，通用包 82,685,666 字节。签名和设备授权已核对，开发描述文件有效期至北京时间 2027-01-03 04:32:49。安装记录见 `output/Astrion-Remote-1.1.7/build-38/install-38.log`。未代用户启动。
 - 保留原有飞入触发范围和自动聚焦。相册读图保留网格亮度，慢加载提示移到确认按钮。飞入时原图跟随网格整体淡出，原先被完全覆盖的输入栏在动画前 110 ms 后恢复原生材质。图片先完成位移，再等慢键盘与输入栏接手。输入栏继续按实际键盘位置移动。

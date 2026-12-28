@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -302,49 +303,78 @@ class _DockState extends State<Dock> {
   }
 }
 
-/// Fade the scrolling foreground into the existing glass. A separate tinted
-/// surface here would change the sidebar's horizontal gradient.
-class _HistoryStatusEdge extends StatelessWidget {
+bool get _sectionFade => defaultTargetPlatform == TargetPlatform.android;
+
+ui.Shader _historyFade(double top, double width) => const LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [Colors.transparent, Colors.white],
+).createShader(Rect.fromLTWH(0, top - 4, width, 28));
+
+/// On Android keep both backdrop reads outside the foreground mask, including
+/// the frame where the transition's opacity and image filter disappear.
+class _HistoryStatusEdge extends StatefulWidget {
   const _HistoryStatusEdge({required this.child});
   final Widget child;
 
   @override
+  State<_HistoryStatusEdge> createState() => _HistoryStatusEdgeState();
+}
+
+class _HistoryStatusEdgeState extends State<_HistoryStatusEdge> {
+  bool _scrolled = false;
+
+  bool _observe(ScrollMetrics metrics, int depth) {
+    if (depth == 0 && _scrolled != (metrics.extentBefore > 0)) {
+      setState(() => _scrolled = metrics.extentBefore > 0);
+    }
+    return false;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final top = MediaQuery.viewPaddingOf(context).top;
-    // Keep the list under the same parents on rotation. Reparenting would
-    // attach two scroll positions to the history controller for one frame.
+    final local = _sectionFade;
     final blur =
         top > 0 && !context.still && !MediaQuery.highContrastOf(context);
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (rect) => const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Colors.transparent, Colors.white],
-      ).createShader(Rect.fromLTWH(0, top > 0 ? top - 4 : -28, rect.width, 28)),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          child,
-          if (blur)
-            for (final (edge, sigma) in const [(17.0, 1.6), (9.0, 3.6)])
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: top + edge,
-                child: IgnorePointer(
-                  child: ClipRect(
-                    child: BackdropFilter(
-                      blendMode: BlendMode.src,
-                      filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-                      child: const SizedBox.expand(),
-                    ),
+    final stack = Stack(
+      fit: StackFit.expand,
+      children: [
+        if (local)
+          NotificationListener<ScrollMetricsNotification>(
+            onNotification: (n) => _observe(n.metrics, n.depth),
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (n) => _observe(n.metrics, n.depth),
+              child: widget.child,
+            ),
+          )
+        else
+          widget.child,
+        if (blur)
+          for (final (edge, sigma) in const [(17.0, 1.6), (9.0, 3.6)])
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: top + edge,
+              child: IgnorePointer(
+                child: ClipRect(
+                  child: BackdropFilter(
+                    enabled: !local || _scrolled,
+                    blendMode: BlendMode.src,
+                    filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                    child: const SizedBox.expand(),
                   ),
                 ),
               ),
-        ],
-      ),
+            ),
+      ],
+    );
+    if (local) return stack;
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (rect) => _historyFade(top > 0 ? top : -24, rect.width),
+      child: stack,
     );
   }
 }

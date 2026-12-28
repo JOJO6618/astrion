@@ -323,6 +323,23 @@ extension _HomeViews on _HomeState {
     );
   }
 
+  Widget _taskGlass({required Widget child}) {
+    final cover = attachmentCover;
+    if (cover == null) return Glass(radius: 19, child: child);
+    final flight = attachmentFlight;
+    return ListenableBuilder(
+      listenable: Listenable.merge([cover.taskCovered, flight?.animation]),
+      builder: (_, content) => Glass(
+        key: cover.taskKey,
+        radius: 19,
+        suspendNative:
+            cover.taskCovered.value || flight?.keepTaskCovered == true,
+        child: content!,
+      ),
+      child: child,
+    );
+  }
+
   Widget _taskSpace(
     BuildContext context,
     double lift, {
@@ -483,8 +500,7 @@ extension _HomeViews on _HomeState {
                       padding: const EdgeInsets.fromLTRB(22, 24, 22, 8),
                       child: Tap(
                         onTap: () => open(t.thread),
-                        child: Glass(
-                          radius: 19,
+                        child: _taskGlass(
                           child: Padding(
                             padding: const EdgeInsets.all(12),
                             child: Row(

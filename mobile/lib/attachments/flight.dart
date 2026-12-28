@@ -55,6 +55,7 @@ class AttachmentFlight {
     required this.panel,
     required this.camera,
     this.coveredComposer = false,
+    this.coveredTask = false,
     required this.animation,
     required this.finished,
   }) {
@@ -84,7 +85,7 @@ class AttachmentFlight {
 
   final Rect panel;
   final bool camera;
-  final bool coveredComposer;
+  final bool coveredComposer, coveredTask;
   final Animation<double> animation;
   final Future<void> finished;
   GlobalKey? strip;
@@ -117,6 +118,7 @@ class AttachmentFlight {
   // Keep an already covered UIKit surface out of the initial composite
   // while the camera still shrinks or the gallery fades underneath it.
   bool get keepComposerCovered => coveredComposer && galleryOpacity > 0;
+  bool get keepTaskCovered => coveredTask && galleryOpacity > 0;
   double get galleryOpacity =>
       (1 - (1 - animation.value) / (110 / 410)).clamp(0.0, 1.0);
 

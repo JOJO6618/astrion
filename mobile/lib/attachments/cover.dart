@@ -1,31 +1,34 @@
 import 'package:flutter/widgets.dart';
 
-/// One composer and its currently presented picker. Keep the platform view
-/// mounted so it can paint again on the first frame of the return animation.
+/// The composer and the optional welcome card can move independently. Keep
+/// their UIKit views mounted for the first frame of the return animation.
 class AttachmentCover extends ValueNotifier<bool> {
   AttachmentCover() : super(false);
 
   final glassKey = GlobalKey();
+  final taskKey = GlobalKey();
+  final taskCovered = ValueNotifier(false);
   Object? _owner;
 
   void bind(Object owner) {
     _owner = owner;
-    value = false;
+    reveal(owner);
   }
 
   void update(Object owner, RRect panel) {
     if (_owner != owner) return;
-    final box = glassKey.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) {
-      value = false;
-      return;
-    }
+    value = _contains(panel, glassKey);
+    taskCovered.value = _contains(panel, taskKey);
+  }
+
+  static bool _contains(RRect panel, GlobalKey key) {
+    final box = key.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
     final rect = MatrixUtils.transformRect(
       box.getTransformTo(null),
       Offset.zero & box.size,
     );
-    value =
-        rect.isFinite &&
+    return rect.isFinite &&
         !rect.isEmpty &&
         panel.contains(rect.topLeft) &&
         panel.contains(rect.topRight) &&
@@ -34,18 +37,21 @@ class AttachmentCover extends ValueNotifier<bool> {
   }
 
   void reveal(Object owner) {
-    if (_owner == owner) value = false;
+    if (_owner != owner) return;
+    value = false;
+    taskCovered.value = false;
   }
 
   void release(Object owner) {
     if (_owner != owner) return;
+    reveal(owner);
     _owner = null;
-    value = false;
   }
 
   @override
   void dispose() {
     _owner = null;
+    taskCovered.dispose();
     super.dispose();
   }
 }
