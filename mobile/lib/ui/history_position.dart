@@ -76,11 +76,22 @@ class _HistoryList extends ListView {
     required super.padding,
     required super.physics,
     required super.keyboardDismissBehavior,
-    required super.itemBuilder,
+    required IndexedWidgetBuilder itemBuilder,
   }) : super.builder(
          controller: history,
          primary: false,
          itemCount: sections.length + 1,
+         // Keep the expensive row contents cached. Only the mask outside
+         // their repaint boundary needs the current viewport offset.
+         addRepaintBoundaries: !_sectionFade,
+         itemBuilder: !_sectionFade
+             ? itemBuilder
+             : (context, index) {
+                 return _HistoryFadeSection(
+                   top: MediaQuery.viewPaddingOf(context).top,
+                   child: RepaintBoundary(child: itemBuilder(context, index)),
+                 );
+               },
        );
 
   final _HistoryScroll? history;
@@ -92,6 +103,56 @@ class _HistoryList extends ListView {
     final scroll = history;
     if (scroll == null) return child;
     return _HistorySliver(scroll, sections, child);
+  }
+}
+
+class _HistoryFadeSection extends SingleChildRenderObjectWidget {
+  const _HistoryFadeSection({required this.top, required super.child});
+  final double top;
+
+  @override
+  _RenderHistoryFade createRenderObject(BuildContext context) =>
+      _RenderHistoryFade(top);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderHistoryFade renderObject,
+  ) {
+    if (renderObject.top == top) return;
+    renderObject.top = top;
+    renderObject.markNeedsPaint();
+  }
+}
+
+/// Read the actual sliver position during paint, including restored positions
+/// and overscroll. No mask is allocated for sections below the status strip.
+class _RenderHistoryFade extends RenderProxyBox {
+  _RenderHistoryFade(this.top);
+  double top;
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final viewport = RenderAbstractViewport.of(this);
+    final y = localToGlobal(Offset.zero, ancestor: viewport).dy;
+    if (top <= 0 || y >= top + 24 || size.isEmpty) {
+      layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    if (y + size.height <= top - 4) {
+      layer = null;
+      return;
+    }
+    final mask = (layer ??= ShaderMaskLayer()) as ShaderMaskLayer;
+    mask
+      ..shader = _historyFade(top - y, size.width)
+      ..maskRect = offset & size
+      ..blendMode = BlendMode.dstIn;
+    context.pushLayer(mask, super.paint, offset);
   }
 }
 

@@ -256,8 +256,8 @@ class _PickerState extends State<_Picker>
   int _request = 0;
   bool _checkingCover = false;
 
-  // The input can still move with the keyboard or change size while the tray
-  // is stationary. Observe existing frames only, without driving a ticker.
+  // The input can move and the welcome card can appear or disappear even
+  // with a stationary tray. Observe existing frames without driving a ticker.
   void _watchCover(Duration _) {
     if (!mounted) return;
     final route = widget.route;
@@ -399,6 +399,7 @@ class _PickerState extends State<_Picker>
           panel: frame,
           camera: _pane == _Pane.camera,
           coveredComposer: route.cover?.value == true,
+          coveredTask: route.cover?.taskCovered.value == true,
           animation: widget.opening,
           finished: route.completed.then<void>((_) {}),
         );

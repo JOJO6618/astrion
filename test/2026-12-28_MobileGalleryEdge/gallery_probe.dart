@@ -37,9 +37,14 @@ class _Album extends AttachmentSource {
   );
 }
 
-Future<void> main() async {
+Future<void> main() => probeGallery(MenuScene.new);
+
+Future<void> probeGallery(
+  MenuScene Function() createScene, {
+  Element Function(Element root)? target,
+}) async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
-  final scene = MenuScene();
+  final scene = createScene();
   final prefs = Appearance();
   final dark = binding.platformDispatcher.platformBrightness == Brightness.dark;
   final report = File('${Directory.systemTemp.path}/gallery-edge-state.txt');
@@ -70,9 +75,13 @@ Future<void> main() async {
   final composer = elements(
     binding.rootElement!,
   ).firstWhere((e) => e.widget is Composer);
-  final material = elements(composer).firstWhere((e) => e.widget is Glass);
+  final input = elements(composer).firstWhere((e) => e.widget is Glass);
+  final material = target?.call(binding.rootElement!) ?? input;
   final box = material.findRenderObject()! as RenderBox;
   final frame = box.localToGlobal(Offset.zero) & box.size;
+  final anchor = (input.findRenderObject()! as RenderBox).localToGlobal(
+    Offset.zero,
+  );
   final ratio = View.of(composer).devicePixelRatio;
   void mark(String state) => report.writeAsStringSync(
     '$state ${frame.left * ratio} ${frame.top * ratio} ${frame.right * ratio} ${frame.bottom * ratio}',
@@ -82,7 +91,7 @@ Future<void> main() async {
   unawaited(
     pickAttachments(
       composer,
-      anchor: frame.topLeft & const Size.square(44),
+      anchor: anchor & const Size.square(44),
       cover: (composer.widget as Composer).attachmentCover,
       remaining: 9,
       source: _Album(bytes),
@@ -115,7 +124,7 @@ Future<void> main() async {
           as RenderOffstage;
   // Sample production without touching its state, then deliberately reproduce
   // the old artifact as a positive control with only this view re-enabled.
-  if (!layer.offstage) throw StateError('Composer still painting under album');
+  if (!layer.offstage) throw StateError('Glass still painting under album');
   mark('covered');
   await wait(1500);
   layer.offstage = false;
