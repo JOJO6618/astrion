@@ -276,8 +276,14 @@ class Glass extends StatelessWidget {
 }
 
 class Mist extends StatelessWidget {
-  const Mist({super.key, this.top = true, this.transition = false});
+  const Mist({
+    super.key,
+    this.top = true,
+    this.transition = false,
+    this.strength = 1,
+  });
   final bool top, transition;
+  final double strength;
   @override
   Widget build(BuildContext context) {
     final paper = context.paper;
@@ -312,7 +318,10 @@ class Mist extends StatelessWidget {
                   heightFactor: fraction,
                   child: ClipRect(
                     child: BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                      filter: ui.ImageFilter.blur(
+                        sigmaX: sigma * strength,
+                        sigmaY: sigma * strength,
+                      ),
                       child: const SizedBox.expand(),
                     ),
                   ),
@@ -324,7 +333,8 @@ class Mist extends StatelessWidget {
                 begin: edge,
                 end: -edge,
                 colors: [
-                  for (final alpha in alphas) paper.withValues(alpha: alpha),
+                  for (final alpha in alphas)
+                    paper.withValues(alpha: alpha * strength),
                 ],
                 stops: const [0, .4, .63, .75, .86, .94, 1],
               ),

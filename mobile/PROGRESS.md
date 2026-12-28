@@ -27,6 +27,12 @@
 - iOS 26 底栏使用 `UITabBar`，支持点按和拖动。应用内底部弹窗由 Flutter 管理，iOS 模型面板在入场结束后使用原生推理滑轨与开关。输入与搜索共享材质。正文由 Flutter 绘制，交互卡片与 HTML 文件由隔离的系统网页视图渲染，PDF 使用原生预览。
 - 代码从 [Flutter 桥接](lib/ui/ios_surface.dart) 进入 [原生材质](ios/Runner/NativeMaterials.swift)、[菜单](ios/Runner/NativeMenus.swift)、[底栏](ios/Runner/GlassDock.swift) 与 [控件](ios/Runner/NativeControls.swift)。视觉参数见 [移动端设计说明](DESIGN.md)。
 
+## 构建 29 后的底栏位置和设置页模糊（未打包）
+
+- [底栏](lib/ui/home.dart)保持输入栏位置与键盘运动轨迹。按 Home 指示条上沿距屏底 13 点估算，常规竖屏整组上移 8.5 点，静止玻璃上下各约 14 点。此前原生实验的按压峰值约 70 点，略大于可用的 69 点，长按时两侧净距待真机确认。未修改系统选区缩放和遮罩。
+- 移除设置列表顶部 10 点模糊层。返回时[原生材质](ios/Runner/NativeMaterials.swift)原位替换效果并保留顶栏遮罩，合成事务完成后[临时模糊](lib/ui/ios_surface.dart)逐渐减弱。展开侧栏暂停顶栏动画时不再额外绘制一层顶部模糊。
+- Flutter 本地 299 项通过，7 项联调用例在本轮未启动服务。包括[底栏位置](../test/2026-12-28_MobileDockIndicator/dock_indicator_test.dart)与[设置返回](../test/2026-12-28_MobileSettingsBackdrop/settings_backdrop_test.dart)专项。iOS 26.2 专用模拟器通过 2 项原生测试和 2 项界面交互测试，核对渐变遮罩、返回前后底栏中心与展开的侧栏。未在真机安装或验收。
+
 ## 构建 29 后的思考排版与侧栏位置（未打包）
 
 - [普通思考](lib/ui/work_detail.dart)兼容旧 Host 和本地历史的首尾空行，标题热区下留 5 点，段落之间留 10 点。Rust Host 分开处理原生小节显示和完整回复的段落分隔，覆盖 Agent、Chat 和中断记录。

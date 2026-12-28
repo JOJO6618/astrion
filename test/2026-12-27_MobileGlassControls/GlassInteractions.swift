@@ -33,6 +33,10 @@ final class GlassInteractions: XCTestCase {
       XCTAssertTrue(button.waitForExistence(timeout: 4))
       let offset = (CGFloat(index) - (count - 1) / 2) * pitch
       XCTAssertEqual(button.frame.midX, app.frame.midX + offset, accuracy: 1, id)
+      // The dedicated 402×874 iPhone simulator has a Home indicator.
+      if app.frame.size == CGSize(width: 402, height: 874) {
+        XCTAssertEqual(app.frame.maxY - button.frame.midY, 47.5, accuracy: 1, id)
+      }
     }
   }
 

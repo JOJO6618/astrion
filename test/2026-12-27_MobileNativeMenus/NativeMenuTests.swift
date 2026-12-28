@@ -197,9 +197,17 @@ final class NativeMenuTests: XCTestCase {
     for kind in ["top", "history"] {
       let surface = MaterialSurface(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
       surface.apply(["kind": kind, "strength": 1])
+      surface.layoutIfNeeded()
       let layer = surface.effectView
       let old = try XCTUnwrap(layer.effect)
+      let mask = layer.mask
       surface.apply(["kind": kind, "strength": 1, "restoreBackdrop": true])
+      if kind == "top" {
+        XCTAssertNotNil(mask)
+        XCTAssertTrue(mask === layer.mask)
+        surface.layoutIfNeeded()
+        XCTAssertTrue(mask === layer.mask)
+      }
       XCTAssertTrue(layer === surface.effectView)
       XCTAssertTrue(layer.effect is UIBlurEffect)
       XCTAssertFalse(old === layer.effect)
