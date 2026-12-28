@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import '../data/conversations.dart';
 import 'dock_glyph.dart';
@@ -10,6 +11,8 @@ import 'ios_surface.dart';
 import 'floating_menu.dart';
 import 'style.dart';
 import 'editor.dart';
+
+part 'history_position.dart';
 
 enum TabPage { home, asta, agent, more }
 
@@ -326,8 +329,11 @@ class _HistoryGlassState extends State<HistoryGlass> {
   final field = TextEditingController();
   final focus = FocusNode();
   bool searching = false;
-  final collapsed = <String>{};
-  final limits = <String, int>{};
+  final searchLimits = <String, int>{};
+  _HistoryScroll? _history;
+  _HistoryMemory get memory => _history!.memory;
+  Set<String> get collapsed => memory.collapsed;
+  Map<String, int> get limits => searching ? searchLimits : memory.limits;
   List<HistorySection>? _presented;
   bool _titleMenuOpen = false;
   Conversations get c => widget.data;
@@ -342,8 +348,32 @@ class _HistoryGlassState extends State<HistoryGlass> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bindHistory();
+  }
+
+  void _bindHistory() {
+    final bucket = PageStorage.of(context);
+    final id = (_HistoryMemory, c.remote.scope);
+    final saved = bucket.readState(context, identifier: id) as _HistoryMemory?;
+    if (saved != null && _history?.memory == saved) return;
+    final state = saved ?? _HistoryMemory();
+    bucket.writeState(context, state, identifier: id);
+    _history?.dispose();
+    _history = _HistoryScroll(state);
+  }
+
+  @override
   void didUpdateWidget(HistoryGlass oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.data.remote.scope != c.remote.scope) {
+      _presented = null;
+      searching = false;
+      field.clear();
+      searchLimits.clear();
+      _bindHistory();
+    }
     if (oldWidget.controller != widget.controller || oldWidget.data != c) {
       oldWidget.controller.removeStatusListener(status);
       setSidebarTransition(oldWidget.data, false);
@@ -372,12 +402,13 @@ class _HistoryGlassState extends State<HistoryGlass> {
   void done() {
     focus.unfocus();
     field.clear();
+    searchLimits.clear();
     setState(() => searching = false);
     c.setSidebarQuery('');
   }
 
   void search(String query) {
-    limits.clear();
+    searchLimits.clear();
     c.setSidebarQuery(query);
   }
 
@@ -401,7 +432,7 @@ class _HistoryGlassState extends State<HistoryGlass> {
         child: Padding(
           padding: const EdgeInsets.only(left: 27, right: 7),
           child: SizedBox(
-            height: 45,
+            height: _threadHeight,
             child: Row(
               children: [
                 Flexible(
@@ -438,6 +469,7 @@ class _HistoryGlassState extends State<HistoryGlass> {
   void dispose() {
     widget.controller.removeStatusListener(status);
     setSidebarTransition(c, false);
+    _history?.dispose();
     field.dispose();
     focus.dispose();
     super.dispose();
@@ -716,10 +748,13 @@ class _HistoryGlassState extends State<HistoryGlass> {
         );
       },
       child: GestureDetector(
+        key: ObjectKey(_history),
         behavior: HitTestBehavior.opaque,
         onTap: widget.close,
-        child: ListView.builder(
-          key: const ValueKey('workspace-history'),
+        child: _HistoryList(
+          key: ValueKey(searching ? 'history-search' : 'workspace-history'),
+          history: searching ? null : _history,
+          sections: sections,
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
@@ -730,7 +765,6 @@ class _HistoryGlassState extends State<HistoryGlass> {
             closeWidth,
             inset + bottom + 80,
           ),
-          itemCount: sections.length + 1,
           itemBuilder: (context, i) {
             if (i == 0) {
               return Padding(
@@ -788,8 +822,9 @@ class _HistoryGlassState extends State<HistoryGlass> {
             }
             final s = sections[i - 1];
             final folded = collapsed.contains(s.key) && !searching;
-            final limit =
-                limits[s.key] ?? (searching || sections.length == 1 ? 8 : 3);
+            final limit = searching
+                ? searchLimits[s.key] ?? 8
+                : memory.limit(s, sections.length);
             final rows = s.threads.take(limit);
             final more = s.threads.length > limit || s.hasMore;
             return Padding(
@@ -814,7 +849,7 @@ class _HistoryGlassState extends State<HistoryGlass> {
                     child: Padding(
                       padding: const EdgeInsets.only(left: 27),
                       child: SizedBox(
-                        height: 42,
+                        height: _headingHeight,
                         child: Row(
                           children: [
                             if (s.lane == Lane.agent) ...[

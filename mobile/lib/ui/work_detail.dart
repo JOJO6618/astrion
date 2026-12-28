@@ -131,6 +131,7 @@ class _DetailState extends State<_Detail> with SingleTickerProviderStateMixin {
           child: _DetailText(
             key: ValueKey('detail-body:${item.id}'),
             text: item.text,
+            thinking: item.role == 'thinking' && !compression,
             summary: compression,
             liveSummary: compression && item.streaming,
           ),
@@ -297,11 +298,12 @@ class _DetailText extends StatefulWidget {
   const _DetailText({
     super.key,
     required this.text,
+    required this.thinking,
     required this.summary,
     required this.liveSummary,
   });
   final String text;
-  final bool summary, liveSummary;
+  final bool thinking, summary, liveSummary;
 
   @override
   State<_DetailText> createState() => _DetailTextState();
@@ -309,6 +311,33 @@ class _DetailText extends StatefulWidget {
 
 class _DetailTextState extends State<_DetailText> {
   late final reading = ReadingController()..follow = widget.liveSummary;
+  static final _paragraphBreak = RegExp(r'\n(?:[ \t]*\n)+');
+
+  Widget plainText(BuildContext context) {
+    final style = TextStyle(
+      color: context.secondary,
+      height: 1.55,
+      fontSize: 14.5,
+    );
+    if (!widget.thinking) return SelectableText(widget.text, style: style);
+    // Older Hosts include response-wide separators at the start of a block.
+    // Remove blank lines only. Keep leading spaces and single line breaks.
+    final lines = widget.text.replaceAll('\r\n', '\n').split('\n');
+    final first = lines.indexWhere((line) => line.trim().isNotEmpty);
+    if (first < 0) return const SizedBox.shrink();
+    final last = lines.lastIndexWhere((line) => line.trim().isNotEmpty);
+    final paragraphs = lines
+        .getRange(first, last + 1)
+        .join('\n')
+        .split(_paragraphBreak);
+    return SelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [for (final text in paragraphs) Text(text, style: style)],
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -333,14 +362,7 @@ class _DetailTextState extends State<_DetailText> {
                     streaming: widget.liveSummary,
                   ),
                 )
-              : SelectableText(
-                  widget.text,
-                  style: TextStyle(
-                    color: context.secondary,
-                    height: 1.55,
-                    fontSize: 14.5,
-                  ),
-                ),
+              : plainText(context),
         ),
       );
 }

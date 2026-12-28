@@ -11,6 +11,7 @@ class _Section {
   String get route => '${lane.name}:${workspace ?? ''}';
   int request = 0, mutations = 0;
   int shown = _batchSize;
+  int searchShown = _batchSize;
   bool seeded = false,
       ready = false,
       cached = false,
@@ -108,7 +109,8 @@ extension _Sidebar on Conversations {
           : section.list;
       final q = _sidebarQuery.toLowerCase();
       final all = _sectionRows(section, base);
-      final visible = all.take(section.shown).map((item) {
+      final shown = q.isEmpty ? section.shown : section.searchShown;
+      final visible = all.take(shown).map((item) {
         final running = active[ws]?.contains(item.id) == true;
         final unread =
             !running &&
@@ -189,7 +191,7 @@ extension _Sidebar on Conversations {
       section.results = null;
       section.error = null;
       section.loading = false;
-      section.shown = _batchSize;
+      section.searchShown = _batchSize;
     }
   }
 
@@ -303,8 +305,12 @@ extension _Sidebar on Conversations {
     if (more) {
       if (section.loading) return;
       final source = _sectionRows(section, section.list);
-      if (section.shown < source.length) {
-        section.shown += _batchSize;
+      if ((searching ? section.searchShown : section.shown) < source.length) {
+        if (searching) {
+          section.searchShown += _batchSize;
+        } else {
+          section.shown += _batchSize;
+        }
         _sidebarChanged();
         return;
       }

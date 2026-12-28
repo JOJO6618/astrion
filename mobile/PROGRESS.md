@@ -27,6 +27,12 @@
 - iOS 26 底栏使用 `UITabBar`，支持点按和拖动。应用内底部弹窗由 Flutter 管理，iOS 模型面板在入场结束后使用原生推理滑轨与开关。输入与搜索共享材质。正文由 Flutter 绘制，交互卡片与 HTML 文件由隔离的系统网页视图渲染，PDF 使用原生预览。
 - 代码从 [Flutter 桥接](lib/ui/ios_surface.dart) 进入 [原生材质](ios/Runner/NativeMaterials.swift)、[菜单](ios/Runner/NativeMenus.swift)、[底栏](ios/Runner/GlassDock.swift) 与 [控件](ios/Runner/NativeControls.swift)。视觉参数见 [移动端设计说明](DESIGN.md)。
 
+## 构建 29 后的思考排版与侧栏位置（未打包）
+
+- [普通思考](lib/ui/work_detail.dart)兼容旧 Host 和本地历史的首尾空行，标题热区下留 5 点，段落之间留 10 点。Rust Host 分开处理原生小节显示和完整回复的段落分隔，覆盖 Agent、Chat 和中断记录。
+- [侧栏](lib/ui/history_position.dart)按连接在内存保留正常列表位置和分组状态。重开时用原滚动距离定位，列表刷新时优先对齐可见的工作区或对话。搜索独立滚动、翻页。列表缩短时在绘制前限制偏移。
+- [专项测试](../test/2026-12-28_MobileReadingPosition/reading_test.dart)共 11 项。Flutter 全量本地 292 项通过，另 7 组隔离 HTTPS Host 与 Relay 联调通过。Rust 相关库测试 52 项、Responses 协议测试 18 项通过。未替换桌面 Host，真机视觉和手势待验收。
+
 ## 1.1.7 构建 29（iOS 已安装）
 
 - [待处理卡片](lib/ui/decision_card.dart)统一显示批准、问题与计划，和输入栏等宽。支持折叠、标题栏上拉、问题切页和选项附言。附加参数默认折叠。卡片与正文使用同一高度，键盘聚焦时保留原输入草稿。保留截断计划文件的身份和前缀检查。
