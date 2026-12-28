@@ -100,10 +100,16 @@ impl Asta {
     pub fn snapshot(&self)->Result<Value,String>{
         let state=self.state()?.clone();
         // Copy the projection before calling helpers that also acquire the runtime store.
-        let (task_id,activity)={
+        let (task_id, activity, hint, after) = {
             let store=self.0.runtime.store().map_err(|e|e.message)?;
             let active=store.tasks.values().find(|task|task.workspace_id==state.workspace_id && task.conversation_id==state.conversation_id && task.status==Status::Running);
-            (active.map(|task|task.start.id.clone()),active.and_then(|task|task.asta_activity.as_ref()?.current().cloned()))
+            let tracker = active.and_then(|task| task.asta_activity.as_ref());
+            (
+                active.map(|task| task.start.id.clone()),
+                tracker.and_then(|t| t.current().cloned()),
+                tracker.and_then(|t| t.polling_hint().cloned()),
+                tracker.and_then(|t| t.last_message.clone()),
+            )
         };
         let file_workspace=(self.0.workspaces)()?.for_directory(&self.workspace()?.path).map(|workspace|workspace.id.clone());
         // The same measurement compression watches, plus the configured model ceiling.
@@ -115,7 +121,8 @@ impl Asta {
             "resetting":self.reset_pending(),"context_reset_at":state.context_reset_at,
             "compression_pending":self.manual_requested(),"compression_index":state.compression_index,
             "context_tokens":context_tokens,"context_limit":context_limit,
-            "activity":activity,"revision":self.0.timeline.revision()?}))
+            "activity":activity,"activity_hint":hint,"activity_after":after,
+            "revision":self.0.timeline.revision()?}))
     }
     fn subscribe_activity(&self) -> Result<(activity::Frame, tokio::sync::broadcast::Receiver<activity::Frame>), String> {
         let store = self.0.runtime.store().map_err(|error| error.message)?;
@@ -427,3 +434,7 @@ mod snapshot_tests;
 #[cfg(test)]
 #[path = "../../../../test/2026-12-20_Asta空闲数据库/asta.rs"]
 mod idle_sqlite;
+
+#[cfg(test)]
+#[path = "../../../../test/2026-12-28_MobileAstaActivity/snapshot.rs"]
+mod mobile_activity;

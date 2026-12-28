@@ -773,7 +773,7 @@ List<ChatItem> astaItems(
     ].join('\n');
     list.add(
       ChatItem(
-        id: user ? aliases[mid] ?? 'user:$mid' : 'asta:$mid',
+        id: aliases[mid] ?? (user ? 'user:$mid' : 'asta:$mid'),
         role: user
             ? 'user'
             : m['role'] == 'assistant'

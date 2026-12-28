@@ -28,7 +28,12 @@ class _PollState {
       settings = page.settings,
       queued = page.controls.queued,
       pending = page.pending,
-      body = (page.items, page.activity, c.waitingForFirstContent);
+      body = (
+        page.items,
+        page.activity,
+        page.astaActivity.bubble,
+        c.waitingForFirstContent,
+      );
 
   final Object frame, body;
   final Row settings, queued;

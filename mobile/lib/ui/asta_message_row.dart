@@ -50,9 +50,10 @@ class AstaMessageRow extends StatelessWidget {
     required this.user,
     required this.groupTime,
     required this.child,
+    this.activity = false,
   });
 
-  final bool first, user;
+  final bool first, user, activity;
   final DateTime? groupTime;
   final Widget child;
 
@@ -82,7 +83,23 @@ class AstaMessageRow extends StatelessWidget {
             constraints: BoxConstraints(
               maxWidth: MediaQuery.sizeOf(context).width * .75,
             ),
-            child: child,
+            child: user || context.still
+                ? child
+                : TweenAnimationBuilder<double>(
+                    // Keep this element when the reply takes over the row.
+                    tween: Tween(begin: activity ? 0.0 : 1.0, end: 1.0),
+                    duration: const Duration(milliseconds: 160),
+                    curve: Curves.easeOut,
+                    builder: (_, value, content) => Opacity(
+                      opacity: .45 + .55 * value,
+                      child: Transform.scale(
+                        scale: .96 + .04 * value,
+                        alignment: Alignment.bottomLeft,
+                        child: content,
+                      ),
+                    ),
+                    child: child,
+                  ),
           ),
         ),
       ],
