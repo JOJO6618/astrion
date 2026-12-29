@@ -25,6 +25,11 @@
 		B70D0F6AA703B7F1123456C0 /* VideoCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70D0F6AA703B7F1123456BF /* VideoCover.swift */; };
 		A60D0F6AA703B7F1123456BC /* ReplyReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456BB /* ReplyReader.swift */; };
 		A60D0F6AA703B7F1123456B4 /* NativeMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456B3 /* NativeMenus.swift */; };
+		C660C8001234500000000011 /* AttachmentWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C660C8001234500000000001 /* AttachmentWindow.swift */; };
+		C660C8001234500000000012 /* AttachmentGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = C660C8001234500000000002 /* AttachmentGallery.swift */; };
+		C660C8001234500000000013 /* AttachmentCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = C660C8001234500000000003 /* AttachmentCamera.swift */; };
+		C660C8001234500000000014 /* AttachmentTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C660C8001234500000000004 /* AttachmentTransfer.swift */; };
+		C660C8001234500000000015 /* AttachmentLanding.swift in Sources */ = {isa = PBXBuildFile; fileRef = C660C8001234500000000005 /* AttachmentLanding.swift */; };
 		A60D0F6AA703B7F1123456C2 /* KeyboardGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456C1 /* KeyboardGeometry.swift */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
@@ -78,6 +83,11 @@
 		B70D0F6AA703B7F1123456BF /* VideoCover.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VideoCover.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456BB /* ReplyReader.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ReplyReader.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456B3 /* NativeMenus.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NativeMenus.swift; sourceTree = "<group>"; };
+		C660C8001234500000000001 /* AttachmentWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentWindow.swift; sourceTree = "<group>"; };
+		C660C8001234500000000002 /* AttachmentGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentGallery.swift; sourceTree = "<group>"; };
+		C660C8001234500000000003 /* AttachmentCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentCamera.swift; sourceTree = "<group>"; };
+		C660C8001234500000000004 /* AttachmentTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentTransfer.swift; sourceTree = "<group>"; };
+		C660C8001234500000000005 /* AttachmentLanding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentLanding.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456C1 /* KeyboardGeometry.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = KeyboardGeometry.swift; sourceTree = "<group>"; };
 		77CC4FE329E421DE23503FE2 /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
@@ -198,6 +208,11 @@
 				B70D0F6AA703B7F1123456BF /* VideoCover.swift */,
 				A60D0F6AA703B7F1123456BB /* ReplyReader.swift */,
 				A60D0F6AA703B7F1123456B3 /* NativeMenus.swift */,
+				C660C8001234500000000001 /* AttachmentWindow.swift */,
+				C660C8001234500000000002 /* AttachmentGallery.swift */,
+				C660C8001234500000000003 /* AttachmentCamera.swift */,
+				C660C8001234500000000004 /* AttachmentTransfer.swift */,
+				C660C8001234500000000005 /* AttachmentLanding.swift */,
 				A60D0F6AA703B7F1123456C1 /* KeyboardGeometry.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -429,6 +444,11 @@
 				B70D0F6AA703B7F1123456C0 /* VideoCover.swift in Sources */,
 				A60D0F6AA703B7F1123456BC /* ReplyReader.swift in Sources */,
 				A60D0F6AA703B7F1123456B4 /* NativeMenus.swift in Sources */,
+				C660C8001234500000000011 /* AttachmentWindow.swift in Sources */,
+				C660C8001234500000000012 /* AttachmentGallery.swift in Sources */,
+				C660C8001234500000000013 /* AttachmentCamera.swift in Sources */,
+				C660C8001234500000000014 /* AttachmentTransfer.swift in Sources */,
+				C660C8001234500000000015 /* AttachmentLanding.swift in Sources */,
 				A60D0F6AA703B7F1123456C2 /* KeyboardGeometry.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 			);

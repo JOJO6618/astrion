@@ -10,6 +10,7 @@ import '../alerts/alerts.dart';
 import '../attachments/cover.dart';
 import '../attachments/flight.dart';
 import '../attachments/media.dart' show AttachmentSource;
+import '../attachments/native_picker.dart';
 import '../attachments/picker.dart';
 import '../data/conversations.dart';
 import '../network/remote.dart';
@@ -104,6 +105,7 @@ class _HomeState extends State<PhoneHome>
   int speechRequest = 0;
   final attachments = <String, List<PickedFile>>{};
   final attachmentCover = IosSurface.available ? AttachmentCover() : null;
+  final nativePicker = IosSurface.available ? NativeAttachmentPicker() : null;
   AttachmentFlight? attachmentFlight;
   List<PickedFile> get photos => attachments[scope] ?? const [];
   String get scope => '${c.lane.name}/${c.workspaceId}/${c.conversationId}';
@@ -227,6 +229,7 @@ class _HomeState extends State<PhoneHome>
           c.conversationId != null;
       if (!didBind) {
         dismissNativeMenus();
+        nativePicker?.cancel();
         ++epoch;
         replace(c.draft);
         flightId = null;
@@ -277,6 +280,7 @@ class _HomeState extends State<PhoneHome>
     dismissNativeMenus();
     menuTouches.dispose();
     composerGeometry.dispose();
+    nativePicker?.cancel();
     attachmentCover?.dispose();
     c.removeListener(sync);
     if (!testing) {
