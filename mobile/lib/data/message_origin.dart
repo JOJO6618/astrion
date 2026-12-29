@@ -174,6 +174,9 @@ ChatItem userMessage(
       source: source,
       time: time,
       startsWork: starts,
+      category: source == 'guidance' && meta['guidance_lead_in'] == true
+          ? 'guidanceLeadIn'
+          : null,
       elapsed: elapsed,
       interrupted: stopped,
       text: source == 'guidance'

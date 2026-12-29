@@ -160,6 +160,14 @@ class MessageProjection {
     }
 
     for (final m in source) {
+      // Keep the entire input batch outside both folds. Only its final
+      // message owns the next reply and timer, including in cached previews.
+      if (m.category == 'guidanceLeadIn' && !m.startsWork) {
+        finish();
+        anchor = null;
+        display.add(m);
+        continue;
+      }
       // A manual compaction can run after the last user turn has finished.
       // Keep that turn folded while the standalone summary is still streaming.
       if (m.category == 'compression' &&

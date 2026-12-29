@@ -385,3 +385,6 @@ mod worktree_paths;
 
 #[path = "../2026-12-22_回复分轮计时/rounds.rs"]
 mod reply_rounds;
+
+#[path = "../2026-12-29_GuidanceRounds/rounds.rs"]
+mod guidance_rounds;

@@ -182,10 +182,10 @@ class Conversations extends ChangeNotifier {
       if (item.category == 'compression' || item.failed || item.interrupted) {
         return false;
       }
-      if (item.role == 'user' && item.source == 'guidance') continue;
       if (item.startsWork || (item.role == 'user' && item.source.isEmpty)) {
         return item.elapsed == null && (waiting || item.role == 'user');
       }
+      if (item.role == 'user' && item.source == 'guidance') continue;
       if (item.role == 'notice' || item.role == 'boundary') continue;
       if (item.role == 'assistant' && item.text.isEmpty && item.files.isEmpty) {
         continue;

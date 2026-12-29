@@ -473,8 +473,36 @@ pub(super) fn finish(
     Ok((queue, notices))
 }
 
+struct NextRound {
+    anchor: String,
+    started_at: f64,
+    previous: (String, Value),
+}
+
+// Only a completed text response can hand off to a new reply. Tool batches
+// include their results, and interrupted streams have no preceding message.
+fn next_round(task: &Task, preceding: &[Value], durable: &mut [Value], ts: f64) -> Option<NextRound> {
+    let [reply] = preceding else { return None };
+    if task.asta || reply["role"] != "assistant" || !entries(&reply["tool_calls"]).is_empty()
+        || reply["content"].as_str().is_none_or(|s| s.trim().is_empty())
+    {
+        return None;
+    }
+    let mut inputs = durable.iter_mut().rev().filter(|m| m["metadata"]["source"] == "guidance");
+    let last = inputs.next()?;
+    let anchor = last["message_id"].as_str()?.to_owned();
+    let previous = task.work_summary(ts)?;
+    last["metadata"]["starts_work"] = json!(true);
+    // Earlier inputs stay visible between replies without owning a timer.
+    for input in inputs {
+        input["metadata"]["guidance_lead_in"] = json!(true);
+    }
+    Some(NextRound { anchor, started_at: ts, previous })
+}
+
 #[derive(Default)]
 pub(super) struct Consumed {
+    next_round: Option<NextRound>,
     actor_anchor: Option<String>,
     durable: Vec<Value>,
     model: Vec<Value>,
@@ -487,7 +515,14 @@ impl Consumed {
             task.guidance_interrupt = CancellationToken::new();
         }
         if let Some(anchor) = self.actor_anchor { task.actor_anchor = Some(anchor); }
-        for message in self.durable {
+        if let Some(round) = self.next_round {
+            task.publish_work_summary(Some(round.previous), round.started_at);
+            task.start_work_round(&round.anchor, round.started_at);
+        }
+        for mut message in self.durable {
+            if message["metadata"]["starts_work"] == true && message["metadata"]["source"] == "guidance" {
+                message["metadata"]["work_timer"] = task.running_timer();
+            }
             let metadata = &message["metadata"];
             if metadata["source"] == "ultra_mode" || super::asta::personalization::is_notice(&message) { continue; }
             if super::asta::time_notice::is_notice(&message) || (task.asta && metadata["source"] == "runtime_notice") { continue; }
@@ -580,10 +615,12 @@ pub(super) fn consume(
             durable.push(notice);
         }
     }
+    let next_round = next_round(task, preceding, &mut durable, ts);
     let model = model_media(&durable, &store.data_dir, workspace, execution_root, &document);
     let messages = preceding.iter().chain(&durable).cloned().collect();
     let inherited = json!(inherited);
-    store.append_with_metadata(&task.workspace_id,&task.conversation_id,messages,ts,None,None,None,|meta| {
+    let work = next_round.as_ref().map(|round| (round.previous.0.as_str(), &round.previous.1));
+    store.append_with_metadata(&task.workspace_id,&task.conversation_id,messages,ts,None,None,work,|meta| {
         if task.asta && !preferences_baseline.is_null() {
             meta[personalization::BASELINE] = preferences_baseline;
         }
@@ -604,7 +641,7 @@ pub(super) fn consume(
             actor_anchor = super::versioning::record_input(store, task, &before, prior_count + preceding.len() + offset, anchor, text)?;
         }
     }
-    Ok(Consumed { durable, model, actor_anchor })
+    Ok(Consumed { durable, model, actor_anchor, next_round })
 }
 
 fn runtime_message(source: &str, text: &str, visibility: &str) -> Value {
