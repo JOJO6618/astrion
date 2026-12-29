@@ -11,7 +11,6 @@
   --asta-dock-width:234px; --asta-dock-height:150.15px;
   --asta-place-move:.56s cubic-bezier(.32,.72,.2,1);
   position:relative; flex:1; min-width:0; min-height:0; height:var(--app-viewport); overflow:hidden; background:var(--surface-panel); color:var(--text-primary);
-  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Microsoft YaHei',sans-serif;
   button,input { font-family:inherit; }
   button { cursor:pointer; }
   button:disabled { cursor:default; }
@@ -80,7 +79,6 @@
 .asta-stamp { width:100%; text-align:center; color:var(--text-muted); font-size:11px; line-height:20px; margin:20px 0 12px; }
 .asta-bubble { position:relative; max-width:86%; min-width:min(var(--asta-reply-min-width,0px),86%); padding:11px 15px; border-radius:17px; background:var(--asta-bubble-bg); color:var(--text-primary); font-size:14px; line-height:1.75; overflow-wrap:anywhere; }
 .asta-bubble-content {
-  font-family:var(--conversation-font-family);
   // Restore the marker gutter removed by the global padding reset, including nested lists.
   ul { padding-inline-start:1.4em; }
   ol { padding-inline-start:2.2em; }

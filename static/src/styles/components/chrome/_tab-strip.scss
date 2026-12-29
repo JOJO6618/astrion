@@ -14,7 +14,6 @@
   // 左侧预留 macOS 红绿灯悬浮区（Overlay 标题栏，红绿灯于 x=20 起约 52px 宽）
   padding: 0 10px 0 84px;
   gap: 4px;
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   user-select: none;
   transition: background 0.25s;
   // Electron 壳：整条标签栏作为窗口拖拽区（Chromium 专属属性，其他引擎忽略），

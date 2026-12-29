@@ -559,7 +559,6 @@ onBeforeUnmount(() => {
 :global(body) {
   margin: 0;
   background: #f7f3ea;
-  font-family: 'Iowan Old Style', ui-serif, Georgia, Cambria, 'Times New Roman', serif;
   color: #2a2013;
 }
 

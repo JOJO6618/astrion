@@ -1,5 +1,6 @@
 @use '../styles/base/tokens';
 @use '../styles/base/icons';
+@use '../styles/base/conversation-font';
 
 :root,
 body {
@@ -9,8 +10,6 @@ body {
 
 body {
   min-height: 100vh;
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
   background: var(--surface-base);
   color: var(--text-primary);
 }

@@ -9,6 +9,6 @@
   background: var(--surface-raised);
   color: var(--text-primary);
   box-shadow: var(--popover-shadow);
-  font: 12px/1.4 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font: 12px/1.4 var(--app-font-family);
   overflow-wrap: anywhere;
 }

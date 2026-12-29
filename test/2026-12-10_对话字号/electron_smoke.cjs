@@ -71,6 +71,8 @@ const server = createServer(async (request, response) => {
   response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html>
     <link rel="stylesheet" href="/app.css">
     <div id="outside">Sidebar label</div>
+    <button class="conversation-ribbon__selector">Title</button>
+    <div class="stadium-input-wrapper"><textarea class="stadium-input">Draft</textarea></div>
     <div class="chat-area-shell"><main class="messages-area">
       <div class="user-message"><div class="message-text" id="user">User message</div></div>
       <div class="text-output"><div class="text-content"><h2>Heading</h2><p id="reply">Reply with <code>inline</code> code</p>
@@ -85,7 +87,7 @@ const server = createServer(async (request, response) => {
       window.ipcFonts = [];
       window.astrionWindow?.onConversationFontFamilyChange((font) => window.ipcFonts.push(font));
       window.astrionWindow?.onConversationFontSizeChange((size) => window.ipcSizes.push(size));
-      if (window.astrionWindow) fontSize.installConversationFontSize();
+      fontSize.installFontPreferences({ includeConversationSize: Boolean(window.astrionWindow) });
     </script>`);
 });
 
@@ -133,6 +135,8 @@ async function run() {
   const window = createMainWindow(server.address().port);
   const chrome = window.contentView.children[0].webContents;
   if (chrome.isLoadingMainFrame()) await new Promise((resolve) => chrome.once('did-finish-load', resolve));
+  assert.match(await chrome.executeJavaScript('getComputedStyle(document.body).fontFamily'), /system-ui/);
+  assert.equal(await chrome.executeJavaScript('fontSize.conversationFontFamily.value'), 'sans-serif');
   const tabs = [
     { key: 'agent', kind: 'conv', conversation_id: 'conv_agent', workspace_id: 'workspace', placement: 'main' },
     { key: 'chat', kind: 'conv', conversation_id: 'conv_chat', conversation_kind: 'chat', placement: 'detached' },
@@ -171,26 +175,40 @@ async function run() {
   const families = contents => contents.executeJavaScript(`['#outside', '#user', '#reply', 'p code', 'pre'].map(
     selector => getComputedStyle(document.querySelector(selector)).fontFamily
   )`);
-  const defaultFamilies = await families(agent);
-  await select(settings, '对话字体', '无衬线');
+  const savedFamilies = await families(agent);
+  assert.match(savedFamilies[0], /Iowan Old Style/);
+  assert.equal(savedFamilies[0], savedFamilies[1]);
+  const controlFonts = contents => contents.executeJavaScript(`['button', 'textarea'].map(
+    selector => getComputedStyle(document.querySelector(selector)).fontFamily
+  )`);
+  const shellFont = () => chrome.executeJavaScript('getComputedStyle(document.body).fontFamily');
+  await until(shellFont, savedFamilies[0]);
+  await select(settings, '全局字体', '无衬线');
   for (const contents of [agent, chat]) {
     await until(() => contents.executeJavaScript('window.ipcFonts.at(-1)'), 'sans-serif');
     await until(() => contents.executeJavaScript('fontSize.conversationFontFamily.value'), 'sans-serif');
     const [outside, user, reply, inline, pre] = await families(contents);
     assert.match(user, /system-ui/);
     assert.equal(reply, user);
-    assert.deepEqual([outside, inline, pre], [defaultFamilies[0], ...defaultFamilies.slice(3)]);
+    assert.equal(outside, user);
+    assert.deepEqual(await controlFonts(contents), [user, user]);
+    assert.deepEqual([inline, pre], savedFamilies.slice(3));
+    await until(shellFont, user);
+    assert.equal(await settings.executeJavaScript('getComputedStyle(document.querySelector(".stg-shell")).fontFamily'), user);
     assert.deepEqual(await sizes(contents), baseline);
   }
   await until(() => savedFamily, 'sans-serif');
   assert.deepEqual(saves.at(-1), { conversation_font_family: 'sans-serif' });
   await settings.loadURL(settings.getURL());
-  await until(() => settings.executeJavaScript(`document.querySelector('button[aria-label="对话字体"]')?.textContent.trim()`), '无衬线');
-  await select(settings, '对话字体', '有衬线');
+  await until(() => settings.executeJavaScript(`document.querySelector('button[aria-label="全局字体"]')?.textContent.trim()`), '无衬线');
+  await select(settings, '全局字体', '有衬线');
   await until(() => savedFamily, 'serif');
-  assert.deepEqual(await families(agent), defaultFamilies);
+  await until(shellFont, savedFamilies[0]);
+  assert.deepEqual(await families(agent), savedFamilies);
+  assert.deepEqual(await controlFonts(chat), [savedFamilies[0], savedFamilies[0]]);
   console.log('PASS: font size and family save independently and update background and detached views.');
 
+  if (process.argv.includes('--font-only')) return;
   if (process.platform === 'darwin') {
     const native = require('../../desktop-electron/.cache/notification-permission.node');
     const actual = await native.getPermission();

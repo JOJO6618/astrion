@@ -1,7 +1,16 @@
+// The preference keeps its original storage key. Only the family is shared across the UI.
 :root {
-  --conversation-font-family: 'Iowan Old Style', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
+  --app-font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
 }
 
-:root[data-conversation-font='sans-serif'] {
-  --conversation-font-family: 'SF Pro Text', system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+:root[data-conversation-font='serif'] {
+  --app-font-family: 'Iowan Old Style', Georgia, Cambria, 'Times New Roman', 'Songti SC', SimSun, 'Noto Serif CJK SC', serif;
+}
+
+body,
+button,
+input,
+textarea,
+select {
+  font-family: var(--app-font-family);
 }

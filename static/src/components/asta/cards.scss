@@ -6,7 +6,6 @@
   --asta-inset-active:color-mix(in srgb,var(--text-primary) 13%,var(--surface-panel));
   box-sizing:border-box; width:min(86%,380px); padding:10px; border:0; border-radius:20px;
   background:var(--asta-card-surface); box-shadow:none; display:flex; flex-direction:column; gap:10px;
-  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Microsoft YaHei',sans-serif;
   button { font:inherit; cursor:pointer; }
   button:disabled { cursor:default; }
   button:focus-visible { outline:2px solid var(--text-secondary); outline-offset:2px; }

@@ -177,8 +177,6 @@ function finishFold(event: TransitionEvent) {
   width: 100%;
   min-width: 0;
   color: var(--text-secondary);
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 .compression-line {
   display: flex;

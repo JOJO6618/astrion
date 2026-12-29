@@ -11,10 +11,12 @@ import { createPinia } from 'pinia';
 import BrowserWindowApp from './components/browser/BrowserWindowApp.vue';
 import './styles/browser-window.scss';
 import { installTheme } from './utils/theme';
+import { installFontPreferences } from './utils/conversationFontSize';
 import { installI18n } from './locales';
 
 const app = createApp(BrowserWindowApp);
 app.use(createPinia());
 installI18n(app);
 installTheme();
+installFontPreferences();
 app.mount('#browser-window-app');
