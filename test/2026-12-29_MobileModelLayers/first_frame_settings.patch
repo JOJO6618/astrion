@@ -1,0 +1,56 @@
+--- a/mobile/ios/Runner/NativeMenus.swift
++++ b/mobile/ios/Runner/NativeMenus.swift
+@@ -67,6 +67,7 @@
+     let token = UUID().uuidString
+     private let events: FlutterMethodChannel?
+     var closing = false
++    var awaitingFrame = false
+     var afterDismissal: (() -> Void)?
+ 
+     init(_ button: NativeMenuButton, _ configuration: UIContextMenuConfiguration, in window: UIWindow) {
+@@ -137,12 +138,28 @@
+   func openSheetAfterMenu(_ action: @escaping () -> Void) {
+     guard let window, let current = Self.presentations.object(forKey: window),
+           current.button === self, current.afterDismissal == nil else { return }
+-    current.afterDismissal = action
+-    // With keepsMenuPresented we own dismissal. Do not run UIKit's return
+-    // spring over the incoming sheet. Older systems close the menu themselves.
+-    if #available(iOS 16.0, *), !current.closing {
+-      UIView.performWithoutAnimation { contextMenuInteraction?.dismissMenu() }
++    guard #available(iOS 16.0, *), !current.closing,
++          let controller = window.rootViewController as? FlutterViewController else {
++      current.afterDismissal = action
++      return
++    }
++    // Experiment F. Start constructing the route at selection time and use
++    // its first Flutter frame to start UIKit's normal dismissal spring.
++    current.afterDismissal = {}
++    current.awaitingFrame = true
++    let selected = Int64(Date().timeIntervalSince1970 * 1_000_000)
++    let test = FlutterMethodChannel(name: "com.cyjai.astrion.mobile/firstFrameExperiment",
++                                    binaryMessenger: controller.binaryMessenger)
++    let release: () -> Void = { [weak self, weak current, weak window] in
++      guard let self, let current, let window, !current.closing,
++            self.window === window, Self.presentations.object(forKey: window) === current,
++            current.afterDismissal != nil else { return }
++      current.awaitingFrame = false
++      self.contextMenuInteraction?.dismissMenu()
+     }
++    action()
++    test.invokeMethod("selected", arguments: selected) { _ in release() }
++    DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(1), execute: release)
+   }
+ 
+   func cancelMenu() {
+@@ -157,8 +174,9 @@
+   static func dismiss(in window: UIWindow?, outside token: String? = nil) {
+     guard let window, let current = presentations.object(forKey: window),
+           let button = current.button, button.window === window else { return }
+-    // A page touch can arrive after the user selected a command or opened
+-    // another menu. Only explicit cancellation can revoke a pending action.
++    // G: isolate the generic dismissal sent from settings() during handoff.
++    // The scope change still calls cancelMenu directly on the old button.
++    if token == nil, current.awaitingFrame { return }
+     if let token {
+       guard token == current.token, !current.closing, current.afterDismissal == nil else { return }
+     }

@@ -113,10 +113,10 @@ extension _HomeViews on _HomeState {
           case 'asta':
             choose(TabPage.asta);
           case 'workspace':
-            pickWorkspace();
+            pickWorkspace(fromToolbarMenu: true);
           default:
             if (interactions.any((entry) => entry.id == key)) {
-              runOption(key, item);
+              runOption(key, item, fromToolbarMenu: true);
             }
         }
       },

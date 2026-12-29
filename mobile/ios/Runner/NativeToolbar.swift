@@ -122,7 +122,8 @@ final class NativeToolbar: UIView {
           guard let self, let button, self.scope == token else { return }
           if Self.sheetActions.contains(id) {
             button.openSheetAfterMenu { [weak self, weak button] in
-              guard let self, self.scope == token, button?.isHidden == false else { return }
+              guard let self, self.scope == token, let button, !button.isHidden,
+                    button.window != nil else { return }
               self.action?(token, id)
             }
           } else {

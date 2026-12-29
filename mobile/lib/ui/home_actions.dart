@@ -91,8 +91,8 @@ extension _HomeActions on _HomeState {
     widget.disconnect();
   }
 
-  void settings() {
-    dismiss();
+  void settings({bool fromToolbarMenu = false}) {
+    dismiss(keepMenu: fromToolbarMenu);
     settingsSheet(context, c, widget.preferences, manageConnection, ready, (
       value,
     ) async {
@@ -109,8 +109,9 @@ extension _HomeActions on _HomeState {
     });
   }
 
-  void dismiss() {
-    dismissNativeMenus();
+  void dismiss({bool keepMenu = false}) {
+    // The toolbar already dismissed its menu before dispatching this action.
+    if (!keepMenu) dismissNativeMenus();
     focus.unfocus();
     searching.unfocus();
     answering.unfocus();
@@ -195,13 +196,13 @@ extension _HomeActions on _HomeState {
     if (chosen == 'pin' && mounted) await widget.preferences.change(pin: value);
   }
 
-  void tasks() {
-    dismiss();
+  void tasks({bool fromToolbarMenu = false}) {
+    dismiss(keepMenu: fromToolbarMenu);
     activitySheet(context, c, open);
   }
 
-  void pickWorkspace() {
-    dismiss();
+  void pickWorkspace({bool fromToolbarMenu = false}) {
+    dismiss(keepMenu: fromToolbarMenu);
     workspacesSheet(context, c, showMain);
   }
 
@@ -496,7 +497,11 @@ extension _HomeActions on _HomeState {
     }
   }
 
-  Future<void> runOption(String? choice, ThreadInfo? item) async {
+  Future<void> runOption(
+    String? choice,
+    ThreadInfo? item, {
+    bool fromToolbarMenu = false,
+  }) async {
     switch (choice) {
       case 'new':
         await newThread();
@@ -522,13 +527,13 @@ extension _HomeActions on _HomeState {
       case 'context':
         await contextDetails(context, c);
       case 'workspace':
-        pickWorkspace();
+        pickWorkspace(fromToolbarMenu: fromToolbarMenu);
       case 'network':
         await c.setNetwork(!c.network);
       case 'tasks':
-        tasks();
+        tasks(fromToolbarMenu: fromToolbarMenu);
       case 'settings':
-        settings();
+        settings(fromToolbarMenu: fromToolbarMenu);
       case 'rename':
         if (item != null) {
           final name = await inputText(

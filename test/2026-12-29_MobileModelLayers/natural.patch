@@ -1,0 +1,14 @@
+diff --git a/mobile/ios/Runner/NativeMenus.swift b/mobile/ios/Runner/NativeMenus.swift
+--- a/mobile/ios/Runner/NativeMenus.swift
++++ b/mobile/ios/Runner/NativeMenus.swift
+@@ -141,7 +141,7 @@
+-    // With keepsMenuPresented we own dismissal. Do not run UIKit's return
+-    // spring over the incoming sheet. Older systems close the menu themselves.
++    // Simulator experiment only. Keep managed dismissal and wait for this
++    // presentation's completion, allowing UIKit to animate the return.
+     if #available(iOS 16.0, *), !current.closing {
+-      UIView.performWithoutAnimation { contextMenuInteraction?.dismissMenu() }
++      contextMenuInteraction?.dismissMenu()
+     }
+   }
+ 

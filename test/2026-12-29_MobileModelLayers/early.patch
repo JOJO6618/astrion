@@ -1,0 +1,34 @@
+--- a/mobile/ios/Runner/NativeMenus.swift
++++ b/mobile/ios/Runner/NativeMenus.swift
+@@ -119,6 +119,17 @@
+           !current.closing else { return }
+     current.closing = true
+     current.notify("closing")
++    // Experiment D only. Allow the spring to settle independently of the
++    // sheet. Keep the presentation reserved until the real UIKit callback.
++    if current.afterDismissal != nil, animator != nil {
++      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(350)) { [weak window, weak current] in
++        guard let window, let current,
++              NativeMenuButton.presentations.object(forKey: window) === current,
++              current.button?.window === window, let pending = current.afterDismissal else { return }
++        current.afterDismissal = nil
++        pending()
++      }
++    }
+     let finish: () -> Void = { [weak window] in
+       current.notify("closed")
+       let pending = current.afterDismissal
+@@ -138,10 +149,10 @@
+     guard let window, let current = Self.presentations.object(forKey: window),
+           current.button === self, current.afterDismissal == nil else { return }
+     current.afterDismissal = action
+-    // With keepsMenuPresented we own dismissal. Do not run UIKit's return
+-    // spring over the incoming sheet. Older systems close the menu themselves.
++    // Simulator experiment only. Keep managed dismissal and wait for this
++    // presentation's completion, allowing UIKit to animate the return.
+     if #available(iOS 16.0, *), !current.closing {
+-      UIView.performWithoutAnimation { contextMenuInteraction?.dismissMenu() }
++      contextMenuInteraction?.dismissMenu()
+     }
+   }
+ 

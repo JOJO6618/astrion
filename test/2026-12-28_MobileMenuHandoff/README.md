@@ -4,7 +4,7 @@
 
 ## 时序与交互
 
-1. 按[入场测试](../2026-12-28_MobileSheetEntry/README.md)构建 `menu_probe.dart` 并运行 `testToolbarSheetTransitions`。一次运行按顺序打开上下文、模型、上下文、模型。`closing`、`closed` 是 Flutter 收到 UIKit 通知的时刻，`epoch` 是该次路由入栈的估计时刻，三者以微秒为单位。选中面板项目后应先收到 `closed` 再入栈。`firstMs` 和 `entered` 分别从路由入栈算到首次可见位移和完全展开。
+1. 按[入场测试](../2026-12-28_MobileSheetEntry/README.md)构建 `menu_probe.dart` 并运行 `testToolbarSheetTransitions`。一次运行按顺序打开上下文、模型、上下文、模型。`closing`、`closed` 是 Flutter 收到 UIKit 通知的时刻，`epoch` 是该次路由入栈的估计时刻，三者以微秒为单位。构建 50 起在 iOS 16 及以上选中面板项后无动画关闭菜单，收到 `closed` 后才入栈，外部取消仍用系统收回动画。较早系统仍等系统关闭后再入栈。`firstMs` 和 `entered` 分别从路由入栈算到首次可见位移和完全展开。当前时序检查见[即时关闭回归](../2026-12-30_MobileInstantMenu/README.md)。构建 48、49 的[首帧同步实验](../2026-12-29_MobileModelLayers/README.md)仅供历史对照。
 2. 按[原生菜单回归](../2026-12-27_MobileNativeMenus/README.md)重新安装 `menu_preview.dart`，确保模拟器为浅色且使用软件键盘。执行 `testComposerModelAfterToolbarDismissal`，检验点击菜单外部后没有打开推理滑轨，再点输入框、键盘上方的模型按钮，确认模型面板能打开，原键盘收起。
 3. 录制下面的位移样本时只运行 `testToolbarSheetTransitions`。不同版本保持同一模拟器、入口、外观和操作顺序。正式归档使用 `lib/main.dart`。
 
