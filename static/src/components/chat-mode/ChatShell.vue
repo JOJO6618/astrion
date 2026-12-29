@@ -414,7 +414,8 @@ const onCompressLimitUpdated = () => {
   void chat.reload();
 };
 // Keep refs reactive when exposing the shared component state to the template.
-import { toRefs } from 'vue';
+import { provide, toRefs } from 'vue';
+provide('chatMediaOnly', true);
 const {
   headerMenuOpen,
   modelMenuSearchQuery,

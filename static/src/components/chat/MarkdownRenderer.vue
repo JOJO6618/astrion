@@ -17,6 +17,11 @@
           v-markdown-html="chunk.html"
         ></div>
       </div>
+      <ShowMedia
+        v-else-if="segment.type === 'media'"
+        :source="segment.content"
+        :origin="fileOrigin"
+      />
       <InlineUiRenderer
         v-else-if="segment.type === 'ui'"
         :source="segment.content"
@@ -38,6 +43,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue';
 import CodeBlock from './CodeBlock.vue';
 import InlineUiRenderer from './InlineUiRenderer.vue';
+import ShowMedia from './media/ShowMedia.vue';
 import {
   parseMarkdownSegments,
   renderMarkdownText,
