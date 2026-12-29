@@ -48,7 +48,12 @@ function close(restoreFocus = false) {
   if (restoreFocus && !props.collapsed) trigger.value?.focus({ preventScroll: true });
 }
 
-watch(() => props.collapsed, collapsed => { if (collapsed) close(); });
+watch(
+  () => props.collapsed,
+  (collapsed) => {
+    if (collapsed) close();
+  }
+);
 
 function fallback(mode: 'chat' | 'agent') {
   browserLocation.assign(mode === 'chat' ? '/chat/new' : '/new');

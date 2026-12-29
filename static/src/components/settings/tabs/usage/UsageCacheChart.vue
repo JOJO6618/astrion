@@ -39,19 +39,28 @@ const series = computed(() => {
   const windowStart = parseDay(props.report.window_start);
   const first = props.report.first_date ? parseDay(props.report.first_date) : today;
   let start =
-    props.range === 'all' ? (first > windowStart ? first : windowStart) : addDays(today, -(Number(props.range) - 1));
+    props.range === 'all'
+      ? first > windowStart
+        ? first
+        : windowStart
+      : addDays(today, -(Number(props.range) - 1));
   if (start > today) start = today;
   const byDate = new Map(props.report.days.map((day) => [day.date, day]));
   const points: { date: Date; day?: UsageDay; rate: number | null }[] = [];
   for (let d = start; d <= today; d = addDays(d, 1)) {
     const day = byDate.get(isoDay(d));
-    points.push({ date: d, day, rate: day && day.input_tokens > 0 ? day.cached_tokens / day.input_tokens : null });
+    points.push({
+      date: d,
+      day,
+      rate: day && day.input_tokens > 0 ? day.cached_tokens / day.input_tokens : null
+    });
   }
   return points;
 });
 
 const x = (index: number) =>
-  PAD_LEFT + (svgWidth.value - PAD_LEFT - PAD_RIGHT) * (index / Math.max(1, series.value.length - 1));
+  PAD_LEFT +
+  (svgWidth.value - PAD_LEFT - PAD_RIGHT) * (index / Math.max(1, series.value.length - 1));
 const y = (rate: number) => PAD_TOP + (H - PAD_TOP - PAD_BOTTOM) * (1 - (rate - LOW) / (1 - LOW));
 
 /** 无请求的日子断开折线，不把缺失当作 0% */
@@ -97,7 +106,13 @@ function onMove(event: MouseEvent) {
   const rect = svg.getBoundingClientRect();
   const px = (event.clientX - rect.left) * (svgWidth.value / rect.width);
   const n = series.value.length;
-  const index = Math.max(0, Math.min(n - 1, Math.round(((px - PAD_LEFT) / (svgWidth.value - PAD_LEFT - PAD_RIGHT)) * (n - 1))));
+  const index = Math.max(
+    0,
+    Math.min(
+      n - 1,
+      Math.round(((px - PAD_LEFT) / (svgWidth.value - PAD_LEFT - PAD_RIGHT)) * (n - 1))
+    )
+  );
   const point = series.value[index];
   if (!point) return;
   const anchorX = rect.left + (x(index) / svgWidth.value) * rect.width;
@@ -114,7 +129,6 @@ function onMove(event: MouseEvent) {
       : []
   );
 }
-
 </script>
 
 <template>
@@ -129,8 +143,16 @@ function onMove(event: MouseEvent) {
         @mouseleave="hide"
       >
         <g v-for="f in [0, 0.5, 1]" :key="f">
-          <line class="usage-grid-line" :x1="PAD_LEFT" :x2="svgWidth - PAD_RIGHT" :y1="y(f)" :y2="y(f)" />
-          <text class="usage-axis" :x="PAD_LEFT - 6" :y="y(f) + 4" text-anchor="end">{{ f * 100 }}%</text>
+          <line
+            class="usage-grid-line"
+            :x1="PAD_LEFT"
+            :x2="svgWidth - PAD_RIGHT"
+            :y1="y(f)"
+            :y2="y(f)"
+          />
+          <text class="usage-axis" :x="PAD_LEFT - 6" :y="y(f) + 4" text-anchor="end">
+            {{ f * 100 + '%' }}
+          </text>
         </g>
         <path class="usage-line" :d="path" />
         <circle
@@ -142,9 +164,9 @@ function onMove(event: MouseEvent) {
           :cy="item.cy"
         />
         <text class="usage-axis" :x="PAD_LEFT" :y="H - 3">{{ formatDate(series[0].date) }}</text>
-        <text class="usage-axis" :x="svgWidth - PAD_RIGHT" :y="H - 3" text-anchor="end">{{
-          $t('usageStats.today')
-        }}</text>
+        <text class="usage-axis" :x="svgWidth - PAD_RIGHT" :y="H - 3" text-anchor="end">
+          {{ $t('usageStats.today') }}
+        </text>
       </svg>
     </template>
     <p v-else class="usage-note">{{ $t('usageStats.cacheEmpty') }}</p>

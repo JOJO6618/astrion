@@ -199,10 +199,14 @@ async function submit() {
         }
       );
       if (sourceScope.workspaceId && destination.workspace_id) {
-        usePersonalizationStore().replacePinnedConversation(sourceScope.workspaceId, conversationId, {
-          workspace_id: destination.workspace_id,
-          conversation_id: destination.conversation_id
-        });
+        usePersonalizationStore().replacePinnedConversation(
+          sourceScope.workspaceId,
+          conversationId,
+          {
+            workspace_id: destination.workspace_id,
+            conversation_id: destination.conversation_id
+          }
+        );
       }
     }
     if (!alive || generation !== requestGeneration) return;

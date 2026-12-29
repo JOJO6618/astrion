@@ -22,7 +22,10 @@ watch(
     const height = box.offsetHeight;
     let top = anchor.top - height - 8;
     if (top < 8) top = anchor.bottom + 8;
-    const left = Math.max(8, Math.min(window.innerWidth - width - 8, anchor.left + anchor.width / 2 - width / 2));
+    const left = Math.max(
+      8,
+      Math.min(window.innerWidth - width - 8, anchor.left + anchor.width / 2 - width / 2)
+    );
     position.value = { left: `${left}px`, top: `${top}px` };
   }
 );
@@ -35,7 +38,8 @@ watch(
       <div v-if="state.main" class="usage-tooltip-main">{{ state.main }}</div>
       <div v-if="state.rows.length" class="usage-tooltip-rows">
         <template v-for="row in state.rows" :key="row[0]">
-          <span>{{ row[0] }}</span><b>{{ row[1] }}</b>
+          <span>{{ row[0] }}</span
+          ><b>{{ row[1] }}</b>
         </template>
       </div>
     </div>

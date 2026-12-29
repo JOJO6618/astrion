@@ -27,7 +27,8 @@ export function readInlineUiEnvironment(element: HTMLElement): InlineUiEnvironme
   for (const [name, token] of Object.entries(TOKENS)) {
     variables[name] = style.getPropertyValue(token).trim();
   }
-  if (!variables['--ui-chat-bg']) variables['--ui-chat-bg'] = style.getPropertyValue('--surface-panel').trim();
+  if (!variables['--ui-chat-bg'])
+    variables['--ui-chat-bg'] = style.getPropertyValue('--surface-panel').trim();
   const theme = document.documentElement.getAttribute('data-theme') || 'classic';
   return {
     theme,
@@ -41,9 +42,13 @@ export function readInlineUiEnvironment(element: HTMLElement): InlineUiEnvironme
   };
 }
 
-export function applyInlineUiEnvironment(element: HTMLElement, environment: InlineUiEnvironment): void {
+export function applyInlineUiEnvironment(
+  element: HTMLElement,
+  environment: InlineUiEnvironment
+): void {
   element.style.colorScheme = environment.colorScheme;
-  for (const [key, value] of Object.entries(environment.variables)) element.style.setProperty(key, value);
+  for (const [key, value] of Object.entries(environment.variables))
+    element.style.setProperty(key, value);
 }
 
 const subscribers = new Set<() => void>();
@@ -65,7 +70,10 @@ export function observeInlineUiEnvironment(callback: () => void): () => void {
   if (!observer) {
     observer = new MutationObserver(notify);
     for (const node of [document.documentElement, document.body]) {
-      observer.observe(node, { attributes: true, attributeFilter: ['data-theme', 'style', 'class'] });
+      observer.observe(node, {
+        attributes: true,
+        attributeFilter: ['data-theme', 'style', 'class']
+      });
     }
     media = window.matchMedia('(prefers-reduced-motion: reduce)');
     media.addEventListener('change', notify);

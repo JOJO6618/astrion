@@ -19,11 +19,14 @@ const {
 } = ctx;
 
 const toolCategories = computed(() =>
-  (unref(allToolCategories) as ReturnType<typeof usePersonalizationStore>['toolCategories']).filter(({ id }) => id !== 'mcp' && !id.startsWith('mcp_server__'))
-    .map(category => ({
+  (unref(allToolCategories) as ReturnType<typeof usePersonalizationStore>['toolCategories'])
+    .filter(({ id }) => id !== 'mcp' && !id.startsWith('mcp_server__'))
+    .map((category) => ({
       ...category,
-      enabled: category.lockedState ?? (!unref(form).disabled_tool_categories.includes(category.id)
-        && (category.defaultEnabled || unref(form).enabled_tool_categories.includes(category.id)))
+      enabled:
+        category.lockedState ??
+        (!unref(form).disabled_tool_categories.includes(category.id) &&
+          (category.defaultEnabled || unref(form).enabled_tool_categories.includes(category.id)))
     }))
 );
 
@@ -155,7 +158,9 @@ const toggleDeferredCategory = (cat: { tools: string[] }, checked: boolean) => {
             type="checkbox"
             :checked="category.enabled"
             :disabled="category.lockedState !== null"
-            @change="personalization.setDefaultToolCategory(category.id, $event.target.checked)" /><UiSwitch
+            @change="
+              personalization.setDefaultToolCategory(category.id, $event.target.checked)
+            " /><UiSwitch
             decorative
             :disabled="category.lockedState !== null"
             :checked="category.enabled"

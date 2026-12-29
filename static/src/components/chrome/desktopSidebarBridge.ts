@@ -8,7 +8,9 @@ interface DesktopSidebarBridge {
   setSidebarWidth?: (width: number) => void;
   sidebarLayoutReady?: () => void;
   onConversationLayout?: (listener: (layout: SidebarConversationLayout) => void) => () => void;
-  reportConversationLayout?: (layout: { width: number; viewport: number; fullWidth: number } | null) => void;
+  reportConversationLayout?: (
+    layout: { width: number; viewport: number; fullWidth: number } | null
+  ) => void;
   onVisibility?: (listener: (state: { visible: boolean }) => void) => () => void;
   setChromeOverlay?: (raised: boolean) => void;
   toggleBrowserPanel?: (key: string) => void;

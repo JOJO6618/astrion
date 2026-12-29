@@ -1,5 +1,9 @@
 <template>
-  <div ref="rail" class="desktop-sidebar-rail" :class="{ 'is-floating-layout': floatingLayout, 'is-floating-open': floating }">
+  <div
+    ref="rail"
+    class="desktop-sidebar-rail"
+    :class="{ 'is-floating-layout': floatingLayout, 'is-floating-open': floating }"
+  >
     <div
       v-if="floating"
       class="desktop-sidebar-dismiss-area"
@@ -62,7 +66,11 @@ import ToastStack from '@/components/shell/ToastStack.vue';
 import { useDesktopUpdateStore } from '@/stores/desktopUpdate';
 import { SIDEBAR_COLLAPSED_STORAGE_KEY, useUiStore } from '@/stores/ui';
 import { iconSrcStyle, type IconKey } from '@/utils/icons';
-import { desktopSidebarBridge, hasDesktopBrowserPanel, type SidebarConversationLayout } from './desktopSidebarBridge';
+import {
+  desktopSidebarBridge,
+  hasDesktopBrowserPanel,
+  type SidebarConversationLayout
+} from './desktopSidebarBridge';
 import { useDesktopSidebarActions } from './useDesktopSidebarActions';
 import { useDesktopSidebarData } from './useDesktopSidebarData';
 
@@ -186,7 +194,8 @@ function toggleSidebar() {
 
 function openOnHover(event: PointerEvent) {
   if (event.pointerType === 'touch' || closingLayout.value === 'pushed') return;
-  if (floating.value || (expandedLayout.value === null && preferFloatingLayout.value)) openFloatingPanel();
+  if (floating.value || (expandedLayout.value === null && preferFloatingLayout.value))
+    openFloatingPanel();
 }
 
 function dismissFloatingPanel(restoreFocus = true) {
@@ -195,11 +204,15 @@ function dismissFloatingPanel(restoreFocus = true) {
   if (!floating.value) return;
   closingLayout.value = 'floating';
   expandedLayout.value = null;
-  if (restoreFocus) rail.value?.querySelector<HTMLElement>('.conversation-sidebar-toggle')?.focus({ preventScroll: true });
+  if (restoreFocus)
+    rail.value
+      ?.querySelector<HTMLElement>('.conversation-sidebar-toggle')
+      ?.focus({ preventScroll: true });
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || event.defaultPrevented || !floating.value || hasSidebarPopup()) return;
+  if (event.key !== 'Escape' || event.defaultPrevented || !floating.value || hasSidebarPopup())
+    return;
   event.preventDefault();
   dismissFloatingPanel();
 }
@@ -241,7 +254,9 @@ function followPointer(event: PointerEvent) {
 }
 
 function hasSidebarPopup() {
-  return [...document.querySelectorAll(overlays)].some((element) => element.getClientRects().length > 0);
+  return [...document.querySelectorAll(overlays)].some(
+    (element) => element.getClientRects().length > 0
+  );
 }
 
 function syncOverlay() {
@@ -256,19 +271,26 @@ function syncOverlay() {
   });
 }
 
-watch(expandedLayout, async (openLayout, _, onCleanup) => {
-  syncOverlay();
-  const closing = closingLayout.value;
-  if (openLayout || !closing) return;
-  let cancelled = false;
-  onCleanup(() => { cancelled = true; });
-  const selector = closing === 'floating' ? '#desktop-conversation-panel' : '.conversation-sidebar--desktop';
-  const panel = rail.value?.querySelector(selector);
-  await Promise.allSettled(panel?.getAnimations().map((animation) => animation.finished) ?? []);
-  if (cancelled) return;
-  closingLayout.value = null;
-  syncOverlay();
-}, { flush: 'post' });
+watch(
+  expandedLayout,
+  async (openLayout, _, onCleanup) => {
+    syncOverlay();
+    const closing = closingLayout.value;
+    if (openLayout || !closing) return;
+    let cancelled = false;
+    onCleanup(() => {
+      cancelled = true;
+    });
+    const selector =
+      closing === 'floating' ? '#desktop-conversation-panel' : '.conversation-sidebar--desktop';
+    const panel = rail.value?.querySelector(selector);
+    await Promise.allSettled(panel?.getAnimations().map((animation) => animation.finished) ?? []);
+    if (cancelled) return;
+    closingLayout.value = null;
+    syncOverlay();
+  },
+  { flush: 'post' }
+);
 
 onMounted(() => {
   useDesktopUpdateStore().checkStartupUpdate();
@@ -279,7 +301,8 @@ onMounted(() => {
   const sidebar = rail.value?.querySelector('.conversation-sidebar--desktop');
   if (sidebar) {
     const styles = getComputedStyle(sidebar);
-    expandedSidebarWidth.value = parseFloat(styles.getPropertyValue('--conversation-collapsed-width')) +
+    expandedSidebarWidth.value =
+      parseFloat(styles.getPropertyValue('--conversation-collapsed-width')) +
       parseFloat(styles.getPropertyValue('--desktop-panel-width'));
   }
   stopConversationLayout = bridge?.onConversationLayout?.(({ widths }) => {

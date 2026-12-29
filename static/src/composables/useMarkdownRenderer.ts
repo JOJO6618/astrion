@@ -697,7 +697,15 @@ export function parseMarkdownSegments(
   if (enableUi && /<show_ui\b/i.test(text)) {
     return splitInlineUi(text).flatMap((part): MarkdownSegment[] => {
       if (part.type === 'ui') {
-        return [{ type: 'ui', content: part.content, closed: part.closed, js: part.js, key: `ui-${part.start}` }];
+        return [
+          {
+            type: 'ui',
+            content: part.content,
+            closed: part.closed,
+            js: part.js,
+            key: `ui-${part.start}`
+          }
+        ];
       }
       return parseMarkdownSegments(part.content, isStreaming, false).map((segment) => ({
         ...segment,
@@ -787,8 +795,10 @@ export function renderMarkdownText(
   if (!text) return '';
   // Thinking supports Markdown but treats special card markup as literal text.
   if (!enableCards) {
-    text = text.replace(/<\/?show[_-](?:html|image|file|ui)\b[^>]*(?:>|$)/gi, (tag, offset: number) =>
-      isShowHtmlTagInsideMarkdownCode(text, offset) ? tag : escapeHtml(tag)
+    text = text.replace(
+      /<\/?show[_-](?:html|image|file|ui)\b[^>]*(?:>|$)/gi,
+      (tag, offset: number) =>
+        isShowHtmlTagInsideMarkdownCode(text, offset) ? tag : escapeHtml(tag)
     );
   }
 

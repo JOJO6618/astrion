@@ -49,11 +49,20 @@ export const gitMethods = {
     const epoch = conversationViewEpoch(this);
     if (!workspace || !conversation || this.projectGitSummary?.remote?.id !== bindingId) return;
     try {
-      const response = await fetch(`/api/remote/workspaces/${encodeURIComponent(workspace)}/conversations/${encodeURIComponent(conversation)}/disconnect`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ binding_id: bindingId })
-      });
-      if (!response.ok) throw new Error(t(response.status === 409 ? 'input.remoteChanged' : 'input.remoteDisconnectFailed'));
-      if (conversationViewEpoch(this) !== epoch || this.projectGitSummary?.remote?.id !== bindingId) return;
+      const response = await fetch(
+        `/api/remote/workspaces/${encodeURIComponent(workspace)}/conversations/${encodeURIComponent(conversation)}/disconnect`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ binding_id: bindingId })
+        }
+      );
+      if (!response.ok)
+        throw new Error(
+          t(response.status === 409 ? 'input.remoteChanged' : 'input.remoteDisconnectFailed')
+        );
+      if (conversationViewEpoch(this) !== epoch || this.projectGitSummary?.remote?.id !== bindingId)
+        return;
       invalidateDiff(this);
       this.projectGitSummary = null;
       this.gitChangesPanelOpen = false;
@@ -61,7 +70,12 @@ export const gitMethods = {
       this.projectGitSummaryRefreshing = false;
       await Promise.all([this.refreshProjectGitSummary(), this.refreshConversationSnapshot()]);
     } catch (error) {
-      if (conversationViewEpoch(this) === epoch) this.uiPushToast({ title: t('input.remoteDisconnect'), message: error.message, type: 'error' });
+      if (conversationViewEpoch(this) === epoch)
+        this.uiPushToast({
+          title: t('input.remoteDisconnect'),
+          message: error.message,
+          type: 'error'
+        });
     }
   },
   async refreshProjectGitSummary() {
@@ -98,7 +112,8 @@ export const gitMethods = {
         invalidateDiff(this);
         return;
       }
-      const remoteUnavailable = payload.data?.remote && (!payload.data.has_git || payload.data.binding_error);
+      const remoteUnavailable =
+        payload.data?.remote && (!payload.data.has_git || payload.data.binding_error);
       if (remoteUnavailable || this.projectGitSummary?.remote?.id !== payload.data?.remote?.id) {
         invalidateDiff(this);
       }
@@ -107,7 +122,8 @@ export const gitMethods = {
       if (
         cid &&
         worktreeStore.scope === `${workspaceId}:${cid}` &&
-        !payload.data?.remote && worktreeStore.enabled &&
+        !payload.data?.remote &&
+        worktreeStore.enabled &&
         !worktreeStore.busy
       ) {
         worktreeStore.branch = payload.data?.branch || '';
@@ -128,7 +144,8 @@ export const gitMethods = {
   async loadGitChangesDiff() {
     if (!this.gitChangesPanelOpen || !this.projectGitSummary) return;
     const remoteId = this.projectGitSummary.remote?.id;
-    if (remoteId && (!this.projectGitSummary.has_git || this.projectGitSummary.binding_error)) return;
+    if (remoteId && (!this.projectGitSummary.has_git || this.projectGitSummary.binding_error))
+      return;
     const epoch = conversationViewEpoch(this);
     const owner = Symbol();
     this._gitDiffRequestOwner = owner;
@@ -138,7 +155,8 @@ export const gitMethods = {
       this.projectGitSummary?.remote?.id === remoteId &&
       conversationViewEpoch(this) === epoch &&
       useGitWorktreeStore().generation === worktreeGeneration;
-    const retainLocalDiff = !remoteId && !this.gitChangesDiff?.remote && this.gitChangesDiff?.has_git;
+    const retainLocalDiff =
+      !remoteId && !this.gitChangesDiff?.remote && this.gitChangesDiff?.has_git;
     this.gitChangesLoading = true;
     this.gitChangesError = '';
     try {

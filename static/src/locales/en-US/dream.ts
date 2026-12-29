@@ -13,7 +13,8 @@ export default {
   inheritHigh: 'Use the high-intelligence sub-agent model',
   sources: 'Review sources',
   firstTitle: 'Enable Dream',
-  firstPrompt: 'This is your first time enabling Dream. Would you like to review past conversations? This may take some time.',
+  firstPrompt:
+    'This is your first time enabling Dream. Would you like to review past conversations? This may take some time.',
   lookback: 'Days to look back',
   skip: 'Skip history',
   start: 'Start review',

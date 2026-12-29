@@ -1,7 +1,11 @@
 <template>
   <span ref="root" class="summary-sweep-text" :class="{ live: animate }" :aria-label="text">
     <span ref="outgoing" class="summary-sweep-outgoing" aria-hidden="true"></span>
-    <span ref="outgoingBeam" class="summary-sweep-outgoing summary-sweep-outgoing-beam" aria-hidden="true"></span>
+    <span
+      ref="outgoingBeam"
+      class="summary-sweep-outgoing summary-sweep-outgoing-beam"
+      aria-hidden="true"
+    ></span>
     <span ref="content" class="summary-sweep-content" aria-hidden="true">
       <span ref="base" class="summary-sweep-base" :class="{ replaced: displayedReel }"></span>
       <span ref="incoming" class="summary-sweep-incoming"></span>
@@ -35,21 +39,41 @@ const beam = ref<HTMLElement | null>(null);
 
 // The surface snapshots the visible reel frame before installing a new label.
 // A new reel can only take over once its incoming text has fully appeared.
-watch(() => props.reelView, (view) => {
-  if (view && props.kind === 'tool' && props.ready !== false &&
-      settledIdentity.value === props.identity) displayedReel.value = view;
-}, { flush: 'post' });
+watch(
+  () => props.reelView,
+  (view) => {
+    if (
+      view &&
+      props.kind === 'tool' &&
+      props.ready !== false &&
+      settledIdentity.value === props.identity
+    )
+      displayedReel.value = view;
+  },
+  { flush: 'post' }
+);
 
-useSummarySweep(root, content, base, incoming, beam, outgoing, outgoingBeam, () => props, (input) => {
-  settledIdentity.value = input.identity;
-  if (input.kind === 'tool' && input.identity === props.identity && props.reelView) {
-    displayedReel.value = props.reelView;
+useSummarySweep(
+  root,
+  content,
+  base,
+  incoming,
+  beam,
+  outgoing,
+  outgoingBeam,
+  () => props,
+  (input) => {
+    settledIdentity.value = input.identity;
+    if (input.kind === 'tool' && input.identity === props.identity && props.reelView) {
+      displayedReel.value = props.reelView;
+    }
+    emit('settled', input);
+  },
+  () => {
+    settledIdentity.value = '';
+    displayedReel.value = null;
   }
-  emit('settled', input);
-}, () => {
-  settledIdentity.value = '';
-  displayedReel.value = null;
-});
+);
 </script>
 
 <style scoped>

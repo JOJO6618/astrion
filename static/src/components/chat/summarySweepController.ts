@@ -41,8 +41,9 @@ interface Pass {
 }
 
 function sameLabel(a: SummarySweepInput, b: SummarySweepInput): boolean {
-  return a.identity === b.identity && a.kind === b.kind &&
-    (a.kind === 'thinking' || a.text === b.text);
+  return (
+    a.identity === b.identity && a.kind === b.kind && (a.kind === 'thinking' || a.text === b.text)
+  );
 }
 
 /** Initial reveals, thinking waves and simultaneous replacements share one clock. */
@@ -63,9 +64,14 @@ export class SummarySweepController {
 
   setInput(input: SummarySweepInput, now: number): void {
     const previousDesired = this.desired;
-    if (!input.animate && !this.reducedMotion && previousDesired?.animate &&
-        previousDesired.kind === 'thinking' && previousDesired.text &&
-        (!this.current || !sameLabel(this.current, previousDesired) || this.hasUnrevealed())) {
+    if (
+      !input.animate &&
+      !this.reducedMotion &&
+      previousDesired?.animate &&
+      previousDesired.kind === 'thinking' &&
+      previousDesired.text &&
+      (!this.current || !sameLabel(this.current, previousDesired) || this.hasUnrevealed())
+    ) {
       // A short reply may finish before thinking has entered. Complete that
       // entry first, then animate the replacement with the final summary.
       this.afterThinkingEntry = { ...input };
@@ -84,8 +90,12 @@ export class SummarySweepController {
     }
     if (this.finishingPass) {
       if (!input.animate || input.forceComplete) {
-        if (input.kind === 'thinking' && input.identity === this.current?.identity &&
-            input.text !== this.current.text) this.finishCurrentPass(now);
+        if (
+          input.kind === 'thinking' &&
+          input.identity === this.current?.identity &&
+          input.text !== this.current.text
+        )
+          this.finishCurrentPass(now);
         return;
       }
       this.finishingPass = false;
@@ -121,8 +131,7 @@ export class SummarySweepController {
       return;
     }
     if (!input.text && input.animate) return;
-    if ((!input.animate || input.forceComplete) && this.pass &&
-        this.pass.mode !== 'replace') {
+    if ((!input.animate || input.forceComplete) && this.pass && this.pass.mode !== 'replace') {
       // Body completion leaves the current light moving to the right edge.
       // A differing final summary then starts its own simultaneous replacement.
       this.finishCurrentPass(now);
@@ -216,8 +225,11 @@ export class SummarySweepController {
   }
 
   private hasUnrevealed(): boolean {
-    return this.pass?.mode === 'reveal' || this.pass?.mode === 'replace' ||
-      (this.current?.kind === 'thinking' && this.current.text !== this.committed);
+    return (
+      this.pass?.mode === 'reveal' ||
+      this.pass?.mode === 'replace' ||
+      (this.current?.kind === 'thinking' && this.current.text !== this.committed)
+    );
   }
 
   private receiveThinking(input: SummarySweepInput, now: number): void {
@@ -242,8 +254,12 @@ export class SummarySweepController {
       return;
     }
     if (!pass || pass.mode !== 'sweep' || !input.text.startsWith(pass.target)) return;
-    const front = pass.shape.startX + SUMMARY_SWEEP_SPEED * Math.max(0, now - pass.start) / 1000
-      + pass.shape.bandWidth + pass.shape.tilt + pass.shape.feather;
+    const front =
+      pass.shape.startX +
+      (SUMMARY_SWEEP_SPEED * Math.max(0, now - pass.start)) / 1000 +
+      pass.shape.bandWidth +
+      pass.shape.tilt +
+      pass.shape.feather;
     if (this.surface.measure().textWidth < front) return;
     pass.target = input.text;
     this.surface.renderTarget(this.committed, pass.target);
@@ -278,13 +294,17 @@ export class SummarySweepController {
     this.committed = '';
     const size = this.surface.measure();
     const shape = createSweepGeometry(
-      Math.min(size.width, Math.max(outgoingWidth, size.textWidth)), size.height || 26
+      Math.min(size.width, Math.max(outgoingWidth, size.textWidth)),
+      size.height || 26
     );
     // The incoming front is bandWidth + gap behind the original front, so
     // extend the route until that delayed reveal has completely left the line.
     shape.distance += shape.bandWidth + SUMMARY_REPLACE_GAP_PX;
     this.pass = {
-      mode: 'replace', start: now, shape, target: input.text,
+      mode: 'replace',
+      start: now,
+      shape,
+      target: input.text,
       duration: getSweepDuration(shape)
     };
     this.paintPass(this.pass, 0);
@@ -295,7 +315,10 @@ export class SummarySweepController {
     const width = Math.max(1, Math.min(size.width, size.textWidth));
     if (width <= pass.shape.width) return;
     pass.shape.width = width;
-    pass.shape.distance = width + pass.shape.feather * 2 - pass.shape.startX +
+    pass.shape.distance =
+      width +
+      pass.shape.feather * 2 -
+      pass.shape.startX +
       (pass.mode === 'replace' ? pass.shape.bandWidth + SUMMARY_REPLACE_GAP_PX : 0);
     pass.duration = getSweepDuration(pass.shape);
   }
@@ -328,8 +351,13 @@ export class SummarySweepController {
   }
 
   private eligible(): boolean {
-    return !!this.current?.animate && !this.current.forceComplete &&
-      this.current.sweeping && !!this.current.text && this.surface.measure().width > 0;
+    return (
+      !!this.current?.animate &&
+      !this.current.forceComplete &&
+      this.current.sweeping &&
+      !!this.current.text &&
+      this.surface.measure().width > 0
+    );
   }
 
   private startPass(mode: 'reveal' | 'sweep', now: number): void {

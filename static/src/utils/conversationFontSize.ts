@@ -20,7 +20,8 @@ function desktopBridge() {
 
 export function normalizeConversationFontSize(value: unknown): number {
   const parsed = typeof value === 'string' && value.trim() ? Number(value) : value;
-  if (typeof parsed !== 'number' || !Number.isInteger(parsed)) return DEFAULT_CONVERSATION_FONT_SIZE;
+  if (typeof parsed !== 'number' || !Number.isInteger(parsed))
+    return DEFAULT_CONVERSATION_FONT_SIZE;
   return Math.min(MAX_CONVERSATION_FONT_SIZE, Math.max(MIN_CONVERSATION_FONT_SIZE, parsed));
 }
 
@@ -39,11 +40,19 @@ function createFontPreference<T extends string | number>(
   let pendingShellValue: T | undefined;
 
   function readCache() {
-    try { return localStorage.getItem(key); } catch { return null; }
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
   }
 
   function cache(value: string) {
-    try { localStorage.setItem(key, value); } catch { /* The account save can still proceed. */ }
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* The account save can still proceed. */
+    }
   }
 
   function apply(value: T) {
@@ -66,7 +75,8 @@ function createFontPreference<T extends string | number>(
 
   function hydrate(value: unknown, cacheAtRequestStart: string | null) {
     const next = parse(value);
-    if (next === undefined || (pendingShellValue !== undefined && pendingShellValue !== next)) return;
+    if (next === undefined || (pendingShellValue !== undefined && pendingShellValue !== next))
+      return;
     pendingShellValue = undefined;
     const cached = readCache();
     if (cached !== cacheAtRequestStart) return;
@@ -96,23 +106,42 @@ function createFontPreference<T extends string | number>(
     else syncFromCache();
   }
 
-  return { value: readonly(current), readCache, syncFromCache, hasPending, confirmSaved,
-    hydrate, select, receive, syncFromDesktop, key };
+  return {
+    value: readonly(current),
+    readCache,
+    syncFromCache,
+    hasPending,
+    confirmSaved,
+    hydrate,
+    select,
+    receive,
+    syncFromDesktop,
+    key
+  };
 }
 
 const fontSize = createFontPreference(
   'astrion.conversationFontSize',
   DEFAULT_CONVERSATION_FONT_SIZE,
-  value => typeof value === 'number' || typeof value === 'string' ? normalizeConversationFontSize(value) : undefined,
-  value => document.documentElement.style.setProperty('--conversation-font-preference', String(value / DEFAULT_CONVERSATION_FONT_SIZE)),
-  value => desktopBridge()?.conversationFontSize?.(value)
+  (value) =>
+    typeof value === 'number' || typeof value === 'string'
+      ? normalizeConversationFontSize(value)
+      : undefined,
+  (value) =>
+    document.documentElement.style.setProperty(
+      '--conversation-font-preference',
+      String(value / DEFAULT_CONVERSATION_FONT_SIZE)
+    ),
+  (value) => desktopBridge()?.conversationFontSize?.(value)
 );
 const fontFamily = createFontPreference<ConversationFontFamily>(
   'astrion.conversationFontFamily',
   'serif',
   parseFontFamily,
-  value => { document.documentElement.dataset.conversationFont = value; },
-  value => desktopBridge()?.conversationFontFamily?.(value)
+  (value) => {
+    document.documentElement.dataset.conversationFont = value;
+  },
+  (value) => desktopBridge()?.conversationFontFamily?.(value)
 );
 
 export const conversationFontSize = fontSize.value;
@@ -135,10 +164,10 @@ export const receiveConversationFontFamily = fontFamily.receive;
 
 export function installConversationFontSize() {
   const preferences = [fontSize, fontFamily];
-  preferences.forEach(preference => preference.syncFromCache());
+  preferences.forEach((preference) => preference.syncFromCache());
   desktopBridge()?.onConversationFontSizeChange?.(fontSize.syncFromDesktop);
   desktopBridge()?.onConversationFontFamilyChange?.(fontFamily.syncFromDesktop);
-  window.addEventListener('storage', event => {
+  window.addEventListener('storage', (event) => {
     for (const preference of preferences) {
       if (event.key === preference.key || event.key === null) preference.syncFromCache();
     }

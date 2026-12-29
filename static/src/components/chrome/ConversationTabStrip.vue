@@ -127,7 +127,9 @@ import {
 const tabsStore = useConversationTabsStore();
 const asta = useAstaStore();
 let astaTimer: ReturnType<typeof setInterval> | undefined;
-function loadAsta() { if (tabsStore.tabs.some(tab => tab.pageType === 'asta')) void asta.load(); }
+function loadAsta() {
+  if (tabsStore.tabs.some((tab) => tab.pageType === 'asta')) void asta.load();
+}
 const { activeKey } = storeToRefs(tabsStore);
 const settingsIconStyle = iconSrcStyle('settings');
 const newConversationIconStyle = iconSrcStyle('newConversation');
@@ -570,14 +572,16 @@ function onKeydown(event: KeyboardEvent) {
 }
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
-  loadAsta(); astaTimer = setInterval(loadAsta, 3000);
+  loadAsta();
+  astaTimer = setInterval(loadAsta, 3000);
   if (isWindows) {
     void syncWindowState();
     windowStateTimer = window.setInterval(syncWindowState, 1000);
   }
 });
 onBeforeUnmount(() => {
-  disposed = true; clearInterval(astaTimer);
+  disposed = true;
+  clearInterval(astaTimer);
   closeTimers.forEach((timer) => window.clearTimeout(timer));
   closeTimers.clear();
   window.removeEventListener('keydown', onKeydown);

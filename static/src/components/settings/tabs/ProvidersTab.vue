@@ -191,7 +191,14 @@ const menuItems = computed<UiMenuItem[]>(() => {
       disabled: busy || missing
     },
     ...(entry.auth === 'codex_oauth'
-      ? [{ value: 'reconnect', label: t('settings.providerReconnect'), icon: 'log-in', disabled: busy }]
+      ? [
+          {
+            value: 'reconnect',
+            label: t('settings.providerReconnect'),
+            icon: 'log-in',
+            disabled: busy
+          }
+        ]
       : []),
     {
       value: 'disconnect',

@@ -53,7 +53,7 @@ export function useAstaTimeline(
       if (slot?.messageId && !reconcile) reconcile = { key: slot.key, finished: false };
       return;
     }
-    if (frame.messageId && asta.messages.some(row => row.id === frame.messageId)) return;
+    if (frame.messageId && asta.messages.some((row) => row.id === frame.messageId)) return;
     if (slot?.messageId && slot.messageId !== frame.messageId) {
       // The first output owns the current bubble until its row arrives.
       deferred = frame;
@@ -74,54 +74,75 @@ export function useAstaTimeline(
     };
   }
 
-  watch(() => asta.snapshot?.conversation_id, (id, previous) => {
-    if (!previous || id === previous) return;
-    pending.value = undefined;
-    deferred = reconcile = undefined;
-    replyKeys.clear();
-    arrivals.clear();
-  }, { flush: 'sync' });
+  watch(
+    () => asta.snapshot?.conversation_id,
+    (id, previous) => {
+      if (!previous || id === previous) return;
+      pending.value = undefined;
+      deferred = reconcile = undefined;
+      replyKeys.clear();
+      arrivals.clear();
+    },
+    { flush: 'sync' }
+  );
 
   watch(activity, receive, { immediate: true, flush: 'sync' });
-  watch(() => asta.messages, (rows, previous) => {
-    const previousIds = new Set(previous.map(row => row.id));
-    const added = rows.filter(row => !previousIds.has(row.id));
-    for (const [id, arrival] of arrivals) {
-      if (!freshArrival(arrival)) arrivals.delete(id);
-    }
-    for (const row of added) {
-      const arrival = newArrival();
-      if (arrival) arrivals.set(row.id, arrival);
-    }
+  watch(
+    () => asta.messages,
+    (rows, previous) => {
+      const previousIds = new Set(previous.map((row) => row.id));
+      const added = rows.filter((row) => !previousIds.has(row.id));
+      for (const [id, arrival] of arrivals) {
+        if (!freshArrival(arrival)) arrivals.delete(id);
+      }
+      for (const row of added) {
+        const arrival = newArrival();
+        if (arrival) arrivals.set(row.id, arrival);
+      }
 
-    const slot = pending.value;
-    if (!slot) return;
-    const matching = added.find(row => row.role === 'assistant' && (
-      slot.messageId ? row.id === slot.messageId : row.task_id === slot.taskId
-    ));
-    if (!matching) return;
-    if (matching.text) replyKeys.set(matching.id, slot.key);
-    pending.value = undefined;
-    const next = reconcile?.finished ? undefined : deferred;
-    deferred = reconcile = undefined;
-    if (next) receive(next);
-  }, { flush: 'sync' });
+      const slot = pending.value;
+      if (!slot) return;
+      const matching = added.find(
+        (row) =>
+          row.role === 'assistant' &&
+          (slot.messageId ? row.id === slot.messageId : row.task_id === slot.taskId)
+      );
+      if (!matching) return;
+      if (matching.text) replyKeys.set(matching.id, slot.key);
+      pending.value = undefined;
+      const next = reconcile?.finished ? undefined : deferred;
+      deferred = reconcile = undefined;
+      if (next) receive(next);
+    },
+    { flush: 'sync' }
+  );
 
-  const messageRows = computed<TimelineRow[]>(() => asta.messages.map(message => ({
-    key: replyKeys.get(message.id) ?? message.id,
-    createdAt: message.created_at,
-    message,
-    arrival: arrivals.get(message.id)
-  })));
+  const messageRows = computed<TimelineRow[]>(() =>
+    asta.messages.map((message) => ({
+      key: replyKeys.get(message.id) ?? message.id,
+      createdAt: message.created_at,
+      message,
+      arrival: arrivals.get(message.id)
+    }))
+  );
   const rows = computed<TimelineRow[]>(() => {
     const slot = pending.value;
     if (!slot) return messageRows.value;
-    return [...messageRows.value, { key: slot.key, createdAt: slot.createdAt, activity: slot.label, arrival: slot.arrival }];
+    return [
+      ...messageRows.value,
+      { key: slot.key, createdAt: slot.createdAt, activity: slot.label, arrival: slot.arrival }
+    ];
   });
 
   async function refresh() {
     const request = reconcile;
-    if (!await asta.changes() || !request || request !== reconcile || pending.value?.key !== request.key) return;
+    if (
+      !(await asta.changes()) ||
+      !request ||
+      request !== reconcile ||
+      pending.value?.key !== request.key
+    )
+      return;
     reconcile = undefined;
     const next = deferred;
     deferred = undefined;

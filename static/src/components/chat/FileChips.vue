@@ -222,13 +222,17 @@ const uiStore = useUiStore();
 
 // 预览面板移动端不渲染，移动端点击不生效
 const canPreview = (file: FileChipEntry) =>
-  props.previewable && (!!props.openFile || !uiStore.isMobileViewport && !isHostFileAttachment(file.path));
+  props.previewable &&
+  (!!props.openFile || (!uiStore.isMobileViewport && !isHostFileAttachment(file.path)));
 
 // 点击文件块 → 快捷窗口文件预览面板显示该文件。
 // openPreview 对同路径是 toggle 关闭；文件块点击语义是「查看」，同路径保持打开。
 const previewFile = (file: FileChipEntry) => {
   if (!canPreview(file)) return;
-  if (props.openFile) { props.openFile(file.path); return; }
+  if (props.openFile) {
+    props.openFile(file.path);
+    return;
+  }
   if (quickDock.previewPath === file.path) return;
   quickDock.openPreview(file.path);
 };

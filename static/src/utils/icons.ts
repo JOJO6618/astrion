@@ -27,7 +27,10 @@ for (const [path, svg] of Object.entries(RAW_SVGS)) {
   const icon = isAsta
     ? svg
         .replace(/viewBox="[^"]+"/, 'viewBox="6 2 188 188"')
-        .replace('</svg>', '<style>.sa-frame{stroke-width:15.5}.sa-eye{stroke-width:14}</style></svg>')
+        .replace(
+          '</svg>',
+          '<style>.sa-frame{stroke-width:15.5}.sa-eye{stroke-width:14}</style></svg>'
+        )
     : svg;
   // Use the avatar paths, with a tighter crop and a 1.5px frame stroke at 18px.
   SVG_DATA[isAsta ? 'asta' : stem] = `url("data:image/svg+xml,${encodeURIComponent(icon.trim())}")`;

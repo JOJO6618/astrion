@@ -30,8 +30,12 @@ function readView(): ViewPrefs {
   try {
     const raw = JSON.parse(localStorage.getItem(VIEW_KEY) || '{}');
     return {
-      granularity: ['day', 'week', 'cum'].includes(raw.granularity) ? raw.granularity : DEFAULT_VIEW.granularity,
-      metric: ['tokens', 'work', 'cost', 'requests'].includes(raw.metric) ? raw.metric : DEFAULT_VIEW.metric,
+      granularity: ['day', 'week', 'cum'].includes(raw.granularity)
+        ? raw.granularity
+        : DEFAULT_VIEW.granularity,
+      metric: ['tokens', 'work', 'cost', 'requests'].includes(raw.metric)
+        ? raw.metric
+        : DEFAULT_VIEW.metric,
       range: ['7', '30', 'all'].includes(raw.range) ? raw.range : DEFAULT_VIEW.range,
       modelGroup: ['name', 'provider'].includes(raw.modelGroup)
         ? raw.modelGroup

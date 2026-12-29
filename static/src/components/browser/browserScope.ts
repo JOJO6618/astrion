@@ -23,9 +23,18 @@ export function browserScopeForNavigation(
   if (!tab) return null;
   if (tab.kind === 'page') {
     if (tab.pageType !== 'asta') return null;
-    if (tab.browserScope) return { mode: tab.browserScope.mode, workspace: tab.browserScope.workspace, conversation: tab.browserScope.conversation };
+    if (tab.browserScope)
+      return {
+        mode: tab.browserScope.mode,
+        workspace: tab.browserScope.workspace,
+        conversation: tab.browserScope.conversation
+      };
     if (!assistant?.conversation_id) return null;
-    return { mode: 'agent', workspace: assistant.workspace_id, conversation: assistant.conversation_id };
+    return {
+      mode: 'agent',
+      workspace: assistant.workspace_id,
+      conversation: assistant.conversation_id
+    };
   }
   // The conversation id owns browser tabs so the model's tabs follow the conversation;
   // /new tabs use the stable key until the first message creates the conversation.

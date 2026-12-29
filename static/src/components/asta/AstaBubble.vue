@@ -2,7 +2,13 @@
 import { onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref } from 'vue';
 import { vMarkdownHtml } from '@/utils/markdownHtml';
 import { createStreamReveal } from '@/utils/streamReveal';
-import { ASTA_EASE_OUT, freshArrival, motionEnabled, vAstaEnter, type AstaArrival } from './astaMotion';
+import {
+  ASTA_EASE_OUT,
+  freshArrival,
+  motionEnabled,
+  vAstaEnter,
+  type AstaArrival
+} from './astaMotion';
 
 const props = defineProps<{
   html: string;
@@ -32,7 +38,12 @@ onMounted(() => {
 
 onBeforeUpdate(() => {
   const element = bubble.value;
-  if (!element || !motionEnabled() || !(shownLabel || props.activity || props.streaming || wasStreaming)) return;
+  if (
+    !element ||
+    !motionEnabled() ||
+    !(shownLabel || props.activity || props.streaming || wasStreaming)
+  )
+    return;
   before = { width: element.offsetWidth, height: element.offsetHeight };
 });
 
@@ -51,7 +62,8 @@ onUpdated(() => {
   resize?.cancel();
   const body = status.value ?? text;
   body.style.removeProperty('width');
-  if (handoff && from && props.streaming) element.style.setProperty('--asta-reply-min-width', `${from.width}px`);
+  if (handoff && from && props.streaming)
+    element.style.setProperty('--asta-reply-min-width', `${from.width}px`);
   if (!props.streaming) element.style.removeProperty('--asta-reply-min-width');
 
   if (from && motionEnabled()) {
@@ -59,25 +71,40 @@ onUpdated(() => {
     const height = element.offsetHeight;
     if (from.width !== width || from.height !== height) {
       body.style.width = `${body.getBoundingClientRect().width}px`;
-      const animation = element.animate([
-        { width: `${from.width}px`, height: `${from.height}px`, overflow: 'clip' },
-        { width: `${width}px`, height: `${height}px`, overflow: 'clip' }
-      ], { duration: 150, easing: ASTA_EASE_OUT });
+      const animation = element.animate(
+        [
+          { width: `${from.width}px`, height: `${from.height}px`, overflow: 'clip' },
+          { width: `${width}px`, height: `${height}px`, overflow: 'clip' }
+        ],
+        { duration: 150, easing: ASTA_EASE_OUT }
+      );
       resize = animation;
       animation.onfinish = () => {
         if (resize === animation) body.style.removeProperty('width');
       };
     }
-    if (labelChanged) status.value?.animate([{ opacity: .55 }, { opacity: 1 }], { duration: 130, easing: 'ease-out' });
+    if (labelChanged)
+      status.value?.animate([{ opacity: 0.55 }, { opacity: 1 }], {
+        duration: 130,
+        easing: 'ease-out'
+      });
   }
   reveal.update(text, !props.activity && animateText && motionEnabled());
 });
 
-onBeforeUnmount(() => { resize?.cancel(); reveal.dispose(); });
+onBeforeUnmount(() => {
+  resize?.cancel();
+  reveal.dispose();
+});
 </script>
 
 <template>
-  <div ref="bubble" v-asta-enter="{ arrival, part: 'bubble' }" class="asta-bubble message-text" :data-phase="activity ? 'activity' : 'content'">
+  <div
+    ref="bubble"
+    v-asta-enter="{ arrival, part: 'bubble' }"
+    class="asta-bubble message-text"
+    :data-phase="activity ? 'activity' : 'content'"
+  >
     <div v-if="activity" ref="status" class="asta-activity-text" role="status">{{ activity }}</div>
     <div v-show="!activity" ref="content" class="asta-bubble-content" v-markdown-html="html" />
   </div>

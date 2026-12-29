@@ -4,7 +4,10 @@ import { createApp } from 'vue';
 import QuickEntry from './quick/QuickEntry.vue';
 import { installI18n } from './locales';
 import { installTheme } from './utils/theme';
-import { receiveConversationFontFamily, receiveConversationFontSize } from './utils/conversationFontSize';
+import {
+  receiveConversationFontFamily,
+  receiveConversationFontSize
+} from './utils/conversationFontSize';
 import 'katex/dist/katex.min.css';
 import './quick/style.scss';
 const app = createApp(QuickEntry);

@@ -323,9 +323,7 @@ function morphShape(
   // 因此会出现从点状形状突跳）。无法解析时才回落到名义起点。
   const currentNums = parsePathNumbers(eye.getAttribute('d') || '');
   const fromNums =
-    currentNums.length === toNums.length
-      ? currentNums
-      : parsePathNumbers(EYE_SHAPES[fromShape]);
+    currentNums.length === toNums.length ? currentNums : parsePathNumbers(EYE_SHAPES[fromShape]);
   const startTime = performance.now();
   const prev = morphRaf.get(eye);
   if (prev) cancelAnimationFrame(prev);

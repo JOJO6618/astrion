@@ -51,7 +51,8 @@ export function patchInlineUi(parent: Node, next: Node): void {
         if (!wanted.hasAttribute(attr.name)) element.removeAttribute(attr.name);
       }
       for (const attr of Array.from(wanted.attributes)) {
-        if (element.getAttribute(attr.name) !== attr.value) element.setAttribute(attr.name, attr.value);
+        if (element.getAttribute(attr.name) !== attr.value)
+          element.setAttribute(attr.name, attr.value);
       }
       patchInlineUi(element, wanted);
     } else if (current.nodeValue !== incoming.nodeValue) {
@@ -75,7 +76,14 @@ export function prepareInlineUi(raw: string, executable: boolean): InlineUiConte
     const type = (script.getAttribute('type') || '').trim().toLowerCase();
     if (executable && ['', 'text/javascript', 'application/javascript', 'module'].includes(type)) {
       const attributes: Record<string, string> = {};
-      for (const name of ['src', 'type', 'integrity', 'crossorigin', 'referrerpolicy', 'nomodule']) {
+      for (const name of [
+        'src',
+        'type',
+        'integrity',
+        'crossorigin',
+        'referrerpolicy',
+        'nomodule'
+      ]) {
         if (script.hasAttribute(name)) attributes[name] = script.getAttribute(name) || '';
       }
       if (!attributes.src || /^https:\/\//i.test(attributes.src)) {
@@ -100,7 +108,9 @@ export function prepareInlineUi(raw: string, executable: boolean): InlineUiConte
       handlers.push({ key, attributes });
     }
   });
-  const styles = Array.from(doc.head.querySelectorAll('style')).map((style) => style.outerHTML).join('');
+  const styles = Array.from(doc.head.querySelectorAll('style'))
+    .map((style) => style.outerHTML)
+    .join('');
   const html = DOMPurify.sanitize(styles + doc.body.innerHTML, {
     USE_PROFILES: { html: true, svg: true, svgFilters: true, mathMl: true },
     FORCE_BODY: true,
@@ -113,10 +123,11 @@ export function prepareInlineUi(raw: string, executable: boolean): InlineUiConte
   // Imports and executable CSS are not needed for inline content.
   const safe = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   safe.querySelectorAll('style, [style]').forEach((element) => {
-    const clean = (css: string) => css
-      .replace(/@import[^;]*(?:;|$)/gi, '')
-      .replace(/expression\s*\([^)]*\)/gi, '')
-      .replace(/url\s*\(\s*['"]?\s*javascript:[^)]*\)/gi, 'url(about:blank)');
+    const clean = (css: string) =>
+      css
+        .replace(/@import[^;]*(?:;|$)/gi, '')
+        .replace(/expression\s*\([^)]*\)/gi, '')
+        .replace(/url\s*\(\s*['"]?\s*javascript:[^)]*\)/gi, 'url(about:blank)');
     if (element.tagName === 'STYLE') element.textContent = clean(element.textContent || '');
     else element.setAttribute('style', clean(element.getAttribute('style') || ''));
   });

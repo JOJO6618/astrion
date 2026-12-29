@@ -24,7 +24,9 @@ function traceEnabled() {
     if (explicit === false || explicit === '0') return false;
     const flag = window.localStorage?.getItem('scrollBounceTrace');
     return flag === '1' || flag === 'true';
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
 type ScrollSample = {
@@ -41,14 +43,20 @@ type ScrollSample = {
 
 export function decideConversationScroll(sample: ScrollSample) {
   const closeToProgrammaticHint = sample.now - sample.lastProgrammaticHintTs <= 140;
-  const userScrollEvidence = sample.trusted && sample.delta !== 0 &&
-    sample.heightDelta === 0 && sample.clientHeightDelta === 0 &&
-    sample.spacerHeightDelta === 0 && !closeToProgrammaticHint;
+  const userScrollEvidence =
+    sample.trusted &&
+    sample.delta !== 0 &&
+    sample.heightDelta === 0 &&
+    sample.clientHeightDelta === 0 &&
+    sample.spacerHeightDelta === 0 &&
+    !closeToProgrammaticHint;
   return {
     closeToProgrammaticHint,
     userScrollEvidence,
     escape: sample.delta < -2 && sample.remain > ESCAPE_LEAVE_BOTTOM_PX && userScrollEvidence,
-    relock: !closeToProgrammaticHint && sample.delta > 0 &&
+    relock:
+      !closeToProgrammaticHint &&
+      sample.delta > 0 &&
       sample.remain <= RELOCK_BOTTOM_THRESHOLD_PX &&
       (userScrollEvidence || sample.now - sample.lastUserScrollInputTs <= 600)
   };
@@ -72,7 +80,10 @@ type ConversationFollowOptions = {
 };
 
 /** ChatArea's user-input gates, layout exclusions, one-way writes and relock tween. */
-export function createConversationScrollFollow(element: HTMLElement, options: ConversationFollowOptions) {
+export function createConversationScrollFollow(
+  element: HTMLElement,
+  options: ConversationFollowOptions
+) {
   let disposed = false;
   let queued = false;
   let animation: number | null = null;
@@ -91,13 +102,18 @@ export function createConversationScrollFollow(element: HTMLElement, options: Co
   const trace = (event: string, data: Record<string, unknown> = {}) => {
     if (!traceEnabled()) return;
     console.warn('[ASTA_SCROLL_TRACE]', event, {
-      ...data, locked: options.isLocked(), top: Math.round(element.scrollTop),
-      height: element.scrollHeight, client: element.clientHeight,
+      ...data,
+      locked: options.isLocked(),
+      top: Math.round(element.scrollTop),
+      height: element.scrollHeight,
+      client: element.clientHeight,
       remain: Math.round(element.scrollHeight - element.scrollTop - element.clientHeight)
     });
   };
   const current = () => !disposed && element.isConnected && options.isCurrent();
-  const markProgrammatic = () => { lastProgrammaticHintTs = Date.now(); };
+  const markProgrammatic = () => {
+    lastProgrammaticHintTs = Date.now();
+  };
   const snapshot = () => {
     lastTop = element.scrollTop;
     lastHeight = element.scrollHeight;
@@ -124,7 +140,11 @@ export function createConversationScrollFollow(element: HTMLElement, options: Co
       animation = null;
       if (!current() || !options.isLocked()) return;
       const progress = Math.min(1, (performance.now() - started) / duration);
-      const top = conversationRelockTop(start, element.scrollHeight - element.clientHeight, progress);
+      const top = conversationRelockTop(
+        start,
+        element.scrollHeight - element.clientHeight,
+        progress
+      );
       markProgrammatic();
       if (top > element.scrollTop) element.scrollTop = top;
       if (progress < 1) animation = requestAnimationFrame(tick);
@@ -134,7 +154,8 @@ export function createConversationScrollFollow(element: HTMLElement, options: Co
   /** Content grew while the reader sat at (or within a few px of) the bottom: follow again. */
   function stickIfNearBottom(remain: number, source: string) {
     if (options.isLocked() || !current() || animation !== null) return;
-    if (remain > ARRIVAL_STICK_PX || Date.now() - lastUserScrollInputTs <= ARRIVAL_STICK_QUIET_MS) return;
+    if (remain > ARRIVAL_STICK_PX || Date.now() - lastUserScrollInputTs <= ARRIVAL_STICK_QUIET_MS)
+      return;
     options.setLocked(true);
     trace('stick', { source, settledRemain: Math.round(remain) });
   }
@@ -153,7 +174,8 @@ export function createConversationScrollFollow(element: HTMLElement, options: Co
           slideToBottom(ARRIVAL_ANIMATION_MS);
           return;
         }
-        markProgrammatic(); element.scrollTop = target;
+        markProgrammatic();
+        element.scrollTop = target;
       });
     });
   }
@@ -162,7 +184,8 @@ export function createConversationScrollFollow(element: HTMLElement, options: Co
     options.setLocked(true);
     trace('relock');
     if (element.scrollHeight - element.clientHeight - element.scrollTop <= 2) {
-      markProgrammatic(); element.scrollTop = element.scrollHeight - element.clientHeight;
+      markProgrammatic();
+      element.scrollTop = element.scrollHeight - element.clientHeight;
       return;
     }
     slideToBottom(RELOCK_ANIMATION_MS);
@@ -173,7 +196,10 @@ export function createConversationScrollFollow(element: HTMLElement, options: Co
    */
   function arrive() {
     if (!current()) return;
-    stickIfNearBottom(Math.min(settledRemain, element.scrollHeight - element.scrollTop - element.clientHeight), 'arrival');
+    stickIfNearBottom(
+      Math.min(settledRemain, element.scrollHeight - element.scrollTop - element.clientHeight),
+      'arrival'
+    );
     if (!options.isLocked()) return;
     smoothUntil = Date.now() + ARRIVAL_SMOOTH_WINDOW_MS;
     requestFollow();
@@ -199,15 +225,33 @@ export function createConversationScrollFollow(element: HTMLElement, options: Co
     if (!current() || !event.isTrusted || event.target !== element || event.button !== 0) return;
     const gutter = element.offsetWidth - element.clientWidth;
     if (gutter <= 0 || event.clientX < element.getBoundingClientRect().right - gutter) return;
-    lastUserScrollInputTs = Date.now(); lastProgrammaticHintTs = 0; escape('scrollbar-pointer');
+    lastUserScrollInputTs = Date.now();
+    lastProgrammaticHintTs = 0;
+    escape('scrollbar-pointer');
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!current() || !event.isTrusted || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (
+      !current() ||
+      !event.isTrusted ||
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
     const target = event.target;
-    if (!(target instanceof HTMLElement) || (target !== element.ownerDocument.body && !element.contains(target))) return;
-    if (target.closest('input, textarea, button, [contenteditable="true"]') || nested(target)) return;
-    const up = ['ArrowUp', 'PageUp', 'Home'].includes(event.key) || (event.key === ' ' && event.shiftKey);
-    const down = ['ArrowDown', 'PageDown', 'End'].includes(event.key) || (event.key === ' ' && !event.shiftKey);
+    if (
+      !(target instanceof HTMLElement) ||
+      (target !== element.ownerDocument.body && !element.contains(target))
+    )
+      return;
+    if (target.closest('input, textarea, button, [contenteditable="true"]') || nested(target))
+      return;
+    const up =
+      ['ArrowUp', 'PageUp', 'Home'].includes(event.key) || (event.key === ' ' && event.shiftKey);
+    const down =
+      ['ArrowDown', 'PageDown', 'End'].includes(event.key) ||
+      (event.key === ' ' && !event.shiftKey);
     if (!up && !down) return;
     lastUserScrollInputTs = Date.now();
     if (up) escape('keyboard-up');
@@ -221,19 +265,29 @@ export function createConversationScrollFollow(element: HTMLElement, options: Co
     if (event.touches.length === 1) lastUserScrollInputTs = Date.now();
     if (touchEscapeFired || !touchStartY || event.touches.length !== 1) return;
     if (event.touches[0].clientY - touchStartY <= 8) return;
-    touchEscapeFired = true; escape('touch-drag');
+    touchEscapeFired = true;
+    escape('touch-drag');
   };
-  const onTouchEnd = () => { touchStartY = 0; touchEscapeFired = false; };
+  const onTouchEnd = () => {
+    touchStartY = 0;
+    touchEscapeFired = false;
+  };
   const onScroll = (event: Event) => {
-    if (!current()) { snapshot(); return; }
+    if (!current()) {
+      snapshot();
+      return;
+    }
     const now = Date.now();
     const decision = decideConversationScroll({
-      trusted: event.isTrusted, delta: element.scrollTop - lastTop,
+      trusted: event.isTrusted,
+      delta: element.scrollTop - lastTop,
       heightDelta: element.scrollHeight - lastHeight,
       clientHeightDelta: element.clientHeight - lastClientHeight,
       spacerHeightDelta: options.spacerHeight() - lastSpacerHeight,
       remain: element.scrollHeight - element.scrollTop - element.clientHeight,
-      now, lastProgrammaticHintTs, lastUserScrollInputTs
+      now,
+      lastProgrammaticHintTs,
+      lastUserScrollInputTs
     });
     snapshot();
     if (decision.userScrollEvidence) lastUserScrollInputTs = now;
@@ -247,7 +301,8 @@ export function createConversationScrollFollow(element: HTMLElement, options: Co
     requestFollow();
   };
   const observer = new ResizeObserver(layoutChanged);
-  observer.observe(element); observer.observe(options.content);
+  observer.observe(element);
+  observer.observe(options.content);
   element.addEventListener('wheel', onWheel, { passive: true, capture: true });
   element.addEventListener('pointerdown', onPointerDown);
   element.ownerDocument.addEventListener('keydown', onKeyDown);
@@ -257,10 +312,21 @@ export function createConversationScrollFollow(element: HTMLElement, options: Co
   element.addEventListener('touchcancel', onTouchEnd, { passive: true, capture: true });
   element.addEventListener('scroll', onScroll, { passive: true });
   return {
-    requestFollow, layoutChanged, markProgrammatic, escape, arrive,
-    reset() { cancelAnimation(); options.setLocked(true); lastUserScrollInputTs = 0; requestFollow(); },
+    requestFollow,
+    layoutChanged,
+    markProgrammatic,
+    escape,
+    arrive,
+    reset() {
+      cancelAnimation();
+      options.setLocked(true);
+      lastUserScrollInputTs = 0;
+      requestFollow();
+    },
     dispose() {
-      disposed = true; cancelAnimation(); observer.disconnect();
+      disposed = true;
+      cancelAnimation();
+      observer.disconnect();
       element.removeEventListener('wheel', onWheel, true);
       element.removeEventListener('pointerdown', onPointerDown);
       element.ownerDocument.removeEventListener('keydown', onKeyDown);

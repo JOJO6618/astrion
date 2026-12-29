@@ -18,7 +18,9 @@ const store = useNativeBrowserStore(),
 const panel = ref<InstanceType<typeof BrowserPanel> | null>(null);
 const conversationPage = computed(() => browserConversationPage(browserLocation.pathname));
 const asta = useAstaStore();
-const scope = computed(() => browserScopeForNavigation(navigation, browserLocation.pathname, asta.snapshot));
+const scope = computed(() =>
+  browserScopeForNavigation(navigation, browserLocation.pathname, asta.snapshot)
+);
 watch(
   [() => store.open, () => JSON.stringify(scope.value)],
   () => {

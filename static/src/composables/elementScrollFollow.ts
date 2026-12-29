@@ -71,7 +71,9 @@ export function createElementScrollFollow(element: HTMLElement, options: FollowO
     if (belongsToElement(event.target)) input(touchY - nextY);
     touchY = nextY;
   };
-  const onTouchEnd = () => { touchY = null; };
+  const onTouchEnd = () => {
+    touchY = null;
+  };
   const onKeyDown = (event: KeyboardEvent) => {
     if (!belongsToElement(event.target)) return;
     const target = event.target as HTMLElement;
@@ -97,8 +99,8 @@ export function createElementScrollFollow(element: HTMLElement, options: FollowO
   };
   const onScroll = () => {
     const delta = element.scrollTop - lastTop;
-    const layoutChanged = element.scrollHeight !== lastHeight ||
-      element.clientHeight !== lastClientHeight;
+    const layoutChanged =
+      element.scrollHeight !== lastHeight || element.clientHeight !== lastClientHeight;
     if (pointerScrolling && !layoutChanged) {
       input(delta);
     }
@@ -109,11 +111,14 @@ export function createElementScrollFollow(element: HTMLElement, options: FollowO
     snapshot();
   };
 
-  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
-    // 先接纳布局变化；浏览器随后派发的 clamp/锚定 scroll 不属于用户拖动。
-    snapshot();
-    requestFollow();
-  });
+  const observer =
+    typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(() => {
+          // 先接纳布局变化；浏览器随后派发的 clamp/锚定 scroll 不属于用户拖动。
+          snapshot();
+          requestFollow();
+        });
   observer?.observe(element);
   const observeContent = () => {
     const child = element.firstElementChild;

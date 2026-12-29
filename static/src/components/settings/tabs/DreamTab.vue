@@ -50,7 +50,8 @@ async function enable(lookback: number) {
     return;
   }
   validation.value = '';
-  if (await dream.configure({ enabled: true, initial_lookback_days: lookback })) firstUse.value = false;
+  if (await dream.configure({ enabled: true, initial_lookback_days: lookback }))
+    firstUse.value = false;
 }
 
 async function saveTime() {
@@ -59,7 +60,10 @@ async function saveTime() {
     return;
   }
   validation.value = '';
-  if (time.value === settings.value?.nightly_time || await dream.configure({ nightly_time: time.value })) {
+  if (
+    time.value === settings.value?.nightly_time ||
+    (await dream.configure({ nightly_time: time.value }))
+  ) {
     timeEditing.value = false;
   }
 }
@@ -77,11 +81,23 @@ onMounted(async () => {
   try {
     const response = await fetch('/api/sub_agents/models');
     const value = await response.json();
-    if (response.ok && value.success) models.value = value.models.map((model: { key: string; name: string }) => ({ key: model.key, label: model.name || model.key }));
-  } catch { /* The shared model picker also loads its catalog. */ }
-  if (!disposed) timer = setInterval(() => { void refresh(); }, 3000);
+    if (response.ok && value.success)
+      models.value = value.models.map((model: { key: string; name: string }) => ({
+        key: model.key,
+        label: model.name || model.key
+      }));
+  } catch {
+    /* The shared model picker also loads its catalog. */
+  }
+  if (!disposed)
+    timer = setInterval(() => {
+      void refresh();
+    }, 3000);
 });
-onBeforeUnmount(() => { disposed = true; clearInterval(timer); });
+onBeforeUnmount(() => {
+  disposed = true;
+  clearInterval(timer);
+});
 </script>
 
 <template>
@@ -106,43 +122,102 @@ onBeforeUnmount(() => { disposed = true; clearInterval(timer); });
             }}</span>
           </span>
         </span>
-        <UiSwitch :checked="settings.enabled" :disabled="dream.saving" :label="$t('dream.enabled')" @toggle="toggle" />
+        <UiSwitch
+          :checked="settings.enabled"
+          :disabled="dream.saving"
+          :label="$t('dream.enabled')"
+          @toggle="toggle"
+        />
       </div>
       <div class="stg-input-row">
         <label class="stg-row-copy" for="dream-nightly-time">
           <span class="stg-row-title">{{ $t('dream.nightlyTime') }}</span>
           <span class="stg-row-desc">{{ $t('dream.nightlyTimeDesc') }}</span>
         </label>
-        <input id="dream-nightly-time" v-model="time" class="dream-time stg-number-input" type="text" inputmode="numeric" maxlength="5" :disabled="dream.saving" @focus="timeEditing = true" @blur="saveTime" @keydown.enter="saveTime" />
+        <input
+          id="dream-nightly-time"
+          v-model="time"
+          class="dream-time stg-number-input"
+          type="text"
+          inputmode="numeric"
+          maxlength="5"
+          :disabled="dream.saving"
+          @focus="timeEditing = true"
+          @blur="saveTime"
+          @keydown.enter="saveTime"
+        />
       </div>
       <div class="stg-select-row">
         <span class="stg-row-title">{{ $t('dream.groupModel') }}</span>
-        <UiModelSelect :label="$t('dream.groupModel')" :model-value="settings.group_model" :options="models" :extra-options="defaultGroup" :disabled="dream.saving" align-end @update:model-value="value => dream.configure({ group_model: value })" />
+        <UiModelSelect
+          :label="$t('dream.groupModel')"
+          :model-value="settings.group_model"
+          :options="models"
+          :extra-options="defaultGroup"
+          :disabled="dream.saving"
+          align-end
+          @update:model-value="(value) => dream.configure({ group_model: value })"
+        />
       </div>
       <div class="stg-select-row">
         <span class="stg-row-title">{{ $t('dream.summaryModel') }}</span>
-        <UiModelSelect :label="$t('dream.summaryModel')" :model-value="settings.summary_model" :options="models" :extra-options="defaultSummary" :disabled="dream.saving" align-end @update:model-value="value => dream.configure({ summary_model: value })" />
+        <UiModelSelect
+          :label="$t('dream.summaryModel')"
+          :model-value="settings.summary_model"
+          :options="models"
+          :extra-options="defaultSummary"
+          :disabled="dream.saving"
+          align-end
+          @update:model-value="(value) => dream.configure({ summary_model: value })"
+        />
       </div>
     </div>
     <template v-if="settings">
-      <div class="stg-section-divider"><span class="stg-section-divider__label">{{ $t('dream.sources') }}</span></div>
+      <div class="stg-section-divider">
+        <span class="stg-section-divider__label">{{ $t('dream.sources') }}</span>
+      </div>
       <div class="stg-card">
         <div v-for="source in dream.snapshot?.sources" :key="source.id" class="stg-toggle-row">
           <span class="stg-row-title">{{ source.label }}</span>
-          <UiSwitch :checked="!settings.excluded_sources.includes(source.id)" :disabled="dream.saving" :label="source.label" @toggle="toggleSource(source.id)" />
+          <UiSwitch
+            :checked="!settings.excluded_sources.includes(source.id)"
+            :disabled="dream.saving"
+            :label="source.label"
+            @toggle="toggleSource(source.id)"
+          />
         </div>
       </div>
     </template>
     <UiNotice :message="validation || dream.error" />
-    <UiDialog :open="firstUse" :title="$t('dream.firstTitle')" :busy="dream.saving" @close="firstUse = false">
+    <UiDialog
+      :open="firstUse"
+      :title="$t('dream.firstTitle')"
+      :busy="dream.saving"
+      @close="firstUse = false"
+    >
       <p>{{ $t('dream.firstPrompt') }}</p>
       <label class="dream-lookback" for="dream-lookback-days">
         <span>{{ $t('dream.lookback') }}</span>
-        <input id="dream-lookback-days" v-model.number="days" class="stg-number-input" type="number" min="1" max="36500" step="1" />
+        <input
+          id="dream-lookback-days"
+          v-model.number="days"
+          class="stg-number-input"
+          type="number"
+          min="1"
+          max="36500"
+          step="1"
+        />
       </label>
       <template #actions>
-        <UiDialogButton :disabled="dream.saving" @click="enable(0)">{{ $t('dream.skip') }}</UiDialogButton>
-        <UiDialogButton variant="primary" :disabled="dream.saving || !Number.isInteger(days) || days < 1" @click="enable(days)">{{ $t('dream.start') }}</UiDialogButton>
+        <UiDialogButton :disabled="dream.saving" @click="enable(0)">{{
+          $t('dream.skip')
+        }}</UiDialogButton>
+        <UiDialogButton
+          variant="primary"
+          :disabled="dream.saving || !Number.isInteger(days) || days < 1"
+          @click="enable(days)"
+          >{{ $t('dream.start') }}</UiDialogButton
+        >
       </template>
     </UiDialog>
   </section>
@@ -159,6 +234,14 @@ onBeforeUnmount(() => { disposed = true; clearInterval(timer); });
   text-overflow: ellipsis;
 }
 
-.dream-time { width: 80px; }
-.dream-lookback { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 20px; }
+.dream-time {
+  width: 80px;
+}
+.dream-lookback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 20px;
+}
 </style>

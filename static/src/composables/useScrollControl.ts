@@ -607,11 +607,14 @@ export function normalizeScrollLock(ctx: ScrollContext) {
   }
 }
 
-const thinkingFollowers = new WeakMap<HTMLElement, {
-  ctx: ScrollContext;
-  blockId: string;
-  follow: ElementScrollFollow;
-}>();
+const thinkingFollowers = new WeakMap<
+  HTMLElement,
+  {
+    ctx: ScrollContext;
+    blockId: string;
+    follow: ElementScrollFollow;
+  }
+>();
 
 function getThinkingFollower(ctx: ScrollContext, blockId: string, el: HTMLElement) {
   let entry = thinkingFollowers.get(el);

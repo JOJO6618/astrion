@@ -291,12 +291,18 @@ export function useChat(onTaskError: (data: Record<string, any>) => void, initia
     if (!turn) return;
     return send('', [], { regenerate_turn_id: turn.id, parent_id: null });
   }
-  const idleNotices = computed(() => new Map(
-    (document.value?.messages || [])
-      .filter((message) => message.metadata?.visibility === 'hidden' &&
-        message.metadata.message_source === 'conversation_idle_notice')
-      .map((message) => [message.message_id, message])
-  ));
+  const idleNotices = computed(
+    () =>
+      new Map(
+        (document.value?.messages || [])
+          .filter(
+            (message) =>
+              message.metadata?.visibility === 'hidden' &&
+              message.metadata.message_source === 'conversation_idle_notice'
+          )
+          .map((message) => [message.message_id, message])
+      )
+  );
   function versionParent(message: ChatMessage) {
     const parentId = message.metadata?.chat?.parent_id;
     const notice = parentId ? idleNotices.value.get(parentId) : undefined;
@@ -304,11 +310,14 @@ export function useChat(onTaskError: (data: Record<string, any>) => void, initia
   }
   function siblings(message: ChatMessage): ChatMessage[] {
     const parentId = versionParent(message);
-    return document.value?.messages.filter((item) =>
-      item.role === message.role &&
-      !idleNotices.value.has(item.message_id) &&
-      versionParent(item) === parentId
-    ) || [];
+    return (
+      document.value?.messages.filter(
+        (item) =>
+          item.role === message.role &&
+          !idleNotices.value.has(item.message_id) &&
+          versionParent(item) === parentId
+      ) || []
+    );
   }
   function browse(messageId: string) {
     if (!document.value) return;

@@ -144,7 +144,14 @@ export const useDesktopUpdateStore = defineStore('desktopUpdate', {
 
     async openDownload() {
       const url = new URL(this.result?.policy?.download_url || 'https://astrion.cyjai.com/');
-      if (url.protocol !== 'https:' || url.hostname !== 'astrion.cyjai.com' || url.username || url.password || (url.port && url.port !== '443')) return;
+      if (
+        url.protocol !== 'https:' ||
+        url.hostname !== 'astrion.cyjai.com' ||
+        url.username ||
+        url.password ||
+        (url.port && url.port !== '443')
+      )
+        return;
       await openExternal(url.href);
     },
 
@@ -160,7 +167,10 @@ export const useDesktopUpdateStore = defineStore('desktopUpdate', {
         const payload = await parseJson(resp);
         if (!payload?.success) {
           await this.checkUpdate({ silent: true, force: true });
-          if (this.manualUpdateOnly) { this.progress = null; return; }
+          if (this.manualUpdateOnly) {
+            this.progress = null;
+            return;
+          }
           this.progress = {
             state: 'error',
             downloaded: 0,
