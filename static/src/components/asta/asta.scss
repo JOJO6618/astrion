@@ -209,3 +209,6 @@ body[data-theme='dark'] .asta-compose-shell.stadium-shell.is-multiline { border-
   .asta-scroll.messages-area { padding:0 14px; }
   .asta-footer { padding:10px 14px var(--asta-bottom-inset); }
 }
+
+.asta-media-row .asta-video { width: min(170px, 100%); aspect-ratio: 1; border-radius: 12px; }
+.asta-media-row .asta-video img { height: 100%; object-fit: cover; }

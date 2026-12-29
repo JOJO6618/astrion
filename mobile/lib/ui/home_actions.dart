@@ -168,7 +168,7 @@ extension _HomeActions on _HomeState {
     final dest = switch (tab) {
       TabPage.asta => Lane.asta,
       TabPage.agent => Lane.agent,
-      TabPage.home when !widget.preferences.pinned => c.homeLane,
+      TabPage.home when !agentTab => c.homeLane,
       _ => Lane.chat,
     };
     selectLane(dest, direction: direction);
@@ -213,7 +213,7 @@ extension _HomeActions on _HomeState {
   Future<void> newThread() async {
     final exitAsta = c.lane == Lane.asta;
     showMain();
-    if (exitAsta) await c.switchLane(Lane.chat);
+    if (exitAsta) await c.switchLane(c.showChat ? Lane.chat : Lane.agent);
     if (!mounted) return;
     final future = c.newThread();
     if (mounted) focus.requestFocus();
@@ -381,8 +381,20 @@ extension _HomeActions on _HomeState {
     }
   }
 
-  ThreadInfo? get currentThread =>
-      c.history.where((t) => t.id == c.conversationId).firstOrNull;
+  ThreadInfo? get currentThread {
+    final id = c.conversationId;
+    if (id == null) return null;
+    final current = c.history.where((t) => t.id == id).firstOrNull;
+    if (current != null || c.lane == Lane.asta) return current;
+    final item = ThreadInfo(
+      id: id,
+      title: c.title,
+      lane: c.lane,
+      workspaceId: c.lane == Lane.agent ? c.workspaceId : null,
+      running: c.running,
+    );
+    return c.isPinned(item) ? item : null;
+  }
 
   List<MenuChoice> optionItems(ThreadInfo? item) => [
     MenuChoice(

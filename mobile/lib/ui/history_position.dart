@@ -4,6 +4,11 @@ part of 'navigation.dart';
 const _headingHeight = 42.0;
 const _threadHeight = 45.0;
 
+String _historyIdentity(HistorySection section, ThreadInfo row) =>
+    section.key == 'pinned'
+    ? '${Uri.encodeComponent(row.workspaceId ?? '')}:${row.id}'
+    : row.id;
+
 typedef _HistoryAnchor = ({String section, String? thread, double dy});
 
 /// Owned by the home route's PageStorage, keyed by the paired Host scope.
@@ -216,7 +221,9 @@ class _HistoryLayout extends RenderProxySliver {
       if (anchor != null && section.key == anchor.section) {
         final index = anchor.thread == null
             ? -1
-            : section.threads.indexWhere((row) => row.id == anchor.thread);
+            : section.threads.indexWhere(
+                (row) => _historyIdentity(section, row) == anchor.thread,
+              );
         if (anchor.thread == null || (index >= 0 && index < count)) {
           final dy = index < 0
               ? top
@@ -239,7 +246,7 @@ class _HistoryLayout extends RenderProxySliver {
         if (index < count) {
           visible = (
             section: section.key,
-            thread: section.threads[index].id,
+            thread: _historyIdentity(section, section.threads[index]),
             dy: top + _headingHeight + index * _threadHeight,
           );
         }

@@ -222,7 +222,22 @@ void main() {
         null,
         [],
       );
-      for (var i = 0; i < 30; i++) {
+      local.rememberHistory('chat:', const [
+        ThreadInfo(id: 'conv_chat', title: 'Chat', lane: Lane.chat),
+      ]);
+      local.rememberPinned(const [
+        ThreadInfo(id: 'conv_chat', title: 'Chat', lane: Lane.chat),
+      ]);
+      for (var i = 0; i < 72; i++) {
+        if (i < 25) {
+          local.rememberThread(
+            'agent:one:other$i',
+            'reply',
+            const [ChatItem(id: 'block:two', role: 'assistant', text: 'body')],
+            null,
+            [],
+          );
+        }
         local.rememberHistory('agent:other$i', [
           ThreadInfo(
             id: 'conv_a',
@@ -232,7 +247,7 @@ void main() {
           ),
         ]);
       }
-      await Future<void>.delayed(const Duration(milliseconds: 70));
+      await local.flush();
       final restored = LocalViews('busy');
       expect((await restored.workspaces()).single.name, 'One');
       expect((await restored.thread(scope))?.items.single.text, 'reply');
@@ -242,13 +257,31 @@ void main() {
       );
       expect(
         (await restored.history(
-          'agent:other29',
+          'agent:other71',
           Lane.agent,
-          'other29',
+          'other71',
         )).single.title,
-        't29',
+        't71',
       );
-      expect((await deviceStorage.readAll()).length, lessThanOrEqualTo(21));
+      expect(
+        (await restored.history('chat:', Lane.chat, null)).single.id,
+        'conv_chat',
+      );
+      expect((await restored.pinned()).single['title'], 'Chat');
+      expect(
+        await restored.history('agent:other0', Lane.agent, 'other0'),
+        isEmpty,
+      );
+      expect(await restored.thread('agent:one:other0'), isNull);
+      expect(
+        (await restored.thread('agent:one:other24'))?.items.single.text,
+        'body',
+      );
+      final stored = await deviceStorage.readAll();
+      final index = row(jsonDecode(stored['astrion.preview.v1.busy.index']!));
+      expect(row(index['opened']).length, 20);
+      expect(strings(index['keys']).length, 67 + 20);
+      expect(stored.length, 1 + 67 + 20);
     },
   );
 

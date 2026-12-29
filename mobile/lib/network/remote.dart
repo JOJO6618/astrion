@@ -82,6 +82,27 @@ class Remote {
     return value;
   }
 
+  Future<Map<String, dynamic>> videoCover(
+    String path, {
+    String? workspace,
+  }) async {
+    if (_cached) await _verifyCached();
+    _checkBound();
+    // An older Host that ignores this representation must not send the movie.
+    final response = await _send(
+      'GET',
+      path,
+      workspace: workspace,
+      videoCover: true,
+      range: 'bytes=0-0',
+    );
+    _checkBound();
+    if (response.status != 200 || response.mime != 'application/json') {
+      throw const FormatException('Video cover unavailable');
+    }
+    return response.json();
+  }
+
   Future<Uint8List> bytes(String path, {String? workspace}) async {
     final collected = BytesBuilder(copy: false);
     await for (final chunk in fileChunks(path, workspace: workspace)) {
@@ -265,6 +286,7 @@ class Remote {
     Uint8List? payload,
     String? type,
     bool parts = true,
+    bool videoCover = false,
     String? range,
   }) async {
     final path = _localPath(input);
@@ -292,7 +314,9 @@ class Remote {
       headers: {
         if (relay) 'X-Astrion-View': '1',
         if (relay) 'X-Astrion-Window': _window,
-        if (relay && parts && method == 'GET' && path.startsWith('/api/'))
+        if (videoCover)
+          'X-Requested-With': 'Astrion-Video-Cover-1'
+        else if (relay && parts && method == 'GET' && path.startsWith('/api/'))
           'X-Requested-With': 'Astrion-Parts-1',
         if (workspace != null && workspace.isNotEmpty)
           'X-Astrion-Workspace-Id': workspace,

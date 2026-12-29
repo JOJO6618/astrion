@@ -11,6 +11,8 @@ import 'composer_edit_menu.dart';
 import 'floating_menu.dart';
 import 'keyboard_viewport.dart';
 import 'style.dart';
+import '../attachments/video_cover.dart';
+import 'video_attachment.dart';
 
 typedef Submit = void Function(Rect? origin);
 
@@ -622,10 +624,12 @@ class _Upload extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           child: SizedBox(
             height: uploadPhotoSize,
-            width: file.image ? uploadPhotoSize : 146,
+            width: file.image || file.video ? uploadPhotoSize : 146,
             child: ColoredBox(
               color: context.wash,
-              child: file.image
+              child: file.video
+                  ? VideoTile(poster: localCover(file.bytes, file.name))
+                  : file.image
                   ? Image.memory(
                       file.bytes,
                       cacheWidth: 216,
@@ -638,12 +642,7 @@ class _Upload extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          WebIcon(
-                            file.video
-                                ? CupertinoIcons.videocam
-                                : CupertinoIcons.doc,
-                            size: 20,
-                          ),
+                          const WebIcon(CupertinoIcons.doc, size: 20),
                           Text(
                             file.name,
                             maxLines: 1,

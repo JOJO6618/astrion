@@ -5,6 +5,7 @@ import VoicePreview from '@/components/input/voice/VoicePreview.vue';
 import { useVoiceInput } from '@/composables/useVoiceInput';
 import { textareaTarget } from '@/composables/speechBridge';
 import UiIcon from '@/components/ui/UiIcon.vue';
+import VideoAttachment from '@/components/ui/VideoAttachment.vue';
 import AstaSlashMenu from './AstaSlashMenu.vue';
 import UiMenu from '@/components/ui/UiMenu.vue';
 import FileChips from '@/components/chat/FileChips.vue';
@@ -216,7 +217,7 @@ onBeforeUnmount(() => { disposed = true; observer?.disconnect(); });
       <div v-if="asta.draft.media.length || asta.draft.files.length" class="asta-compose-attachments">
         <div v-for="media in asta.draft.media" :key="media.media_id" class="asta-attachment">
           <button v-if="media.kind === 'image'" type="button" class="asta-thumbnail" @click="ui.openImagePreview({ url: mediaUrl(media.media_id) })"><img :src="mediaUrl(media.media_id)" alt="" /></button>
-          <video v-else :src="mediaUrl(media.media_id)" class="asta-thumbnail" preload="metadata" />
+          <div v-else class="asta-thumbnail"><VideoAttachment :src="mediaUrl(media.media_id)" /></div>
           <button type="button" class="asta-remove" :aria-label="$t('asta.remove')" @click="removeMedia(media.media_id)"><UiIcon name="x" /></button>
         </div>
         <FileChips :files="asta.draft.files" removable variant="composer" :previewable="false" @remove="removeFile" />

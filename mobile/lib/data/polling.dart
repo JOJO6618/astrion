@@ -29,6 +29,7 @@ extension _Polling on Conversations {
     final page = _page;
     if (_disposed ||
         page.lane == Lane.asta ||
+        (page.lane == Lane.chat && !showChat) ||
         (page.lane == Lane.agent && page.workspace == null)) {
       return;
     }
@@ -99,6 +100,7 @@ extension _Polling on Conversations {
     if (offline) return searchLocal(query);
     final page = _page;
     if (page.lane == Lane.asta ||
+        (page.lane == Lane.chat && !showChat) ||
         (page.lane == Lane.agent && page.workspace == null)) {
       return [];
     }

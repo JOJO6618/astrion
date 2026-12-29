@@ -27,6 +27,7 @@ pub(super) fn router(mode: ChatMode) -> Router {
         .route("/api/chat/settings", get(account_settings_get).patch(account_settings_patch))
         .route("/api/chat/memory", get(memory_get).post(memory_post))
         .route("/api/chat/conversations", get(list))
+        .route("/api/chat/conversations/{id}/metadata", get(metadata))
         .route("/api/chat/conversations/{id}", get(bootstrap))
         .route("/api/chat/conversations/{id}", delete(remove))
         .route("/api/chat/drafts/{key}", get(draft_get).put(draft_save))
@@ -216,6 +217,13 @@ fn view_value(root: &std::path::Path, id: &str, task: &Value) -> Result<Value, C
     let mut document = public_document(paths.read_document(id)?)?;
     crate::runtime::thinking::decorate(&paths.conversations(), id, &mut document);
     Ok(json!({"document":document,"display":display(task)}))
+}
+
+async fn metadata(State(mode): State<ChatMode>, Path(id): Path<String>) -> Reply {
+    run(move || {
+        let (header, _) = mode.storage(|paths| paths.read_header(&id))?;
+        Ok(json!({"success":true,"data":{"id":id,"title":header["title"]}}))
+    }).await
 }
 
 async fn bootstrap(

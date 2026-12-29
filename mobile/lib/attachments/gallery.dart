@@ -226,7 +226,9 @@ class _PhotoPaneState extends State<PhotoPane> with WidgetsBindingObserver {
       final files = <XFile>[];
       for (final photo in selected) {
         if (!mounted) return const [];
-        files.add(await photo.open());
+        final file = await photo.open();
+        if (photo.seconds != null) galleryDurations[file] = photo.seconds;
+        files.add(file);
       }
       return files;
     }, sources: [for (final photo in selected) _origins[photo.id]!]);

@@ -192,6 +192,7 @@ pub(super) async fn save(
 pub(super) async fn download(
     Extension(app): Extension<App>,
     Query(query): Query<Location>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Response> {
     let (file, name) = tokio::task::spawn_blocking(move || {
         let path = query
@@ -222,7 +223,14 @@ pub(super) async fn download(
     let mime = mime_guess::from_path(&name)
         .first_or_octet_stream()
         .to_string();
-    let len = file.metadata().map_err(invalid)?.len().to_string();
+    let size = file.metadata().map_err(invalid)?.len();
+    if mime.starts_with("video/") || crate::tools::video::is_video(&name) {
+        return super::file_response::Representation {
+            payload: super::file_response::Payload::File(file), size, name, mime,
+            attachment: true, modified: None, tag: None,
+        }.respond(&headers).await;
+    }
+    let len = size.to_string();
     Ok((
         [
             (header::CONTENT_TYPE, mime),

@@ -33,6 +33,9 @@ import 'ios_surface.dart';
 import 'summary_motion.dart';
 import 'stream_reveal.dart';
 import 'delivery_status.dart';
+import 'video_attachment.dart';
+import 'new_thread_pull.dart';
+import '../attachments/video_cover.dart';
 
 part 'work_detail.dart';
 part 'tool_output.dart';
@@ -226,6 +229,7 @@ class Transcript extends StatefulWidget {
     required this.empty,
     required this.onTap,
     required this.onRestore,
+    this.onCreate,
     this.foldWork = true,
   });
   final Conversations data;
@@ -234,6 +238,7 @@ class Transcript extends StatefulWidget {
   final String? flyingId;
   final Widget empty;
   final VoidCallback onTap, onRestore;
+  final VoidCallback? onCreate;
   final bool foldWork;
   @override
   State<Transcript> createState() => TranscriptState();
@@ -429,158 +434,172 @@ class TranscriptState extends State<Transcript> {
     return Stack(
       children: [
         Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onTap,
-            child: NotificationListener<ScrollNotification>(
-              onNotification: observe,
-              child: PullRefresh(
-                onRefresh: c.refresh,
-                edgeOffset: widget.top,
-                child: ReadingList(
-                  key: const ValueKey('transcript'),
-                  controller: reading,
-                  sizes: _sizes,
-                  preservePosition: reading.preservePosition,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  physics: const BouncingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  ),
-                  cacheExtent: 420,
-                  padding: EdgeInsets.fromLTRB(
-                    12,
-                    widget.top,
-                    22,
-                    // The dock already reserves 11 points on either side of
-                    // this extra line. Keep the jump button at the same height.
-                    widget.bottom +
-                        MediaQuery.textScalerOf(context).scale(16.5) * 1.5,
-                  ),
-                  itemCount:
-                      earlier +
-                      rows.length +
-                      (showActivity || missingAcknowledgement || waitForReply
-                          ? 1
-                          : 0),
-                  findChildIndexCallback: (key) =>
-                      key is ValueKey<String> ? indices[key.value] : null,
-                  itemBuilder: (context, i) {
-                    if (i < earlier) {
-                      return Center(
-                        child: TextButton(
-                          onPressed: c.loadingOlderMessages
-                              ? null
-                              : () async {
-                                  reading.prepend = true;
-                                  await c.loadOlderMessages();
-                                  WidgetsBinding.instance.addPostFrameCallback(
-                                    (_) => reading.prepend = false,
-                                  );
-                                },
-                          child: c.loadingOlderMessages
-                              ? const WaitPulse()
-                              : Text(
-                                  context.tr(
-                                    '载入更早的消息',
-                                    'Load earlier messages',
+          child: NewThreadPull(
+            owner: c.modelOwner,
+            bottom: widget.bottom,
+            controller: reading,
+            onCreate:
+                c.lane != Lane.asta &&
+                    c.conversationId != null &&
+                    !c.sending &&
+                    !c.loading
+                ? widget.onCreate
+                : null,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onTap,
+              child: NotificationListener<ScrollNotification>(
+                onNotification: observe,
+                child: PullRefresh(
+                  onRefresh: c.refresh,
+                  edgeOffset: widget.top,
+                  child: ReadingList(
+                    key: const ValueKey('transcript'),
+                    controller: reading,
+                    sizes: _sizes,
+                    preservePosition: reading.preservePosition,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+                    cacheExtent: 420,
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      widget.top,
+                      22,
+                      // The dock already reserves 11 points on either side of
+                      // this extra line. Keep the jump button at the same height.
+                      widget.bottom +
+                          MediaQuery.textScalerOf(context).scale(16.5) * 1.5,
+                    ),
+                    itemCount:
+                        earlier +
+                        rows.length +
+                        (showActivity || missingAcknowledgement || waitForReply
+                            ? 1
+                            : 0),
+                    findChildIndexCallback: (key) =>
+                        key is ValueKey<String> ? indices[key.value] : null,
+                    itemBuilder: (context, i) {
+                      if (i < earlier) {
+                        return Center(
+                          child: TextButton(
+                            onPressed: c.loadingOlderMessages
+                                ? null
+                                : () async {
+                                    reading.prepend = true;
+                                    await c.loadOlderMessages();
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback(
+                                          (_) => reading.prepend = false,
+                                        );
+                                  },
+                            child: c.loadingOlderMessages
+                                ? const WaitPulse()
+                                : Text(
+                                    context.tr(
+                                      '载入更早的消息',
+                                      'Load earlier messages',
+                                    ),
                                   ),
-                                ),
+                          ),
+                        );
+                      }
+                      if (i - earlier >= rows.length &&
+                          missingAcknowledgement) {
+                        return Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              context.tr('操作未确认', 'Unconfirmed'),
+                              style: TextStyle(color: context.secondary),
+                            ),
+                            TextButton(
+                              onPressed: c.retry,
+                              child: Text(
+                                c.canRetry
+                                    ? context.tr('重试', 'Retry')
+                                    : context.tr('检查进度', 'Check status'),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: c.discardFailed,
+                              child: Text(context.tr('取消', 'Cancel')),
+                            ),
+                          ],
+                        );
+                      }
+                      if (i - earlier >= rows.length && showActivity) {
+                        return Activity(text: activity);
+                      }
+                      if (i - earlier >= rows.length && waitForReply) {
+                        return ResponseWait(sending: c.sending && !c.running);
+                      }
+                      final item = rows[i - earlier];
+                      final user = item.role == 'user';
+                      final reply = projection.replies[item.id];
+                      final flying = widget.flyingId == item.id && user;
+                      final line = ValueListenableBuilder<ChatItem>(
+                        valueListenable: current.at(i - earlier),
+                        builder: (context, value, _) => _Line(
+                          item: value,
+                          tailBusy: tailBusy && value.id == current.summary,
+                          finishing: value.id == finishing,
+                          opened: _expanded,
+                          data: c,
+                          onLoad: load,
+                          reply: reply,
+                          speaking: speaking == item.id,
+                          target: flying ? widget.landing : null,
+                          onRestore: widget.onRestore,
+                          onSpeak: (m) => speak(m, current.replies[m.id]),
+                          onRetry: () {
+                            setState(() => media.clear());
+                          },
                         ),
                       );
-                    }
-                    if (i - earlier >= rows.length && missingAcknowledgement) {
-                      return Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            context.tr('操作未确认', 'Unconfirmed'),
-                            style: TextStyle(color: context.secondary),
-                          ),
-                          TextButton(
-                            onPressed: c.retry,
-                            child: Text(
-                              c.canRetry
-                                  ? context.tr('重试', 'Retry')
-                                  : context.tr('检查进度', 'Check status'),
+                      final prior = i == earlier ? null : rows[i - earlier - 1];
+                      if (c.lane == Lane.asta) {
+                        // ReadingList already has 12pt left and 22pt right.
+                        return Padding(
+                          key: ValueKey(item.id),
+                          padding: const EdgeInsets.only(left: 12, right: 2),
+                          child: ReadingBlock(
+                            child: AstaMessageRow(
+                              first: prior == null,
+                              user: user,
+                              activity: item.source == 'astaActivity',
+                              groupTime: startsAstaGroup(prior?.time, item.time)
+                                  ? item.time
+                                  : null,
+                              child: line,
                             ),
                           ),
-                          TextButton(
-                            onPressed: c.discardFailed,
-                            child: Text(context.tr('取消', 'Cancel')),
-                          ),
-                        ],
-                      );
-                    }
-                    if (i - earlier >= rows.length && showActivity) {
-                      return Activity(text: activity);
-                    }
-                    if (i - earlier >= rows.length && waitForReply) {
-                      return ResponseWait(sending: c.sending && !c.running);
-                    }
-                    final item = rows[i - earlier];
-                    final user = item.role == 'user';
-                    final reply = projection.replies[item.id];
-                    final flying = widget.flyingId == item.id && user;
-                    final line = ValueListenableBuilder<ChatItem>(
-                      valueListenable: current.at(i - earlier),
-                      builder: (context, value, _) => _Line(
-                        item: value,
-                        tailBusy: tailBusy && value.id == current.summary,
-                        finishing: value.id == finishing,
-                        opened: _expanded,
-                        data: c,
-                        onLoad: load,
-                        reply: reply,
-                        speaking: speaking == item.id,
-                        target: flying ? widget.landing : null,
-                        onRestore: widget.onRestore,
-                        onSpeak: (m) => speak(m, current.replies[m.id]),
-                        onRetry: () {
-                          setState(() => media.clear());
-                        },
-                      ),
-                    );
-                    final prior = i == earlier ? null : rows[i - earlier - 1];
-                    if (c.lane == Lane.asta) {
-                      // ReadingList already has 12pt left and 22pt right.
+                        );
+                      }
+                      final previous = prior?.role;
                       return Padding(
                         key: ValueKey(item.id),
-                        padding: const EdgeInsets.only(left: 12, right: 2),
-                        child: ReadingBlock(
-                          child: AstaMessageRow(
-                            first: prior == null,
-                            user: user,
-                            activity: item.source == 'astaActivity',
-                            groupTime: startsAstaGroup(prior?.time, item.time)
-                                ? item.time
-                                : null,
-                            child: line,
-                          ),
+                        padding: EdgeInsets.only(
+                          // The first 37pt control centres a 17pt glyph in the gutter.
+                          left: reply != null ? 0 : 10,
+                          top: previous == null
+                              ? 0
+                              : user
+                              ? 25
+                              : previous == 'work'
+                              ? 14
+                              : previous == 'user' && item.role == 'work'
+                              ? 21
+                              : previous == 'user'
+                              ? 23
+                              : _processGap(previous, item.role),
                         ),
+                        child: ReadingBlock(child: line),
                       );
-                    }
-                    final previous = prior?.role;
-                    return Padding(
-                      key: ValueKey(item.id),
-                      padding: EdgeInsets.only(
-                        // The first 37pt control centres a 17pt glyph in the gutter.
-                        left: reply != null ? 0 : 10,
-                        top: previous == null
-                            ? 0
-                            : user
-                            ? 25
-                            : previous == 'work'
-                            ? 14
-                            : previous == 'user' && item.role == 'work'
-                            ? 21
-                            : previous == 'user'
-                            ? 23
-                            : _processGap(previous, item.role),
-                      ),
-                      child: ReadingBlock(child: line),
-                    );
-                  },
+                    },
+                  ),
                 ),
               ),
             ),
@@ -1298,11 +1317,16 @@ class FileTile extends StatelessWidget {
     return Tap(
       onTap: () async {
         final owner = data.modelOwner;
+        if (file.video) {
+          await playVideo(context, data, file);
+          return;
+        }
         try {
           if (!file.image && file.bytes == null) {
             await data.withAttachmentFile(file, (saved) async {
-              if (context.mounted)
+              if (context.mounted) {
                 await _shareDownload(context, saved, file.mime);
+              }
             });
             return;
           }
@@ -1329,42 +1353,60 @@ class FileTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         child: ColoredBox(
           color: context.wash,
-          child:
-              file.image && (file.bytes != null || preview && file.url != null)
+          child: file.image || file.video
               ? SizedBox.square(
+                  key: const ValueKey('attachment-square'),
                   dimension: math.min(
                     170,
                     MediaQuery.sizeOf(context).width * .39,
                   ),
-                  child: FutureBuilder<Uint8List>(
-                    future: local != null ? SynchronousFuture(local) : load(),
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        return const WebIcon(CupertinoIcons.refresh);
-                      }
-                      if (!snapshot.hasData) {
-                        return const Center(child: WaitPulse());
-                      }
-                      return Image.memory(
-                        snapshot.requireData,
-                        cacheWidth: 530,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) =>
-                            const WebIcon(CupertinoIcons.photo),
-                      );
-                    },
-                  ),
+                  child: file.video
+                      ? VideoTile(
+                          poster: local != null
+                              ? localCover(local, file.name)
+                              : preview && file.url != null
+                              ? remoteCover(data, file)
+                              : null,
+                        )
+                      : local == null && (!preview || file.url == null)
+                      ? const Center(child: WebIcon(CupertinoIcons.photo))
+                      : FutureBuilder<Uint8List>(
+                          future: local != null
+                              ? SynchronousFuture(local)
+                              : load(),
+                          builder: (context, snapshot) {
+                            if (snapshot.hasError) {
+                              return const WebIcon(CupertinoIcons.refresh);
+                            }
+                            if (!snapshot.hasData) {
+                              return const Center(child: WaitPulse());
+                            }
+                            return Image.memory(
+                              snapshot.requireData,
+                              cacheWidth: 530,
+                              fit: BoxFit.cover,
+                              frameBuilder: (context, child, frame, sync) =>
+                                  sync || context.still
+                                  ? child
+                                  : AnimatedOpacity(
+                                      opacity: frame == null ? 0 : 1,
+                                      duration: const Duration(
+                                        milliseconds: 150,
+                                      ),
+                                      child: child,
+                                    ),
+                              errorBuilder: (_, _, _) =>
+                                  const WebIcon(CupertinoIcons.photo),
+                            );
+                          },
+                        ),
                 )
               : Padding(
                   padding: const EdgeInsets.all(12),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      WebIcon(
-                        file.video
-                            ? CupertinoIcons.videocam
-                            : CupertinoIcons.doc,
-                      ),
+                      const WebIcon(CupertinoIcons.doc),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(

@@ -27,6 +27,7 @@ part 'conversation_controls.dart';
 part 'context_usage.dart';
 part 'history_cache.dart';
 part 'model_settings.dart';
+part 'pinned.dart';
 part 'sidebar.dart';
 part 'polling.dart';
 part 'poll_updates.dart';
@@ -114,17 +115,30 @@ class Conversations extends ChangeNotifier {
   List<ThreadInfo> _history = const [];
   final _sidebar = <String?, _Section>{};
   final _sidebarUpdates = _SidebarUpdates();
+  final _pins = _PinnedThreads();
+  bool _showChat = true;
+  bool get showChat => _showChat;
   String _sidebarQuery = '';
   int _sidebarRevision = 0;
   bool _sidebarRequested = false;
   Timer? _searchDelay;
   String _compact = 'hide_all';
   int _preferencesRevision = 0;
+  String _userName = '';
+  bool _customNames = true;
+  String get welcomeName => _customNames ? _userName : '';
+
+  // A retry or a workspace selection can replace the request owner while the
+  // user is still looking at the same blank page. Never reuse this for IO.
+  Object _welcomeOwner = Object();
+  Object get welcomeOwner => _welcomeOwner;
   final _projection = MessageProjection();
   List<TaskInfo> _tasks = const [];
 
   Lane get lane => _page.lane;
-  Lane get homeLane => lane != Lane.asta
+  Lane get homeLane => !showChat
+      ? Lane.agent
+      : lane != Lane.asta
       ? lane
       : _journal.homeLane == Lane.agent.name && _workspace != null
       ? Lane.agent
@@ -274,7 +288,14 @@ class Conversations extends ChangeNotifier {
 
   void setDisplayPreferences(Row data) {
     if (_disposed) return;
-    if (_contextPrefs.update(data)) _changed();
+    final formerName = welcomeName;
+    if (data.containsKey('user_name')) {
+      _userName = str(data['user_name']).trim().replaceAll(RegExp(r'\s+'), ' ');
+    }
+    if (data['use_custom_names'] is bool) {
+      _customNames = data['use_custom_names'] == true;
+    }
+    if (_contextPrefs.update(data) || formerName != welcomeName) _changed();
     if (data['compact_message_display'] is String) {
       setCompactMessageDisplay(str(data['compact_message_display']));
     }
@@ -436,14 +457,20 @@ class Conversations extends ChangeNotifier {
       await Future.wait([
         _journal.read(),
         _completions.restore(),
+        _primeLists(),
         _local.workspaces().then((items) {
-          if (_owns(initial)) _workspaces = items;
+          if (!_owns(initial)) return;
+          _workspaces = items;
+          _primeWorkspaces();
         }),
       ]);
       if (!_owns(initial)) return;
-      final preferred =
+      final previous =
           Lane.values.where((l) => l.name == _journal.lane).firstOrNull ??
           Lane.chat;
+      final preferred = !showChat && previous == Lane.chat
+          ? Lane.agent
+          : previous;
       _workspace = _journal.workspace;
       if (preferred != Lane.chat) unawaited(refreshDisplayPreferences());
       // A cold Agent needs a selected workspace. All other modes, including
@@ -486,6 +513,7 @@ class Conversations extends ChangeNotifier {
     } finally {
       _starting = false;
       _planIndex(immediate: true);
+      if (!_sidebarRequested) unawaited(_refreshPins());
     }
   }
 
@@ -512,6 +540,7 @@ class Conversations extends ChangeNotifier {
     _workspaces = entries;
     _local.rememberWorkspaces(entries);
     _updateSections();
+    _primeWorkspaces();
     if (!entries.any((w) => w.id == _workspace) &&
         (lane != Lane.agent || _page.workspace == null)) {
       _workspace = entries.where((w) => w.id == preferred).firstOrNull?.id;
@@ -519,15 +548,55 @@ class Conversations extends ChangeNotifier {
     _changed();
   }
 
+  void setShowChat(bool visible, {bool initial = false}) {
+    if (_disposed || visible == _showChat) return;
+    _showChat = visible;
+    if (initial) return;
+    _resetQuery(_sidebarQuery);
+    if (!visible && lane == Lane.chat) {
+      unawaited(switchLane(Lane.agent));
+    } else {
+      _changed();
+    }
+    if (visible) unawaited(_seedSection(_section(null)));
+    if (_sidebarRequested) unawaited(_refreshSidebar(_sidebarQuery));
+  }
+
+  Future<void> switchWelcomeChat() async {
+    if (!showChat ||
+        lane != Lane.agent ||
+        conversationId != null ||
+        sending ||
+        running) {
+      return;
+    }
+    await _navigate(Lane.chat, keepWelcome: true);
+  }
+
   Future<void> switchLane(Lane target) async {
+    if (target == Lane.chat && !showChat) return;
     if (target != lane || !_page.started) {
       await _navigate(target, workspace: _workspace, restore: true);
     }
   }
 
-  Future<void> switchWorkspace(String id) async {
+  Future<void> switchWorkspace(String id, {bool fromWelcome = false}) async {
     if (!workspaces.any((w) => w.id == id)) return;
-    await _navigate(Lane.agent, workspace: id, restore: true);
+    if (fromWelcome &&
+        (lane == Lane.asta ||
+            conversationId != null ||
+            sending ||
+            running ||
+            id == _page.workspace)) {
+      return;
+    }
+    await _navigate(
+      Lane.agent,
+      workspace: id,
+      restore: !fromWelcome,
+      keepWelcome:
+          (fromWelcome || lane == Lane.agent) && conversationId == null,
+    );
   }
 
   Future<void> open(ThreadInfo thread) async {
@@ -548,7 +617,10 @@ class Conversations extends ChangeNotifier {
     );
   }
 
-  Future<void> newThread() => _navigate(lane, workspace: _workspace);
+  Future<void> newThread() => _navigate(
+    !showChat && lane == Lane.chat ? Lane.agent : lane,
+    workspace: _workspace,
+  );
 
   Future<void> _navigate(
     Lane target, {
@@ -557,6 +629,7 @@ class Conversations extends ChangeNotifier {
     String title = '',
     bool restore = false,
     bool retryConnection = false,
+    bool keepWelcome = false,
     bool runningHint = false,
   }) async {
     if (_disposed) return;
@@ -580,6 +653,9 @@ class Conversations extends ChangeNotifier {
     page.reopening =
         retryConnection && (page.id != null || target == Lane.asta);
     if (target == Lane.agent) _workspace = workspace;
+    if (!retryConnection && (!keepWelcome || page.id != null)) {
+      _welcomeOwner = page.owner;
+    }
     _page = page;
     _local.select(page.route, page.scope);
     _historyRequest++;
@@ -589,7 +665,9 @@ class Conversations extends ChangeNotifier {
       _historyCached = false;
       _more = false;
     }
-    if (_history.isEmpty && target != Lane.asta) {
+    if (_history.isEmpty &&
+        target != Lane.asta &&
+        (target != Lane.chat || showChat)) {
       unawaited(_previewHistory(page));
     }
     _startReading(page, runningHint: runningHint);
@@ -620,9 +698,13 @@ class Conversations extends ChangeNotifier {
             id: id,
             title: title,
             restore: restore,
+            keepWelcome: true,
           );
           return;
         }
+        // An empty directory is a valid welcome state. Leave the page
+        // unstarted so it cannot send and a refresh can bind a new workspace.
+        if (page.id == null) return;
       }
       if (page.id != null || page.lane == Lane.asta) {
         try {
@@ -886,7 +968,9 @@ class Conversations extends ChangeNotifier {
   // Preview only. Opening an attachment still uses the Host's scoped URL.
   Uint8List? sentPreview(String id, ChatFile file) {
     final key = file.uploadKey;
-    if (key == null || !file.image || file.workspaceId != _page.workspace) {
+    if (key == null ||
+        !(file.image || file.video) ||
+        file.workspaceId != _page.workspace) {
       return null;
     }
     return _page.sentImages[(id, key)]?.target;
@@ -920,7 +1004,10 @@ class Conversations extends ChangeNotifier {
       chunks: file.bytes != null
           ? Stream.value(file.bytes!)
           : remote.fileChunks(file.url!, workspace: file.workspaceId),
-      current: () => _owns(page) && page.scope == scope && !page.cached,
+      current: () =>
+          _owns(page) &&
+          page.scope == scope &&
+          (!page.cached || file.bytes != null),
       open: open,
     );
   }
@@ -964,6 +1051,7 @@ class Conversations extends ChangeNotifier {
       _saveHistory(_page, force: true);
       unawaited(_journal.flush());
     } else {
+      unawaited(_refreshPins());
       final now = DateTime.now();
       if (!recentOpen(_page.archive.opened, now) && _page.id != null) {
         final old = _page;
