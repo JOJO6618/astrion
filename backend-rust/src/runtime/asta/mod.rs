@@ -438,3 +438,7 @@ mod idle_sqlite;
 #[cfg(test)]
 #[path = "../../../../test/2026-12-28_MobileAstaActivity/snapshot.rs"]
 mod mobile_activity;
+
+#[cfg(test)]
+#[path = "../../../../test/2026-12-30_MediaRouting/asta_http.rs"]
+mod media_routing_tests;

@@ -1,7 +1,6 @@
 // @ts-nocheck
 import { t } from '@/locales';
 import { usePolicyStore } from '../../../stores/policy';
-import { useModelStore } from '../../../stores/model';
 import { useAstaStore } from '../../../stores/asta';
 import './shared';
 
@@ -83,46 +82,8 @@ export const dragMethods = {
 
     if (otherFiles.length > 0) this.handleLocalGenericFiles(otherFiles);
 
-    // 优先处理图片，其次视频
-    if (imageFiles.length > 0) {
-      await this.handleDroppedImages(imageFiles);
-    } else if (videoFiles.length > 0) {
-      await this.handleDroppedVideo(videoFiles[0]); // 视频只取第一个
-    }
-  },
-  async handleDroppedImages(files: File[]) {
-    const modelStore = useModelStore();
-    const currentModel = modelStore.models.find((m) => m.key === this.currentModelKey);
-    if (
-      !this.streamingUi &&
-      !this.compressionActiveForCurrentConversation &&
-      !currentModel?.supportsImage
-    ) {
-      this.uiPushToast({
-        title: t('appUi.modelDoesNotSupportImage'),
-        message: t('appUi.chooseImageModelMessage'),
-        type: 'error'
-      });
-      return;
-    }
-
-    // 只上传并添加到输入栏，不自动发送
-    await this.handleLocalImageFiles(files);
-  },
-  async handleDroppedVideo(file: File) {
-    const modelStore = useModelStore();
-    const currentModel = modelStore.models.find((m) => m.key === this.currentModelKey);
-    if (!currentModel?.supportsVideo) {
-      this.uiPushToast({
-        title: t('appUi.modelDoesNotSupportVideo'),
-        message: t('appUi.switchToVideoModelMessage'),
-        type: 'error'
-      });
-      return;
-    }
-
-    // 只上传并添加到输入栏，不自动发送
-    await this.handleLocalVideoFiles([file]);
+    if (imageFiles.length) await this.handleLocalImageFiles(imageFiles);
+    if (videoFiles.length) await this.handleLocalVideoFiles(videoFiles);
   },
   _boundDragEnter: null as ((e: DragEvent) => void) | null,
   _boundDragOver: null as ((e: DragEvent) => void) | null,

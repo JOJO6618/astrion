@@ -15,28 +15,33 @@ void useGalleryCover(Uint8List bytes, Uint8List jpeg, int seconds) {
   _local[bytes] = Future.value((jpeg: jpeg, seconds: seconds));
 }
 
+final _paths = Expando<String>();
+void useLocalVideoPath(Uint8List key, String path) => _paths[key] = path;
+
 Future<VideoPoster?> localCover(Uint8List bytes, String name) =>
     _local[bytes] ??= _extract(bytes, name);
+
+Future<VideoPoster?> _readPoster(String path) async {
+  final data = await _channel.invokeMapMethod<String, dynamic>('read', path);
+  if (data == null) return null;
+  return (
+    jpeg: data['jpeg'] as Uint8List,
+    seconds: (data['seconds'] as num).round(),
+  );
+}
 
 Future<VideoPoster?> _extract(Uint8List bytes, String name) async {
   VideoPoster? result;
   try {
+    final path = _paths[bytes];
+    if (path != null) return await _readPoster(path);
     await AttachmentDownloads().use(
       identity: 'preview',
       name: name,
       chunks: Stream.value(bytes),
       current: () => true,
       open: (file) async {
-        final data = await _channel.invokeMapMethod<String, dynamic>(
-          'read',
-          file.path,
-        );
-        if (data != null) {
-          result = (
-            jpeg: data['jpeg'] as Uint8List,
-            seconds: (data['seconds'] as num).round(),
-          );
-        }
+        result = await _readPoster(file.path);
       },
     );
   } catch (_) {

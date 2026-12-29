@@ -98,16 +98,8 @@ export const sendMethods = {
         preparedSkillRefs = Array.isArray(prepared.skillRefs) ? prepared.skillRefs : [];
       }
     }
-    const images = usePresetText
-      ? []
-      : Array.isArray(this.selectedImages)
-        ? this.selectedImages.slice(0, 9)
-        : [];
-    const videos = usePresetText
-      ? []
-      : Array.isArray(this.selectedVideos)
-        ? this.selectedVideos.slice(0, 1)
-        : [];
+    const images = usePresetText ? [] : [...(this.selectedImages || [])];
+    const videos = usePresetText ? [] : [...(this.selectedVideos || [])];
     // 附加文件：普通发送取输入栏选择；队列自动续发（presetText）从队列条目携带
     const files = usePresetText
       ? Array.isArray(options?.files)
@@ -130,42 +122,8 @@ export const sendMethods = {
       this.uiPushToast({ message: t('appCore.modelNotSelected'), type: 'error' });
       return false;
     }
-    if (hasImages && !currentModel.supportsImage) {
-      this.uiPushToast({
-        title: t('appMessages.modelNoImageTitle'),
-        message: t('appMessages.modelNoImageMessage'),
-        type: 'error'
-      });
-      return false;
-    }
 
-    if (hasVideos && !currentModel.supportsVideo) {
-      this.uiPushToast({
-        title: t('appMessages.modelNoVideoTitle'),
-        message: t('appMessages.modelNoVideoMessage'),
-        type: 'error'
-      });
-      return false;
-    }
-
-    if (hasVideos && hasImages) {
-      this.uiPushToast({
-        title: t('appMessages.noMixedMediaTitle'),
-        message: t('appMessages.noMixedMediaMessage'),
-        type: 'warning'
-      });
-      return false;
-    }
-
-    if (hasVideos) {
-      this.uiPushToast({
-        title: t('appMessages.videoProcessingTitle'),
-        message: t('appMessages.videoProcessingMessage'),
-        type: 'info',
-        duration: 5000
-      });
-    }
-
+    // The Host selects direct media using the actual task model and protocol.
     const message = text;
     const skillRefs = usePresetText
       ? []
@@ -260,14 +218,8 @@ export const sendMethods = {
       return false;
     }
 
-    if (hasImages) {
-      this.conversationHasImages = true;
-      this.conversationHasVideos = false;
-    }
-    if (hasVideos) {
-      this.conversationHasVideos = true;
-      this.conversationHasImages = false;
-    }
+    if (hasImages) this.conversationHasImages = true;
+    if (hasVideos) this.conversationHasVideos = true;
     if (this.autoScrollEnabled) {
       this.scrollToBottom();
     }

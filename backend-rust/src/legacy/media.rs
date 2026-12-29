@@ -138,11 +138,15 @@ pub(crate) fn attach(document: &Value, history: &mut [Value], data: &Path, works
         let mut parts = Vec::new();
         let mut notes = Vec::new();
         let paths_only = source["metadata"]["video_paths_only"] == true;
-        for reference in entries(source, "media_refs") {
+        let limits = &source["metadata"]["direct_media"];
+        let limit = |kind: &str| limits[kind].as_u64().map_or(usize::MAX, |n| n as usize);
+        for (position, reference) in entries(source, "media_refs").iter().enumerate() {
             if paths_only && reference["kind"] == "video" { continue; }
             let Some(kind @ ("image" | "video" | "audio")) = reference["kind"].as_str() else {
                 continue;
             };
+            let index = reference["attachment_index"].as_u64().map_or(position, |n| n as usize);
+            if index >= limit(kind) { continue; }
             let Some(bytes) = blobs
                 .get_or_init(|| BlobStore::open(data))
                 .as_ref()
@@ -171,8 +175,8 @@ pub(crate) fn attach(document: &Value, history: &mut [Value], data: &Path, works
         }
         if parts.is_empty() && notes.is_empty() {
             for item in entries(source, "images")
-                .iter()
-                .chain(entries(source, "videos").iter().filter(|_| !paths_only))
+                .iter().take(limit("image"))
+                .chain(entries(source, "videos").iter().take(if paths_only { 0 } else { limit("video") }))
             {
                 let Some(original) = item.as_str().or_else(|| item["path"].as_str()) else {
                     continue;
@@ -186,7 +190,9 @@ pub(crate) fn attach(document: &Value, history: &mut [Value], data: &Path, works
                         (alias, workspace, &workspace_files)
                     }
                     Some(_) => continue,
-                    None if Path::new(original).starts_with(workspace) => (original, workspace, &workspace_files),
+                    None if Path::new(original).starts_with(workspace)
+                        || Path::new(original).parent() == Some(Path::new(".astrion/user_upload")) =>
+                        (original, workspace, &workspace_files),
                     None => (original, execution_root, &execution_files),
                 };
                 let Some((kind, mime)) = legacy_mime(path) else {

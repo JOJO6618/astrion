@@ -91,16 +91,16 @@ fn payload(body: &Value) -> Result<Value, RuntimeError> {
         .ok_or_else(|| conflict("Draft content must be text of at most 40000 characters"))?;
     let mut result = json!({"content":content,"editor_json":body["editor_json"].as_object(),"updated_at":iso_time(now()),"skill_refs":[]});
     for (key, limit) in [
-        ("files", 9),
-        ("images", 9),
-        ("videos", 1),
-        ("recovered_ids", 1000),
+        ("files", Some(9)),
+        ("images", None),
+        ("videos", None),
+        ("recovered_ids", Some(1000)),
     ] {
         let items = list(&body[key]).ok_or_else(|| conflict(format!("Invalid draft {key}")))?;
         if !items.iter().all(Value::is_string) {
             return Err(conflict(format!("Invalid draft {key}")));
         }
-        if items.len() > limit {
+        if limit.is_some_and(|max| items.len() > max) {
             return Err(conflict(format!("Too many draft {key}")));
         }
         result[key] = json!(items);
