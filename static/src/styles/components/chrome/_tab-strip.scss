@@ -91,6 +91,7 @@
   align-items: stretch;
 }
 .chrome-tab-strip .tabs {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -105,23 +106,46 @@
   display: none;
 }
 
+// 连关时立即占住被移除标签的宽度，操作结束才让其余标签重新均分。
+.chrome-tab-strip .tab-spacer {
+  flex: none;
+  width: 0;
+}
+.chrome-tab-strip .tabs.holding-space {
+  -webkit-app-region: no-drag;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chrome-tab-strip .tabs:not(.holding-space) .tab-spacer {
+    transition: width 240ms cubic-bezier(.2, .8, .2, 1);
+  }
+}
+
 // ─── 标签基础 ───
 .chrome-tab-strip .tab {
   position: relative;
-  isolation: isolate; // 关键：让 hover 伪元素的 z-index:-1 只落在标签文字之下，不穿透 chrome 条背景
   flex: 1 1 0;
   min-width: 104px;
   max-width: 184px;
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px 0 10px;
   color: var(--text-navigation);
   cursor: pointer;
   white-space: nowrap;
 }
-
-.chrome-tab-strip .tab:is(:hover, .active)::before {
+.chrome-tab-strip .tab-face {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 10px;
+  pointer-events: none;
+}
+.chrome-tab-strip .tab:has(.tab-close) .tab-face {
+  padding-right: 32px;
+}
+.chrome-tab-strip .tab:is(:hover, .active) .tab-face::before {
   content: '';
   position: absolute;
   inset: 6px 3px;
@@ -134,7 +158,7 @@
   color: var(--text-primary);
   cursor: default;
 }
-.chrome-tab-strip .tab.active::before {
+.chrome-tab-strip .tab.active .tab-face::before {
   background: var(--surface-base);
 }
 
@@ -202,29 +226,29 @@
   50% { opacity: 0.4; transform: scale(0.8); }
 }
 
-// 关闭动画：沉入下方消失（补位动画由组件 FLIP 承担）
+// 退场副本不参与布局、点击或窗口拖动。
 .chrome-tab-strip .tab.closing {
-  transition: transform 0.22s ease-in, opacity 0.22s ease-in;
-  transform: translateY(110%);
-  opacity: 0;
+  position: absolute;
+  inset-block: 0;
   pointer-events: none;
 }
 
-// 关闭按钮
+// 点击区域不跟随标题补位动画移动。
 .chrome-tab-strip .tab-close {
+  position: absolute;
+  right: 8px;
+  align-self: center;
   width: 18px;
   height: 18px;
-  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  // 重置原生按钮样式；项目惯例：圆角矩形 hover，平时无底
   border: none;
   padding: 0;
   background: transparent;
-  border-radius: 5px;
+  color: var(--text-secondary);
   opacity: 0;
-  transition: opacity 0.12s, background 0.12s;
+  transition: opacity 0.12s, color 0.12s;
 }
 .chrome-tab-strip .tab-close svg {
   width: 9px;
@@ -234,15 +258,12 @@
   stroke-linecap: round;
 }
 .chrome-tab-strip .tab:hover .tab-close,
-.chrome-tab-strip .tab.active .tab-close {
+.chrome-tab-strip .tab.active .tab-close,
+.chrome-tab-strip .tab-close:focus-visible {
   opacity: 1;
 }
 .chrome-tab-strip .tab-close:hover {
-  background: var(--chrome-bar-hover);
-}
-// 选中态的关闭按钮 hover 底色比未选中深一点，保证在选中底色上有区分度
-.chrome-tab-strip .tab.active .tab-close:hover {
-  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  color: var(--text-primary);
 }
 
 // ─── Windows 窗口控制按钮（无边框模式自绘三大键：最小化/最大化/关闭） ───
