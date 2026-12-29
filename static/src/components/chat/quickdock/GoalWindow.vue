@@ -72,10 +72,6 @@ const retryTime = computed(() =>
 </script>
 
 <style scoped>
-.goal-window {
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-}
 .goal-window__details {
   height: 28px;
   margin-left: auto;

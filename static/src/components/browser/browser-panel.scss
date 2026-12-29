@@ -18,9 +18,6 @@
   color: var(--text-primary);
   // 保留原生网页的左侧坐标。分割线由调宽热区绘制。
   border-left: 1px solid transparent;
-  /* 界面外框统一系统无衬线（DESIGN.md §4），不继承对话正文的 Iowan 衬线 */
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
 }

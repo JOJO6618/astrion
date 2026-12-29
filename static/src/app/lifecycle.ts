@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { useSandboxSetupStore } from '../stores/sandboxSetup';
+import { usePersonalizationStore } from '../stores/personalization';
 import { normalizeScrollLock } from '../composables/useScrollControl';
 import {
   startModelCatalogAutoRefresh,
@@ -46,6 +47,10 @@ export async function mounted() {
   if (this.settingsRoute || this.schedulesRoute || this.astaRoute) {
     // Independent pages load account data without initializing Agent resources.
     if (this.astaRoute) this.setupDragAndDrop();
+    if (this.schedulesRoute) {
+      const personal = usePersonalizationStore();
+      if (!personal.loaded && !personal.loading) void personal.fetchPersonalization();
+    }
     await this.restoreConversationTabView?.();
     window.addEventListener('popstate', this.handlePopState);
     window.addEventListener('keydown', this.handleGlobalTabShortcut);

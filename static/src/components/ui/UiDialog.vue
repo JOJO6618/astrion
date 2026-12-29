@@ -193,8 +193,6 @@ html.ui-dialog-open {
   background: var(--overlay-scrim);
   backdrop-filter: blur(12px);
   color: var(--text-primary);
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 13px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;

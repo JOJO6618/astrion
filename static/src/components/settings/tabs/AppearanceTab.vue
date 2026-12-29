@@ -131,6 +131,18 @@ const selectCurrency = (value: string) => {
         />
       </div>
       <div class="stg-select-row">
+        <span class="stg-row-copy">
+          <span class="stg-row-title">{{ $t('personalization.conversationFontFamilyTitle') }}</span>
+        </span>
+        <UiSelect
+          :model-value="conversationFontFamily"
+          :options="conversationFontFamilyItems"
+          :label="$t('personalization.conversationFontFamilyTitle')"
+          align-end
+          @update:model-value="personalization.updateConversationFontFamily($event)"
+        />
+      </div>
+      <div class="stg-select-row">
         <span class="stg-row-copy"
           ><span class="stg-row-title">{{ $t('overlay.mediaLayout') }}</span></span
         >
@@ -259,18 +271,6 @@ const selectCurrency = (value: string) => {
       <span class="stg-section-divider__label">{{ $t('settings.cardAppearanceMessages') }}</span>
     </div>
     <div class="stg-card">
-      <div class="stg-select-row">
-        <span class="stg-row-copy">
-          <span class="stg-row-title">{{ $t('personalization.conversationFontFamilyTitle') }}</span>
-        </span>
-        <UiSelect
-          :model-value="conversationFontFamily"
-          :options="conversationFontFamilyItems"
-          :label="$t('personalization.conversationFontFamilyTitle')"
-          align-end
-          @update:model-value="personalization.updateConversationFontFamily($event)"
-        />
-      </div>
       <div class="stg-select-row">
         <span class="stg-row-copy">
           <span class="stg-row-title">{{ $t('personalization.conversationFontSizeTitle') }}</span>
