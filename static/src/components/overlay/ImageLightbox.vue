@@ -18,12 +18,46 @@
         <div class="image-lightbox__stage" @click.self="close">
           <img
             class="image-lightbox__img"
+            :style="{ transform: `translate(${x}px,${y}px) scale(${zoom})` }"
+            @wheel.prevent="scale(zoom - $event.deltaY / 500)"
+            @dblclick="scale(zoom === 1 ? 2 : 1)"
+            @pointerdown="begin"
+            @pointermove="move"
+            @pointerup="end"
+            @pointercancel="drag = undefined"
             :src="preview.url"
             :alt="preview.name || $t('overlay.imagePreview')"
             draggable="false"
           />
           <UiFileName v-if="preview.name" class="image-lightbox__caption" :name="preview.name" />
         </div>
+        <template v-if="preview.gallery && preview.gallery.length > 1">
+          <button
+            v-if="preview.index"
+            class="step back"
+            :aria-label="$t('overlay.mediaPrevious')"
+            @click="step(-1)"
+          >
+            ‹
+          </button>
+          <button
+            v-if="(preview.index ?? 0) < preview.gallery.length - 1"
+            class="step forward"
+            :aria-label="$t('overlay.mediaNext')"
+            @click="step(1)"
+          >
+            ›
+          </button>
+        </template>
+        <a
+          v-if="preview.gallery"
+          class="save"
+          :href="preview.url"
+          download
+          target="_blank"
+          rel="noopener noreferrer"
+          >{{ $t('overlay.mediaSave') }}</a
+        >
       </div>
     </Transition>
   </Teleport>
@@ -31,7 +65,7 @@
 
 <script setup lang="ts">
 import UiFileName from '@/components/ui/UiFileName.vue';
-import { computed, onBeforeUnmount, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useUiStore } from '@/stores/ui';
 import CloseButton from '@/components/common/CloseButton.vue';
 
@@ -42,7 +76,47 @@ const close = () => {
   uiStore.closeImagePreview();
 };
 
+const zoom = ref(1),
+  x = ref(0),
+  y = ref(0);
+let drag: { x: number; y: number; startX: number; startY: number } | undefined;
+function scale(value: number) {
+  zoom.value = Math.max(1, Math.min(6, value));
+  if (zoom.value === 1) x.value = y.value = 0;
+}
+watch(preview, () => {
+  scale(1);
+  drag = undefined;
+});
+function step(delta: number) {
+  const gallery = preview.value?.gallery;
+  const index = (preview.value?.index ?? 0) + delta;
+  if (gallery?.[index]) uiStore.openImagePreview({ ...gallery[index], index, gallery });
+}
+function begin(e: PointerEvent) {
+  if (!e.isPrimary || e.button) return;
+  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  drag = { x: x.value, y: y.value, startX: e.clientX, startY: e.clientY };
+}
+function move(e: PointerEvent) {
+  if (!drag || zoom.value === 1 || !e.isPrimary) return;
+  x.value = drag.x + e.clientX - drag.startX;
+  y.value = drag.y + e.clientY - drag.startY;
+}
+function end(e: PointerEvent) {
+  if (
+    drag &&
+    zoom.value === 1 &&
+    Math.abs(e.clientX - drag.startX) > Math.max(45, Math.abs(e.clientY - drag.startY) * 2)
+  )
+    step(e.clientX < drag.startX ? 1 : -1);
+  drag = undefined;
+}
 const onKeydown = (event: KeyboardEvent) => {
+  if (preview.value?.gallery && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    event.preventDefault();
+    step(event.key === 'ArrowLeft' ? -1 : 1);
+  }
   if (event.key === 'Escape' && preview.value) {
     event.preventDefault();
     close();
@@ -92,7 +166,36 @@ onBeforeUnmount(() => syncLock(false));
   min-height: 0;
 }
 
+.step,
+.save {
+  position: absolute;
+  z-index: 1;
+  color: var(--lightbox-text);
+  background: var(--overlay-scrim);
+  cursor: pointer;
+  border: 0;
+  border-radius: 22px;
+}
+.step {
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  font-size: 26px;
+}
+.back {
+  left: 10px;
+}
+.forward {
+  right: 10px;
+}
+.save {
+  padding: 6px 14px;
+  bottom: 16px;
+  font-size: 13px;
+}
 .image-lightbox__img {
+  touch-action: pinch-zoom;
   /* 最大预览面积：桌面收敛在 1100x780 以内，再叠加视口上限，不铺满全屏 */
   max-width: min(1100px, 88vw);
   max-height: min(780px, 76vh);

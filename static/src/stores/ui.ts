@@ -65,7 +65,12 @@ interface UiState {
   isMobileViewport: boolean;
   activeMobileOverlay: MobileOverlayTarget;
   // 图片大图预览（Lightbox）：url 为空表示关闭
-  imagePreview: { url: string; name: string } | null;
+  imagePreview: {
+    url: string;
+    name: string;
+    gallery?: { url: string; name: string }[];
+    index?: number;
+  } | null;
 }
 
 // 首帧即判定移动端视口：初始值不能等 mounted 里的 matchMedia 监听，
@@ -109,10 +114,15 @@ export const useUiStore = defineStore('ui', {
     imagePreview: null
   }),
   actions: {
-    openImagePreview(payload: { url: string; name?: string }) {
+    openImagePreview(payload: {
+      url: string;
+      name?: string;
+      gallery?: { url: string; name: string }[];
+      index?: number;
+    }) {
       const url = String(payload?.url || '');
       if (!url) return;
-      this.imagePreview = { url, name: String(payload?.name || '') };
+      this.imagePreview = { ...payload, url, name: String(payload?.name || '') };
     },
     closeImagePreview() {
       this.imagePreview = null;

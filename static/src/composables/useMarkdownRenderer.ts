@@ -681,7 +681,7 @@ function renderMarkdownToHtml(text: string): string {
 }
 
 export interface MarkdownSegment {
-  type: 'text' | 'code' | 'ui';
+  type: 'text' | 'code' | 'ui' | 'media';
   content: string;
   language?: string;
   js?: 'off' | 'on';
@@ -694,8 +694,12 @@ export function parseMarkdownSegments(
   isStreaming = false,
   enableUi = true
 ): MarkdownSegment[] {
-  if (enableUi && /<show_ui\b/i.test(text)) {
+  if (enableUi && /<show(?:_ui|[_-]media)\b/i.test(text)) {
     return splitInlineUi(text).flatMap((part): MarkdownSegment[] => {
+      if (part.type === 'media') {
+        if (!part.closed && isStreaming) return [];
+        return [{ ...part, key: `media-${part.start}` }];
+      }
       if (part.type === 'ui') {
         return [
           {
@@ -796,7 +800,7 @@ export function renderMarkdownText(
   // Thinking supports Markdown but treats special card markup as literal text.
   if (!enableCards) {
     text = text.replace(
-      /<\/?show[_-](?:html|image|file|ui)\b[^>]*(?:>|$)/gi,
+      /<\/?(?:show[_-](?:html|image|file|ui|media)|image|audio|video)\b[^>]*(?:>|$)/gi,
       (tag, offset: number) =>
         isShowHtmlTagInsideMarkdownCode(text, offset) ? tag : escapeHtml(tag)
     );

@@ -16,6 +16,7 @@ export function createStreamReveal(exclude = '') {
     'show-file',
     'show-image',
     '.inline-ui',
+    '.show-media',
     '.math-block',
     '.math-inline',
     '.citation-chip',

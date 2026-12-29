@@ -270,6 +270,7 @@ const SEARCH_ENTRIES: SearchEntry[] = [
   ]),
   ...entries('appearance', [
     `${P}themeTitle`,
+    'overlay.mediaLayout',
     'common.settingsLanguage',
     [`${P}currencyTitle`, `${P}currencyDesc`],
     `${P}groupByWorkspaceTitle`,
