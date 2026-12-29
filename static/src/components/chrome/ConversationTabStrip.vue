@@ -25,7 +25,7 @@
       {{ t('appUi.tabStripSyncFailed') }}
     </button>
     <div class="tab-strip">
-      <div ref="tabsEl" class="tabs" role="tablist">
+      <div ref="tabsEl" class="tabs" role="tablist" @mouseleave="release">
         <div
           v-for="tab in renderedTabs"
           :key="tab.key"
@@ -33,7 +33,6 @@
           :class="{
             active: tab.key === tabsStore.activeKey,
             'has-status': Boolean(statusOf(tab)),
-            closing: closingKeys.has(tab.key),
             dragging: drag.key === tab.key && drag.active,
             torn: drag.key === tab.key && drag.tear,
             shifting: drag.active && drag.key !== tab.key
@@ -50,24 +49,27 @@
           @pointerdown="onTabPointerDown(tab, $event)"
           @auxclick="onTabAuxClick(tab, $event)"
         >
-          <span
-            v-if="tab.kind === 'page'"
-            class="tab-icon"
-            :style="pageIconStyle(tab)"
-            aria-hidden="true"
-          ></span>
-          <span v-if="statusOf(tab)" class="tab-status" :class="statusOf(tab)"></span>
-          <span class="tab-title">{{ titleOf(tab) }}</span>
+          <div class="tab-face">
+            <span
+              v-if="tab.kind === 'page'"
+              class="tab-icon"
+              :style="pageIconStyle(tab)"
+              aria-hidden="true"
+            ></span>
+            <span v-if="statusOf(tab)" class="tab-status" :class="statusOf(tab)"></span>
+            <span class="tab-title">{{ titleOf(tab) }}</span>
+          </div>
           <button
             v-if="canClose(tab)"
             class="tab-close"
             :aria-label="closeHint"
             @keydown.stop
-            @click.stop="requestClose(tab)"
+            @click.stop="requestClose(tab, $event.detail > 0)"
           >
             <svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" /></svg>
           </button>
         </div>
+        <div ref="spacer" class="tab-spacer" aria-hidden="true"></div>
       </div>
     </div>
     <div v-if="isWindows" class="window-controls">
@@ -113,6 +115,7 @@ import { t } from '@/locales';
 import { iconSrcStyle, type IconKey } from '@/utils/icons';
 import { isWindowsDesktopShell } from '@/utils/desktopPlatform';
 import { useConversationTabsStore, type ConversationTab } from '@/stores/conversationTabs';
+import { useTabCloseMotion } from './tabCloseMotion';
 import {
   dragStep,
   planReorder,
@@ -147,21 +150,17 @@ const isWindows = isWindowsDesktopShell();
 const modKey = isWindows ? 'Ctrl' : '⌘';
 const newTabHint = computed(() => t('appUi.tabStripNewTabHint', { mod: modKey }));
 const closeHint = computed(() => t('appUi.tabStripCloseHint', { mod: modKey }));
-const tabsEl = ref<HTMLElement | null>(null);
-const closingTabs = ref(new Map<string, { tab: ConversationTab; index: number }>());
-const closingKeys = computed(() => new Set(closingTabs.value.keys()));
-const closeTimers = new Set<number>();
+const { tabsEl, spacer, close, release, activeChanged } = useTabCloseMotion(() => {
+  if (activeKey.value) scrollTabIntoView(activeKey.value);
+});
+const closingKeys = ref(new Set<string>());
 let disposed = false;
 const renderedTabs = computed(() => {
-  const rows = [...tabsStore.mainTabs];
+  const rows = tabsStore.mainTabs.filter((tab) => !closingKeys.value.has(tab.key));
   if (pendingOrder.value) {
     const order = pendingOrder.value;
     const rank = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
     rows.sort((a, b) => rank(a.key) - rank(b.key));
-  }
-  for (const [key, value] of closingTabs.value) {
-    if (!rows.some((tab) => tab.key === key))
-      rows.splice(Math.min(value.index, rows.length), 0, value.tab);
   }
   return rows;
 });
@@ -195,7 +194,7 @@ watch(activeKey, (key) => {
   if (key) {
     donePending.value.delete(key);
     donePending.value = new Set(donePending.value);
-    scrollTabIntoView(key);
+    activeChanged();
   }
 });
 function titleOf(tab: ConversationTab): string {
@@ -236,69 +235,33 @@ function onTabClick(tab: ConversationTab) {
 function onTabAuxClick(tab: ConversationTab, event: MouseEvent) {
   if (event.button === 1) {
     event.preventDefault();
-    requestClose(tab);
+    requestClose(tab, true);
   }
 }
 function onNewTab() {
+  release();
   void tabsStore.addNewTab().catch(() => {});
 }
 function canClose(tab: ConversationTab): boolean {
-  return !(tabsStore.mainTabs.length === 1 && tab.kind === 'new' && !tab.error);
+  return !(renderedTabs.value.length === 1 && tab.kind === 'new' && !tab.error);
 }
-function requestClose(tab: ConversationTab) {
+function requestClose(tab: ConversationTab, pointer = false) {
   if (closingKeys.value.has(tab.key) || !canClose(tab)) return;
-  if (tabsStore.mainTabs.length === 1) {
+  if (renderedTabs.value.length === 1) {
+    release();
     void tabsStore.closeTab(tab.key).catch(() => {});
     return;
   }
-  closingTabs.value = new Map(closingTabs.value).set(tab.key, {
-    tab: { ...tab },
-    index: tabsStore.mainTabs.findIndex((item) => item.key === tab.key)
-  });
-  const animation = new Promise<void>((resolve) => {
-    const timer = window.setTimeout(() => {
-      closeTimers.delete(timer);
-      resolve();
-    }, 230);
-    closeTimers.add(timer);
-  });
-  // Start the request immediately, before waiting for the presentation animation.
-  void Promise.all([tabsStore.closeTab(tab.key), animation])
-    .then(() => {
+  close(tab.key, pointer, () => closingKeys.value.add(tab.key));
+  // On failure the latest server snapshot restores the tab in its authoritative order.
+  void tabsStore
+    .closeTab(tab.key)
+    .catch(() => {})
+    .finally(() => {
       if (disposed) return;
-      const siblings = Array.from(
-        tabsEl.value?.querySelectorAll<HTMLElement>('.tab:not(.closing)') || []
-      );
-      const beforeX = new Map(
-        siblings.map((node) => [node.dataset.key, node.getBoundingClientRect().left])
-      );
-      closingTabs.value.delete(tab.key);
-      closingTabs.value = new Map(closingTabs.value);
-      nextTick(() => {
-        if (disposed) return;
-        for (const node of siblings) {
-          const dx = (beforeX.get(node.dataset.key) || 0) - node.getBoundingClientRect().left;
-          if (dx)
-            node.animate([{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }], {
-              duration: 280,
-              easing: 'cubic-bezier(.3,.9,.35,1)'
-            });
-        }
-        forceHoverReeval();
-      });
-    })
-    .catch(() => {
-      if (disposed) return;
-      closingTabs.value.delete(tab.key);
-      closingTabs.value = new Map(closingTabs.value);
+      if (tabsStore.mainTabs.some((item) => item.key === tab.key)) release();
+      closingKeys.value.delete(tab.key);
     });
-}
-function forceHoverReeval() {
-  const el = tabsEl.value;
-  if (!el) return;
-  el.style.pointerEvents = 'none';
-  void el.offsetHeight;
-  el.style.pointerEvents = '';
 }
 function scrollTabIntoView(key: string) {
   nextTick(() => {
@@ -379,6 +342,7 @@ function applyDragInput(input: DragInput) {
 function onTabPointerDown(tab: ConversationTab, event: PointerEvent) {
   if (event.button !== 0 || closingKeys.value.has(tab.key) || dragState) return;
   if ((event.target as HTMLElement | null)?.closest('.tab-close')) return;
+  release();
   dragRects = Array.from(
     tabsEl.value?.querySelectorAll<HTMLElement>('.tab:not(.closing)') || []
   ).map((node) => {
@@ -523,7 +487,8 @@ function onDragMouseUp() {
 function onBarMouseDown(event: MouseEvent) {
   if (event.button !== 0) return;
   const target = event.target as HTMLElement | null;
-  if (target?.closest('.tab, .chrome-icon, .chrome-sync-error, .window-controls')) return;
+  if (target?.closest('.tab, .holding-space, .chrome-icon, .chrome-sync-error, .window-controls'))
+    return;
   if (isWindows) {
     dragArm = { x: event.clientX, y: event.clientY };
     dragFired = false;
@@ -534,7 +499,8 @@ function onBarMouseDown(event: MouseEvent) {
 function onBarDoubleClick(event: MouseEvent) {
   if (!isWindows) return;
   const target = event.target as HTMLElement | null;
-  if (target?.closest('.tab, .chrome-icon, .chrome-sync-error, .window-controls')) return;
+  if (target?.closest('.tab, .holding-space, .chrome-icon, .chrome-sync-error, .window-controls'))
+    return;
   onWindowControl('maximize-toggle');
 }
 const maximized = ref(false);
@@ -582,8 +548,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true;
   clearInterval(astaTimer);
-  closeTimers.forEach((timer) => window.clearTimeout(timer));
-  closeTimers.clear();
   window.removeEventListener('keydown', onKeydown);
   if (windowStateTimer) window.clearInterval(windowStateTimer);
   cleanupDragArm();
