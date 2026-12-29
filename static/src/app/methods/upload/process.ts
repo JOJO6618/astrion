@@ -42,16 +42,6 @@ export const processMethods = {
       });
       return;
     }
-    const existingCount = Array.isArray(this.selectedImages) ? this.selectedImages.length : 0;
-    const remaining = Math.max(0, 9 - existingCount);
-    if (!remaining) {
-      this.uiPushToast({
-        title: t('appUi.limitReachedTitle'),
-        message: t('appUi.maxImagesMessage', { max: 9 }),
-        type: 'warning'
-      });
-      return;
-    }
     const valid = list.filter((file) => this.isImageFile(file));
     // 兼容 Android WebView 部分机型：返回的 File 可能缺失 type/扩展名，导致识别失败
     // 若来自图片选择器但未识别出有效类型，回退为“按选择结果直接上传”。
@@ -63,15 +53,7 @@ export const processMethods = {
         type: 'info'
       });
     }
-    const limited = candidates.slice(0, remaining);
-    if (candidates.length > remaining) {
-      this.uiPushToast({
-        title: t('appUi.exceededTitle'),
-        message: t('appUi.truncatedImagesMessage', { n: remaining }),
-        type: 'warning'
-      });
-    }
-    const uploaded = await this.uploadBatchFiles(limited, {
+    const uploaded = await this.uploadBatchFiles(candidates, {
       markUploading: true,
       markMediaUploading: true
     });
@@ -140,26 +122,12 @@ export const processMethods = {
         type: 'info'
       });
     }
-    if (candidates.length > 1) {
-      this.uiPushToast({
-        title: t('appUi.tooManyVideosTitle'),
-        message: t('appUi.onlyOneVideoMessage'),
-        type: 'warning'
-      });
-    }
-    const [file] = candidates;
-    if (!file) {
-      return;
-    }
-    const uploaded = await this.uploadBatchFiles([file], {
+    const uploaded = await this.uploadBatchFiles(candidates, {
       markUploading: true,
       markMediaUploading: true
     });
-    const [item] = uploaded;
-    if (!item?.path) {
-      return;
+    for (const item of uploaded) {
+      if (item?.path) this.inputAddSelectedVideo(item.path);
     }
-    this.inputSetSelectedVideos([item.path]);
-    this.inputClearSelectedImages();
   }
 };

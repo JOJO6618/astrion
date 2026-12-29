@@ -59,6 +59,14 @@ pub(in crate::runtime) async fn for_round(
 ) -> Result<ToolMenu, String> {
     if tools.is_asta() {
         let mut menu=for_asta(runtime,task_id,tools)?;
+        if model.local_video() {
+            for schema in menu.complete_schemas.iter_mut().chain(&mut menu.round_schemas) {
+                if schema["function"]["name"] == media::READ {
+                    *schema = crate::tools::video::definition(media::READ);
+                    schema["function"]["parameters"]["required"] = serde_json::json!(["intent", "path"]);
+                }
+            }
+        }
         if let Some(schema)=runtime.computer_schema(task_id) {
             menu.complete_schemas.push(schema.clone());
             menu.round_schemas.push(schema);

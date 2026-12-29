@@ -194,19 +194,16 @@ class _PhotoPaneState extends State<PhotoPane> with WidgetsBindingObserver {
       setState(() => _selection.remove(photo.id));
       return;
     }
-    if (_selection.length >= policy.remaining) {
+    final remaining = policy.remaining;
+    if (remaining != null && _selection.length >= remaining) {
       widget.error(PickIssue.count);
       return;
     }
-    final videos =
-        _selection.values.where((f) => f.seconds != null).length +
-        (photo.seconds != null ? 1 : 0);
-    final issue = policy.mediaIssue(
-      images: _selection.length + 1 - videos,
-      videos: videos,
-    );
-    if (issue != null) {
-      widget.error(issue);
+    if (remaining != null &&
+        photo.seconds != null &&
+        (policy.existing.any((f) => f.video) ||
+            _selection.values.any((f) => f.seconds != null))) {
+      widget.error(PickIssue.videoCount);
       return;
     }
     setState(() => _selection[photo.id] = photo);
@@ -218,7 +215,10 @@ class _PhotoPaneState extends State<PhotoPane> with WidgetsBindingObserver {
       if (selected.isEmpty) {
         _system = true;
         try {
-          return await policy.source.album(policy.remaining, policy.imagesOnly);
+          return await policy.source.album(
+            policy.remaining ?? 0,
+            policy.imagesOnly,
+          );
         } finally {
           _system = false;
         }

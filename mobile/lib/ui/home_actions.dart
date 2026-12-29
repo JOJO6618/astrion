@@ -248,7 +248,8 @@ extension _HomeActions on _HomeState {
 
   void recover() {
     final files = c.failedFiles;
-    if (photos.length + files.length > 9 || text.text.isNotEmpty) {
+    if (exceedsAttachmentLimit(c.lane, [...photos, ...files]) ||
+        text.text.isNotEmpty) {
       hint(
         context,
         context.tr(
@@ -266,10 +267,28 @@ extension _HomeActions on _HomeState {
     focus.requestFocus();
   }
 
+  Future<void> previewPickedFile(PickedFile file) async {
+    if (file.video) return playVideo(context, c, file.pending);
+    final id = epoch;
+    try {
+      final bytes = await file.original();
+      if (mounted && id == epoch) {
+        openFile(context, bytes, file.name, file.mime);
+      }
+    } catch (_) {
+      if (mounted && id == epoch) {
+        hint(
+          context,
+          context.tr('无法读取，请重新选择', 'Couldn’t open this item. Try again.'),
+        );
+      }
+    }
+  }
+
   Future<void> pick(Rect anchor, Rect? Function() currentAnchor) async {
     final id = epoch;
-    final remain = 9 - photos.length;
-    if (remain <= 0) {
+    final remain = c.lane == Lane.chat ? 9 - photos.length : null;
+    if (remain != null && remain <= 0) {
       hint(context, context.tr('最多九个附件', 'Up to nine attachments'));
       return;
     }
@@ -283,7 +302,6 @@ extension _HomeActions on _HomeState {
       onFlight: (flight) => incoming = flight,
       currentAnchor: currentAnchor,
       existing: photos,
-      separateMedia: c.lane == Lane.agent,
       remaining: remain,
       mediaOnly: c.lane == Lane.chat,
     );

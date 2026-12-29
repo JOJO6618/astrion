@@ -89,12 +89,10 @@ export const useInputStore = defineStore('input', {
       this.settingsOpen = open;
     },
     setSelectedImages(list: string[]) {
-      this.selectedImages = list.slice(0, 9);
+      this.selectedImages = [...new Set(list)];
     },
     addSelectedImage(path: string) {
-      if (!path) return;
-      const next = Array.from(new Set([...this.selectedImages, path]));
-      this.selectedImages = next.slice(0, 9);
+      if (path && !this.selectedImages.includes(path)) this.selectedImages.push(path);
     },
     removeSelectedImage(path: string) {
       this.selectedImages = this.selectedImages.filter((item) => item !== path);
@@ -103,11 +101,10 @@ export const useInputStore = defineStore('input', {
       this.selectedImages = [];
     },
     setSelectedVideos(list: string[]) {
-      this.selectedVideos = list.slice(0, 1);
+      this.selectedVideos = [...new Set(list)];
     },
     addSelectedVideo(path: string) {
-      if (!path) return;
-      this.selectedVideos = [path];
+      if (path && !this.selectedVideos.includes(path)) this.selectedVideos.push(path);
     },
     removeSelectedVideo(path: string) {
       this.selectedVideos = this.selectedVideos.filter((item) => item !== path);

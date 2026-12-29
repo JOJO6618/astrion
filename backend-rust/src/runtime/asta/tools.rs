@@ -33,8 +33,12 @@ impl AgentTools for Tools {
         if !BUILTINS.contains(&name)||!args.is_object(){return Err("Unknown Asta tool or invalid arguments".into());}
         let schemas=definitions();
         let schema=schemas.iter().find(|schema|schema["function"]["name"]==name).ok_or("Missing tool definition")?;
-        let parameters=&schema["function"]["parameters"];
-        for key in parameters["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        let video_schema;
+        let parameters = if name == crate::tools::media::READ {
+            video_schema = crate::tools::video::definition(name);
+            &video_schema["function"]["parameters"]
+        } else { &schema["function"]["parameters"] };
+        for key in schema["function"]["parameters"]["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
             if args[key].is_null(){return Err(format!("{key} is required"));}
         }
         if name == "send_message_to_user" {
@@ -54,6 +58,21 @@ impl AgentTools for Tools {
             let service=runtime.asta_service().ok_or("Asta is unavailable")?;
             if name=="read_mediafile"{
                 let path=args["path"].as_str().ok_or("path is required")?;
+                if let Some(id) = path.strip_prefix("/api/asta/media/") {
+                    let reference = service.incoming_media(task, id)?;
+                    let data = service.0.catalog.host_data_dir();
+                    if reference["kind"] == "video" && model.local_video() {
+                        let bytes = crate::legacy::media::BlobStore::open(data)
+                            .and_then(|store| store.registered_bytes(id)).ok_or("Asta video unavailable")?;
+                        return crate::tools::video::remote(data, bytes, &args).await;
+                    }
+                    if !(reference["kind"] == "image" && model.supports_images()
+                        || reference["kind"] == "video" && model.supports_videos()) {
+                        return Err("当前模型无法读取该类媒体。".into());
+                    }
+                    return Ok(json!({"success":true,"path":path,"size":reference["size"],
+                        "media_ref":reference,"message":"媒体已附加。"}));
+                }
                 let(root,path)=service.authorized_file(task,path,false)?;
                 let reader=service.file_reader(&root)?;
                 return Ok(crate::tools::media::execute_with_reader(service.0.catalog.host_data_dir(),&reader,
@@ -117,6 +136,19 @@ impl Asta {
             }).map_err(|e|e.message)?;
         }
         Ok(workspace)
+    }
+    // An upload ID alone is not a read grant. Resolve only user attachments
+    // recorded in the active Asta conversation, never arbitrary Host blobs.
+    fn incoming_media(&self, task: &str, id: &str) -> Result<Value, String> {
+        let store = self.0.runtime.store().map_err(|e| e.message)?;
+        let task = store.tasks.get(task).filter(|t| t.asta && t.status == super::Status::Running && !t.cancel_requested)
+            .ok_or("Asta task is no longer active")?;
+        let document = store.read(&task.workspace_id, &task.conversation_id).map_err(|e| e.message)?;
+        document.raw()["messages"].as_array().into_iter().flatten().rev()
+            .filter(|row| row["role"] == "user" && row["metadata"]["asta_user"] == true)
+            .flat_map(|row| row["media_refs"].as_array().into_iter().flatten())
+            .find(|entry| entry["media_id"].as_str() == Some(id)).cloned()
+            .ok_or_else(|| "Media is not attached to this Asta conversation".into())
     }
     pub(super) fn authorized_file(&self,task:&str,raw:&str,write:bool)->Result<(PathBuf,String),String>{
         let raw=raw.trim();
