@@ -490,7 +490,12 @@ class _HomeState extends State<PhoneHome>
                                   ),
                                   onTap: dismiss,
                                   onRestore: recover,
-                                  onCreate: sidebar.isDismissed
+                                  // A touch that dismisses the keyboard belongs
+                                  // to reading, even if focus changes mid-drag.
+                                  onCreate:
+                                      sidebar.isDismissed &&
+                                          !editing &&
+                                          inset <= 0
                                       ? newThread
                                       : null,
                                 ),
