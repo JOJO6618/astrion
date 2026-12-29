@@ -27,10 +27,9 @@
             </span>
           </button>
           <button
-            v-if="currentModelSupportsImage"
             type="button"
             class="quick-menu__item"
-            :disabled="!isConnected || streamingMessage"
+            :disabled="!isConnected || uploading"
             @click="$emit('pick-images')"
           >
             <span
@@ -41,10 +40,9 @@
             <span class="quick-menu__label">{{ $t('quickdock.sendImage') }}</span>
           </button>
           <button
-            v-if="currentModelSupportsVideo"
             type="button"
             class="quick-menu__item"
-            :disabled="!isConnected || streamingMessage"
+            :disabled="!isConnected || uploading"
             @click="$emit('pick-video')"
           >
             <span
@@ -448,12 +446,6 @@ const uiStore = useUiStore();
 const isMobile = computed(() => uiStore.isMobileViewport);
 
 const getIconStyle = (key: string) => (props.iconStyle ? props.iconStyle(key) : {});
-
-const currentModel = computed(() =>
-  props.modelOptions?.find((m) => m.key === props.currentModelKey)
-);
-const currentModelSupportsImage = computed(() => !!currentModel.value?.supportsImage);
-const currentModelSupportsVideo = computed(() => !!currentModel.value?.supportsVideo);
 
 const goalCompleted = computed(
   () => String(props.goalProgress?.status || '').toLowerCase() === 'done'

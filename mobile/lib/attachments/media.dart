@@ -13,7 +13,7 @@ import '../data/entities.dart';
 enum PickIssue {
   count,
   videoCount,
-  mixedMedia,
+  documents,
   size,
   format,
   unreadable,
@@ -100,16 +100,17 @@ class AttachmentSource {
           : await picker.pickMedia(requestFullMetadata: false);
       return [if (result != null) result];
     }
+    final limit = count == 0 ? null : count;
     return imagesOnly
-        ? picker.pickMultiImage(limit: count, requestFullMetadata: false)
-        : picker.pickMultipleMedia(limit: count, requestFullMetadata: false);
+        ? picker.pickMultiImage(limit: limit, requestFullMetadata: false)
+        : picker.pickMultipleMedia(limit: limit, requestFullMetadata: false);
   }
 
   Future<List<XFile>> documents(int count) async {
     // A Files picker can also browse image/video files in cloud providers.
     // FileType.media would reopen Photos on iOS instead.
     final result = await FilePicker.platform.pickFiles(
-      allowMultiple: count > 1,
+      allowMultiple: count != 1,
     );
     return result?.xFiles ?? const [];
   }
@@ -134,47 +135,38 @@ class AttachmentPolicy {
     required this.imagesOnly,
     required this.mediaOnly,
     this.existing = const [],
-    this.separateMedia = false,
     required this.source,
   });
 
-  final int remaining;
+  // Chat counts every attachment. Agent and Asta only count ordinary files.
+  final int? remaining;
   final int perFileLimit;
   final bool imagesOnly;
   final bool mediaOnly;
   final List<PickedFile> existing;
-  final bool separateMedia;
   final AttachmentSource source;
 
   Future<List<PickedFile>> readSelection(
     List<XFile> selected,
     bool Function() current,
   ) async {
-    if (selected.length > remaining) throw PickIssue.count;
+    final limit = remaining;
+    if (limit != null && selected.length > limit) throw PickIssue.count;
     final files = <PickedFile>[];
+    var videos = existing.where((file) => file.video).length;
+    var documents = existing.where((file) => !file.image && !file.video).length;
     for (final file in selected) {
       if (!current()) return const [];
-      files.add(await read(file));
-      final issue = mediaIssue(
-        images: files.where((f) => f.image).length,
-        videos: files.where((f) => f.video).length,
-      );
-      if (issue != null) throw issue;
+      final picked = await read(file);
+      if (limit != null && picked.video && ++videos > 1) {
+        throw PickIssue.videoCount;
+      }
+      if (!picked.image && !picked.video && ++documents > 9) {
+        throw PickIssue.documents;
+      }
+      files.add(picked);
     }
     return files;
-  }
-
-  // Reflect the sender's limits while the user can still adjust their selection.
-  // Recents provide their type without downloading iCloud originals.
-  PickIssue? mediaIssue({required int images, required int videos}) {
-    final totalVideos = videos + existing.where((file) => file.video).length;
-    if (totalVideos > 1) return PickIssue.videoCount;
-    if (separateMedia &&
-        totalVideos > 0 &&
-        (images > 0 || existing.any((file) => file.image))) {
-      return PickIssue.mixedMedia;
-    }
-    return null;
   }
 
   static const _imageExtensions = {
@@ -232,28 +224,64 @@ class AttachmentPolicy {
     final convert =
         _conversion.contains(mime) ||
         (big && _imageExtensions.containsKey(mime) && mime != 'image/gif');
-    Uint8List bytes;
-    if (convert) {
-      final jpg = await source.jpeg(file);
-      if (jpg == null || jpg.isEmpty) throw PickIssue.format;
-      bytes = jpg;
-      mime = 'image/jpeg';
-    } else {
-      if (big) throw PickIssue.size;
-      if ((imagesOnly || mediaOnly) &&
-          !_imageExtensions.containsKey(mime) &&
-          (imagesOnly || !_videos.contains(mime))) {
-        throw PickIssue.format;
-      }
-      bytes = await file.readAsBytes();
+    if (big && !convert) throw PickIssue.size;
+    if (convert) mime = 'image/jpeg';
+    if ((imagesOnly || mediaOnly) &&
+        !_imageExtensions.containsKey(mime) &&
+        (imagesOnly || !_videos.contains(mime))) {
+      throw PickIssue.format;
     }
-    if (bytes.isEmpty) throw PickIssue.unreadable;
-    if (bytes.length > perFileLimit) throw PickIssue.size;
-    return PickedFile(
-      name: _name(file.name, _imageExtensions[mime]),
-      bytes: bytes,
-      mime: mime,
-    );
+    final name = _name(file.name, _imageExtensions[mime]);
+    final deferred =
+        remaining == null && file.path.isNotEmpty && length > 256 * 1024;
+    final modified = deferred ? await file.lastModified() : null;
+    final maxBytes = perFileLimit;
+    final converter = source;
+    Future<Uint8List> original() async {
+      if (modified != null &&
+          (await file.length() != length ||
+              await file.lastModified() != modified)) {
+        throw PickIssue.unreadable;
+      }
+      final bytes = convert
+          ? await converter.jpeg(file)
+          : await file.readAsBytes();
+      if (bytes == null || bytes.isEmpty) throw PickIssue.unreadable;
+      if (bytes.length > maxBytes) throw PickIssue.size;
+      return bytes;
+    }
+
+    // Only one original is needed at a time. Keep a small preview in the draft.
+    if (deferred && mime.startsWith('video/')) {
+      return PickedFile(
+        name: name,
+        bytes: Uint8List(0),
+        mime: mime,
+        loadOriginal: original,
+      );
+    }
+    if (deferred && _imageExtensions.containsKey(mime)) {
+      Uint8List? thumbnail;
+      try {
+        thumbnail = await FlutterImageCompress.compressWithFile(
+          file.path,
+          minWidth: 384,
+          minHeight: 384,
+          quality: 84,
+        );
+      } catch (_) {
+        // Some OS decoders cannot thumbnail all supported image formats.
+      }
+      if (thumbnail != null && thumbnail.isNotEmpty) {
+        return PickedFile(
+          name: name,
+          bytes: thumbnail,
+          mime: mime,
+          loadOriginal: original,
+        );
+      }
+    }
+    return PickedFile(name: name, bytes: await original(), mime: mime);
   }
 }
 

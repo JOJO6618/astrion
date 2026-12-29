@@ -789,7 +789,10 @@ impl Runtime {
         let mut task = Task::new(start, workspace_id, conversation_id.clone(), sender);
         task.max_iterations=payload["max_iterations"].as_u64().filter(|n| *n>0);
         task.asta = tools.is_asta();
-        task.video_paths_only = tools.allows_workflow() && model.local_video();
+        task.media_input = guidance::MediaInput {
+            images: model.supports_images(),
+            videos: model.supports_videos() && !model.uses_responses(),
+        };
         task.asta_dispatched = message_metadata.as_ref().is_some_and(|meta| meta["asta_dispatch"] == true);
         if task.asta {
             task.asta_activity = self.asta_service().map(|service| asta::activity::Tracker::new(service.0.activity.clone()));
@@ -907,7 +910,7 @@ impl Runtime {
                 guidance::initial_media(
                     payload, durable_user, &store.data_dir, workspace,
                     task.execution_root.as_deref().unwrap_or(workspace), &document,
-                    self.attachments_are_local_only(workspace_id, &conversation_id)?, task.video_paths_only,
+                    self.attachments_are_local_only(workspace_id, &conversation_id)?, task.media_input,
                 )?
             } else {
                 let projected = crate::legacy::dispatch::user_message(&durable_user);

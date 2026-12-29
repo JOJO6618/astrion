@@ -19,11 +19,13 @@ impl Asta {
 
     pub(super) fn validate_incoming(&self,payload:&Value)->Result<(),String>{
         let data=self.0.catalog.host_data_dir();
+        let uploads = std::cell::OnceCell::new();
         for (kind,key,limit) in [("image","images",50*1024*1024),("video","videos",100*1024*1024)] {
             if payload[key].is_null(){continue;}
             for item in payload[key].as_array().ok_or("Media must be an array")? {
                 let id=item["media_id"].as_str().ok_or("Uploaded media identity is required")?;
-                let store=crate::legacy::media::BlobStore::open(data).ok_or("Media storage is unavailable")?;
+                let store = uploads.get_or_init(|| crate::legacy::media::BlobStore::open(data))
+                    .as_ref().ok_or("Media storage is unavailable")?;
                 let entry=store.entry(id).ok_or("Uploaded media does not exist")?;
                 if entry["kind"]!=kind{return Err("Media kind does not match uploaded content".into());}
                 let bytes=store.registered_bytes(id).ok_or("Uploaded media is unavailable")?;

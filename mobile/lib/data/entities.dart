@@ -121,12 +121,28 @@ class ModelChoice {
   }
 }
 
+bool exceedsAttachmentLimit(Lane lane, Iterable<PickedFile> files) =>
+    lane == Lane.chat
+    ? files.length > 9 || files.where((f) => f.video).length > 1
+    : files.where((f) => !f.image && !f.video).length > 9;
+
 class PickedFile {
   const PickedFile({
     required this.name,
     required this.bytes,
     required this.mime,
+    this.loadOriginal,
   });
+  // For file-backed selections bytes is only a thumbnail or video poster key.
+  final Future<Uint8List> Function()? loadOriginal;
+  Future<Uint8List> original() async =>
+      loadOriginal == null ? bytes : await loadOriginal!();
+  ChatFile get pending => ChatFile(
+    name: name,
+    mime: mime,
+    bytes: bytes,
+    loadOriginal: loadOriginal,
+  );
   final String name;
   final Uint8List bytes;
   final String mime;
@@ -142,7 +158,9 @@ class ChatFile {
     this.workspaceId,
     this.uploadKey,
     this.bytes,
+    this.loadOriginal,
   });
+  final Future<Uint8List> Function()? loadOriginal;
   final String? uploadKey;
   final String name;
   final String mime;

@@ -19,7 +19,10 @@ pub(in crate::runtime) fn build(service:&Asta,metadata:&mut Map<String,Value>,mo
     let time=super::super::system_prompt::start_time(created);
     let fields=BTreeMap::from([
         ("model_description",model.prompt_description.clone()),
-        ("media_capabilities",match model.prompt_multimodal {"image,video"=>"支持图片和视频。","image"=>"支持图片。","video"=>"支持视频。",_=>"仅支持文字。"}.into()),
+        ("media_capabilities",match model.prompt_multimodal {
+            "image,gpt_video" => "支持图片。视频附件通过 read_mediafile 按需读取画面和原声。",
+            "image,video"=>"支持图片和视频。","image"=>"支持图片。","video"=>"支持视频。",_=>"仅支持文字。"
+        }.into()),
         ("network_section","共享内置浏览器常开；联网工具按当前工具菜单提供。权限为 unrestricted，命令仍在 sandbox 中运行；沙箱外执行沿用单次审批。".into()),
         ("tool_catalog",super::tools::definitions().iter().filter_map(|row|row["function"]["name"].as_str()).collect::<Vec<_>>().join("、")),
         ("runtime_environment",format!("{} / {}，Astrion Host",std::env::consts::OS,std::env::consts::ARCH)),

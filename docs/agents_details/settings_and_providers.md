@@ -100,6 +100,12 @@
 - 全部隐藏在摘要分组前移除隐藏消息，`starts_work=true` 也不会产生显示分隔。连续助手步骤复用 `mergeAssistantDisplayRuns` 合并，用户输入、引导及助手正文仍保留各自边界；不改原始历史和模型上下文。旧 `hidden` 保留通信豁免与工作段分组行为。
 - 默认配置和校验位于 `backend-rust/src/web_assets/personalization/schema.{json,rs}`，前端表单／缓存／设置选项同步。回归见 `test/2026-12-08_全部隐藏消息/`。
 
+### Agent 和 Asta 的媒体附件
+
+图片与视频可同条发送，不限数量。Host 按消息在 `metadata.direct_media` 固定本次实际直发的范围。支持图片时取前九张，有图片就不直接附视频。没有图片且模型和协议都支持原生视频时只直接附第一个。其余附件保留完整媒体记录和路径，明确告知「尚未进入你的上下文，需要调用工具阅读」。不具备相应能力时仍允许发送路径。普通文件、运行时引导、远程工作区隔离及 Chat 沿用各自规则。
+
+首发和重放在读取媒体内容前按原序号筛选，旧消息沿用原记录。Asta 的 `read_mediafile` 仅接受当前对话真人附件对应的 `/api/asta/media/` 链接或原有授权文件。回归见 `test/2026-12-30_MediaRouting/`。
+
 ### Agent 本地视频理解
 
 `supports_gpt_video` 独立于 `multimodal` 的原生 `video`。Codex 目录同时提供 image 和 audio 且未禁用工具调用时启用。官方 OpenAI API 连接还要求实际地址为 `https://api.openai.com/v1`，models.dev 明确声明图像、音频、工具调用且无直接视频输入。自定义模型可通过「GPT 视频（Responses）」显式选择，选中后该连接走 Responses，请填写 API 基址。不要仅凭模型名向第三方网关发送音频。旧缓存缺工具声明时等目录正常刷新。

@@ -619,26 +619,7 @@ class _HomeState extends State<PhoneHome>
                                           attachments[scope] = List.of(photos)
                                             ..removeAt(index);
                                         }),
-                                        onPreview: (f) {
-                                          if (f.video) {
-                                            playVideo(
-                                              context,
-                                              c,
-                                              ChatFile(
-                                                name: f.name,
-                                                mime: f.mime,
-                                                bytes: f.bytes,
-                                              ),
-                                            );
-                                          } else {
-                                            openFile(
-                                              context,
-                                              f.bytes,
-                                              f.name,
-                                              f.mime,
-                                            );
-                                          }
-                                        },
+                                        onPreview: previewPickedFile,
                                         onModel: c.lane == Lane.asta
                                             ? null
                                             : _openModel,

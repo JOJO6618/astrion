@@ -329,6 +329,7 @@ class TranscriptState extends State<Transcript> {
   }
 
   Future<Uint8List> load(ChatFile file) {
+    if (file.loadOriginal != null) return file.loadOriginal!();
     if (file.bytes != null) return SynchronousFuture(file.bytes!);
     if (c.cached || c.offline || file.url == null) {
       return Future.error(

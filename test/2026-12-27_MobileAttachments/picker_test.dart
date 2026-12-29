@@ -207,9 +207,8 @@ Finder photo(int i) => find.byKey(ValueKey('photo-$i'));
 Future<void> show(
   WidgetTester tester,
   Source source, {
-  int remaining = 2,
+  int? remaining = 2,
   List<PickedFile> existing = const [],
-  bool separateMedia = false,
   bool mediaOnly = false,
   bool reduceMotion = false,
   bool chinese = false,
@@ -252,7 +251,6 @@ Future<void> show(
                     currentAnchor: currentAnchor,
                     remaining: remaining,
                     existing: existing,
-                    separateMedia: separateMedia,
                     mediaOnly: mediaOnly,
                     source: source,
                   ),
@@ -419,37 +417,24 @@ void main() {
   );
 
   testWidgets(
-    'An Agent draft containing a video rejects a camera shot, other video or image but keeps files',
+    'Agent allows photos and more videos alongside an existing video',
     (tester) async {
-      final source = Source()
-        ..videos = {1}
-        ..fromFiles = [png('another.png')];
+      final source = Source()..videos = {1, 2};
       await show(
         tester,
         source,
-        separateMedia: true,
+        remaining: null,
         existing: [
           PickedFile(name: 'movie.mp4', bytes: mp4Header, mime: 'video/mp4'),
         ],
       );
-      const mixed = 'Send photos and videos separately';
-      await press(tester, find.text('Camera'));
-      expect(find.text(mixed), findsOneWidget);
       await press(tester, find.text('Photos'));
-      await press(tester, photo(0));
-      expect(find.text(mixed), findsOneWidget);
       await press(tester, photo(1));
-      expect(find.text('Choose one video at a time'), findsOneWidget);
+      await press(tester, photo(0));
+      await press(tester, photo(2));
       expect(source.opened, 0);
-      await press(tester, find.byIcon(CupertinoIcons.chevron_left));
-      await press(tester, find.text('Files'));
-      expect(find.text(mixed), findsOneWidget);
-      expect(source.output, isNull);
-      source.fromFiles = [
-        XFile.fromData(Uint8List.fromList([42]), path: 'notes.txt'),
-      ];
-      await press(tester, find.text('Files'));
-      expect(source.output!.single.name, 'notes.txt');
+      await press(tester, find.text('Add (3)'));
+      expect(source.output!.map((f) => f.name), ['1.mp4', '0.png', '2.mp4']);
     },
   );
 
