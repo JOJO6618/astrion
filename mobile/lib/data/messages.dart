@@ -320,7 +320,11 @@ ChatItem _tool(
   );
   final result = toolValue(tool['result']);
   final payload = row(result);
-  final info = toolDescription({...tool, 'result': result});
+  // Retain the existing wire value, not a second decoded copy of large files.
+  final info = toolDescription({
+    ...tool,
+    'result': result,
+  }, originalResult: tool['result']);
   final media = row(payload['media_ref']);
   final refs = [
     if (media.isNotEmpty) media,

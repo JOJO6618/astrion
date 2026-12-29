@@ -4,6 +4,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../2026-12-27_MobileFrontend/home_test.dart' show Harness, withSurface;
+import '../2026-12-29_MobileToolResults/output_test.dart' show open;
+import '../2026-12-29_MobileToolResults/report_test.dart' show step;
 
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
@@ -49,6 +51,27 @@ void main() {
       await h.mount(dark: dark);
       checkLine(t, '− oldValue', remove, remove);
       checkLine(t, '+ newValue', add, addFill);
+    });
+
+    withSurface('$theme tool diff colors', (t) async {
+      final item = step(
+        'edit_file',
+        {'file_path': 'work.dart'},
+        {
+          'success': true,
+          'replacements': 1,
+          'details': [
+            {
+              ...edit,
+              'status': 'success',
+              'matched_lines': [12],
+            },
+          ],
+        },
+      );
+      await open(t, item, dark: dark);
+      checkLine(t, 'oldValue', remove, remove);
+      checkLine(t, 'newValue', add, addFill);
     });
   }
 }

@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'tool_parts.dart';
+
 enum Lane { chat, agent, asta }
 
 class Workspace {
@@ -181,8 +183,10 @@ class ToolDetail {
     this.intent = '',
     this.output = '',
     this.status = '',
+    this.format,
   });
   final String name, category, target, intent, output, status;
+  final ToolFormatter? format;
 }
 
 class ChatItem {

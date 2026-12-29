@@ -182,6 +182,7 @@ class _DetailState extends State<_Detail> with SingleTickerProviderStateMixin {
     final expandable =
         item.children.isNotEmpty ||
         item.files.isNotEmpty ||
+        item.tool?.format != null ||
         item.text.trim().isNotEmpty ||
         (item.tool?.output.isNotEmpty ?? false) ||
         (item.tool?.target.isNotEmpty ?? false);
@@ -365,87 +366,4 @@ class _DetailTextState extends State<_DetailText> {
               : plainText(context),
         ),
       );
-}
-
-class _ToolOutput extends StatelessWidget {
-  const _ToolOutput(this.item, this.fileTile);
-  final ChatItem item;
-  final Widget Function(ChatFile file) fileTile;
-  @override
-  Widget build(BuildContext context) {
-    final detail = item.tool;
-    final output = detail?.output.isNotEmpty == true
-        ? detail!.output
-        : item.text;
-    final meta = <String>{
-      if (detail != null &&
-          detail.intent.isNotEmpty &&
-          detail.intent != item.label)
-        detail.intent,
-      if (detail != null &&
-          detail.target.isNotEmpty &&
-          detail.target != item.label)
-        detail.target,
-    };
-    final command =
-        detail?.name == 'run_command' || detail?.name == 'terminal_input';
-    return Padding(
-      padding: const EdgeInsets.only(top: 2, bottom: 11),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (item.files.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 7),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: item.files.map(fileTile).toList(),
-              ),
-            ),
-          for (final value in meta)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 126),
-                child: SingleChildScrollView(
-                  primary: false,
-                  child: SelectableText(
-                    value,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      height: 1.45,
-                      color: context.secondary,
-                      fontFamily: command && value == detail?.target
-                          ? 'monospace'
-                          : null,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          if (output.isNotEmpty && !meta.contains(output)) ...[
-            if (meta.isNotEmpty) Divider(color: context.wash, height: 16),
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * .4,
-              ),
-              child: SingleChildScrollView(
-                primary: false,
-                child: SelectableText(
-                  output,
-                  style: TextStyle(
-                    fontSize: command ? 13 : 14,
-                    height: 1.48,
-                    color: context.ink,
-                    fontFamily: command ? 'monospace' : null,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 }
