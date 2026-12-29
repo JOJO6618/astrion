@@ -193,7 +193,7 @@ export default {
   editSummaryLiveDesc: '工作过程中实时列出被修改的文件',
   filePreviewWrapTitle: '预览窗口自动换行显示',
   filePreviewWrapDesc: '文件预览中的长行按面板宽度换行',
-  conversationFontFamilyTitle: '对话字体',
+  conversationFontFamilyTitle: '全局字体',
   conversationFontSerif: '有衬线',
   conversationFontSansSerif: '无衬线',
   conversationFontSizeTitle: '对话字号',

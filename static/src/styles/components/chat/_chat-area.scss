@@ -86,7 +86,6 @@
   font-size: 15px;
   line-height: 1.4;
   letter-spacing: 0.02em;
-  font-family: 'Iowan Old Style', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
   min-width: 0;
   max-width: 60%;
   color: var(--text-primary);
@@ -113,10 +112,6 @@
   position: relative;
   display: flex;
   flex-direction: column;
-}
-
-.chat-area-shell :is(.message-text, .text-output .text-content) {
-  font-family: var(--conversation-font-family);
 }
 
 .chat-area-shell > .messages-area {
@@ -486,7 +481,6 @@
   font-weight: 600;
   font-size: 15px;
   line-height: 1.35;
-  font-family: 'Iowan Old Style', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
   cursor: pointer;
   transition: color 0.15s ease;
 }

@@ -11,6 +11,10 @@
         (function () {
             var t = window.__ASTRION_INITIAL_THEME__;
             try {
+                var family = localStorage.getItem('astrion.conversationFontFamily');
+                if (family === 'serif' || family === 'pending:serif') {
+                    document.documentElement.dataset.conversationFont = 'serif';
+                }
                 if (t !== 'classic' && t !== 'light' && t !== 'dark') {
                     t = window.localStorage.getItem('agents_ui_theme');
                 }
@@ -39,7 +43,7 @@
             align-items: center;
             gap: 8px;
             color: var(--text-secondary);
-            font: 13px/20px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            font: 13px/20px var(--app-font-family, system-ui);
             pointer-events: none;
           }
           .conversation-opening p { margin: 0; }

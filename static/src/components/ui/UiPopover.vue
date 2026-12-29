@@ -270,8 +270,6 @@ onBeforeUnmount(() => {
   background: var(--popover-surface);
   box-shadow: var(--popover-shadow);
   color: var(--text-primary);
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
 }

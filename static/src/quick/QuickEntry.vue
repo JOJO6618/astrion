@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import StatusAvatar from '@/components/avatar/StatusAvatar.vue';
 import MarkdownRenderer from '@/components/chat/MarkdownRenderer.vue';
 import { toolFaceKey } from '@/utils/avatarFace';
+import { conversationFontFamily } from '@/utils/conversationFontSize';
 import { isWindowsDesktopShell } from '@/utils/desktopPlatform';
 import { t } from '@/locales';
 import QuickIcon from './QuickIcon.vue';
@@ -169,6 +170,8 @@ function syncRegions() {
       return [key, style.getPropertyValue(key).trim()];
     })
   );
+  // The screenshot overlay receives shared CSS properties through the presentation payload.
+  colors['--quick-entry-font-family'] = style.getPropertyValue('--app-font-family').trim();
   const presentation = {
     label: t('quickEntry.captureWindow', { app: '{app}' }),
     failure: t('quickEntry.captureFailed'),
@@ -312,6 +315,14 @@ watch(
       output.value.scrollTop = output.value.scrollHeight;
   },
   { deep: true }
+);
+watch(
+  conversationFontFamily,
+  () => {
+    measureOutput();
+    measureWindow();
+  },
+  { flush: 'post' }
 );
 watch(sessions, async () => {
   await nextTick();

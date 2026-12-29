@@ -195,7 +195,7 @@ export default {
   editSummaryLiveDesc: 'List edited files live while the agent works',
   filePreviewWrapTitle: 'Wrap file preview lines',
   filePreviewWrapDesc: 'Wrap long lines to the panel width in file previews',
-  conversationFontFamilyTitle: 'Conversation font',
+  conversationFontFamilyTitle: 'Global font',
   conversationFontSerif: 'Serif',
   conversationFontSansSerif: 'Sans serif',
   conversationFontSizeTitle: 'Conversation font size',

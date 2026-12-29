@@ -141,8 +141,6 @@ defineExpose(publicApi);
   border-radius: 12px;
   background: var(--popover-surface);
   box-shadow: var(--popover-shadow);
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   pointer-events: auto;
   overflow: hidden;
 }
