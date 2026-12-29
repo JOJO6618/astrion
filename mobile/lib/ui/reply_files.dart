@@ -54,15 +54,19 @@ class _ReplyAssets {
   bool get current =>
       identical(owner, data.modelOwner) && conversation == data.conversationId;
 
-  ChatFile? file(String raw, {bool image = false}) {
+  ChatFile? file(String raw, {bool image = false, MediaKind? media}) {
     var path = raw.trim();
     if (path.isEmpty || !current || data.cached || data.offline) return null;
     if (lane == Lane.chat &&
-        image &&
+        (image || media != null) &&
         RegExp('^sha256:[a-f0-9]{64}\$').hasMatch(path)) {
       return ChatFile(
-        name: 'image',
-        mime: 'image/jpeg',
+        name: media?.name ?? 'image',
+        mime: switch (media) {
+          MediaKind.video => 'video/mp4',
+          MediaKind.audio => 'audio/mpeg',
+          _ => 'image/jpeg',
+        },
         url: '/api/chat/media/${Uri.encodeComponent(path)}',
       );
     }

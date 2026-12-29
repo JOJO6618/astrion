@@ -50,7 +50,10 @@ class MainApp extends StatelessWidget {
                           systemNavigationBarColor: Colors.transparent,
                           systemNavigationBarContrastEnforced: false,
                         ),
-                child: child!,
+                child: MediaPaging(
+                  enabled: preferences.mediaPages,
+                  child: child!,
+                ),
               ),
             ),
           );
