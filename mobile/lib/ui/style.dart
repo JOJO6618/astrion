@@ -61,6 +61,18 @@ extension PhoneStyle on BuildContext {
   Color get bubbleInk =>
       dark ? const Color(0xffa6ddff) : const Color(0xff006798);
   Color get danger => dark ? const Color(0xffff7067) : const Color(0xffd8322d);
+
+  ({Color foreground, Color background}) diffColors({required bool added}) {
+    if (dark) {
+      final color = added ? const Color(0xff81d7a1) : danger;
+      return (foreground: color, background: color.withValues(alpha: .09));
+    }
+    final fill = added ? const Color(0xff16a34a) : const Color(0xffdc2626);
+    return (
+      foreground: added ? const Color(0xff10b981) : const Color(0xffdc2626),
+      background: fill.withValues(alpha: .12),
+    );
+  }
 }
 
 ThemeData phoneTheme(Brightness brightness) {
