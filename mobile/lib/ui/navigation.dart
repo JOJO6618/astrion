@@ -522,9 +522,10 @@ class _HistoryGlassState extends State<HistoryGlass> {
         row.id == c.conversationId &&
         c.lane == row.lane &&
         (row.lane != Lane.agent || row.workspaceId == c.workspaceId);
+    final identity = _historyIdentity(section, row);
     // The row keeps its scroll extent. Only the title owns the tap.
     return Padding(
-      key: ValueKey('history-row:${section.key}:${row.id}'),
+      key: ValueKey('history-row:${section.key}:$identity'),
       padding: const EdgeInsets.only(left: 27, right: 7),
       child: SizedBox(
         height: _threadHeight,
@@ -536,9 +537,9 @@ class _HistoryGlassState extends State<HistoryGlass> {
                   maxWidth: MediaQuery.sizeOf(context).width * .60,
                 ),
                 child: Builder(
-                  key: ValueKey('menu-owner:${section.key}:${row.id}'),
+                  key: ValueKey('menu-owner:${section.key}:$identity'),
                   builder: (rowContext) => Tap(
-                    key: ValueKey('thread:${section.key}:${row.id}'),
+                    key: ValueKey('thread:${section.key}:$identity'),
                     onTap: () => widget.open(row),
                     onHold: () => threadMenu(rowContext, row),
                     selected: selected,
@@ -579,7 +580,13 @@ class _HistoryGlassState extends State<HistoryGlass> {
   }
 
   Future<void> threadMenu(BuildContext owner, ThreadInfo item) async {
+    final pinned = c.isPinned(item);
     final items = [
+      MenuChoice(
+        'toggle-pin',
+        CupertinoIcons.pin,
+        pinned ? context.tr('取消置顶', 'Unpin') : context.tr('置顶', 'Pin'),
+      ),
       if (item.lane == Lane.chat)
         MenuChoice(
           'rename',
@@ -617,6 +624,19 @@ class _HistoryGlassState extends State<HistoryGlass> {
         !owner.mounted ||
         widget.controller.isDismissed ||
         widget.controller.status == AnimationStatus.reverse) {
+      return;
+    }
+    if (choice == 'toggle-pin') {
+      try {
+        await c.setPinned(item, !pinned);
+      } catch (_) {
+        if (mounted) {
+          hint(
+            context,
+            context.tr('置顶设置保存失败', 'Could not save pinned conversations'),
+          );
+        }
+      }
       return;
     }
     if (choice == 'copy') {
@@ -957,7 +977,11 @@ class _HistoryGlassState extends State<HistoryGlass> {
                           children: [
                             if (s.lane == Lane.agent) ...[
                               WebIcon.named(
-                                folded ? 'folder-closed' : 'folder-open',
+                                s.key == 'pinned'
+                                    ? 'pin'
+                                    : folded
+                                    ? 'folder-closed'
+                                    : 'folder-open',
                                 size: 17,
                                 color: context.secondary,
                               ),

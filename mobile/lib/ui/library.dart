@@ -35,6 +35,7 @@ class Appearance extends ChangeNotifier {
   ThemeMode mode = ThemeMode.system;
   Locale? locale;
   bool pinned = false;
+  bool showChat = true;
   bool reduced = false;
   bool haptic = true;
   bool foldWork = true;
@@ -55,6 +56,7 @@ class Appearance extends ChangeNotifier {
       haptic = value[4] == '1';
       foldWork = value.length < 6 || value[5] == '1';
       mediaPages = value.length > 6 && value[6] == '1';
+      showChat = value.length < 8 || value[7] == '1';
       notifyListeners();
     } catch (_) {
       /* Keep system defaults when secure storage is locked. */
@@ -65,6 +67,7 @@ class Appearance extends ChangeNotifier {
     ThemeMode? theme,
     String? language,
     bool? pin,
+    bool? chat,
     bool? less,
     bool? vibration,
     bool? fold,
@@ -74,6 +77,7 @@ class Appearance extends ChangeNotifier {
     mode = theme ?? mode;
     if (language != null) locale = language.isEmpty ? null : Locale(language);
     pinned = pin ?? pinned;
+    showChat = chat ?? showChat;
     reduced = less ?? reduced;
     haptic = vibration ?? haptic;
     foldWork = fold ?? foldWork;
@@ -90,6 +94,7 @@ class Appearance extends ChangeNotifier {
           haptic ? '1' : '0',
           foldWork ? '1' : '0',
           mediaPages ? '1' : '0',
+          showChat ? '1' : '0',
         ].join('/'),
       );
     } catch (_) {
@@ -192,13 +197,22 @@ Future<void> settingsSheet(
                     ),
                   ),
                   _Switch(
-                    'pin',
-                    ctx.tr('在底部固定 Agent', 'Pin Agent to dock'),
-                    appearance.pinned,
+                    'message-circle-more',
+                    ctx.tr('显示 Chat 模式', 'Show Chat mode'),
+                    appearance.showChat,
                     (v) => update(() {
-                      appearance.change(pin: v);
+                      appearance.change(chat: v);
                     }),
                   ),
+                  if (appearance.showChat)
+                    _Switch(
+                      'pin',
+                      ctx.tr('在底部固定 Agent', 'Pin Agent to dock'),
+                      appearance.pinned,
+                      (v) => update(() {
+                        appearance.change(pin: v);
+                      }),
+                    ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -421,8 +435,11 @@ class _Group extends StatelessWidget {
 Future<void> workspacesSheet(
   BuildContext context,
   Conversations c,
-  VoidCallback before,
-) async {
+  VoidCallback before, {
+  bool fromWelcome = false,
+}) async {
+  final owner = c.modelOwner;
+  final offerChat = fromWelcome && c.showChat;
   final id = await panel<String>(
     context,
     context.tr('工作区', 'Workspaces'),
@@ -430,6 +447,15 @@ Future<void> workspacesSheet(
       shrinkWrap: true,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       children: [
+        if (offerChat)
+          ListTile(
+            leading: const WebIcon(CupertinoIcons.chat_bubble),
+            title: const Text('Chat'),
+            trailing: c.lane == Lane.chat
+                ? WebIcon(CupertinoIcons.checkmark, color: context.tint)
+                : null,
+            onTap: () => Navigator.pop(ctx, ''),
+          ),
         if (c.workspaces.isEmpty)
           Padding(
             padding: const EdgeInsets.all(20),
@@ -449,18 +475,23 @@ Future<void> workspacesSheet(
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            trailing: w.id == c.workspaceId
+            trailing:
+                (!offerChat || c.lane == Lane.agent) && w.id == c.workspaceId
                 ? WebIcon(CupertinoIcons.checkmark, color: context.tint)
                 : null,
             onTap: () => Navigator.pop(ctx, w.id),
           ),
       ],
     ),
-    expandable: c.workspaces.length > 4,
+    expandable: c.workspaces.length + (offerChat ? 1 : 0) > 4,
   );
-  if (id != null && context.mounted) {
-    before();
-    await c.switchWorkspace(id);
+  if (id != null && context.mounted && identical(c.modelOwner, owner)) {
+    if (id.isEmpty && offerChat) {
+      await c.switchWelcomeChat();
+      return;
+    }
+    if (!fromWelcome) before();
+    await c.switchWorkspace(id, fromWelcome: fromWelcome);
   }
 }
 
@@ -477,12 +508,12 @@ Future<void> activitySheet(
       builder: (ctx, _) => ListView(
         shrinkWrap: true,
         children: [
-          if (c.tasks.isEmpty)
+          if (c.visibleTasks.isEmpty)
             Padding(
               padding: const EdgeInsets.all(26),
               child: Center(child: Text(context.tr('暂无任务', 'No tasks yet'))),
             ),
-          for (final t in c.tasks)
+          for (final t in c.visibleTasks)
             ListTile(
               leading: t.waiting
                   ? WebIcon(CupertinoIcons.question_circle, color: ctx.tint)
@@ -514,7 +545,7 @@ Future<void> activitySheet(
         ],
       ),
     ),
-    expandable: c.tasks.length > 4,
+    expandable: c.visibleTasks.length > 4,
   );
   if (item != null && context.mounted) open(item);
 }
@@ -613,7 +644,9 @@ class Explore extends StatelessWidget {
         final item = entries[i];
         return Tap(
           onTap: item.action,
-          onHold: item.title == 'Agent' ? () => pin(menuBounds(context)) : null,
+          onHold: item.title == 'Agent' && c.showChat
+              ? () => pin(menuBounds(context))
+              : null,
           scale: .965,
           child: Glass(
             blur: 0,

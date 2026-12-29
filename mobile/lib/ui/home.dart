@@ -15,6 +15,7 @@ import '../data/conversations.dart';
 import '../network/remote.dart';
 import 'composer.dart';
 import 'composer_edge.dart';
+import 'video_attachment.dart';
 import 'decision_card.dart';
 import 'editor.dart';
 import 'flight.dart';
@@ -28,6 +29,8 @@ import 'sidebar_swipe.dart';
 import 'style.dart';
 import 'sync_notice.dart';
 import 'transcript.dart';
+import 'welcome_copy.dart';
+import 'welcome_message.dart';
 
 part 'home_actions.dart';
 part 'home_views.dart';
@@ -54,6 +57,7 @@ class _HomeState extends State<PhoneHome>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   late final Conversations c =
       widget.conversations ?? Conversations(widget.remote);
+  final welcomePicker = WelcomePicker();
   final text = TextEditingController(), query = TextEditingController();
   final focus = FocusNode(), searching = FocusNode(), answering = FocusNode();
   final landing = GlobalKey(), menu = GlobalKey();
@@ -105,17 +109,18 @@ class _HomeState extends State<PhoneHome>
   String get workspace =>
       c.workspaces.where((w) => w.id == c.workspaceId).firstOrNull?.name ??
       'Agent';
+  bool get agentTab => widget.preferences.showChat && widget.preferences.pinned;
   List<TabPage> get pages => [
     TabPage.home,
     TabPage.asta,
-    if (widget.preferences.pinned) TabPage.agent,
+    if (agentTab) TabPage.agent,
     TabPage.more,
   ];
   TabPage get active => more
       ? TabPage.more
       : c.lane == Lane.asta
       ? TabPage.asta
-      : c.lane == Lane.agent && widget.preferences.pinned
+      : c.lane == Lane.agent && agentTab
       ? TabPage.agent
       : TabPage.home;
   bool get editing =>
@@ -130,6 +135,8 @@ class _HomeState extends State<PhoneHome>
     answering.addListener(keyboard);
     query.addListener(redraw);
     text.addListener(draft);
+    c.setShowChat(widget.preferences.showChat, initial: true);
+    widget.preferences.addListener(_syncAppearance);
     c.addListener(sync);
     route = branch;
     former = scope;
@@ -142,6 +149,12 @@ class _HomeState extends State<PhoneHome>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (IosSurface.available) menuTouches.attach(View.of(context).viewId);
+  }
+
+  void _syncAppearance() {
+    if (!mounted) return;
+    c.setShowChat(widget.preferences.showChat);
+    redraw();
   }
 
   void redraw() {
@@ -258,6 +271,7 @@ class _HomeState extends State<PhoneHome>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.preferences.removeListener(_syncAppearance);
     dismissNativeMenus();
     menuTouches.dispose();
     composerGeometry.dispose();
@@ -468,9 +482,15 @@ class _HomeState extends State<PhoneHome>
                                   bottom: readingBottom,
                                   landing: landing,
                                   flyingId: flightId,
-                                  empty: welcome(context, short, keyboardLift),
+                                  empty: Builder(
+                                    builder: (ctx) =>
+                                        welcome(ctx, short, keyboardLift),
+                                  ),
                                   onTap: dismiss,
                                   onRestore: recover,
+                                  onCreate: sidebar.isDismissed
+                                      ? newThread
+                                      : null,
                                 ),
                         ),
                       ),
@@ -599,12 +619,26 @@ class _HomeState extends State<PhoneHome>
                                           attachments[scope] = List.of(photos)
                                             ..removeAt(index);
                                         }),
-                                        onPreview: (f) => openFile(
-                                          context,
-                                          f.bytes,
-                                          f.name,
-                                          f.mime,
-                                        ),
+                                        onPreview: (f) {
+                                          if (f.video) {
+                                            playVideo(
+                                              context,
+                                              c,
+                                              ChatFile(
+                                                name: f.name,
+                                                mime: f.mime,
+                                                bytes: f.bytes,
+                                              ),
+                                            );
+                                          } else {
+                                            openFile(
+                                              context,
+                                              f.bytes,
+                                              f.name,
+                                              f.mime,
+                                            );
+                                          }
+                                        },
                                         onModel: c.lane == Lane.asta
                                             ? null
                                             : _openModel,

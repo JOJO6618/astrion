@@ -104,10 +104,13 @@ void main() {
     (t) async {
       final h = Harness(t, source: Sample()..current = Lane.agent);
       await h.mount();
+      final heading = t.widget<Text>(keyed('welcome-heading')).data!;
+      final question = t.widget<Text>(keyed('welcome-question')).data!;
       await t.enterText(h.field, 'unfinished');
       h.keyboard(300);
       await h.settle();
-      expect(find.text('开始工作').hitTestable(), findsOneWidget);
+      expect(find.text(heading).hitTestable(), findsOneWidget);
+      expect(find.text(question).hitTestable(), findsOneWidget);
       final workspace = keyed('welcome-workspace').hitTestable();
       expect(workspace, findsOneWidget);
       await t.tap(workspace);

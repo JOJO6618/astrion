@@ -7,10 +7,12 @@ import 'ui/home.dart';
 import 'ui/library.dart';
 import 'ui/style.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  runApp(MainApp(preferences: Appearance()..load()));
+  final preferences = Appearance();
+  await preferences.load();
+  runApp(MainApp(preferences: preferences));
 }
 
 class MainApp extends StatelessWidget {

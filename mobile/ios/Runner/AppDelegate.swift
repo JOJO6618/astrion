@@ -18,6 +18,7 @@ import UserNotifications
     if let registrar = registrar(forPlugin: "AstrionMaterials") {
       AppIcons.register(registrar.messenger())
       HistoryCipher.register(registrar.messenger())
+      VideoCover.register(registrar.messenger())
       registrar.register(
         MaterialFactory(messenger: registrar.messenger()), withId: MaterialFactory.viewType)
       registrar.register(

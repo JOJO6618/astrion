@@ -256,3 +256,6 @@ class AttachmentPolicy {
     );
   }
 }
+
+// Keep gallery metadata tied to the selected handle without retaining the file.
+final galleryDurations = Expando<int>();

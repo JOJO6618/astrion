@@ -60,10 +60,10 @@ class AttachmentFlight {
     required this.finished,
   }) {
     for (final (index, file) in files.indexed) {
-      if (!file.image) continue;
       final key = sources[index];
       final frame = _frame(key);
       final source = key.currentWidget;
+      if (!file.image && !(file.video && source is Image)) continue;
       final visible = frame != null && frame.overlaps(panel);
       // A previously selected cell may have scrolled out of the lazy grid.
       // Bring it through the tray edge instead of inventing an on-screen tile.

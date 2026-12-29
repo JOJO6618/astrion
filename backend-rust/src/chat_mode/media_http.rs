@@ -22,6 +22,10 @@ const MAX_IMAGE: usize = 25 * 1024 * 1024;
 
 type Kind = (&'static str, &'static str, &'static str);
 
+#[cfg(test)]
+#[path = "../../../test/2026-12-29_MobileAttachmentsAndPins/first_media.rs"]
+mod first_media;
+
 fn inspect(bytes: &[u8]) -> Result<Kind, ChatError> {
     inspect_with_limit(bytes, MAX_IMAGE)
 }
@@ -76,7 +80,8 @@ fn inspect_with_limit(bytes: &[u8], image_limit: usize) -> Result<Kind, ChatErro
 
 fn save(root: &Path, bytes: &[u8], (kind, mime, ext): Kind) -> Result<Value, ChatError> {
     let _index = crate::legacy::media::index_lock()?;
-    let conversations = open_canonical_dir(&root.join("conversations"))?;
+    // Asta may receive its first attachment before any Agent thread exists.
+    let conversations = ensure_dir(&open_canonical_dir(root)?, "conversations")?;
     let store = ensure_dir(&conversations, "media_store")?;
     let blobs = ensure_dir(&store, "blobs")?;
     let sha = ring::digest::digest(&ring::digest::SHA256, bytes)

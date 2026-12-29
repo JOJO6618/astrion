@@ -22,6 +22,7 @@
 		A60D0F6AA703B7F1123456BE /* LensTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456BD /* LensTabBar.swift */; };
 		C360E8E6BDB460332FC891D1 /* AppIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = C360E8E6BDB460332FC891D0 /* AppIcons.swift */; };
 		A60D0F6AA703B7F1123456C0 /* HistoryCipher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456BF /* HistoryCipher.swift */; };
+		B70D0F6AA703B7F1123456C0 /* VideoCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70D0F6AA703B7F1123456BF /* VideoCover.swift */; };
 		A60D0F6AA703B7F1123456BC /* ReplyReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456BB /* ReplyReader.swift */; };
 		A60D0F6AA703B7F1123456B4 /* NativeMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456B3 /* NativeMenus.swift */; };
 		A60D0F6AA703B7F1123456C2 /* KeyboardGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60D0F6AA703B7F1123456C1 /* KeyboardGeometry.swift */; };
@@ -74,6 +75,7 @@
 		A60D0F6AA703B7F1123456BD /* LensTabBar.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LensTabBar.swift; sourceTree = "<group>"; };
 		C360E8E6BDB460332FC891D0 /* AppIcons.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppIcons.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456BF /* HistoryCipher.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HistoryCipher.swift; sourceTree = "<group>"; };
+		B70D0F6AA703B7F1123456BF /* VideoCover.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VideoCover.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456BB /* ReplyReader.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ReplyReader.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456B3 /* NativeMenus.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NativeMenus.swift; sourceTree = "<group>"; };
 		A60D0F6AA703B7F1123456C1 /* KeyboardGeometry.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = KeyboardGeometry.swift; sourceTree = "<group>"; };
@@ -193,6 +195,7 @@
 				A60D0F6AA703B7F1123456BD /* LensTabBar.swift */,
 				C360E8E6BDB460332FC891D0 /* AppIcons.swift */,
 				A60D0F6AA703B7F1123456BF /* HistoryCipher.swift */,
+				B70D0F6AA703B7F1123456BF /* VideoCover.swift */,
 				A60D0F6AA703B7F1123456BB /* ReplyReader.swift */,
 				A60D0F6AA703B7F1123456B3 /* NativeMenus.swift */,
 				A60D0F6AA703B7F1123456C1 /* KeyboardGeometry.swift */,
@@ -423,6 +426,7 @@
 				A60D0F6AA703B7F1123456BE /* LensTabBar.swift in Sources */,
 				C360E8E6BDB460332FC891D1 /* AppIcons.swift in Sources */,
 				A60D0F6AA703B7F1123456C0 /* HistoryCipher.swift in Sources */,
+				B70D0F6AA703B7F1123456C0 /* VideoCover.swift in Sources */,
 				A60D0F6AA703B7F1123456BC /* ReplyReader.swift in Sources */,
 				A60D0F6AA703B7F1123456B4 /* NativeMenus.swift in Sources */,
 				A60D0F6AA703B7F1123456C2 /* KeyboardGeometry.swift in Sources */,

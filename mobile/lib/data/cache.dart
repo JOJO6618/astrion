@@ -23,6 +23,11 @@ class LocalViews {
   final _recent = <String>[];
   final _opened = <String, int>{};
   late final _workspaceKey = _hash('workspaces');
+  late final _fixedLists = {
+    _workspaceKey,
+    _hash('history:chat:'),
+    _hash('pinned'),
+  };
   String? _visibleHistory, _visibleThread;
 
   // Opening the drawer refreshes each workspace. Keep the selected local
@@ -67,8 +72,9 @@ class LocalViews {
           }
           _recent.add(key);
         }
-        if (!_closed && (index is List || _recent.length != keys.length))
+        if (!_closed && (index is List || _recent.length != keys.length)) {
           await _storeIndex();
+        }
       }
     } catch (_) {
       // A locked keychain or malformed preview should never delay networking.
@@ -136,10 +142,15 @@ class LocalViews {
           } else {
             if (body?['opened'] is int) _opened[key] = body!['opened'] as int;
             _recent.add(key);
-            while (_recent.length > 20) {
+            // Conversation previews and the directory cannot evict each other.
+            // 64 workspace lists plus Chat, pins and the workspace registry.
+            while (_opened.length > 20 ||
+                _recent.length - _opened.length > 67) {
+              final trimThreads = _opened.length > 20;
               final oldest = _recent.firstWhere(
                 (id) =>
-                    id != _workspaceKey &&
+                    _opened.containsKey(id) == trimThreads &&
+                    !_fixedLists.contains(id) &&
                     id != _visibleHistory &&
                     id != _visibleThread,
               );
@@ -159,6 +170,8 @@ class LocalViews {
       }),
     );
   }
+
+  Future<void> flush() => _writes;
 
   Future<void> clear() async {
     _session.close();
@@ -185,6 +198,22 @@ class LocalViews {
       'items': [
         for (final w in workspaces.take(64))
           {'id': w.id, 'name': _clip(w.name, 100)},
+      ],
+    });
+  }
+
+  Future<List<Row>> pinned() async =>
+      rows((await _read('pinned'))['items']).toList();
+
+  void rememberPinned(Iterable<ThreadInfo> threads) {
+    _write('pinned', {
+      'items': [
+        for (final t in threads.take(100))
+          {
+            'workspace_id': t.workspaceId ?? '',
+            'conversation_id': t.id,
+            'title': _clip(t.title, 120),
+          },
       ],
     });
   }

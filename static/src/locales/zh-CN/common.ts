@@ -6,6 +6,8 @@ export default {
   confirm: '确认',
   cancel: '取消',
   close: '关闭',
+  playVideo: '播放视频',
+  videoUnavailable: '无法播放此视频',
   save: '保存',
   delete: '删除',
   copy: '复制',

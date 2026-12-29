@@ -100,6 +100,17 @@ extension _Sidebar on Conversations {
         (active[t.workspaceId] ??= <String>{}).add(t.conversationId);
       }
     }
+    final query = _sidebarQuery.toLowerCase();
+    final pinned = _pinnedRows()
+        .where(
+          (t) =>
+              query.isEmpty ||
+              !showChat &&
+                  t.lane == Lane.chat &&
+                  t.title.toLowerCase().contains(query),
+        )
+        .toList();
+    final promoted = {for (final t in pinned) (t.workspaceId, t.id)};
     HistorySection view(Workspace? workspace) {
       final ws = workspace?.id;
       final section = _section(ws);
@@ -108,7 +119,10 @@ extension _Sidebar on Conversations {
           ? history
           : section.list;
       final q = _sidebarQuery.toLowerCase();
-      final all = _sectionRows(section, base);
+      final found = _sectionRows(section, base);
+      final all = promoted.isEmpty
+          ? found
+          : found.where((t) => !promoted.contains((ws, t.id))).toList();
       final shown = q.isEmpty ? section.shown : section.searchShown;
       final visible = all.take(shown).map((item) {
         final running = active[ws]?.contains(item.id) == true;
@@ -138,7 +152,17 @@ extension _Sidebar on Conversations {
       );
     }
 
-    return [view(null), for (final w in workspaces) view(w)];
+    return [
+      if (pinned.isNotEmpty)
+        HistorySection(
+          key: 'pinned',
+          title: local('置顶', 'Pinned'),
+          lane: Lane.agent,
+          threads: pinned,
+        ),
+      if (showChat) view(null),
+      for (final w in workspaces) view(w),
+    ];
   }
 
   void _updateSections() {
@@ -202,7 +226,9 @@ extension _Sidebar on Conversations {
     _searchDelay?.cancel();
     if (query != _sidebarQuery) _resetQuery(query);
     final revision = _sidebarRevision;
-    final ids = <String?>[null, ...workspaces.map((w) => w.id)];
+    final agents = workspaces.map((w) => w.id).toList();
+    final ids = <String?>[if (showChat) null, ...agents];
+    if (query.isEmpty) unawaited(_refreshPins());
     // The foreground thread already owns the reconnect timer. Opening or
     // typing in the drawer must not start a TLS handshake for every workspace.
     if (offline) {
@@ -213,10 +239,10 @@ extension _Sidebar on Conversations {
       unawaited(_seedSection(_section(ws)));
     }
     _sidebarChanged();
-    if (query.isNotEmpty && ids.length > 1) {
+    if (query.isNotEmpty && agents.isNotEmpty) {
       await Future.wait([
-        _readSection(null),
-        _queryAgents(ids.skip(1).cast<String>().toList()),
+        if (showChat) _readSection(null),
+        _queryAgents(agents),
       ]);
       return;
     }
@@ -297,7 +323,7 @@ extension _Sidebar on Conversations {
   }
 
   Future<void> _readSection(String? ws, {bool more = false}) async {
-    if (_disposed || !_known(ws)) return;
+    if (_disposed || !_known(ws) || ws == null && !showChat) return;
     final section = _section(ws);
     unawaited(_seedSection(section));
     final q = _sidebarQuery;
@@ -356,6 +382,7 @@ extension _Sidebar on Conversations {
         if (more) section.shown += _batchSize;
         section.ready = true;
         section.cached = false;
+        _rememberPinTitles(section.list);
         _local.rememberHistory(section.route, section.list);
       }
     } catch (e) {
@@ -388,6 +415,7 @@ extension _Sidebar on Conversations {
       section.loading = false;
       section.error = null;
     }
+    _rememberPinTitles(section.list);
     _local.rememberHistory(page.route, section.list);
   }
 
@@ -409,6 +437,15 @@ extension _Sidebar on Conversations {
 
   void _mutateThread(ThreadInfo item, {String? title}) {
     final bucket = _section(item.workspaceId);
+    if (isPinned(item)) {
+      final key = (item.workspaceId, item.id);
+      if (title == null) {
+        _pins.titles.remove(key);
+      } else {
+        _pins.titles[key] = title;
+      }
+      _local.rememberPinned(_pinnedRows());
+    }
     bucket.request++;
     bucket.mutations++;
     bucket.loading = false;

@@ -67,6 +67,20 @@ fn disposition(name: &str, attachment: bool) -> String {
 impl Representation {
     pub async fn respond(self, request: &HeaderMap) -> Result<Response> {
         let get = |name| request.get(name).and_then(|v| v.to_str().ok());
+        if get(header::HeaderName::from_static("x-requested-with")) == Some("Astrion-Video-Cover-1") {
+            if !self.mime.starts_with("video/") && !crate::tools::video::is_video(&self.name) {
+                return Ok(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
+            }
+            use crate::tools::video::CoverSource;
+            let source = match self.payload {
+                Payload::File(file) => CoverSource::Handle(file),
+                Payload::Bytes(bytes) => CoverSource::Media(Vec::from(bytes)),
+            };
+            return Ok(match crate::tools::video::cover(source).await {
+                Ok(data) => ([(header::CACHE_CONTROL, "private, no-store")], axum::Json(data)).into_response(),
+                Err(_) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
+            });
+        }
         let mut builder = Response::builder()
             .header(header::CONTENT_TYPE, self.mime)
             .header(
@@ -172,3 +186,7 @@ pub(crate) async fn attachment_response(file: File, name: String, headers: &Head
     response.headers_mut().insert(header::CACHE_CONTROL, axum::http::HeaderValue::from_static("private, no-store"));
     response
 }
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-29_MobileAttachmentsAndPins/video_cover.rs"]
+mod cover_tests;

@@ -5,6 +5,7 @@ import { useUiStore } from '@/stores/ui';
 import { astaApi, type AstaMessage } from '@/stores/asta';
 import { isAbsoluteHostFilePath } from '@/utils/openExternal';
 import AstaBubble from './AstaBubble.vue';
+import VideoAttachment from '@/components/ui/VideoAttachment.vue';
 import AstaCard from './AstaCard.vue';
 import FileChips from '@/components/chat/FileChips.vue';
 import { vAstaEnter, type AstaArrival } from './astaMotion';
@@ -44,7 +45,7 @@ async function openFileLink(event: MouseEvent) {
     <AstaCard v-if="message?.card" v-asta-enter="{ arrival, part: 'card' }" :message="message" @customize="emit('customize')" @navigate="emit('navigate', $event)" />
     <div v-for="item in media" :key="item.media_id" v-asta-enter="{ arrival, part: `media:${item.media_id}` }" class="asta-media-row">
       <button v-if="item.kind === 'image'" type="button" class="asta-message-image" @click="ui.openImagePreview({ url: url(item.media_id) })"><img :src="url(item.media_id)" alt="" loading="lazy" @load="emit('loaded')" /></button>
-      <video v-else :src="url(item.media_id)" controls preload="metadata" @loadedmetadata="emit('loaded')" />
+      <div v-else class="asta-video"><VideoAttachment :src="url(item.media_id)" @loaded="emit('loaded')" /></div>
     </div>
     <div v-if="files.length" class="asta-file-row"><FileChips :files="files" variant="bubble" :open-file="path => open(files.findIndex(file => file.path === path))" /></div>
     <span v-if="message?.status === 'failed' || message?.status === 'interrupted'" class="asta-message-status">{{ message.status === 'failed' ? $t('asta.failed') : $t('asta.interrupted') }}</span>

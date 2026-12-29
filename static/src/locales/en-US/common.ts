@@ -4,6 +4,8 @@ export default {
   confirm: 'Confirm',
   cancel: 'Cancel',
   close: 'Close',
+  playVideo: 'Play video',
+  videoUnavailable: 'Could not play this video',
   save: 'Save',
   delete: 'Delete',
   copy: 'Copy',

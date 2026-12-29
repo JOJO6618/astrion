@@ -13,6 +13,7 @@ import 'cover.dart';
 import 'flight.dart';
 import 'gallery.dart';
 import 'media.dart';
+import 'video_cover.dart';
 
 /// [anchor] is the compose button in global logical pixels. [currentAnchor]
 /// tracks its new position as the keyboard and bottom dock trade places.
@@ -386,13 +387,32 @@ class _PickerState extends State<_Picker>
       if (!current() || selected.isEmpty) return;
       final files = await policy.readSelection(selected, current);
       if (!current()) return;
+      for (final (index, file) in files.indexed) {
+        if (!file.video) continue;
+        final source = index < sources.length
+            ? sources[index].currentWidget
+            : null;
+        final image = source is Image ? source.image : null;
+        final seconds = index < selected.length
+            ? galleryDurations[selected[index]]
+            : null;
+        if (image is MemoryImage && seconds != null) {
+          useGalleryCover(file.bytes, image.bytes, seconds);
+        } else {
+          localCover(file.bytes, file.name);
+        }
+      }
       final frame = bounds(_surface);
       final route = widget.route;
       if (!route.still &&
           route.onFlight != null &&
           frame != null &&
           sources.length == files.length &&
-          files.any((file) => file.image)) {
+          files.indexed.any(
+            (entry) =>
+                entry.$2.image ||
+                entry.$2.video && sources[entry.$1].currentWidget is Image,
+          )) {
         final flight = AttachmentFlight(
           files: files,
           sources: sources,

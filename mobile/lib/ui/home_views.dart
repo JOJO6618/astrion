@@ -48,12 +48,13 @@ extension _HomeViews on _HomeState {
         : context.tr('聊天', 'Chat');
     final interactions = optionItems(item);
     final modesList = [
-      MenuChoice(
-        'chat',
-        CupertinoIcons.chat_bubble,
-        'Chat',
-        selected: c.lane == Lane.chat,
-      ),
+      if (c.showChat)
+        MenuChoice(
+          'chat',
+          CupertinoIcons.chat_bubble,
+          'Chat',
+          selected: c.lane == Lane.chat,
+        ),
       MenuChoice(
         'agent',
         Icons.terminal_rounded,
@@ -296,10 +297,11 @@ extension _HomeViews on _HomeState {
       (ctx) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          MenuRow(CupertinoIcons.chat_bubble, 'Chat', () {
-            Navigator.pop(ctx);
-            selectLane(Lane.chat);
-          }, selected: c.lane == Lane.chat),
+          if (c.showChat)
+            MenuRow(CupertinoIcons.chat_bubble, 'Chat', () {
+              Navigator.pop(ctx);
+              selectLane(Lane.chat);
+            }, selected: c.lane == Lane.chat),
           MenuRow(Icons.terminal_rounded, 'Agent', () {
             Navigator.pop(ctx);
             choose(TabPage.agent);
@@ -369,17 +371,9 @@ extension _HomeViews on _HomeState {
   }
 
   Widget welcome(BuildContext context, bool short, double keyboardLift) {
-    final hour = DateTime.now().hour;
-    final greeting = hour < 5
-        ? context.tr('哈啰，夜猫子 🥱', 'Hello, night owl 🥱')
-        : hour < 12
-        ? context.tr('早上好 👋', 'Good morning 👋')
-        : hour < 18
-        ? context.tr('下午好 👋', 'Good afternoon 👋')
-        : context.tr('晚上好 👋', 'Good evening 👋');
     final t =
-        c.tasks.where((task) => task.waiting).firstOrNull ??
-        c.tasks.where((task) => task.running).firstOrNull;
+        c.visibleTasks.where((task) => task.waiting).firstOrNull ??
+        c.visibleTasks.where((task) => task.running).firstOrNull;
     final ios = defaultTargetPlatform == TargetPlatform.iOS;
     if (c.error != null) {
       return Center(
@@ -428,70 +422,48 @@ extension _HomeViews on _HomeState {
       );
     }
     final agent = c.lane == Lane.agent;
+    final selected = agent && c.workspaceId != null
+        ? c.workspaces.where((w) => w.id == c.workspaceId).firstOrNull
+        : null;
+    final heading = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (c.lane == Lane.asta) ...[
+          if (!short) const Text('Asta', style: WelcomeMessage.headingStyle),
+          Text(
+            DateTime.now().hour < 5
+                ? context.tr('是什么让您难以入眠？', 'What’s on your mind?')
+                : context.tr('今天想聊聊什么？', 'What’s on your mind?'),
+            style: WelcomeMessage.questionStyle(context),
+          ),
+        ] else
+          WelcomeMessage(
+            choice: welcomePicker.forPage(c.welcomeOwner, agent: agent),
+            name: c.welcomeName,
+            short: short,
+            workspace: selected?.name,
+            chat: !agent,
+            onPickWorkspace: agent || c.showChat
+                ? () {
+                    dismiss();
+                    workspacesSheet(
+                      context,
+                      c,
+                      showMain,
+                      fromWelcome: c.conversationId == null,
+                    );
+                  }
+                : null,
+          ),
+      ],
+    );
     return Center(
       child: SingleChildScrollView(
         physics: const NeverScrollableScrollPhysics(),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (!short)
-              Text(
-                agent
-                    ? context.tr('开始工作', 'Start working')
-                    : c.lane == Lane.asta
-                    ? 'Asta'
-                    : greeting,
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w500,
-                  height: 1.5,
-                ),
-              ),
-            if (agent)
-              Tap(
-                key: const ValueKey('welcome-workspace'),
-                onTap: pickWorkspace,
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      WebIcon(
-                        CupertinoIcons.folder,
-                        size: 19,
-                        color: context.secondary,
-                      ),
-                      const SizedBox(width: 7),
-                      Flexible(
-                        child: Text(
-                          c.workspaceId == null
-                              ? context.tr('选择工作区', 'Choose a workspace')
-                              : workspace,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      WebIcon(
-                        CupertinoIcons.chevron_down,
-                        size: 13,
-                        color: context.secondary,
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            else
-              Text(
-                hour < 5
-                    ? context.tr('是什么让您难以入眠？', 'What’s on your mind?')
-                    : context.tr('今天想聊聊什么？', 'What’s on your mind?'),
-                style: TextStyle(
-                  fontSize: 17.5,
-                  color: context.ink.withValues(alpha: .7),
-                  height: 1.45,
-                ),
-              ),
+            heading,
             _taskSpace(
               context,
               keyboardLift,

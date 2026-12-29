@@ -258,7 +258,7 @@ extension _Submitting on Conversations {
     for (final (index, ref) in media.indexed) {
       final file = op.files[index];
       final key = optional(ref[agent ? 'path' : 'media_id']);
-      if (!file.image || key == null) continue;
+      if ((!file.image && !file.video) || key == null) continue;
       if (page.sentImages.length >= 32) {
         page.sentImages.remove(page.sentImages.keys.first);
       }
