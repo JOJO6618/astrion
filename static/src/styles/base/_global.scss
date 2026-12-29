@@ -1,4 +1,5 @@
 @use 'icons';
+@use 'conversation-font';
 
 /* Global typography + helpers */
 
@@ -8,18 +9,10 @@ body {
 }
 
 body {
-    font-family: 'Iowan Old Style', ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
     background: var(--surface-base);
     color: var(--text-primary);
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
-}
-
-button,
-input,
-textarea,
-select {
-    font-family: "SF Pro Text", "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 body[data-theme='dark'] {

@@ -1008,8 +1008,6 @@
   border: 1px solid var(--popover-border);
   border-radius: 12px;
   box-shadow: var(--popover-shadow);
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
 /* 进入 140ms、退出 100ms 精确反向：在按钮下方展开时从上方 4px 进入并向上收回，

@@ -22,9 +22,6 @@
   position: relative;
   width: var(--chat-rail-width, min(900px, 94%));
   pointer-events: auto;
-  /* 输入栏外框（按钮、菜单、状态行）统一系统无衬线；只有输入的正文保留衬线（.stadium-input） */
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
 .skill-slash-menu-wrapper {
@@ -825,8 +822,6 @@ body[data-theme='light'] {
   background: transparent;
   font-size: 14px;
   line-height: 1.4;
-  /* 输入的内容与对话正文同为衬线（DESIGN.md §4、§7 主对话页） */
-  font-family: 'Iowan Old Style', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
   color: var(--text-primary);
   white-space: pre-wrap;
   word-break: break-all;

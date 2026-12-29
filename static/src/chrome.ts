@@ -14,6 +14,7 @@ import ConversationNotificationStack from './components/chrome/ConversationNotif
 import type { ConversationNotificationsBridge } from './components/chrome/conversationNotificationBridge';
 import './styles/chrome.scss';
 import { installTheme } from './utils/theme';
+import { installFontPreferences } from './utils/conversationFontSize';
 import { installI18n } from './locales';
 
 const notifications = (
@@ -28,4 +29,5 @@ const app = notifications
   : createApp(ChromeApp).use(createPinia());
 installI18n(app);
 installTheme();
+installFontPreferences();
 app.mount('#chrome-app');

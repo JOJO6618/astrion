@@ -848,6 +848,7 @@ import { useWorkflowStore } from '@/stores/workflow';
 import { withWorkspaceScope } from '@/app/methods/workspaceRequestScope';
 import { t, currentLocale } from '@/locales';
 import { pickComposerPlaceholderKey } from '@/utils/composerPlaceholders';
+import { conversationFontFamily } from '@/utils/conversationFontSize';
 import { modelInputCapacity } from '@/utils/modelLimits';
 import {
   hasEnterModifier,
@@ -3473,6 +3474,7 @@ watch(
 );
 
 watch(currentLocale, refreshPlaceholder);
+watch(conversationFontFamily, adjustTextareaSize, { flush: 'post' });
 
 watch(
   () => props.isConnected,

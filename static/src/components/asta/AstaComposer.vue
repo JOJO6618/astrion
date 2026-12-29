@@ -4,6 +4,7 @@ import VoiceControls from '@/components/input/voice/VoiceControls.vue';
 import VoicePreview from '@/components/input/voice/VoicePreview.vue';
 import { useVoiceInput } from '@/composables/useVoiceInput';
 import { textareaTarget } from '@/composables/speechBridge';
+import { conversationFontFamily } from '@/utils/conversationFontSize';
 import UiIcon from '@/components/ui/UiIcon.vue';
 import VideoAttachment from '@/components/ui/VideoAttachment.vue';
 import AstaSlashMenu from './AstaSlashMenu.vue';
@@ -170,10 +171,7 @@ function pasted(event: ClipboardEvent) {
     void asta.attachFiles(Array.from(files));
   }
 }
-watch(
-  () => asta.draft.text,
-  () => nextTick(measure)
-);
+watch([() => asta.draft.text, conversationFontFamily], () => nextTick(measure));
 onMounted(() => {
   let width = 0;
   observer = new ResizeObserver(([entry]) => {

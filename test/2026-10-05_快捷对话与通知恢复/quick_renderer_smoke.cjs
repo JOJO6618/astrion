@@ -18,6 +18,11 @@ app.whenReady().then(async () => {
   let ready;
   const rendererReady = new Promise(resolve => { ready = resolve; });
   ipcMain.on('quick:ready', ready);
+  let captureFont;
+  ipcMain.on('quick:layout', (_event, _regions, presentation) => {
+    captureFont = presentation?.colors?.['--quick-entry-font-family'];
+  });
+  ipcMain.handle('speech:request', () => ({ preferences: { enabled: false } }));
   ipcMain.handle('quick:info', () => ({ enabled: true, modifier: 'option', workspace: '', model: '', debug: false }));
   ipcMain.handle('quick:request', (_event, request) => {
     if (request.route === '/api/host/workspaces') return { success: true, data: { workspaces: [] } };
@@ -39,10 +44,11 @@ app.whenReady().then(async () => {
   // Verify the IPC show event changes the actual mounted renderer, without
   // opening a visible window, touching a real backend, or requesting TCC access.
   window.webContents.send('quick:show');
-  window.webContents.send('shell:conversation-font-family-changed', 'sans-serif');
+  window.webContents.send('shell:conversation-font-family-changed', 'serif');
   await new Promise(resolve => setTimeout(resolve, 400));
   const result = await window.webContents.executeJavaScript(`({
-    fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--conversation-font-family'),
+    fontFamily: getComputedStyle(document.body).fontFamily,
+    inputFamily: getComputedStyle(document.querySelector('.composer textarea')).fontFamily,
     mounted: !!document.querySelector('.composer'),
     open: !!document.querySelector('.quick-window.is-open'),
     authorizationButton: [...document.querySelectorAll('button')].some(button => button.textContent.includes('开启截图权限'))
@@ -50,7 +56,9 @@ app.whenReady().then(async () => {
   assert.equal(result.mounted, true);
   assert.equal(result.open, true);
   assert.equal(result.authorizationButton, false);
-  assert.match(result.fontFamily, /system-ui/);
+  assert.match(result.fontFamily, /Iowan Old Style/);
+  assert.equal(result.inputFamily, result.fontFamily);
+  assert.match(captureFont, /Iowan Old Style/);
   assert.deepEqual(errors, []);
   console.log('Quick renderer smoke passed: production assets mount, ready handshake, show IPC, no authorization button');
   clearTimeout(timeout);

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount } from 'vue';
 import { t } from '@/locales';
+import { conversationFontFamily } from '@/utils/conversationFontSize';
 import { resolveEnterIntent } from '@/utils/sendShortcut';
 import type { SendShortcut } from '@/utils/sendShortcut';
 
@@ -77,7 +78,7 @@ function focus() {
   input.value?.focus();
 }
 watch(
-  () => props.modelValue,
+  [() => props.modelValue, conversationFontFamily],
   () => {
     void syncCaret();
   },
@@ -148,7 +149,6 @@ defineExpose({ focus, element: () => input.value });
   min-width: 70px;
   margin-left: 6px;
   height: 31px;
-  font-family: 'Baskerville', 'Iowan Old Style', 'Songti SC', serif;
   font-size: 20px;
   font-weight: 500;
   line-height: 31px;

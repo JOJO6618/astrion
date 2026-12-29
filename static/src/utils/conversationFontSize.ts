@@ -136,7 +136,7 @@ const fontSize = createFontPreference(
 );
 const fontFamily = createFontPreference<ConversationFontFamily>(
   'astrion.conversationFontFamily',
-  'serif',
+  'sans-serif',
   parseFontFamily,
   (value) => {
     document.documentElement.dataset.conversationFont = value;
@@ -162,10 +162,12 @@ export const hydrateConversationFontFamily = fontFamily.hydrate;
 export const selectConversationFontFamily = fontFamily.select;
 export const receiveConversationFontFamily = fontFamily.receive;
 
-export function installConversationFontSize() {
-  const preferences = [fontSize, fontFamily];
+// Chrome, notifications and other same-origin windows only need the shared typeface.
+export function installFontPreferences({ includeConversationSize = false } = {}) {
+  const preferences = includeConversationSize ? [fontSize, fontFamily] : [fontFamily];
   preferences.forEach((preference) => preference.syncFromCache());
-  desktopBridge()?.onConversationFontSizeChange?.(fontSize.syncFromDesktop);
+  if (includeConversationSize)
+    desktopBridge()?.onConversationFontSizeChange?.(fontSize.syncFromDesktop);
   desktopBridge()?.onConversationFontFamilyChange?.(fontFamily.syncFromDesktop);
   window.addEventListener('storage', (event) => {
     for (const preference of preferences) {

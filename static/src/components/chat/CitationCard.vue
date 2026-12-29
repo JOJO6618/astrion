@@ -421,7 +421,7 @@ onBeforeUnmount(() => endResize?.());
 </template>
 
 <style scoped>
-/* 浮层表面（DESIGN.md §6.3）：不透明、中性投影、R12、内边距 4；界面外框用系统无衬线 */
+/* 浮层表面（DESIGN.md §6.3）：不透明、中性投影、R12、内边距 4 */
 .citation-popover {
   position: fixed;
   z-index: 1000;
@@ -437,8 +437,6 @@ onBeforeUnmount(() => endResize?.());
   background: var(--popover-surface);
   box-shadow: var(--popover-shadow);
   color: var(--text-primary);
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 13px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;

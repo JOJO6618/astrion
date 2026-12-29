@@ -95,8 +95,6 @@ onUnmounted(() => {
   display: grid;
   gap: 8px;
   padding: 12px;
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
 .conversation-notification {

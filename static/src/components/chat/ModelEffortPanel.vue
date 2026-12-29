@@ -270,8 +270,6 @@ onMounted(() => {
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 13px;
   color: var(--text-primary);
 }
