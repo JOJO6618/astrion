@@ -1,10 +1,13 @@
 import 'package:astrion_mobile/data/conversations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../2026-12-27_MobileFrontend/home_test.dart' show Harness;
 import '../2026-12-27_MobileFrontend/scene.dart' show Scene;
+import '../2026-12-28_MobileReadingPosition/reading_test.dart'
+    show DrawerFixture;
 
 TaskInfo task(
   int i, {
@@ -192,6 +195,44 @@ void main() {
       expect(opacity(), 1);
       expect(toggle.hitTestable(), findsOneWidget);
       expect(t.getCenter(welcome).dy, closeTo(y, .1));
+    }, variant: variant);
+
+    testWidgets('only the line approaching the clock softens continuously', (
+      t,
+    ) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      t.view.viewPadding = const FakeViewPadding(top: 59);
+      addTearDown(t.view.reset);
+      final drawer = DrawerFixture(t);
+      await drawer.mount();
+      final heading = drawer.top('heading:s0');
+      final effects = <Object>{};
+      // Place a real thread at successive heights in the viewport.
+      final center = drawer.top('history-row:s0:row0') + 22.5;
+      for (final y in [70.0, 62.0, 58.0, 51.0, 44.0, 37.0, 30.0, 22.0]) {
+        await drawer.move(center - y);
+        expect(drawer.top('heading:s0'), closeTo(heading - center + y, .01));
+        expect(t.layers.whereType<ShaderMaskLayer>(), isEmpty);
+        // The preceding heading may still be crossing the clock. Inspect
+        // the actual thread's enclosing paint effect independently.
+        final row = t.renderObject(
+          find.byKey(const ValueKey('history-row:s0:row0')),
+        );
+        final effect = row.parent!.parent!.debugLayer;
+        if (y == 70) {
+          expect(effect, isNull);
+        } else {
+          expect(effect, isA<ImageFilterLayer>());
+          expect(
+            effects.add((effect as ImageFilterLayer).imageFilter!),
+            isTrue,
+          );
+        }
+      }
+      await drawer.move(0);
+      expect(t.layers.whereType<ImageFilterLayer>(), isEmpty);
+      await t.pumpWidget(const SizedBox.shrink());
     }, variant: variant);
   }
 }
