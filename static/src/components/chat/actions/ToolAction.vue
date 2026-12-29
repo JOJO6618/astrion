@@ -487,12 +487,12 @@ function renderToolResult(): string {
 
 .diff-remove {
   background: var(--diff-del-bg);
-  color: var(--state-danger);
+  color: var(--diff-del-fg);
 }
 
 .diff-add {
   background: var(--diff-add-bg);
-  color: var(--state-success);
+  color: var(--diff-add-fg);
 }
 
 .diff-separator {
@@ -692,7 +692,7 @@ function renderToolResult(): string {
 
 .memory-add {
   background: var(--diff-add-bg);
-  color: var(--state-success);
+  color: var(--diff-add-fg);
 }
 
 .memory-update {
@@ -702,7 +702,7 @@ function renderToolResult(): string {
 
 .memory-delete {
   background: var(--diff-del-bg);
-  color: var(--state-danger);
+  color: var(--diff-del-fg);
 }
 
 /* 彩蛋 */

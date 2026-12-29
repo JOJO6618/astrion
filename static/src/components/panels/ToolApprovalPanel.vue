@@ -460,10 +460,10 @@ const reviewLines = computed(() => {
   overflow-wrap: anywhere;
 }
 .diff-line--remove {
-  color: var(--state-danger);
+  color: var(--diff-del-fg);
 }
 .diff-line--add {
-  color: var(--state-success);
+  color: var(--diff-add-fg);
 }
 .approval-reason,
 .approval-parameters {

@@ -428,11 +428,11 @@ function lineNumber(line: any): string {
 }
 
 .edit-summary-plus {
-  color: var(--state-success);
+  color: var(--diff-add-fg);
 }
 
 .edit-summary-minus {
-  color: var(--state-danger);
+  color: var(--diff-del-fg);
 }
 
 /* 列表最多显示 5 行（32px/行），超出内部滚动；滚动条隐藏（同 QuickDock 惯例） */
@@ -604,7 +604,7 @@ function lineNumber(line: any): string {
 }
 
 .es-diff-add .es-diff-marker {
-  color: var(--state-success);
+  color: var(--diff-add-fg);
 }
 
 .es-diff-remove {
@@ -612,7 +612,7 @@ function lineNumber(line: any): string {
 }
 
 .es-diff-remove .es-diff-marker {
-  color: var(--state-danger);
+  color: var(--diff-del-fg);
 }
 
 .es-diff-sep {

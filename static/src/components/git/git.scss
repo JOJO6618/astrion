@@ -168,11 +168,11 @@
 }
 
 .git-added {
-  color: var(--state-success);
+  color: var(--diff-add-fg);
 }
 
 .git-deleted {
-  color: var(--state-danger);
+  color: var(--diff-del-fg);
 }
 
 .git-empty {
@@ -371,11 +371,11 @@
 }
 
 .git-files__status--A {
-  color: var(--state-success);
+  color: var(--diff-add-fg);
 }
 
 .git-files__status--D {
-  color: var(--state-danger);
+  color: var(--diff-del-fg);
 }
 
 /* ---------- 右侧：比较范围 + 操作 → 提交摘要 → 当前文件 → diff ---------- */
