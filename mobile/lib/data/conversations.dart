@@ -24,6 +24,7 @@ export 'wire.dart' show setConversationLocale;
 
 part 'commands.dart';
 part 'conversation_controls.dart';
+part 'context_usage.dart';
 part 'history_cache.dart';
 part 'model_settings.dart';
 part 'sidebar.dart';
@@ -56,7 +57,8 @@ class _View {
   bool stopping = false, started = false, offline = false, rebase = false;
   bool loadingOlder = false, older = false;
   bool cached = false, historyRead = false;
-  int? before;
+  bool reopening = false;
+  int? before, progressRequest;
   int cursor = 0, checkpoint = 0, revision = 0, failures = 0, request = 0;
   Row settings = {};
   final controls = _ControlState();
@@ -139,6 +141,15 @@ class Conversations extends ChangeNotifier {
   bool get historyCached => _historyCached;
   bool get loading => _page.loading;
   bool get refreshing => _page.refreshing;
+  // An in-memory conversation can be stale without having come from disk.
+  // Keep this separate from cached, which also disables editing and actions.
+  bool get syncingProgress =>
+      _page.progressRequest == _page.request ||
+      (_page.reopening && loading) ||
+      (refreshing &&
+          !cached &&
+          (conversationId != null || lane == Lane.asta)) ||
+      (refreshing && offline);
   bool get running => taskId != null;
   bool get sending => _page.sending;
   bool get recovering => _page.rebase;
@@ -566,6 +577,8 @@ class Conversations extends ChangeNotifier {
     }
     page.title = title;
     if (restore || target == Lane.asta) page.id = _journal.selected(page.route);
+    page.reopening =
+        retryConnection && (page.id != null || target == Lane.asta);
     if (target == Lane.agent) _workspace = workspace;
     _page = page;
     _local.select(page.route, page.scope);

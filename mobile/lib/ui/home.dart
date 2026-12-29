@@ -510,8 +510,11 @@ class _HomeState extends State<PhoneHome>
                           left: 12,
                           right: 12,
                           child: SyncNotice(
-                            visible: (c.offline || c.cached) && !more,
-                            offline: c.offline,
+                            visible:
+                                !more &&
+                                (c.offline || c.cached || c.syncingProgress),
+                            offline: c.offline && !c.syncingProgress,
+                            progress: c.syncingProgress,
                             onRefresh: c.refresh,
                           ),
                         ),

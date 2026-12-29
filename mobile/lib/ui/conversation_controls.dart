@@ -182,10 +182,25 @@ Future<void> conversationControls(BuildContext context, Conversations c) async {
   );
 }
 
+String contextTokenCount(int? tokens) {
+  if (tokens == null) return '—';
+  // Keep sub-K counts exact. Round larger values before choosing the unit
+  // so a value just below one million never appears as 1000K.
+  final hundredthsK = (tokens + 5) ~/ 10;
+  final millions = hundredthsK >= 100000;
+  final amount = tokens < 1000
+      ? (tokens / 1000).toStringAsFixed(3)
+      : millions
+      ? (((tokens + 5000) ~/ 10000) / 100).toStringAsFixed(2)
+      : (hundredthsK / 100).toStringAsFixed(2);
+  final text = amount.replaceFirst(RegExp(r'\.?0+$'), '');
+  return '$text${millions ? 'M' : 'K'}';
+}
+
 String contextMenuTitle(BuildContext ctx, Conversations c) {
   final label = ctx.tr('上下文', 'Context');
   final ratio = c.contextRatio;
-  return ratio == null ? label : '$label · ${(ratio * 100).round()}%';
+  return ratio == null ? label : '$label ${(ratio * 100).round()}%';
 }
 
 Future<void> _changeThreshold(BuildContext context, Conversations c) async {
@@ -212,7 +227,7 @@ Future<void> _changeThreshold(BuildContext context, Conversations c) async {
                 ],
                 decoration: InputDecoration(
                   suffixText: 'tokens',
-                  helperText: '1,000 – 2,000,000',
+                  helperText: '1K – 2M',
                   errorText: valid
                       ? null
                       : ctx.tr('请输入范围内的整数', 'Enter an integer in range'),
@@ -253,9 +268,8 @@ Future<void> contextDetails(BuildContext context, Conversations c) async {
       builder: (ctx, _) {
         if (!identical(owner, c.modelOwner)) return const SizedBox.shrink();
         final ratio = c.contextRatio;
-        final used = c.contextUsed, capacity = c.contextCapacity;
-        final amount = used == null ? '—' : _digits(used);
-        final total = capacity == null ? '—' : _digits(capacity);
+        final amount = contextTokenCount(c.contextUsed);
+        final total = contextTokenCount(c.contextCapacity);
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
           child: Column(
@@ -297,10 +311,15 @@ Future<void> contextDetails(BuildContext context, Conversations c) async {
                 ),
               ),
               const SizedBox(height: 18),
+              _UsageDetails(
+                key: ValueKey((owner, c.conversationId, c.quotaSource)),
+                data: c,
+                source: c.quotaSource,
+              ),
               _Section('', [
                 _SettingItem(
                   ctx.tr('深度压缩阈值', 'Compression threshold'),
-                  value: _digits(c.contextThreshold),
+                  value: contextTokenCount(c.contextThreshold),
                   onTap: c.canSetThreshold
                       ? () => _changeThreshold(ctx, c)
                       : null,
@@ -308,7 +327,7 @@ Future<void> contextDetails(BuildContext context, Conversations c) async {
                 if (c.contextOverhead > 0)
                   _SettingItem(
                     ctx.tr('固定开销', 'Fixed overhead'),
-                    value: _digits(c.contextOverhead),
+                    value: contextTokenCount(c.contextOverhead),
                   ),
                 if (!c.autoCompress)
                   _SettingItem(

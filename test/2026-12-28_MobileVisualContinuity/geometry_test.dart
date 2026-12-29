@@ -171,6 +171,7 @@ void main() {
         findsOneWidget,
       );
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 
   testWidgets(

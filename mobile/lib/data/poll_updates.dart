@@ -20,6 +20,7 @@ class _PollState {
         page.controls.direct,
         page.controls.network,
         page.controls.used,
+        page.controls.totals,
         page.controls.limit,
         page.controls.baseline,
         page.controls.compressing,

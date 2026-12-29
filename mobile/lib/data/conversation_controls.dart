@@ -35,6 +35,7 @@ class _ControlState {
   int? used, limit;
   int baseline = 0;
   Row queued = const {};
+  TokenTotals totals = const TokenTotals();
 
   void capabilities(Row data) {
     direct = data['execution_mode_enabled'] == true;
@@ -46,6 +47,7 @@ class _ControlState {
     if (current is int && current >= 0) used = current;
     final overhead = data['context_baseline_tokens'];
     if (overhead is int && overhead >= 0) baseline = overhead;
+    totals = totals.merge(data);
   }
 
   void apply(Row view, Row doc, Row meta, Row state, bool chat) {
@@ -65,9 +67,29 @@ class _ControlState {
 class _ContextPreferences {
   bool auto = true, adaptive = false, warningDismissed = false;
   int agent = 250000, chat = 250000;
+  bool quotaEnabled = true, cny = false;
+  String quotaSource = 'auto';
+
+  Object get state => (
+    auto,
+    adaptive,
+    agent,
+    chat,
+    warningDismissed,
+    quotaEnabled,
+    quotaSource,
+    cny,
+  );
 
   bool update(Row data) {
-    final before = (auto, adaptive, agent, chat, warningDismissed);
+    final before = state;
+    if (data.containsKey('subscription_quota_enabled')) {
+      quotaEnabled = data['subscription_quota_enabled'] != false;
+    }
+    quotaSource = str(data['subscription_quota_source'], quotaSource);
+    if (data.containsKey('display_currency')) {
+      cny = data['display_currency'] == 'CNY';
+    }
     if (data.containsKey('auto_deep_compress_enabled')) {
       auto = data['auto_deep_compress_enabled'] != false;
     }
@@ -85,7 +107,7 @@ class _ContextPreferences {
 
     agent = limit('deep_compress_trigger_tokens', agent);
     chat = limit('chat_deep_compress_trigger_tokens', chat);
-    return before != (auto, adaptive, agent, chat, warningDismissed);
+    return before != state;
   }
 }
 
