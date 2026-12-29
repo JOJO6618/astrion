@@ -8,6 +8,7 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate {
   private let alerts = TaskAlerts()
   private let menus = NativeMenus()
+  private let attachments = AttachmentPresenter()
   private let keyboardGeometry = KeyboardGeometry()
 
   override func application(
@@ -27,6 +28,7 @@ import UserNotifications
     UNUserNotificationCenter.current().delegate = self
     alerts.register(window?.rootViewController as? FlutterViewController)
     menus.register(window?.rootViewController as? FlutterViewController)
+    attachments.register(window?.rootViewController as? FlutterViewController)
     keyboardGeometry.register(window?.rootViewController as? FlutterViewController)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }

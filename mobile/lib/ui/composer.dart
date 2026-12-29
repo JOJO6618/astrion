@@ -9,6 +9,7 @@ import '../data/entities.dart';
 import 'composer_edge.dart' show composerSideInset;
 import 'composer_edit_menu.dart';
 import 'floating_menu.dart';
+import 'ios_surface.dart';
 import 'keyboard_viewport.dart';
 import 'style.dart';
 import '../attachments/video_cover.dart';
@@ -169,16 +170,20 @@ class _ComposerState extends State<Composer>
     }
   }
 
-  Widget _attachmentButton(BuildContext context, double size) => Semantics(
-    identifier: 'astrion.attach',
-    child: Tap(
-      key: plusKey,
-      label: context.tr('添加附件', 'Attach'),
-      size: size,
-      onTap: widget.busy ? null : attach,
-      child: const Center(child: WebIcon(CupertinoIcons.plus, size: 23)),
-    ),
-  );
+  Widget _attachmentButton(BuildContext context, double size) {
+    final button = Semantics(
+      identifier: 'astrion.attach',
+      child: Tap(
+        key: plusKey,
+        label: context.tr('添加附件', 'Attach'),
+        size: size,
+        onTap: widget.busy ? null : attach,
+        child: const Center(child: WebIcon(CupertinoIcons.plus, size: 23)),
+      ),
+    );
+    // Opening the primary menu is still an interaction with the text field.
+    return IosSurface.available ? TextFieldTapRegion(child: button) : button;
+  }
 
   void send() {
     final rect = bounds(fieldKey);

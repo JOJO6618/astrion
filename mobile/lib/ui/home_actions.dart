@@ -280,6 +280,7 @@ extension _HomeActions on _HomeState {
       context,
       anchor: anchor,
       source: widget.attachmentSource,
+      nativePicker: nativePicker,
       cover: attachmentCover,
       onFlight: (flight) => incoming = flight,
       currentAnchor: currentAnchor,
