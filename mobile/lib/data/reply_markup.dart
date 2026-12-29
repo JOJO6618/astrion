@@ -23,13 +23,14 @@ class ReplyPart {
 }
 
 final _tokens = RegExp(
-  r'^ {0,3}(`{3,}|~{3,})[^\n]*|`+|<show[_-](image|file|ui|html)(?=[\s/>]|$)',
+  r'^ {0,3}(`{3,}|~{3,})[^\n]*|`+|<show[_-](image|file|ui|html|media)(?=[\s/>]|$)',
   caseSensitive: false,
   multiLine: true,
 );
 final _attr = RegExp(r'''([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))''');
 const _openers = [
   '<show_image',
+  '<show_media',
   '<show_file',
   '<show_ui',
   '<show_html',
@@ -108,6 +109,17 @@ List<ReplyPart> replyParts(String text, {required bool streaming}) {
             '</show[_-]$tag\\s*>',
             caseSensitive: false,
           ).firstMatch(text.substring(end + 1));
+    if (tag == 'media') {
+      prose(token.start);
+      final complete = header.endsWith('/') || close != null;
+      if (!complete && streaming) return output;
+      consumed = !complete ? text.length : end + 1 + (close?.end ?? 0);
+      output.add(
+        ReplyPart(tag, text.substring(token.start, consumed), closed: complete),
+      );
+      start = consumed;
+      continue;
+    }
     if (card && close == null && !streaming) continue;
     prose(token.start);
     final body = card

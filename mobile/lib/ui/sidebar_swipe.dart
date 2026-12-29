@@ -1,6 +1,21 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+/// Descendant listeners see pointer-down before the enclosing sidebar.
+class HorizontalMedia extends StatelessWidget {
+  const HorizontalMedia({super.key, required this.child});
+  final Widget child;
+  static final _pointers = <int>{};
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: (event) => _pointers.add(event.pointer),
+    onPointerCancel: (event) => _pointers.remove(event.pointer),
+    onPointerUp: (event) => _pointers.remove(event.pointer),
+    child: child,
+  );
+}
+
 /// The horizontal drag callbacks discard dy. Check the original pointer path
 /// before claiming the gesture, then keep checking even during a fast fling.
 class _SidebarDrag extends HorizontalDragGestureRecognizer {
@@ -12,6 +27,7 @@ class _SidebarDrag extends HorizontalDragGestureRecognizer {
   @override
   bool isPointerAllowed(PointerEvent event) =>
       _origin == null &&
+      !HorizontalMedia._pointers.contains(event.pointer) &&
       canStart(event.localPosition) &&
       super.isPointerAllowed(event);
 

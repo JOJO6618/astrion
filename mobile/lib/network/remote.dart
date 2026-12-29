@@ -11,6 +11,13 @@ import '../language.dart';
 part 'http.dart';
 part 'session.dart';
 
+class MediaSlice {
+  const MediaSlice(this.bytes, this.total, this.mime, this.etag);
+  final Uint8List bytes;
+  final int total;
+  final String? mime, etag;
+}
+
 const _jsonType = 'application/json';
 const _partsType = 'application/vnd.astrion.parts+json';
 
@@ -81,6 +88,55 @@ class Remote {
       collected.add(chunk);
     }
     return collected.takeBytes();
+  }
+
+  /// Read one absolute range, retaining the same login and Relay binding as downloads.
+  Future<MediaSlice> mediaSlice(
+    String path,
+    int start,
+    int end, {
+    String? workspace,
+  }) async {
+    if (_cached) await _verifyCached();
+    _checkBound();
+    if (start < 0 || end < start || end - start >= 4 * _mib) {
+      throw const FormatException('Invalid media range');
+    }
+    final response = await _send(
+      'GET',
+      path,
+      workspace: workspace,
+      parts: false,
+      range: 'bytes=$start-$end',
+    );
+    _checkBound();
+    final bytes = response.bytes;
+    if (response.status == 200 && bytes.isNotEmpty) {
+      if (start >= bytes.length) throw const FormatException('Outside media');
+      return MediaSlice(
+        Uint8List.sublistView(bytes, start, min(end + 1, bytes.length)),
+        bytes.length,
+        response.mime,
+        response.etag,
+      );
+    }
+    final range = RegExp(
+      r'^bytes (\d+)-(\d+)/(\d+)$',
+    ).firstMatch(response.contentRange ?? '');
+    if (response.status != 206 ||
+        range == null ||
+        int.parse(range[1]!) != start ||
+        bytes.isEmpty ||
+        int.parse(range[2]!) != start + bytes.length - 1 ||
+        start + bytes.length > min(end + 1, int.parse(range[3]!))) {
+      throw const FormatException('Invalid media response');
+    }
+    return MediaSlice(
+      bytes,
+      int.parse(range[3]!),
+      response.mime,
+      response.etag,
+    );
   }
 
   // Relay already forwards byte ranges. Read the real resource in bounded
