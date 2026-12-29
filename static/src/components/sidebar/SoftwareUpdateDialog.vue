@@ -75,7 +75,12 @@
                 >
                   {{ $t('common.retry') }}
                 </button>
-                <button v-else type="button" class="update-btn update-btn--primary" @click="store.openDownload()">
+                <button
+                  v-else
+                  type="button"
+                  class="update-btn update-btn--primary"
+                  @click="store.openDownload()"
+                >
                   {{ $t('update.policy.download') }}
                 </button>
               </div>
@@ -157,7 +162,13 @@
                   <path d="M10 3v9M6.5 8.5L10 12l3.5-3.5" />
                   <path d="M4 15.5h12" />
                 </svg>
-                <span class="update-status-text">{{ store.manualUpdateOnly ? $t('update.policy.manualTitle') : store.updateRequired ? $t('update.policy.requiredTitle') : $t('update.newVersionAvailable') }}</span>
+                <span class="update-status-text">{{
+                  store.manualUpdateOnly
+                    ? $t('update.policy.manualTitle')
+                    : store.updateRequired
+                      ? $t('update.policy.requiredTitle')
+                      : $t('update.newVersionAvailable')
+                }}</span>
               </div>
               <div class="update-version-line">
                 <span class="update-version-item">
@@ -180,9 +191,16 @@
                 </span>
               </div>
               <div v-if="store.updateRequired || store.manualUpdateOnly" class="update-hint">
-                {{ store.result.policy?.reason || (store.manualUpdateOnly ? $t('update.policy.manualMessage') : $t('update.policy.requiredMessage')) }}
+                {{
+                  store.result.policy?.reason ||
+                  (store.manualUpdateOnly
+                    ? $t('update.policy.manualMessage')
+                    : $t('update.policy.requiredMessage'))
+                }}
               </div>
-              <div v-if="store.result.policy?.source === 'cache'" class="update-hint">{{ $t('update.policy.cached') }}</div>
+              <div v-if="store.result.policy?.source === 'cache'" class="update-hint">
+                {{ $t('update.policy.cached') }}
+              </div>
               <div class="update-notes-block">
                 <div class="update-notes-title">
                   {{ $t('update.releaseNotes') }}
@@ -222,7 +240,12 @@
                 >
                   {{ $t('update.updateNow') }}
                 </button>
-                <button v-else type="button" class="update-btn update-btn--primary" @click="store.openDownload()">
+                <button
+                  v-else
+                  type="button"
+                  class="update-btn update-btn--primary"
+                  @click="store.openDownload()"
+                >
                   {{ $t('update.policy.download') }}
                 </button>
               </div>

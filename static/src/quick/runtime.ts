@@ -1,7 +1,13 @@
 import { ref, computed } from 'vue';
 import { t } from '@/locales';
 import { saveDraft, loadDraft } from './drafts';
-import { hydrateConversationFontFamily, hydrateConversationFontSize, readConversationFontFamilyCache, readConversationFontSizeCache, type ConversationFontFamily } from '@/utils/conversationFontSize';
+import {
+  hydrateConversationFontFamily,
+  hydrateConversationFontSize,
+  readConversationFontFamilyCache,
+  readConversationFontSizeCache,
+  type ConversationFontFamily
+} from '@/utils/conversationFontSize';
 import { DEFAULT_SEND_SHORTCUT, normalizeSendShortcut } from '@/utils/sendShortcut';
 import type { SendShortcut } from '@/utils/sendShortcut';
 

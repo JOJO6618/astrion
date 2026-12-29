@@ -76,16 +76,19 @@ const conversationFontFamilyItems = computed(() => [
   { value: 'sans-serif', label: t('personalization.conversationFontSansSerif') }
 ]);
 const conversationFontSizeItems = computed(() =>
-  Array.from({ length: MAX_CONVERSATION_FONT_SIZE - MIN_CONVERSATION_FONT_SIZE + 1 }, (_, index) => {
-    const size = MIN_CONVERSATION_FONT_SIZE + index;
-    return {
-      value: String(size),
-      label:
-        size === DEFAULT_CONVERSATION_FONT_SIZE
-          ? t('personalization.conversationFontSizeDefault', { size })
-          : `${size} px`
-    };
-  })
+  Array.from(
+    { length: MAX_CONVERSATION_FONT_SIZE - MIN_CONVERSATION_FONT_SIZE + 1 },
+    (_, index) => {
+      const size = MIN_CONVERSATION_FONT_SIZE + index;
+      return {
+        value: String(size),
+        label:
+          size === DEFAULT_CONVERSATION_FONT_SIZE
+            ? t('personalization.conversationFontSizeDefault', { size })
+            : `${size} px`
+      };
+    }
+  )
 );
 const updateTheme = (value: string) => selectThemeOption(value as any);
 const updateLocale = (value: string) => selectLocaleOption(value as any);

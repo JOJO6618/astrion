@@ -96,7 +96,8 @@ export function buildSubAgentToolParts(entry: SubAgentToolEntry): SubAgentToolPa
       return { label: t('quickdock.toolRunCommand'), detail: str(args.command) };
     case 'enter_worktree':
       return {
-        label: args.target?.action === 'create' ? t('input.worktreeCreate') : t('input.worktreeSwitch'),
+        label:
+          args.target?.action === 'create' ? t('input.worktreeCreate') : t('input.worktreeSwitch'),
         detail: str(args.target?.branch_name) || str(args.target?.directory)
       };
     case 'exit_worktree':

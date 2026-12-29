@@ -205,9 +205,14 @@ export const routeMethods = {
     browserLocation.assign('/asta');
   },
   navigateFromAsta(target) {
-    if (target.route) { browserLocation.assign(target.route); return; }
+    if (target.route) {
+      browserLocation.assign(target.route);
+      return;
+    }
     if (target.workspaceId && target.conversationId)
-      browserLocation.assign('/' + target.conversationId + '?workspace_id=' + encodeURIComponent(target.workspaceId));
+      browserLocation.assign(
+        '/' + target.conversationId + '?workspace_id=' + encodeURIComponent(target.workspaceId)
+      );
   },
   openSchedulesPage() {
     if (useConversationTabsStore().enabled) return this.openDesktopPage('/schedules');

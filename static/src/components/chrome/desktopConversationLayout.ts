@@ -12,7 +12,9 @@ export const desktopConversationLayout: Directive<HTMLElement> = {
     function measure() {
       const width = element.getBoundingClientRect().width;
       if (width <= 0) return;
-      const fullWidth = parseFloat(getComputedStyle(element).getPropertyValue('--conversation-full-width'));
+      const fullWidth = parseFloat(
+        getComputedStyle(element).getPropertyValue('--conversation-full-width')
+      );
       if (!(fullWidth > 0)) return;
       const viewport = window.innerWidth;
       const scale = window.devicePixelRatio;

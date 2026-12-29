@@ -226,7 +226,12 @@ interface PersonalizationState {
   error: string;
   toggleUpdating: boolean;
   form: PersonalForm;
-  toolCategories: Array<{ id: string; label: string; defaultEnabled: boolean; lockedState: boolean | null }>;
+  toolCategories: Array<{
+    id: string;
+    label: string;
+    defaultEnabled: boolean;
+    lockedState: boolean | null;
+  }>;
   toolLoadingRegistry: Array<{ key: string; tools: string[] }>;
   skillsCatalog: Array<{ id: string; label: string; description?: string }>;
   recentConversationsPromptLimitRange: { min: number; max: number };
@@ -591,7 +596,11 @@ export const usePersonalizationStore = defineStore('personalization', {
         this.loading = false;
       }
     },
-    applyPersonalizationData(data: any, fontSizeCache = readConversationFontSizeCache(), fontFamilyCache = readConversationFontFamilyCache()) {
+    applyPersonalizationData(
+      data: any,
+      fontSizeCache = readConversationFontSizeCache(),
+      fontFamilyCache = readConversationFontFamilyCache()
+    ) {
       hydrateConversationFontSize(data.conversation_font_size, fontSizeCache);
       hydrateConversationFontFamily(data.conversation_font_family, fontFamilyCache);
       // 若后端未返回默认模型（旧版本接口），保持当前已选模型而不是回退到内置模型
@@ -934,14 +943,23 @@ export const usePersonalizationStore = defineStore('personalization', {
       }
       if (payload && Array.isArray(payload.tool_categories)) {
         this.toolCategories = payload.tool_categories
-          .map((item: { id?: string; label?: string; default_enabled?: boolean; locked_state?: boolean } = {}) => ({
-            defaultEnabled: item.default_enabled !== false,
-            lockedState: typeof item.locked_state === 'boolean' ? item.locked_state : null,
-            id: typeof item.id === 'string' ? item.id : String(item.id ?? ''),
-            label:
-              (item.label && String(item.label)) ||
-              (typeof item.id === 'string' ? item.id : String(item.id ?? ''))
-          }))
+          .map(
+            (
+              item: {
+                id?: string;
+                label?: string;
+                default_enabled?: boolean;
+                locked_state?: boolean;
+              } = {}
+            ) => ({
+              defaultEnabled: item.default_enabled !== false,
+              lockedState: typeof item.locked_state === 'boolean' ? item.locked_state : null,
+              id: typeof item.id === 'string' ? item.id : String(item.id ?? ''),
+              label:
+                (item.label && String(item.label)) ||
+                (typeof item.id === 'string' ? item.id : String(item.id ?? ''))
+            })
+          )
           .filter((item: { id: string }) => !!item.id);
       } else {
         this.toolCategories = [];
@@ -1010,7 +1028,8 @@ export const usePersonalizationStore = defineStore('personalization', {
       }
     },
     updateConversationFontFamily(value: string) {
-      if ((value !== 'serif' && value !== 'sans-serif') || value === conversationFontFamily.value) return;
+      if ((value !== 'serif' && value !== 'sans-serif') || value === conversationFontFamily.value)
+        return;
       selectConversationFontFamily(value);
       this.updateField({ key: 'conversation_font_family', value });
     },
@@ -1039,7 +1058,9 @@ export const usePersonalizationStore = defineStore('personalization', {
     },
     replacePinnedConversation(workspaceId: string, id: string, destination?: PinnedConversation) {
       const current = this.form.sidebar_pinned_conversations;
-      const index = current.findIndex((pin) => pin.workspace_id === workspaceId && pin.conversation_id === id);
+      const index = current.findIndex(
+        (pin) => pin.workspace_id === workspaceId && pin.conversation_id === id
+      );
       if (index === -1) return;
       const next = [...current];
       next.splice(index, 1, ...(destination ? [destination] : []));
@@ -1090,7 +1111,10 @@ export const usePersonalizationStore = defineStore('personalization', {
         if (typeof fontSize === 'number' && patch.has('conversation_font_size')) {
           confirmConversationFontSizeSaved(fontSize);
         }
-        if ((fontFamily === 'serif' || fontFamily === 'sans-serif') && patch.has('conversation_font_family')) {
+        if (
+          (fontFamily === 'serif' || fontFamily === 'sans-serif') &&
+          patch.has('conversation_font_family')
+        ) {
           confirmConversationFontFamilySaved(fontFamily);
         }
         this.error = typeof result.skill_sync_warning === 'string' ? result.skill_sync_warning : '';
@@ -1142,7 +1166,7 @@ export const usePersonalizationStore = defineStore('personalization', {
       this.scheduleAutoSave('project_memory_inject_limit');
     },
     setDefaultToolCategory(categoryId: string, enabled: boolean) {
-      const category = this.toolCategories.find(item => item.id === categoryId);
+      const category = this.toolCategories.find((item) => item.id === categoryId);
       if (!category || category.lockedState !== null) return;
       const off = new Set(this.form.disabled_tool_categories);
       const on = new Set(this.form.enabled_tool_categories);
@@ -1153,7 +1177,11 @@ export const usePersonalizationStore = defineStore('personalization', {
         on.delete(categoryId);
         off.add(categoryId);
       }
-      this.form = { ...this.form, disabled_tool_categories: [...off], enabled_tool_categories: [...on] };
+      this.form = {
+        ...this.form,
+        disabled_tool_categories: [...off],
+        enabled_tool_categories: [...on]
+      };
       this.clearFeedback();
       this.scheduleAutoSave('disabled_tool_categories');
       this.scheduleAutoSave('enabled_tool_categories');

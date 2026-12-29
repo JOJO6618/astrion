@@ -14,7 +14,9 @@
       allow="fullscreen 'none'"
     ></iframe>
     <div v-else ref="staticHost" class="inline-ui__static"></div>
-    <div v-if="error" class="inline-ui__error" role="status">{{ $t('appCore.inlineUiScriptError') }}</div>
+    <div v-if="error" class="inline-ui__error" role="status">
+      {{ $t('appCore.inlineUiScriptError') }}
+    </div>
   </div>
 </template>
 
@@ -144,8 +146,15 @@ async function initialize() {
 
 function receive(event: MessageEvent) {
   const data = event.data;
-  if (disposed || props.js !== 'on' || event.source !== frame.value?.contentWindow ||
-      !data || data.channel !== 'astrion-inline-ui' || data.instance !== instance) return;
+  if (
+    disposed ||
+    props.js !== 'on' ||
+    event.source !== frame.value?.contentWindow ||
+    !data ||
+    data.channel !== 'astrion-inline-ui' ||
+    data.instance !== instance
+  )
+    return;
   if (data.type === 'ready') {
     ready = true;
     environmentKey = '';
@@ -160,14 +169,20 @@ function receive(event: MessageEvent) {
   }
 }
 
-watch(() => [props.source, props.js, props.closed] as const, (value, previous) => {
-  if (!mounted) return;
-  if (value[1] !== previous[1] || (committed && (!props.closed || props.source !== finalSource))) {
-    void initialize();
-  } else {
-    schedule();
+watch(
+  () => [props.source, props.js, props.closed] as const,
+  (value, previous) => {
+    if (!mounted) return;
+    if (
+      value[1] !== previous[1] ||
+      (committed && (!props.closed || props.source !== finalSource))
+    ) {
+      void initialize();
+    } else {
+      schedule();
+    }
   }
-});
+);
 onMounted(() => {
   mounted = true;
   window.addEventListener('message', receive);

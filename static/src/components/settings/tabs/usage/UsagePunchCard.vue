@@ -23,18 +23,26 @@ function onOver(event: Event) {
   show(
     target,
     `${weekdayName(day)} ${hour}:00–${hour + 1}:00`,
-    value > 0 ? t('usageStats.valueTokens', { value: formatTokens(value) }) : t('usageStats.punchIdle')
+    value > 0
+      ? t('usageStats.valueTokens', { value: formatTokens(value) })
+      : t('usageStats.punchIdle')
   );
 }
-
-
 </script>
 
 <template>
   <div class="usage-punch-wrap">
-    <div class="usage-punch" role="img" :aria-label="$t('usageStats.punchAria')" @mouseover="onOver" @mouseleave="hide">
+    <div
+      class="usage-punch"
+      role="img"
+      :aria-label="$t('usageStats.punchAria')"
+      @mouseover="onOver"
+      @mouseleave="hide"
+    >
       <span></span>
-      <span v-for="hour in HOURS" :key="`h${hour}`" class="usage-punch-hour">{{ hour % 3 === 0 ? hour : '' }}</span>
+      <span v-for="hour in HOURS" :key="`h${hour}`" class="usage-punch-hour">{{
+        hour % 3 === 0 ? hour : ''
+      }}</span>
       <template v-for="(row, day) in punch" :key="day">
         <span class="usage-punch-day">{{ weekdayName(day) }}</span>
         <span

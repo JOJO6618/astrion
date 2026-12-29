@@ -17,7 +17,11 @@
       class="stat-grid"
       :class="windows.length >= 3 ? 'stat-grid--triple' : 'stat-grid--double'"
     >
-      <div v-for="window in windows" :key="window.key" class="stat-block subscription-quota__window">
+      <div
+        v-for="window in windows"
+        :key="window.key"
+        class="stat-block subscription-quota__window"
+      >
         <div class="stat-label">{{ window.label }}</div>
         <div class="stat-value" :class="valueClass(window.percent)">
           {{ $t('input.usedPercent', { n: `${window.percent}%` }) }}

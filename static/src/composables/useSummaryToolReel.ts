@@ -119,62 +119,77 @@ export function useSummaryToolReel(getGroups: () => SummaryReelGroup[]) {
     frames.set(id, frame);
   };
 
-  watch(getGroups, (groups) => {
-    groupsById = new Map(groups.map((group) => [group.id, group]));
-    for (const group of groups) {
-      let state: ReelState | undefined = states[group.id];
-      if (state && state.batchKey !== group.batchKey) {
-        clearTimers(group.id);
-        delete states[group.id];
-        state = undefined;
-      }
-      if (group.ready === false) {
-        clearTimers(group.id);
-        delete states[group.id];
-        continue;
-      }
-      if (state?.completing) continue;
-      const active = group.running && group.active && group.items.length > 1;
-      if (!active) {
-        if (state && !state.parked) {
-          state.items = group.items;
-          state.pendingItems = undefined;
-          finish(group.id);
-        } else if (!group.running || group.items.length < 2) {
+  watch(
+    getGroups,
+    (groups) => {
+      groupsById = new Map(groups.map((group) => [group.id, group]));
+      for (const group of groups) {
+        let state: ReelState | undefined = states[group.id];
+        if (state && state.batchKey !== group.batchKey) {
           clearTimers(group.id);
           delete states[group.id];
-        } else if (!state) {
-          states[group.id] = {
-            batchKey: group.batchKey, items: group.items,
-            index: group.items.length - 1,
-            phase: 'idle', offsetPx: -(group.items.length - 1) * ITEM_HEIGHT,
-            completing: false, parked: true
-          };
+          state = undefined;
         }
-        continue;
+        if (group.ready === false) {
+          clearTimers(group.id);
+          delete states[group.id];
+          continue;
+        }
+        if (state?.completing) continue;
+        const active = group.running && group.active && group.items.length > 1;
+        if (!active) {
+          if (state && !state.parked) {
+            state.items = group.items;
+            state.pendingItems = undefined;
+            finish(group.id);
+          } else if (!group.running || group.items.length < 2) {
+            clearTimers(group.id);
+            delete states[group.id];
+          } else if (!state) {
+            states[group.id] = {
+              batchKey: group.batchKey,
+              items: group.items,
+              index: group.items.length - 1,
+              phase: 'idle',
+              offsetPx: -(group.items.length - 1) * ITEM_HEIGHT,
+              completing: false,
+              parked: true
+            };
+          }
+          continue;
+        }
+        if (!state) {
+          states[group.id] = {
+            batchKey: group.batchKey,
+            items: group.items,
+            index: 0,
+            phase: 'idle',
+            offsetPx: 0,
+            completing: false,
+            parked: false
+          };
+        } else {
+          // Keep the track geometry stable through a roll/rebound, especially
+          // its duplicate first row when another full intent appends a member.
+          if (state.phase === 'idle') state.items = group.items;
+          else state.pendingItems = group.items;
+          if (state.parked) state.parked = false;
+        }
+        if (!intervals.has(group.id)) {
+          intervals.set(
+            group.id,
+            window.setInterval(() => spin(group.id), INTERVAL_MS)
+          );
+        }
       }
-      if (!state) {
-        states[group.id] = {
-          batchKey: group.batchKey, items: group.items, index: 0,
-          phase: 'idle', offsetPx: 0, completing: false, parked: false
-        };
-      } else {
-        // Keep the track geometry stable through a roll/rebound, especially
-        // its duplicate first row when another full intent appends a member.
-        if (state.phase === 'idle') state.items = group.items;
-        else state.pendingItems = group.items;
-        if (state.parked) state.parked = false;
-      }
-      if (!intervals.has(group.id)) {
-        intervals.set(group.id, window.setInterval(() => spin(group.id), INTERVAL_MS));
-      }
-    }
-    Object.keys(states).forEach((id) => {
-      if (groupsById.has(id)) return;
-      clearTimers(id);
-      delete states[id];
-    });
-  }, { immediate: true, flush: 'post' });
+      Object.keys(states).forEach((id) => {
+        if (groupsById.has(id)) return;
+        clearTimers(id);
+        delete states[id];
+      });
+    },
+    { immediate: true, flush: 'post' }
+  );
 
   const shouldShow = (id: string) => {
     const state = states[id];

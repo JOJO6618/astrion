@@ -102,9 +102,11 @@ export function useSummarySweep(
         outgoing.value.replaceChildren(...frames);
         outgoing.value.style.maskImage = 'none';
         outgoingBeam.value.replaceChildren(...frames.map((frame) => frame.cloneNode(true)));
-        outgoingBeam.value.querySelectorAll<HTMLElement>('.summary-tool-reel-item').forEach((row) => {
-          row.style.color = 'var(--summary-sweep)';
-        });
+        outgoingBeam.value
+          .querySelectorAll<HTMLElement>('.summary-tool-reel-item')
+          .forEach((row) => {
+            row.style.color = 'var(--summary-sweep)';
+          });
       }
       surface.setText(text);
       return outgoingWidth;
@@ -116,8 +118,8 @@ export function useSummarySweep(
       content.value.style.maskSize = masks.size;
       incoming.value.style.maskSize = masks.size;
       beam.value.style.maskSize = masks.size;
-      content.value.style.maskImage = mode === 'reveal' && !incoming.value.textContent
-        ? masks.reveal : 'none';
+      content.value.style.maskImage =
+        mode === 'reveal' && !incoming.value.textContent ? masks.reveal : 'none';
       incoming.value.style.maskImage = masks.reveal;
       beam.value.style.maskImage = masks.beam;
     },
@@ -195,8 +197,16 @@ export function useSummarySweep(
   watch(
     () => {
       const input = getInput();
-      return [input.text, input.identity, input.kind, input.animate, input.sweeping,
-        input.ready, input.parallel, input.forceComplete];
+      return [
+        input.text,
+        input.identity,
+        input.kind,
+        input.animate,
+        input.sweeping,
+        input.ready,
+        input.parallel,
+        input.forceComplete
+      ];
     },
     update,
     { flush: 'post' }

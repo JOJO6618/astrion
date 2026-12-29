@@ -199,7 +199,9 @@ async function save() {
     mode.value === 'path' && pathInfo.value?.valid
       ? { branch: pathInfo.value.branch || '', head: pathInfo.value.head || '' }
       : undefined;
-  if (await store.select(target, props.conversationId, props.workspaceId, hint, props.remoteBindingId)) {
+  if (
+    await store.select(target, props.conversationId, props.workspaceId, hint, props.remoteBindingId)
+  ) {
     emit('close');
     emit('changed');
   }

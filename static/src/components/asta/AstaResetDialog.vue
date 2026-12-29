@@ -9,10 +9,17 @@ const props = defineProps<{ open: boolean; kind: AstaResetKind }>();
 const emit = defineEmits<{ close: [] }>();
 const asta = useAstaStore();
 const error = ref('');
-const title = computed(() => props.kind === 'full' ? 'asta.resetAsta' : 'asta.clearContext');
-const description = computed(() => props.kind === 'full' ? 'asta.resetAstaConfirm' : 'asta.clearContextConfirm');
+const title = computed(() => (props.kind === 'full' ? 'asta.resetAsta' : 'asta.clearContext'));
+const description = computed(() =>
+  props.kind === 'full' ? 'asta.resetAstaConfirm' : 'asta.clearContextConfirm'
+);
 
-watch(() => props.open, () => { error.value = ''; });
+watch(
+  () => props.open,
+  () => {
+    error.value = '';
+  }
+);
 async function confirm() {
   error.value = '';
   try {
@@ -29,7 +36,9 @@ async function confirm() {
     <p class="ui-dialog-text">{{ $t(description) }}</p>
     <UiNotice :message="error" />
     <template #actions>
-      <UiDialogButton :disabled="asta.resetting" @click="emit('close')">{{ $t('asta.cancel') }}</UiDialogButton>
+      <UiDialogButton :disabled="asta.resetting" @click="emit('close')">{{
+        $t('asta.cancel')
+      }}</UiDialogButton>
       <UiDialogButton variant="danger" :disabled="asta.saving || asta.resetBusy" @click="confirm">
         {{ $t(asta.resetBusy ? 'asta.resetting' : title) }}
       </UiDialogButton>

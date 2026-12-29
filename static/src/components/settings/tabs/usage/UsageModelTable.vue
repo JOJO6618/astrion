@@ -54,15 +54,21 @@ const rows = computed(() =>
             {{ formatTokens(row.tokens) }} <span class="usage-muted">{{ row.share }}%</span>
           </td>
           <td class="is-num">
-            <span v-if="!row.priced_requests" class="usage-note">{{ $t('usageStats.unpriced') }}</span>
+            <span v-if="!row.priced_requests" class="usage-note">{{
+              $t('usageStats.unpriced')
+            }}</span>
             <template v-else>
               {{ formatMoney(row.cost_usd, currency, rate) }}
               <span v-if="row.unpriced_requests" class="usage-note">*</span>
             </template>
           </td>
           <td class="is-num is-optional">{{ formatInt(row.requests) }}</td>
-          <td class="is-num is-optional">{{ row.speed === null ? '—' : `${row.speed.toFixed(0)} t/s` }}</td>
-          <td class="is-num is-optional">{{ row.ttft === null ? '—' : `${row.ttft.toFixed(1)} s` }}</td>
+          <td class="is-num is-optional">
+            {{ row.speed === null ? '—' : `${row.speed.toFixed(0)} t/s` }}
+          </td>
+          <td class="is-num is-optional">
+            {{ row.ttft === null ? '—' : `${row.ttft.toFixed(1)} s` }}
+          </td>
         </tr>
         <tr v-if="!rows.length">
           <td colspan="7" class="usage-muted">{{ $t('usageStats.noRequests') }}</td>

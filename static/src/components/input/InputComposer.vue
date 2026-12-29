@@ -89,7 +89,10 @@
       <transition name="floating-status-motion">
         <div v-if="floatingStatusVisible" class="floating-status-row" @click.stop>
           <div v-status-layout class="floating-project-status" @click.stop>
-            <span v-if="projectGitSummaryForRender || remoteTarget" class="floating-project-status__left">
+            <span
+              v-if="projectGitSummaryForRender || remoteTarget"
+              class="floating-project-status__left"
+            >
               <span class="floating-project-status__menu-wrap" data-status="other">
                 <button
                   type="button"
@@ -113,13 +116,28 @@
                     role="menu"
                     @click.stop
                   >
-                    <button v-if="remoteTarget" type="button" role="menuitem" @click.stop="disconnectRemote">
+                    <button
+                      v-if="remoteTarget"
+                      type="button"
+                      role="menuitem"
+                      @click.stop="disconnectRemote"
+                    >
                       {{ $t('input.remoteDisconnect') }}
                     </button>
-                    <button v-else type="button" role="menuitem" @click.stop="openProjectInFileManager">
+                    <button
+                      v-else
+                      type="button"
+                      role="menuitem"
+                      @click.stop="openProjectInFileManager"
+                    >
                       {{ $t('input.openInFileManager') }}
                     </button>
-                    <button v-if="!remoteTarget" type="button" role="menuitem" @click.stop="copyProjectPath">
+                    <button
+                      v-if="!remoteTarget"
+                      type="button"
+                      role="menuitem"
+                      @click.stop="copyProjectPath"
+                    >
                       {{ $t('input.copyPath') }}
                     </button>
                   </div>
@@ -1286,7 +1304,9 @@ const projectGitSummaryForRender = computed(() => {
     projectPath: String(summary.project_path || '').trim(),
     // detached 工作树没有分支名，必须显式显示 HEAD，不能回退成主仓库分支。
     branch:
-      !remoteTarget.value && gitWorktreeStore.enabled && (gitWorktreeStore.branch || gitWorktreeStore.head)
+      !remoteTarget.value &&
+      gitWorktreeStore.enabled &&
+      (gitWorktreeStore.branch || gitWorktreeStore.head)
         ? gitWorktreeStore.branch || `detached @ ${String(gitWorktreeStore.head).slice(0, 7)}`
         : branch,
     additions: Math.max(0, Number(summary.additions || 0)),
@@ -1395,9 +1415,12 @@ const closeWorktreeDialog = () => {
   nextTick(() => worktreeMenuRef.value?.focus());
 };
 
-watch(() => remoteTarget.value?.id, () => {
-  worktreeDialogOpen.value = false;
-});
+watch(
+  () => remoteTarget.value?.id,
+  () => {
+    worktreeDialogOpen.value = false;
+  }
+);
 
 const closeProjectGitMenu = () => {
   projectGitMenuOpen.value = null;

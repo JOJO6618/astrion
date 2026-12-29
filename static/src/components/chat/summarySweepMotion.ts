@@ -69,18 +69,30 @@ export function createSweepMasks(shape: SweepGeometry, progress: number): SweepM
   const soft = shape.feather * shape.axisX;
   return {
     beam: gradient(shape.angle, [
-      ['clear', back - soft], ['faint', back - soft * 0.5],
-      ['half', back], ['strong', back + soft * 0.5], ['solid', back + soft],
-      ['solid', front - soft], ['strong', front - soft * 0.5],
-      ['half', front], ['faint', front + soft * 0.5], ['clear', front + soft]
+      ['clear', back - soft],
+      ['faint', back - soft * 0.5],
+      ['half', back],
+      ['strong', back + soft * 0.5],
+      ['solid', back + soft],
+      ['solid', front - soft],
+      ['strong', front - soft * 0.5],
+      ['half', front],
+      ['faint', front + soft * 0.5],
+      ['clear', front + soft]
     ]),
     reveal: gradient(shape.angle, [
-      ['solid', front - soft], ['strong', front - soft * 0.5],
-      ['half', front], ['faint', front + soft * 0.5], ['clear', front + soft]
+      ['solid', front - soft],
+      ['strong', front - soft * 0.5],
+      ['half', front],
+      ['faint', front + soft * 0.5],
+      ['clear', front + soft]
     ]),
     hide: gradient(shape.angle, [
-      ['clear', back - soft], ['faint', back - soft * 0.5],
-      ['half', back], ['strong', back + soft * 0.5], ['solid', back + soft]
+      ['clear', back - soft],
+      ['faint', back - soft * 0.5],
+      ['half', back],
+      ['strong', back + soft * 0.5],
+      ['solid', back + soft]
     ]),
     size: `${shape.width}px ${shape.height}px`
   };
@@ -89,9 +101,12 @@ export function createSweepMasks(shape: SweepGeometry, progress: number): SweepM
 /** The reveal's front follows the outgoing hide's back by exactly 24px. */
 export function createReplacementMasks(shape: SweepGeometry, progress: number) {
   const outgoing = createSweepMasks(shape, progress);
-  const incoming = createSweepMasks({
-    ...shape,
-    startX: shape.startX - shape.bandWidth - SUMMARY_REPLACE_GAP_PX
-  }, progress);
+  const incoming = createSweepMasks(
+    {
+      ...shape,
+      startX: shape.startX - shape.bandWidth - SUMMARY_REPLACE_GAP_PX
+    },
+    progress
+  );
   return { outgoing, incoming };
 }

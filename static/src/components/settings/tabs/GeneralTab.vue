@@ -362,7 +362,9 @@ onMounted(() => {
           :label="$t('personalization.guidanceDeliveryTitle')"
           :options="guidanceDeliveryItems"
           align-end
-          @update:model-value="(value) => personalization.updateField({ key: 'guidance_delivery', value })"
+          @update:model-value="
+            (value) => personalization.updateField({ key: 'guidance_delivery', value })
+          "
         />
       </div>
     </div>

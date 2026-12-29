@@ -373,9 +373,13 @@ function lineNumber(line: any): string {
               </template>
             </template>
             <div v-if="activeFile.truncated" class="es-diff-note">
-              {{ $t(activeFile.remote_source ? 'input.remoteDiffIncomplete' : 'chat.diffTruncated') }}
+              {{
+                $t(activeFile.remote_source ? 'input.remoteDiffIncomplete' : 'chat.diffTruncated')
+              }}
             </div>
-            <div v-else-if="!activeFile.lines?.length" class="es-diff-empty">{{ $t('chat.diffEmpty') }}</div>
+            <div v-else-if="!activeFile.lines?.length" class="es-diff-empty">
+              {{ $t('chat.diffEmpty') }}
+            </div>
           </div>
         </div>
       </div>

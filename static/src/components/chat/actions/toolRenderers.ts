@@ -66,9 +66,10 @@ export function renderEnhancedToolResult(
       ? subAgent
       : renderByTool(name, result, args, formatSearchTopic, formatSearchTime, formatSearchDomains);
   const source = result.remote_source;
-  const location = source && typeof source.device === 'string' && typeof source.workspace === 'string'
-    ? summary([source.device, source.workspace].filter(Boolean).join(' / '))
-    : '';
+  const location =
+    source && typeof source.device === 'string' && typeof source.workspace === 'string'
+      ? summary([source.device, source.workspace].filter(Boolean).join(' / '))
+      : '';
   const images = showMedia && name?.startsWith('mcp__') ? renderMcpImages(result) : '';
   return body(location + inner + images + errorBlock(resultErrorText(result)));
 }
@@ -618,7 +619,13 @@ function renderOcrImage(result: any, args: any): string {
 
 function storedMediaUrl(result: any, kind: string): string {
   const ref = result.media_ref;
-  if (result.success !== true || ref?.kind !== kind || typeof ref.media_id !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(ref.media_id)) return '';
+  if (
+    result.success !== true ||
+    ref?.kind !== kind ||
+    typeof ref.media_id !== 'string' ||
+    !/^sha256:[0-9a-f]{64}$/.test(ref.media_id)
+  )
+    return '';
   return withWorkspaceScope(`/api/conversations/media/${encodeURIComponent(ref.media_id)}`);
 }
 
@@ -672,9 +679,13 @@ function renderViewVideo(result: any, args: any): string {
   const url = storedMediaUrl(result, 'video');
   const path = args.path || result.path;
   const size = result.size || result.media_ref?.size;
-  return meta(param(L('path'), path), pendingStatus(result)) +
+  return (
+    meta(param(L('path'), path), pendingStatus(result)) +
     summary(size > 0 ? lv(L('size'), formatBytes(size)) : '') +
-    (url ? `<div class="tool-result-video"><video controls playsinline preload="none" src="${escapeHtml(url)}"></video></div>` : '');
+    (url
+      ? `<div class="tool-result-video"><video controls playsinline preload="none" src="${escapeHtml(url)}"></video></div>`
+      : '')
+  );
 }
 
 function renderViewImage(result: any, args: any): string {

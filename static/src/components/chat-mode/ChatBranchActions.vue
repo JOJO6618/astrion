@@ -66,7 +66,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits(['edit', 'regenerate', 'browse', 'error']);
 const locallyCopied = ref(false);
-const copySucceeded = computed(() => props.copyText ? !!props.copied : locallyCopied.value);
+const copySucceeded = computed(() => (props.copyText ? !!props.copied : locallyCopied.value));
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
 async function copy() {
   try {
@@ -77,7 +77,9 @@ async function copy() {
     await navigator.clipboard.writeText(textOf(props.message));
     locallyCopied.value = true;
     clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => { locallyCopied.value = false; }, 5000);
+    copyTimer = setTimeout(() => {
+      locallyCopied.value = false;
+    }, 5000);
   } catch (cause) {
     emit('error', cause);
   }

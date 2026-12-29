@@ -678,7 +678,7 @@
               @pin-workspace="handlePinWorkspaceFromSidebar"
               @open-workflows="openWorkflowsPage"
               @open-schedules="openSchedulesPage"
-          @open-asta="openAstaPage"
+              @open-asta="openAstaPage"
               @open-git="openGitPage"
             />
           </div>

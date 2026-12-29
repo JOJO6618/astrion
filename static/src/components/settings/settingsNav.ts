@@ -127,7 +127,13 @@ const P = 'personalization.';
 
 const SEARCH_ENTRIES: SearchEntry[] = [
   ...entries('asta', [['asta.freePokes', 'asta.freePokesDesc']]),
-  ...entries('dream', ['dream.enabled', 'dream.nightlyTime', 'dream.groupModel', 'dream.summaryModel', 'dream.sources']),
+  ...entries('dream', [
+    'dream.enabled',
+    'dream.nightlyTime',
+    'dream.groupModel',
+    'dream.summaryModel',
+    'dream.sources'
+  ]),
   ...entries('model-pref', [
     `${P}defaultModelTitle`,
     `${P}defaultThinkingModeTitle`,

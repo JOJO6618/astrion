@@ -400,7 +400,9 @@
 
                       <div v-else-if="group.action?.type === 'text'" class="text-output">
                         <slot
-                          v-if="editingMessageId && editingMessageId === group.action.responseMessageId"
+                          v-if="
+                            editingMessageId && editingMessageId === group.action.responseMessageId
+                          "
                           name="text-editor"
                           :message="msg"
                           :action="group.action"
@@ -652,7 +654,11 @@
                           :message="msg"
                           :action="action"
                         />
-                        <div v-else class="text-content" :class="{ 'streaming-text': action.streaming }">
+                        <div
+                          v-else
+                          class="text-content"
+                          :class="{ 'streaming-text': action.streaming }"
+                        >
                           <MarkdownRenderer
                             :file-origin="action.fileOrigin"
                             :content="action.content || ''"
@@ -925,7 +931,12 @@
 import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { Virtualizer } from 'virtua/vue';
-import { decideConversationScroll, conversationFollowTarget, conversationRelockTop, RELOCK_ANIMATION_MS } from '@/composables/conversationScrollFollow';
+import {
+  decideConversationScroll,
+  conversationFollowTarget,
+  conversationRelockTop,
+  RELOCK_ANIMATION_MS
+} from '@/composables/conversationScrollFollow';
 import { useBlockExpansionAnchor } from '@/composables/useBlockExpansionAnchor';
 import { useVirtualListLayoutCommit } from '@/composables/useVirtualListLayoutCommit';
 import { disposeThinkingScrollFollow } from '@/composables/useScrollControl';
@@ -1403,7 +1414,9 @@ function isSubAgentReply(message: any, source: string): boolean {
 
 function userBubbleUsesMarkdown(message: any): boolean {
   const source = userHeaderSource(message);
-  return source === 'compression' || source === 'compression_handoff' || isSubAgentReply(message, source);
+  return (
+    source === 'compression' || source === 'compression_handoff' || isSubAgentReply(message, source)
+  );
 }
 
 function userBubbleContent(message: any): string {
@@ -1673,7 +1686,6 @@ let lastUserScrollInputTs = 0;
 // Thresholds and evidence gates are shared with Asta in conversationScrollFollow.
 // 脱锁必须真正「离开底部」：内容 shrink 时浏览器 clamp 会把 scrollTop 向下收
 // （delta<0 但 remain≈0），这不是用户上滚。
-
 
 // —— 回锁补间（2026-09-29 新增）——
 // 用户滚动进入底部阈值区触发回锁时，最多 100px 的剩余距离瞬跳有明显「吸底」感，
@@ -2075,16 +2087,26 @@ function attachBounceListener() {
   };
   el.addEventListener('pointerdown', scrollbarPointerListener);
   keyboardScrollListener = (event: KeyboardEvent) => {
-    if (!event.isTrusted || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey)
+    if (
+      !event.isTrusted ||
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
       return;
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     if (target !== el.ownerDocument.body && !el.contains(target)) return;
-    if (target.closest('input, textarea, button, [contenteditable="true"]') ||
-      isNestedScrollableTarget(target)) return;
-    const upward = ['ArrowUp', 'PageUp', 'Home'].includes(event.key) ||
-      (event.key === ' ' && event.shiftKey);
-    const downward = ['ArrowDown', 'PageDown', 'End'].includes(event.key) ||
+    if (
+      target.closest('input, textarea, button, [contenteditable="true"]') ||
+      isNestedScrollableTarget(target)
+    )
+      return;
+    const upward =
+      ['ArrowUp', 'PageUp', 'Home'].includes(event.key) || (event.key === ' ' && event.shiftKey);
+    const downward =
+      ['ArrowDown', 'PageDown', 'End'].includes(event.key) ||
       (event.key === ' ' && !event.shiftKey);
     if (!upward && !downward) return;
     lastUserScrollInputTs = Date.now();
@@ -2212,8 +2234,15 @@ function attachBounceListener() {
 
     const now = Date.now();
     const decision = decideConversationScroll({
-      trusted, delta, heightDelta, clientHeightDelta, spacerHeightDelta,
-      remain: height - top - target.clientHeight, now, lastProgrammaticHintTs, lastUserScrollInputTs
+      trusted,
+      delta,
+      heightDelta,
+      clientHeightDelta,
+      spacerHeightDelta,
+      remain: height - top - target.clientHeight,
+      now,
+      lastProgrammaticHintTs,
+      lastUserScrollInputTs
     });
     const closeToProgrammaticHint = decision.closeToProgrammaticHint;
     // 用户滚动证据：scroll 事件本身无法区分用户/程序触发（isTrusted 恒为 true），
@@ -2830,7 +2859,9 @@ function shouldShowAssistantHeader(index: number): boolean {
 
 function userHeaderSource(msg: any): string {
   const meta = msg?.metadata;
-  return String(meta?.message_source || meta?.source || msg?.message_source || msg?.source || 'user')
+  return String(
+    meta?.message_source || meta?.source || msg?.message_source || msg?.source || 'user'
+  )
     .trim()
     .toLowerCase();
 }

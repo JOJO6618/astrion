@@ -12,7 +12,8 @@ export default {
 
   // ── Personalization ──
   replyLanguageTitle: 'Reply language',
-  replyLanguageDesc: 'Automatic follows your messages and uses the computer’s language for the first greeting.',
+  replyLanguageDesc:
+    'Automatic follows your messages and uses the computer’s language for the first greeting.',
   replyLanguageAuto: 'Detect automatically',
   preferencesTitle: 'Enable personalized prompts',
   preferencesDesc: 'Use the preferences below in conversations',
@@ -476,8 +477,10 @@ export default {
   guidanceDeliveryTitle: 'When guidance takes effect',
   guidanceDeliveryAfterStep: 'After the current step',
   guidanceDeliveryImmediate: 'Immediately',
-  guidanceDeliveryAfterStepDesc: 'Wait for the current model response or tool batch to finish. Guidance may arrive late.',
-  guidanceDeliveryImmediateDesc: 'Interrupt the current response or tool batch. An unfinished model request may be wasted.',
+  guidanceDeliveryAfterStepDesc:
+    'Wait for the current model response or tool batch to finish. Guidance may arrive late.',
+  guidanceDeliveryImmediateDesc:
+    'Interrupt the current response or tool batch. An unfinished model request may be wasted.',
   sendShortcutTitle: 'Send message',
   sendShortcutDesc:
     'With Enter to send, Shift+Enter or {mod}+Enter adds a new line. Applies to the main input and the quick window; on touch devices Enter always adds a new line',

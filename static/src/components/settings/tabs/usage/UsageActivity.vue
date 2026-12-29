@@ -54,16 +54,21 @@ onBeforeUnmount(() => observer?.disconnect());
 
 const dayMap = computed(() => new Map(props.report.days.map((day) => [day.date, day])));
 const today = computed(() => parseDay(props.report.today));
-const firstDate = computed(() => (props.report.first_date ? parseDay(props.report.first_date) : null));
+const firstDate = computed(() =>
+  props.report.first_date ? parseDay(props.report.first_date) : null
+);
 
 function valueText(value: number): string {
   if (props.metric === 'cost') return formatMoney(value, props.currency, props.rate);
-  if (props.metric === 'requests') return t('usageStats.valueRequests', { value: formatInt(value) });
+  if (props.metric === 'requests')
+    return t('usageStats.valueRequests', { value: formatInt(value) });
   return t('usageStats.valueTokens', { value: formatTokens(value) });
 }
 
 function axisText(value: number): string {
-  return props.metric === 'cost' ? formatMoney(value, props.currency, props.rate) : formatTokens(value);
+  return props.metric === 'cost'
+    ? formatMoney(value, props.currency, props.rate)
+    : formatTokens(value);
 }
 
 const METRIC_KEYS: Record<UsageMetric, string> = {
@@ -72,7 +77,9 @@ const METRIC_KEYS: Record<UsageMetric, string> = {
   cost: 'usageStats.metricCost',
   requests: 'usageStats.metricRequests'
 };
-const gridLabel = computed(() => t('usageStats.heatmapAria', { metric: t(METRIC_KEYS[props.metric]) }));
+const gridLabel = computed(() =>
+  t('usageStats.heatmapAria', { metric: t(METRIC_KEYS[props.metric]) })
+);
 
 // ── 每天：53 周热力图 ──
 interface Cell {
@@ -139,7 +146,10 @@ function dayRows(day: UsageDay): [string, string][] {
     t('usageStats.tipCost'),
     day.unpriced_requests ? t('usageStats.tipCostPartial', { value: cost }) : cost
   ]);
-  rows.push([t('usageStats.tipRequests'), t('usageStats.requestsShort', { value: formatInt(day.requests) })]);
+  rows.push([
+    t('usageStats.tipRequests'),
+    t('usageStats.requestsShort', { value: formatInt(day.requests) })
+  ]);
   if (day.top_model) rows.push([t('usageStats.tipTopModel'), splitModelKey(day.top_model).model]);
   return rows;
 }
@@ -172,9 +182,9 @@ function onGridFocus() {
 let keyTarget = -1;
 
 function onGridKey(event: KeyboardEvent) {
-  const delta = ({ ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 } as Record<string, number>)[
-    event.key
-  ];
+  const delta = (
+    { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 } as Record<string, number>
+  )[event.key];
   if (event.key === 'Escape') return focusCell(-1);
   if (!delta) return;
   event.preventDefault();
@@ -225,12 +235,17 @@ const weekBars = computed(() => {
   return list;
 });
 const weekMax = computed(() => niceMax(Math.max(0, ...weekBars.value.map((bar) => bar.value))));
-const barWidth = computed(() => (svgWidth.value - PAD_LEFT - PAD_RIGHT) / Math.max(1, weekBars.value.length));
+const barWidth = computed(
+  () => (svgWidth.value - PAD_LEFT - PAD_RIGHT) / Math.max(1, weekBars.value.length)
+);
 const weekMonthTicks = computed(() =>
   weekBars.value
     .map((bar, index) => ({ bar, index }))
     .filter(({ bar, index }) => index > 0 && bar.start.getDate() <= 7)
-    .map(({ bar, index }) => ({ x: PAD_LEFT + index * barWidth.value, text: formatMonth(bar.start) }))
+    .map(({ bar, index }) => ({
+      x: PAD_LEFT + index * barWidth.value,
+      text: formatMonth(bar.start)
+    }))
 );
 const hotWeek = ref(-1);
 
@@ -252,9 +267,10 @@ function leaveWeek() {
 
 // ── 累计 ──
 const cumulative = computed(() => {
-  const start = firstDate.value && firstDate.value > parseDay(props.report.window_start)
-    ? firstDate.value
-    : parseDay(props.report.window_start);
+  const start =
+    firstDate.value && firstDate.value > parseDay(props.report.window_start)
+      ? firstDate.value
+      : parseDay(props.report.window_start);
   const prior =
     props.metric === 'tokens'
       ? props.report.prior.tokens
@@ -273,10 +289,14 @@ const cumulative = computed(() => {
 });
 const cumMax = computed(() => niceMax(cumulative.value.total));
 const cumX = (index: number) =>
-  PAD_LEFT + (svgWidth.value - PAD_LEFT - PAD_RIGHT) * (index / Math.max(1, cumulative.value.points.length - 1));
+  PAD_LEFT +
+  (svgWidth.value - PAD_LEFT - PAD_RIGHT) *
+    (index / Math.max(1, cumulative.value.points.length - 1));
 const cumY = (value: number) => PAD_TOP + plotHeight * (1 - value / cumMax.value);
 const cumLine = computed(() =>
-  cumulative.value.points.map((p, i) => `${i ? 'L' : 'M'}${cumX(i).toFixed(1)} ${cumY(p.value).toFixed(1)}`).join(' ')
+  cumulative.value.points
+    .map((p, i) => `${i ? 'L' : 'M'}${cumX(i).toFixed(1)} ${cumY(p.value).toFixed(1)}`)
+    .join(' ')
 );
 const cumArea = computed(() => {
   const n = cumulative.value.points.length;
@@ -286,7 +306,10 @@ const cumArea = computed(() => {
 const cumTicks = computed(() =>
   cumulative.value.points
     .map((p, index) => ({ p, index }))
-    .filter(({ p, index }) => index > 0 && index < cumulative.value.points.length - 4 && p.date.getDate() === 1)
+    .filter(
+      ({ p, index }) =>
+        index > 0 && index < cumulative.value.points.length - 4 && p.date.getDate() === 1
+    )
     .map(({ p, index }) => ({ x: cumX(index), text: formatMonth(p.date) }))
 );
 const cumHot = ref(-1);
@@ -299,12 +322,22 @@ function onCumMove(event: MouseEvent) {
   if (!svg || !n) return;
   const rect = svg.getBoundingClientRect();
   const x = (event.clientX - rect.left) * (svgWidth.value / rect.width);
-  const index = Math.max(0, Math.min(n - 1, Math.round(((x - PAD_LEFT) / (svgWidth.value - PAD_LEFT - PAD_RIGHT)) * (n - 1))));
+  const index = Math.max(
+    0,
+    Math.min(
+      n - 1,
+      Math.round(((x - PAD_LEFT) / (svgWidth.value - PAD_LEFT - PAD_RIGHT)) * (n - 1))
+    )
+  );
   cumHot.value = index;
   void nextTick(() => {
     const point = cumulative.value.points[index];
     if (dotRef.value && point) {
-      showAt(dotRef.value, t('usageStats.tipUntil', { date: formatDate(point.date) }), valueText(point.value));
+      showAt(
+        dotRef.value,
+        t('usageStats.tipUntil', { date: formatDate(point.date) }),
+        valueText(point.value)
+      );
     }
   });
 }
@@ -318,7 +351,8 @@ const cumDotIndex = computed(() =>
   cumHot.value >= 0 ? cumHot.value : Math.max(0, cumulative.value.points.length - 1)
 );
 
-const gridTicks = (max: number) => [0, 0.5, 1].map((f) => ({ y: PAD_TOP + plotHeight * (1 - f), value: max * f }));
+const gridTicks = (max: number) =>
+  [0, 0.5, 1].map((f) => ({ y: PAD_TOP + plotHeight * (1 - f), value: max * f }));
 
 watch(() => [props.granularity, props.metric], hide);
 
@@ -341,7 +375,9 @@ watch(
       <div ref="scroller" class="usage-heat-scroll">
         <div class="usage-heat" :style="{ '--cell': `${CELL}px`, '--gap': `${GAP}px` }">
           <div class="usage-heat-days" aria-hidden="true">
-            <span v-for="i in 7" :key="i">{{ [1, 3, 5].includes(i) ? weekdayName(i - 1) : '' }}</span>
+            <span v-for="i in 7" :key="i">{{
+              [1, 3, 5].includes(i) ? weekdayName(i - 1) : ''
+            }}</span>
           </div>
           <div
             class="usage-heat-grid"
@@ -367,9 +403,12 @@ watch(
             ></span>
           </div>
           <div class="usage-heat-months" aria-hidden="true">
-            <span v-for="label in monthLabels" :key="label.left" :style="{ left: `${label.left}px` }">{{
-              label.text
-            }}</span>
+            <span
+              v-for="label in monthLabels"
+              :key="label.left"
+              :style="{ left: `${label.left}px` }"
+              >{{ label.text }}</span
+            >
           </div>
         </div>
       </div>
@@ -377,7 +416,12 @@ watch(
         <span class="usage-legend" aria-hidden="true">
           <span class="usage-cell is-void"></span>{{ $t('usageStats.legendNone') }}
           <span class="usage-legend-gap"></span>{{ $t('usageStats.legendLess') }}
-          <span v-for="level in [0, 1, 2, 3, 4]" :key="level" class="usage-cell" :class="`l${level}`"></span>
+          <span
+            v-for="level in [0, 1, 2, 3, 4]"
+            :key="level"
+            class="usage-cell"
+            :class="`l${level}`"
+          ></span>
           {{ $t('usageStats.legendMore') }}
         </span>
       </div>
@@ -394,8 +438,16 @@ watch(
         @mouseleave="leaveWeek"
       >
         <g v-for="tick in gridTicks(weekMax)" :key="tick.y">
-          <line class="usage-grid-line" :x1="PAD_LEFT" :x2="svgWidth - PAD_RIGHT" :y1="tick.y" :y2="tick.y" />
-          <text class="usage-axis" :x="PAD_LEFT - 6" :y="tick.y + 4" text-anchor="end">{{ axisText(tick.value) }}</text>
+          <line
+            class="usage-grid-line"
+            :x1="PAD_LEFT"
+            :x2="svgWidth - PAD_RIGHT"
+            :y1="tick.y"
+            :y2="tick.y"
+          />
+          <text class="usage-axis" :x="PAD_LEFT - 6" :y="tick.y + 4" text-anchor="end">
+            {{ axisText(tick.value) }}
+          </text>
         </g>
         <g v-for="(bar, index) in weekBars" :key="index">
           <rect
@@ -416,9 +468,15 @@ watch(
             :height="plotHeight"
           />
         </g>
-        <text v-for="tick in weekMonthTicks" :key="tick.x" class="usage-axis" :x="tick.x" :y="H - 4">{{
-          tick.text
-        }}</text>
+        <text
+          v-for="tick in weekMonthTicks"
+          :key="tick.x"
+          class="usage-axis"
+          :x="tick.x"
+          :y="H - 4"
+        >
+          {{ tick.text }}
+        </text>
       </svg>
       <div class="usage-activity-foot">
         <span>{{ $t('usageStats.noteWeekly') }}</span>
@@ -437,18 +495,33 @@ watch(
         @mouseleave="leaveCum"
       >
         <g v-for="tick in gridTicks(cumMax)" :key="tick.y">
-          <line class="usage-grid-line" :x1="PAD_LEFT" :x2="svgWidth - PAD_RIGHT" :y1="tick.y" :y2="tick.y" />
-          <text class="usage-axis" :x="PAD_LEFT - 6" :y="tick.y + 4" text-anchor="end">{{ axisText(tick.value) }}</text>
+          <line
+            class="usage-grid-line"
+            :x1="PAD_LEFT"
+            :x2="svgWidth - PAD_RIGHT"
+            :y1="tick.y"
+            :y2="tick.y"
+          />
+          <text class="usage-axis" :x="PAD_LEFT - 6" :y="tick.y + 4" text-anchor="end">
+            {{ axisText(tick.value) }}
+          </text>
         </g>
         <path class="usage-area" :d="cumArea" />
         <path class="usage-line" :d="cumLine" />
         <text class="usage-axis" :x="PAD_LEFT" :y="H - 4">{{ formatDate(cumulative.start) }}</text>
-        <text v-for="tick in cumTicks" :key="tick.x" class="usage-axis" :x="tick.x" :y="H - 4" text-anchor="middle">{{
-          tick.text
-        }}</text>
-        <text class="usage-axis" :x="svgWidth - PAD_RIGHT" :y="H - 4" text-anchor="end">{{
-          $t('usageStats.today')
-        }}</text>
+        <text
+          v-for="tick in cumTicks"
+          :key="tick.x"
+          class="usage-axis"
+          :x="tick.x"
+          :y="H - 4"
+          text-anchor="middle"
+        >
+          {{ tick.text }}
+        </text>
+        <text class="usage-axis" :x="svgWidth - PAD_RIGHT" :y="H - 4" text-anchor="end">
+          {{ $t('usageStats.today') }}
+        </text>
         <line
           v-if="cumHot >= 0"
           class="usage-cross"
@@ -468,7 +541,9 @@ watch(
       </svg>
       <div class="usage-activity-foot">
         <span>{{ $t('usageStats.noteCum', { date: formatDate(cumulative.start) }) }}</span>
-        <span class="usage-num">{{ $t('usageStats.cumTotal', { value: valueText(cumulative.total) }) }}</span>
+        <span class="usage-num">{{
+          $t('usageStats.cumTotal', { value: valueText(cumulative.total) })
+        }}</span>
       </div>
     </template>
 

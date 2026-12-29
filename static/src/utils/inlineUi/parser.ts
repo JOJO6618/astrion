@@ -30,7 +30,13 @@ export function splitInlineUi(source: string): InlineUiPart[] {
   let inlineTicks = 0;
   const pushText = (end: number) => {
     if (end > cursor) {
-      parts.push({ type: 'text', content: source.slice(cursor, end), start: cursor, closed: true, js: 'off' });
+      parts.push({
+        type: 'text',
+        content: source.slice(cursor, end),
+        start: cursor,
+        closed: true,
+        js: 'off'
+      });
     }
   };
   while (i < source.length) {
@@ -40,12 +46,16 @@ export function splitInlineUi(source: string): InlineUiPart[] {
       if (line && !inlineTicks) {
         const marker = line[2];
         if (!fence) fence = marker;
-        else if (marker[0] === fence[0] && marker.length >= fence.length && !line[3].trim()) fence = '';
+        else if (marker[0] === fence[0] && marker.length >= fence.length && !line[3].trim())
+          fence = '';
         i += line[0].length;
         continue;
       }
     }
-    if (fence) { i++; continue; }
+    if (fence) {
+      i++;
+      continue;
+    }
     if (source[i] === '`' && source[i - 1] !== '\\') {
       const ticks = /^`+/.exec(source.slice(i))![0].length;
       if (!inlineTicks) inlineTicks = ticks;
@@ -53,7 +63,10 @@ export function splitInlineUi(source: string): InlineUiPart[] {
       i += ticks;
       continue;
     }
-    if (inlineTicks || source[i] !== '<') { i++; continue; }
+    if (inlineTicks || source[i] !== '<') {
+      i++;
+      continue;
+    }
     // Existing HTML cards are opaque too: do not interpret examples inside them.
     const html = /^<show[_-]html\b/i.exec(source.slice(i));
     if (html) {
@@ -63,7 +76,10 @@ export function splitInlineUi(source: string): InlineUiPart[] {
       continue;
     }
     const opening = /^<show_ui(?=[\s>]|$)/i.exec(source.slice(i));
-    if (!opening || source[i - 1] === '\\') { i++; continue; }
+    if (!opening || source[i - 1] === '\\') {
+      i++;
+      continue;
+    }
     pushText(i);
     const end = tagEnd(source, i);
     if (end < 0) {

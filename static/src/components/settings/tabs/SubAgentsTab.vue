@@ -38,24 +38,24 @@ const intelligenceLevels = ['high', 'medium', 'low'] as const;
     </div>
     <div class="stg-card">
       <div v-for="level in intelligenceLevels" :key="level" class="stg-select-row">
-          <span class="stg-row-copy">
-            <span class="stg-row-title">{{
-              $t(`personalization.subAgentIntelligence.${level}`)
-            }}</span>
-            <span class="stg-row-desc">{{
-              $t(`personalization.subAgentIntelligenceDesc.${level}`)
-            }}</span>
-          </span>
-          <UiModelSelect
-            :model-value="form[`sub_agent_model_${level}`]"
-            :options="auxModelOptions"
-            :extra-options="defaultExtraOptions"
-            align-end
-            @update:model-value="
-              (value) => personalization.updateField({ key: `sub_agent_model_${level}`, value })
-            "
-          />
-        </div>
+        <span class="stg-row-copy">
+          <span class="stg-row-title">{{
+            $t(`personalization.subAgentIntelligence.${level}`)
+          }}</span>
+          <span class="stg-row-desc">{{
+            $t(`personalization.subAgentIntelligenceDesc.${level}`)
+          }}</span>
+        </span>
+        <UiModelSelect
+          :model-value="form[`sub_agent_model_${level}`]"
+          :options="auxModelOptions"
+          :extra-options="defaultExtraOptions"
+          align-end
+          @update:model-value="
+            (value) => personalization.updateField({ key: `sub_agent_model_${level}`, value })
+          "
+        />
+      </div>
     </div>
     <div class="stg-section-divider">
       <span class="stg-section-divider__label">

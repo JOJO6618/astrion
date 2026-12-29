@@ -178,7 +178,8 @@ onBeforeUnmount(() => {
       <div class="stg-card">
         <div v-for="grant in snapshot.grants" :key="grant.id" class="stg-action-row">
           <span class="stg-row-title"
-            >{{ grant.source_name || grant.source }} → {{ grant.device_name }} / {{ grant.workspace_name }}</span
+            >{{ grant.source_name || grant.source }} → {{ grant.device_name }} /
+            {{ grant.workspace_name }}</span
           >
           <button
             type="button"
