@@ -86,6 +86,7 @@ class _DockState extends State<Dock> {
   @override
   Widget build(BuildContext context) {
     final parts = widget.pages;
+    final android = defaultTargetPlatform == TargetPlatform.android;
     final system = _systemLens;
     final available = math.min(
       81.0,
@@ -101,7 +102,7 @@ class _DockState extends State<Dock> {
       if (page == TabPage.home) {
         return active ? 'mobile-home-fill' : 'mobile-home';
       }
-      if (system != null && active) {
+      if ((android || system != null) && active) {
         if (page == TabPage.asta) return 'mobile-asta-fill';
         if (page == TabPage.more) return 'mobile-layout-grid-fill';
       }
@@ -149,9 +150,13 @@ class _DockState extends State<Dock> {
           duration: context.motion(
             system == null && drag == null ? glide : Duration.zero,
           ),
-          curve: drag == null ? Curves.easeOutBack : Curves.linear,
+          curve: drag != null
+              ? Curves.linear
+              : android
+              ? Curves.easeOutCubic
+              : Curves.easeOutBack,
           builder: (context, position, _) {
-            final magnified = drag != null && !context.still;
+            final magnified = !android && drag != null && !context.still;
             final lens = Rect.fromCenter(
               center: Offset((position + .5) * segment, Dock.layoutHeight / 2),
               width:
@@ -167,10 +172,16 @@ class _DockState extends State<Dock> {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(lens.height / 2),
-                      color: context.ink.withValues(
-                        alpha: context.dark ? .15 : .076,
-                      ),
-                      gradient: system != null
+                      color: android
+                          ? Color.lerp(
+                              context.paper,
+                              context.ink,
+                              context.dark ? .24 : .16,
+                            )
+                          : context.ink.withValues(
+                              alpha: context.dark ? .15 : .076,
+                            ),
+                      gradient: android || system != null
                           ? null
                           : LinearGradient(
                               begin: Alignment.topLeft,
@@ -181,7 +192,7 @@ class _DockState extends State<Dock> {
                                 context.cell.withValues(alpha: .24),
                               ],
                             ),
-                      border: system != null
+                      border: android || system != null
                           ? null
                           : Border.all(
                               color: context.cell.withValues(alpha: .55),
@@ -208,25 +219,38 @@ class _DockState extends State<Dock> {
                           child: Stack(
                             alignment: Alignment.center,
                             children: [
-                              DockGlyph(
-                                name: glyphName(
-                                  page,
-                                  active: selected.round() == index,
-                                ),
-                                size: page == TabPage.asta ? 22 : 18,
-                                color:
-                                    system != null || selected.round() == index
-                                    ? context.ink
-                                    : context.ink.withValues(alpha: .73),
-                                lens: system != null || context.still
-                                    ? Rect.zero
-                                    : lens.shift(
-                                        Offset(
-                                          -(index + .5) * segment,
-                                          -Dock.layoutHeight / 2,
+                              if (android)
+                                WebIcon.named(
+                                  glyphName(
+                                    page,
+                                    active: selected.round() == index,
+                                  ),
+                                  size: page == TabPage.asta ? 22 : 18,
+                                  color: selected.round() == index
+                                      ? context.ink
+                                      : context.secondary,
+                                )
+                              else
+                                DockGlyph(
+                                  name: glyphName(
+                                    page,
+                                    active: selected.round() == index,
+                                  ),
+                                  size: page == TabPage.asta ? 22 : 18,
+                                  color:
+                                      system != null ||
+                                          selected.round() == index
+                                      ? context.ink
+                                      : context.ink.withValues(alpha: .73),
+                                  lens: system != null || context.still
+                                      ? Rect.zero
+                                      : lens.shift(
+                                          Offset(
+                                            -(index + .5) * segment,
+                                            -Dock.layoutHeight / 2,
+                                          ),
                                         ),
-                                      ),
-                              ),
+                                ),
                               if (widget.waiting && page == TabPage.more)
                                 Positioned(
                                   top: system == null ? 10 : 12,
@@ -498,25 +522,27 @@ class _HistoryGlassState extends State<HistoryGlass> {
         row.id == c.conversationId &&
         c.lane == row.lane &&
         (row.lane != Lane.agent || row.workspaceId == c.workspaceId);
-    return Builder(
-      key: ValueKey('menu-owner:${section.key}:${row.id}'),
-      builder: (rowContext) => Tap(
-        key: ValueKey('thread:${section.key}:${row.id}'),
-        onTap: () => widget.open(row),
-        onHold: () => threadMenu(rowContext, row),
-        selected: selected,
-        scale: .982,
-        child: Padding(
-          padding: const EdgeInsets.only(left: 27, right: 7),
-          child: SizedBox(
-            height: _threadHeight,
-            child: Row(
-              children: [
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: MediaQuery.sizeOf(context).width * .60,
-                    ),
+    // The row keeps its scroll extent. Only the title owns the tap.
+    return Padding(
+      key: ValueKey('history-row:${section.key}:${row.id}'),
+      padding: const EdgeInsets.only(left: 27, right: 7),
+      child: SizedBox(
+        height: _threadHeight,
+        child: Row(
+          children: [
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * .60,
+                ),
+                child: Builder(
+                  key: ValueKey('menu-owner:${section.key}:${row.id}'),
+                  builder: (rowContext) => Tap(
+                    key: ValueKey('thread:${section.key}:${row.id}'),
+                    onTap: () => widget.open(row),
+                    onHold: () => threadMenu(rowContext, row),
+                    selected: selected,
+                    scale: .982,
                     child: Text(
                       row.title.isEmpty
                           ? context.tr('新对话', 'New chat')
@@ -527,16 +553,16 @@ class _HistoryGlassState extends State<HistoryGlass> {
                     ),
                   ),
                 ),
-                if (row.running || row.unread)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: row.running
-                        ? const RunningDot()
-                        : const UnreadCompletionDot(),
-                  ),
-              ],
+              ),
             ),
-          ),
+            if (row.running || row.unread)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: row.running
+                    ? const RunningDot()
+                    : const UnreadCompletionDot(),
+              ),
+          ],
         ),
       ),
     );

@@ -23,6 +23,13 @@ class _SettingsLabel extends StatelessWidget {
 }
 
 class _SettingItem extends StatelessWidget {
+  static const _inset = 15.0, _arrowGap = 5.0, _arrowSize = 15.0;
+
+  static EdgeInsets valueInsets({required bool showArrow}) => EdgeInsets.only(
+    left: _inset,
+    right: _inset + (showArrow ? _arrowGap + _arrowSize : 0),
+  );
+
   const _SettingItem(
     this.title, {
     this.detail,
@@ -44,7 +51,7 @@ class _SettingItem extends StatelessWidget {
     final color = destructive ? context.danger : context.ink;
     final row = Container(
       constraints: const BoxConstraints(minHeight: 53),
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: _inset, vertical: 11),
       child: Row(
         children: [
           if (icon != null) ...[
@@ -106,10 +113,10 @@ class _SettingItem extends StatelessWidget {
             const SizedBox(width: 8),
             WebIcon(CupertinoIcons.check_mark, size: 18, color: context.tint),
           ] else if (onTap != null && !destructive) ...[
-            const SizedBox(width: 5),
+            const SizedBox(width: _arrowGap),
             WebIcon(
               CupertinoIcons.chevron_right,
-              size: 15,
+              size: _arrowSize,
               color: context.quiet,
             ),
           ],

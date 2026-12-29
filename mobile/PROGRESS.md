@@ -1,6 +1,11 @@
 # Astrion Remote 手机端开发进度
 
-更新于 2026-12-29。iPhone 15 Pro Max 已从 40 原位更新为 **1.1.7（构建 41）**，设备两次回读为 41。Android 最近的 Release APK 为构建 42，用户已确认原机侧栏停稳后显示正常。配套 Rust Host 已本地编译，正在运行的桌面程序未替换。各版本均未发布。
+更新于 2026-12-29。iPhone 15 Pro Max 已从 43 原位更新为 **1.1.7（构建 44）**，设备两次回读为 44。Android 最近的 Release APK 为构建 43，尚未安装。本次没有替换桌面 Host 或发布应用。
+
+## 1.1.7 构建 44（iOS 已安装）
+
+- 上下文面板采用 K、M 缩写，订阅标题简化为「ChatGPT订阅」和账户代码，额度区两端与深度压缩阈值的文字和数字对齐。23 项本地测试及 1 项隔离联调通过，真机视觉待用户确认。
+- `output/Astrion-Remote-1.1.7/build-44/` 包含通用 IPA、iPhone16,2 机型 IPA（43,114,691 字节）和 `install-44.log`。核对签名与设备授权后原位安装，未代为启动。描述文件有效至北京时间 2027-01-03 04:32:49。
 
 ## 从哪里继续
 
@@ -26,6 +31,12 @@
 - 顶栏、回复末尾的更多操作和长按标题使用系统菜单。加号与附件面板由 Flutter 共用。旧系统按可用性回退。
 - iOS 26 底栏使用 `UITabBar`，支持点按和拖动。应用内底部弹窗由 Flutter 管理，iOS 模型面板在入场结束后使用原生推理滑轨与开关。输入与搜索共享材质。正文由 Flutter 绘制，交互卡片与 HTML 文件由隔离的系统网页视图渲染，PDF 使用原生预览。
 - 代码从 [Flutter 桥接](lib/ui/ios_surface.dart) 进入 [原生材质](ios/Runner/NativeMaterials.swift)、[菜单](ios/Runner/NativeMenus.swift)、[底栏](ios/Runner/GlassDock.swift) 与 [控件](ios/Runner/NativeControls.swift)。视觉参数见 [移动端设计说明](DESIGN.md)。
+
+## 1.1.7 构建 43（iOS 已安装，Android 已打包）
+
+- `output/Astrion-Remote-1.1.7/build-43/` 包含安装回执 `install-43.log`、通用 IPA（82,706,842 字节）、iPhone16,2 机型 IPA（43,114,156 字节）和三架构 APK（68,759,001 字节）。iOS 使用 `lib/main.dart` 归档，核对签名与设备授权后原位升级，未代为启动。描述文件有效至北京时间 2027-01-03 04:32:49。Android 与构建 42 的签名证书相同，已核验对齐、CRC 和 241 张图标预览。
+- 上下文面板显示桌面六项用量及 Codex 或 OpenCode Go 订阅窗口。Chat 快照缺少费用时显示「—」。侧栏点标题文字才切换对话。Android 改为实色选区和实心选中图标，iOS 继续使用原生玻璃。回前台、重连、发现跨端新任务或恢复断档时显示同步进度，正常轮询不触发。
+- [本次回归](../test/2026-12-29_MobileContextAndSync/)包含 Flutter 用例和隔离 Host 统计接口测试。真实账号额度与两端操作手感待用户验证。
 
 ## 1.1.7 构建 42（Android 侧栏真机验收通过）
 

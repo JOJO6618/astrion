@@ -212,12 +212,20 @@ extension _Polling on Conversations {
           !visible.saving &&
           visible.submission == null &&
           !visible.refreshing) {
-        await _snapshot(visible);
-        if (_requestOwns(visible, version + 1)) {
-          visible.archive.seenTask = current.id;
-          visible.archive.seenStatus = current.status;
-          _planPoll(visible);
-          hydrated = true;
+        final sync = ++visible.request;
+        _showProgress(visible, sync);
+        try {
+          await _snapshot(visible, owner: sync);
+          if (_requestOwns(visible, sync)) {
+            visible.archive.seenTask = current.id;
+            visible.archive.seenStatus = current.status;
+            hydrated = true;
+          }
+        } finally {
+          if (_requestOwns(visible, sync)) {
+            _finishProgress(visible, sync);
+            _planPoll(visible);
+          }
         }
       }
       if (indexChanged || hydrated || visible.title != oldTitle) _changed();
@@ -226,6 +234,20 @@ extension _Polling on Conversations {
     } finally {
       if (!_disposed && request == _indexRequest) _planIndex();
     }
+  }
+
+  // Show recovery only for an actual catch-up request. Ordinary tool updates
+  // can also require a snapshot, without ever losing the live cursor.
+  void _showProgress(_View page, int request) {
+    if (!_requestOwns(page, request) || page.progressRequest == request) return;
+    page.progressRequest = request;
+    _changed();
+  }
+
+  void _finishProgress(_View page, int request) {
+    if (!_owns(page) || page.progressRequest != request) return;
+    page.progressRequest = null;
+    if (page.request == request) _changed();
   }
 
   Future<void> _snapshot(_View page, {int? owner, Future<void>? input}) async {
@@ -492,6 +514,7 @@ extension _Polling on Conversations {
     final reconnecting = page.offline;
     final before = _PollState(this, page);
     try {
+      if (reconnecting || page.rebase) _showProgress(page, request);
       if (page.rebase || !page.started || (page.offline && task == null)) {
         final cold = !page.started;
         if (cold || page.id == null) {
@@ -540,9 +563,11 @@ extension _Polling on Conversations {
         final next = number(data['next_offset'], -1);
         final terminal = !_activeTask(data['status']);
         final error = optional(data['error']);
+        final gap = next < previous || number(data['window_start']) > previous;
         if (chat && row(data['view']).isNotEmpty) {
           final view = row(data['view']);
           if (row(view['mobile_history']).containsKey('recover')) {
+            _showProgress(page, request);
             await _snapshot(page, owner: request);
           } else {
             _apply(page, view);
@@ -556,11 +581,11 @@ extension _Polling on Conversations {
           page.cursor = next;
         } else if (terminal ||
             chat ||
-            next < previous ||
-            number(data['window_start']) > previous ||
+            gap ||
             number(data['committed_event_offset']) > previous ||
             !_acceptLiveBatch(page, data, events, next)) {
           // Never rebuild committed history from a bounded event ring.
+          if (gap) _showProgress(page, request);
           await _snapshot(page, owner: request);
           if (!_requestOwns(page, request)) return;
         } else {
@@ -620,7 +645,8 @@ extension _Polling on Conversations {
       page.failures++;
       _changed();
     } finally {
-      _planPoll(page);
+      _finishProgress(page, request);
+      if (_requestOwns(page, request)) _planPoll(page);
     }
   }
 

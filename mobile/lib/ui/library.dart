@@ -19,6 +19,7 @@ import 'style.dart';
 import 'editor.dart';
 
 part 'conversation_controls.dart';
+part 'context_usage.dart';
 part '../settings/screen.dart';
 part '../settings/agents.dart';
 part '../settings/mcp.dart';
