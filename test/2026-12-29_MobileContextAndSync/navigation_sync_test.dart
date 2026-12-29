@@ -46,7 +46,9 @@ void main() {
     },
   );
 
-  withSurface('only the title can change the active thread', (t) async {
+  withSurface('a title owns the row height with a limited horizontal inset', (
+    t,
+  ) async {
     final scene = SelectedScene()..id = 'active';
     final h = Harness(t, source: scene);
     await h.mount();
@@ -54,10 +56,16 @@ void main() {
     await h.settle();
     final title = find.text('其他对话');
     final rect = t.getRect(title);
+    final hit = t.getRect(find.byKey(const ValueKey('thread:chat:other')));
+    expect(hit.height, 45);
+    expect(rect.left, 27);
+    expect(hit.left, rect.left - 10);
+    expect(hit.right, rect.right + 10);
+    expect(hit.center.dy, rect.center.dy);
     for (final position in [
       rect.centerRight + const Offset(28, 0),
-      rect.topCenter - const Offset(0, 5),
-      rect.centerLeft - const Offset(6, 0),
+      rect.centerRight + const Offset(11, 0),
+      rect.centerLeft - const Offset(11, 0),
     ]) {
       await t.tapAt(position);
       await h.settle();
@@ -67,10 +75,48 @@ void main() {
       await t.tap(find.byKey(const ValueKey('history')).last);
       await h.settle();
     }
-    await t.tap(title);
+    await t.tapAt(hit.topLeft + const Offset(1, 1));
     await h.settle();
     expect(scene.opened?.id, 'other');
   });
+
+  for (final running in [false, true]) {
+    withSurface('a status marker never opens a thread, running = $running', (
+      t,
+    ) async {
+      final scene = SelectedScene()..id = 'active';
+      scene.visibleSections = [
+        HistorySection(
+          key: 'chat',
+          title: 'Chat',
+          lane: Lane.chat,
+          threads: [
+            ThreadInfo(
+              id: 'other',
+              title: '短',
+              lane: Lane.chat,
+              running: running,
+              unread: !running,
+            ),
+          ],
+        ),
+      ];
+      final h = Harness(t, source: scene);
+      await h.mount();
+      await t.tap(find.byKey(const ValueKey('history')).last);
+      await h.settle();
+      final hit = t.getRect(find.byKey(const ValueKey('thread:chat:other')));
+      final dot = t.getRect(
+        find.byType(running ? RunningDot : UnreadCompletionDot),
+      );
+      expect(dot.left, t.getRect(find.text('短')).right + 8);
+      expect(hit.right, dot.left);
+      await t.tapAt(dot.center);
+      await h.settle();
+      expect(scene.opened, isNull);
+      expect(find.text('短'), findsNothing);
+    });
+  }
 
   for (final brightness in Brightness.values) {
     testWidgets(

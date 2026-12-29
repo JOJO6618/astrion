@@ -7,6 +7,7 @@ import 'package:astrion_mobile/ui/navigation.dart';
 import 'package:astrion_mobile/ui/style.dart';
 import 'package:astrion_mobile/ui/transcript.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ImageFilterLayer;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -137,17 +138,23 @@ void main() {
       t.view.viewPadding = const FakeViewPadding(top: 59);
       addTearDown(t.view.reset);
       final drawer = DrawerFixture(t);
+      // Lay out the last group on the first frame so maxScrollExtent is exact.
+      drawer.data.count = 4;
       await drawer.mount();
       final glass = find.byType(HistoryGlass);
       final blur = find.descendant(
         of: glass,
         matching: find.byType(BackdropFilter),
       );
-      final bands = t.getRect(blur.first);
-      expect(bands.top, 0);
-      expect(bands.bottom, 76);
+      final beforeRange = drawer.position.maxScrollExtent;
+      final heading = drawer.top('heading:s0');
+      expect(t.layers.whereType<ImageFilterLayer>(), isEmpty);
+      await drawer.move(66);
+      expect(t.layers.whereType<ImageFilterLayer>(), hasLength(1));
+      expect(drawer.top('heading:s0'), closeTo(heading - 66, .01));
+      expect(drawer.position.maxScrollExtent, beforeRange);
       await drawer.move(320);
-      expect(t.getRect(blur.first), bands);
+      expect(drawer.position.maxScrollExtent, beforeRange);
       await t.dragFrom(const Offset(90, 68), const Offset(0, 170));
       await t.pumpAndSettle();
       expect(drawer.position.pixels, lessThan(320));
@@ -155,6 +162,7 @@ void main() {
       t.view.viewPadding = FakeViewPadding.zero;
       await t.pump();
       expect(drawer.position, same(before));
+      expect(t.layers.whereType<ImageFilterLayer>(), isEmpty);
       expect(
         blur.evaluate().where(
           (e) => t.getRect(find.byWidget(e.widget)).top == 0,
