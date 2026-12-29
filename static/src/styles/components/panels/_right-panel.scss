@@ -444,12 +444,12 @@ body[data-theme='dark'] .git-change-file__open-icon {
 
 .git-change-line--add {
   background: var(--diff-add-bg);
-  color: var(--state-success);
+  color: var(--diff-add-fg);
 }
 
 .git-change-line--delete {
   background: var(--diff-del-bg);
-  color: var(--state-danger);
+  color: var(--diff-del-fg);
 }
 
 /* === 外层容器：width 滑入/滑出（长写属性，不覆盖 grid 过渡） === */

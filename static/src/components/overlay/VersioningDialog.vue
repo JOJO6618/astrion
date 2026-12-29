@@ -448,10 +448,13 @@ function restoreStatusLabel(status: string) {
 }
 
 .plus {
-  color: var(--state-success);
+  color: var(--diff-add-fg);
 }
 
-.minus,
+.minus {
+  color: var(--diff-del-fg);
+}
+
 .file-problem {
   color: var(--state-danger);
 }
@@ -517,12 +520,12 @@ function restoreStatusLabel(status: string) {
 
 .diff-remove {
   background: var(--diff-del-bg);
-  color: var(--state-danger);
+  color: var(--diff-del-fg);
 }
 
 .diff-add {
   background: var(--diff-add-bg);
-  color: var(--state-success);
+  color: var(--diff-add-fg);
 }
 
 .report-path,

@@ -154,13 +154,13 @@ const splitRows = computed(() => {
   background: var(--diff-add-bg);
 }
 .git-patch__add .git-patch__marker {
-  color: var(--state-success);
+  color: var(--diff-add-fg);
 }
 .git-patch__delete {
   background: var(--diff-del-bg);
 }
 .git-patch__delete .git-patch__marker {
-  color: var(--state-danger);
+  color: var(--diff-del-fg);
 }
 .git-patch__hunk,
 .git-patch__meta {
