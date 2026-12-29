@@ -38,6 +38,7 @@ class Appearance extends ChangeNotifier {
   bool reduced = false;
   bool haptic = true;
   bool foldWork = true;
+  bool mediaPages = false;
   int _edit = 0;
   Future<void> load() async {
     final before = _edit;
@@ -53,6 +54,7 @@ class Appearance extends ChangeNotifier {
       reduced = value[3] == '1';
       haptic = value[4] == '1';
       foldWork = value.length < 6 || value[5] == '1';
+      mediaPages = value.length > 6 && value[6] == '1';
       notifyListeners();
     } catch (_) {
       /* Keep system defaults when secure storage is locked. */
@@ -66,6 +68,7 @@ class Appearance extends ChangeNotifier {
     bool? less,
     bool? vibration,
     bool? fold,
+    bool? pages,
   }) async {
     ++_edit;
     mode = theme ?? mode;
@@ -74,6 +77,7 @@ class Appearance extends ChangeNotifier {
     reduced = less ?? reduced;
     haptic = vibration ?? haptic;
     foldWork = fold ?? foldWork;
+    mediaPages = pages ?? mediaPages;
     notifyListeners();
     try {
       await store.write(
@@ -85,6 +89,7 @@ class Appearance extends ChangeNotifier {
           reduced ? '1' : '0',
           haptic ? '1' : '0',
           foldWork ? '1' : '0',
+          mediaPages ? '1' : '0',
         ].join('/'),
       );
     } catch (_) {
@@ -228,6 +233,36 @@ Future<void> settingsSheet(
                       },
                       arrow: true,
                     ),
+                  ),
+                  Builder(
+                    builder: (origin) {
+                      final choices = {
+                        'gallery': ctx.tr('横向画廊', 'Horizontal gallery'),
+                        'pages': ctx.tr('单张翻页', 'One per page'),
+                      };
+                      final selected = appearance.mediaPages
+                          ? 'pages'
+                          : 'gallery';
+                      final title = ctx.tr('多图展示方式', 'Multiple images');
+                      return MenuRow(
+                        CupertinoIcons.photo_on_rectangle,
+                        title,
+                        () async {
+                          final choice = await _quickSetting(
+                            origin,
+                            title,
+                            choices,
+                            selected,
+                            CupertinoIcons.photo,
+                          );
+                          if (choice == null || !ctx.mounted) return;
+                          appearance.change(pages: choice == 'pages');
+                          update(() {});
+                        },
+                        value: choices[selected]!,
+                        arrow: true,
+                      );
+                    },
                   ),
                   MenuRow(
                     CupertinoIcons.square_grid_2x2,
