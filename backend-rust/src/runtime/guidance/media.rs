@@ -65,6 +65,13 @@ impl<'a> Writer<'a> {
         }
     }
 
+    fn storage(&mut self) -> Result<&mut Storage, RuntimeError> {
+        if self.storage.is_none() {
+            self.storage = Some(Storage::open(self.data).map_err(RuntimeError::storage)?);
+        }
+        Ok(self.storage.as_mut().expect("media storage opened"))
+    }
+
     pub(super) fn store(
         &mut self,
         user: &mut Value,
@@ -74,7 +81,22 @@ impl<'a> Writer<'a> {
         let mut refs = Vec::new();
         let mut seen = HashSet::new();
         for (kind, items) in [("image", images), ("video", videos)] {
-            for item in items {
+            for (index, item) in items.iter().enumerate() {
+                // Asta already verified these uploads at admission. Link the trusted
+                // index entry directly, without reading and rewriting every video.
+                if user["metadata"]["asta_user"] == true && let Some(id) = item["media_id"].as_str() {
+                    let entry = self.storage()?.index["media"].get(id)
+                        .filter(|entry| entry["kind"] == kind)
+                        .ok_or_else(|| RuntimeError::bad_request("Asta attachment unavailable"))?;
+                    let path = entry["blob_rel_path"].as_str()
+                        .ok_or_else(|| RuntimeError::bad_request("Asta attachment path unavailable"))?;
+                    refs.push(json!({
+                        "media_id":id, "kind":kind, "sha256":entry["sha256"],
+                        "mime_type":entry["mime_type"], "size":entry["size"],
+                        "store_path":format!("media_store/{path}"), "attachment_index":index,
+                    }));
+                    continue;
+                }
                 let Some((bytes, mime)) = self.read(kind, item) else {
                     continue;
                 };
@@ -90,13 +112,10 @@ impl<'a> Writer<'a> {
                 if !seen.insert((hash.clone(), source, kind)) {
                     continue;
                 }
-                if self.storage.is_none() {
-                    self.storage = Some(Storage::open(self.data).map_err(RuntimeError::storage)?);
-                }
-                let storage = self.storage.as_mut().expect("media storage opened");
-                let mut reference = storage
+                let mut reference = self.storage()?
                     .put(&hash, &bytes, &mime, kind, source)
                     .map_err(RuntimeError::storage)?;
+                reference["attachment_index"] = json!(index);
                 if let Some(fps) = item.get("fps").filter(|value| !value.is_null()) {
                     reference["fps"] = fps.clone();
                 }
@@ -174,6 +193,8 @@ impl<'a> Writer<'a> {
             {
                 (original, self.workspace, &mut self.workspace_files)
             }
+            None if Path::new(original).parent() == Some(Path::new(".astrion/user_upload")) =>
+                (original, self.workspace, &mut self.workspace_files),
             None => (original, self.execution_root, &mut self.execution_files),
         };
         let mime = validated_mime(kind, mime.or_else(|| legacy_mime(path).map(|(_, mime)| mime)))?;

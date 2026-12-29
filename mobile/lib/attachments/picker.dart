@@ -20,18 +20,17 @@ import 'video_cover.dart';
 Future<List<PickedFile>> pickAttachments(
   BuildContext context, {
   required Rect anchor,
-  required int remaining,
+  required int? remaining,
   Rect? Function()? currentAnchor,
   ValueChanged<AttachmentFlight>? onFlight,
   AttachmentCover? cover,
   bool imagesOnly = false,
   bool mediaOnly = false,
   List<PickedFile> existing = const [],
-  bool separateMedia = false,
   int perFileLimit = 16 * 1024 * 1024 - 4096,
   AttachmentSource source = const AttachmentSource(),
 }) async {
-  if (remaining <= 0) {
+  if (remaining != null && remaining <= 0) {
     hint(context, context.tr('已达到附件数量上限', 'Attachment limit reached'));
     return const [];
   }
@@ -41,7 +40,6 @@ Future<List<PickedFile>> pickAttachments(
     imagesOnly: imagesOnly,
     mediaOnly: mediaOnly,
     existing: List.unmodifiable(existing),
-    separateMedia: separateMedia,
     source: source,
   );
   final route = _PickerRoute(
@@ -297,13 +295,6 @@ class _PickerState extends State<_Picker>
 
   void _open(_Pane pane) {
     if (!widget.route.isCurrent || _loading) return;
-    if (pane == _Pane.camera) {
-      final issue = policy.mediaIssue(images: 1, videos: 0);
-      if (issue != null) {
-        _explain(issue);
-        return;
-      }
-    }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _pane = pane;
@@ -398,6 +389,8 @@ class _PickerState extends State<_Picker>
             : null;
         if (image is MemoryImage && seconds != null) {
           useGalleryCover(file.bytes, image.bytes, seconds);
+        } else if (file.loadOriginal != null) {
+          useLocalVideoPath(file.bytes, selected[index].path);
         } else {
           localCover(file.bytes, file.name);
         }
@@ -496,7 +489,7 @@ class _PickerState extends State<_Picker>
             () => _open(_Pane.gallery),
           ),
           row(_Choice.files, context.tr('文件', 'Files'), () {
-            _import(() => policy.source.documents(policy.remaining));
+            _import(() => policy.source.documents(policy.remaining ?? 0));
           }),
         ],
       ),

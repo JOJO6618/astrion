@@ -11,10 +11,7 @@ extension TrayContext on BuildContext {
       PickIssue.flash => tr('当前镜头不支持闪光灯', 'Flash unavailable for this lens'),
       PickIssue.count => tr('最多还能添加 $count 个附件', 'Choose up to $count more'),
       PickIssue.videoCount => tr('每次只能发送一个视频', 'Choose one video at a time'),
-      PickIssue.mixedMedia => tr(
-        '请分开发送图片和视频',
-        'Send photos and videos separately',
-      ),
+      PickIssue.documents => tr('最多发送九个普通文件', 'Choose up to nine documents.'),
       PickIssue.size => tr('每个附件须小于 $mb MB', 'Choose files under $mb MB each'),
       PickIssue.format =>
         policy.imagesOnly

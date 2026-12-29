@@ -249,12 +249,7 @@ export const composerDraftMethods = {
       recovered_ids: [...known, ...recovered.map((item) => item.id)]
     };
     // Never truncate recovered messages. Their original persistent queue remains the fallback.
-    if (
-      payload.content.length > 40000 ||
-      payload.files.length > 9 ||
-      payload.images.length > 9 ||
-      payload.videos.length > 1
-    ) {
+    if (payload.content.length > 40000 || payload.files.length > 9) {
       this.uiPushToast?.({
         title: t('appUi.saveInputDraftFailed'),
         message: t('appUi.inputDraftRecoveryTooLong'),

@@ -71,10 +71,7 @@ class _Submission {
     optimistic: !guidance || acceptedId == null,
     failed: failed,
     files: files.isNotEmpty
-        ? [
-            for (final f in files)
-              ChatFile(name: f.name, mime: f.mime, bytes: f.bytes),
-          ]
+        ? [for (final f in files) f.pending]
         : [
             for (final name in strings(body?['files']))
               ChatFile(name: name, mime: 'application/octet-stream'),
@@ -127,11 +124,13 @@ extension _Submitting on Conversations {
     if (!canSend || (text.trim().isEmpty && files.isEmpty && extra.isEmpty)) {
       return;
     }
-    if (files.length > 9 || files.where((f) => f.video).length > 1) {
-      page.error = local(
-        '一次最多选择九个附件和一个视频',
-        'Choose at most nine attachments and one video.',
-      );
+    if (exceedsAttachmentLimit(page.lane, files)) {
+      page.error = page.lane == Lane.chat
+          ? local(
+              '一次最多选择九个附件和一个视频',
+              'Choose at most nine attachments and one video.',
+            )
+          : local('最多发送九个普通文件', 'Choose up to nine documents.');
       _changed();
       return;
     }
@@ -143,13 +142,7 @@ extension _Submitting on Conversations {
       _changed();
       return;
     }
-    if (page.lane == Lane.agent &&
-        files.any((f) => f.image) &&
-        files.any((f) => f.video)) {
-      page.error = local('请分开发送图片和视频', 'Send photos and videos separately.');
-      _changed();
-      return;
-    }
+
     final op = _Submission(text, List.of(files), uuid(), page.scope, extra);
     // Group the local row before measuring the send flight. The receipt
     // replaces this temporary time with the Host's created_at.
@@ -191,7 +184,7 @@ extension _Submitting on Conversations {
       final result = await remote.upload(
         '/api/${page.lane.name}/media',
         file.name,
-        file.bytes,
+        await file.original(),
         file.mime,
         field: 'media',
       );
@@ -212,7 +205,7 @@ extension _Submitting on Conversations {
     final result = await remote.upload(
       '/api/upload',
       file.name,
-      file.bytes,
+      await file.original(),
       file.mime,
       workspace: ws,
       fields: {'filename': file.name},

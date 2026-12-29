@@ -1732,16 +1732,6 @@ const filteredSkills = computed(() => {
   return filtered.slice(0, 100);
 });
 
-const currentModelSupportsImage = computed(() => {
-  const found = props.modelOptions?.find((m) => m.key === props.currentModelKey) as any;
-  return !!found?.supportsImage;
-});
-
-const currentModelSupportsVideo = computed(() => {
-  const found = props.modelOptions?.find((m) => m.key === props.currentModelKey) as any;
-  return !!found?.supportsVideo;
-});
-
 const applySlashTheme = async (theme: 'classic' | 'light' | 'dark') => {
   personalizationStore.applyTheme(theme);
   personalizationStore.updateField({ key: 'theme', value: theme });
@@ -1774,20 +1764,15 @@ const rootSlashMenuItems = computed<SlashMenuItem[]>(() => {
     {
       id: 'image',
       label: t('input.sendImage'),
-      description:
-        props.streamingMessage || currentModelSupportsImage.value
-          ? t('input.sendImageDesc')
-          : t('input.imageNotSupported'),
-      disabled: !props.isConnected || (!props.streamingMessage && !currentModelSupportsImage.value),
+      description: t('input.sendImageDesc'),
+      disabled: !props.isConnected || props.uploading || props.blockUpload,
       action: () => emit('pick-images')
     },
     {
       id: 'video',
       label: t('input.sendVideo'),
-      description: currentModelSupportsVideo.value
-        ? t('input.sendVideoDesc')
-        : t('input.videoNotSupported'),
-      disabled: !props.isConnected || props.streamingMessage || !currentModelSupportsVideo.value,
+      description: t('input.sendVideoDesc'),
+      disabled: !props.isConnected || props.uploading || props.blockUpload,
       action: () => emit('pick-video')
     },
     {

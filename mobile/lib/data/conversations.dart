@@ -977,6 +977,7 @@ class Conversations extends ChangeNotifier {
   }
 
   Future<Uint8List> download(ChatFile file) async {
+    if (file.loadOriginal != null) return file.loadOriginal!();
     if (file.bytes != null) return file.bytes!;
     if (file.url == null) {
       throw FormatException(local('附件不可用', 'Attachment unavailable'));
@@ -1002,7 +1003,7 @@ class Conversations extends ChangeNotifier {
       identity: '$scope/${file.workspaceId}/${file.url ?? file.name}',
       name: file.name,
       chunks: file.bytes != null
-          ? Stream.value(file.bytes!)
+          ? Stream.fromFuture(download(file))
           : remote.fileChunks(file.url!, workspace: file.workspaceId),
       current: () =>
           _owns(page) &&

@@ -142,8 +142,12 @@ test('new conversation draft transfers ownership and clears only after acceptanc
 });
 test('unconsumed messages recover once and are never automatically sent', async () => {
   const f = fixture(); await f.enter('conv_A'); f.host.inputMessage = 'existing';
-  const items = [{ id: 'old-1', text: 'unconsumed', files: ['a.txt'], images: ['a.png'] }];
+  const images = Array.from({ length: 10 }, (_, i) => `${i}.png`);
+  const videos = ['one.mov', 'two.mp4'];
+  const items = [{ id: 'old-1', text: 'unconsumed', files: ['a.txt'], images, videos }];
   f.host.recoverRuntimeMessagesToDraft(items); await f.tick();
+  assert.deepEqual([...f.host.selectedImages], images);
+  assert.deepEqual([...f.host.selectedVideos], videos);
   assert.equal(f.host.inputMessage, 'existing\n\nunconsumed');
   f.host.recoverRuntimeMessagesToDraft(items); assert.equal(f.host.inputMessage, 'existing\n\nunconsumed');
   f.host.completeComposerDraftSubmission(f.host.captureComposerDraftSubmission()); await f.tick();
