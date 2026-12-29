@@ -2,10 +2,51 @@ import 'dart:async';
 import 'dart:ui' show SceneBuilder;
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/rendering.dart' show FollowerLayer, RenderFollowerLayer;
+import 'package:flutter/rendering.dart'
+    show ContainerLayer, FollowerLayer, RenderFollowerLayer, RenderProxyBox;
 
 import 'ios_surface.dart';
 import 'style.dart';
+
+/// Keep each route's hit testing and scrolling local. Only the final UIKit
+/// submission is shared: both pages must finish drawing before any switch.
+class PanelSwitchLayer extends SingleChildRenderObjectWidget {
+  const PanelSwitchLayer({super.key, required super.child});
+
+  @override
+  RenderProxyBox createRenderObject(BuildContext context) => _RenderPanel();
+}
+
+class _RenderPanel extends RenderProxyBox {
+  @override
+  bool get alwaysNeedsCompositing => IosSurface.available;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!IosSurface.available) return super.paint(context, offset);
+    layer ??= _PanelLayer();
+    final panel = layer! as _PanelLayer;
+    panel.bounds = offset & size;
+    context.pushLayer(panel, super.paint, offset);
+  }
+}
+
+class _PanelLayer extends ContainerLayer {
+  late Rect bounds;
+  final switches = <_SwitchFollowerLayer>[];
+
+  @override
+  void addToScene(SceneBuilder builder) {
+    try {
+      super.addToScene(builder);
+      for (final follower in switches) {
+        follower.submit(builder, this);
+      }
+    } finally {
+      switches.clear();
+    }
+  }
+}
 
 /// Paint all switches after the list's Flutter content. Interleaving UIKit
 /// views and Flutter rows can lose the rows between two native views on iOS.
@@ -85,7 +126,37 @@ class _SwitchFollowerLayer extends FollowerLayer {
         !viewport.overlaps(MatrixUtils.transformRect(transform, control))) {
       return;
     }
+    for (var node = parent; node != null; node = node.parent) {
+      if (node is _PanelLayer) {
+        node.switches.add(this);
+        return;
+      }
+    }
     super.addChildrenToScene(builder);
+  }
+
+  void submit(SceneBuilder builder, _PanelLayer panel) {
+    // Replay the route translation and list viewport in panel coordinates.
+    // The link has already resolved the scroll offset for this exact frame.
+    final chain = <ContainerLayer>[this];
+    while (chain.last.parent != panel) {
+      chain.add(chain.last.parent!);
+    }
+    final matrix = Matrix4.identity();
+    for (var i = chain.length - 1; i > 0; i--) {
+      chain[i].applyTransform(chain[i - 1], matrix);
+    }
+    final clip = panel.bounds.intersect(
+      MatrixUtils.transformRect(matrix, viewport.shift(unlinkedOffset!)),
+    );
+    if (clip.isEmpty || firstChild == null) return;
+    applyTransform(firstChild, matrix);
+    if (!clip.overlaps(MatrixUtils.transformRect(matrix, control))) return;
+    builder.pushClipRect(clip);
+    builder.pushTransform(matrix.storage);
+    super.addChildrenToScene(builder);
+    builder.pop();
+    builder.pop();
   }
 }
 
