@@ -30,7 +30,7 @@
         <span v-if="!done && preview?.retry" class="attempt"
           >{{ preview.retry }}/{{ preview.max_retries }}</span
         >
-        <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        <span class="arrow" aria-hidden="true"></span>
       </span>
     </button>
     <div
@@ -211,7 +211,7 @@ function finishFold(event: TransitionEvent) {
     outline-offset: 2px;
   }
   &[aria-expanded='true'] .arrow {
-    transform: rotate(180deg);
+    transform: rotate(90deg);
   }
 }
 .caption {
