@@ -1,16 +1,5 @@
 part of 'model_picker.dart';
 
-/// Only the fixed control area observes route status. Keep the catalogue and
-/// the sheet transition free of platform view creation during the entrance.
-class _ModeControlPhase extends StatusTransitionWidget {
-  const _ModeControlPhase({required super.animation, required this.builder});
-
-  final Widget Function(BuildContext, bool) builder;
-
-  @override
-  Widget build(BuildContext context) => builder(context, animation.isCompleted);
-}
-
 class _ModesPanel extends StatefulWidget {
   const _ModesPanel({
     super.key,
@@ -46,13 +35,7 @@ class _ModesPanelState extends State<_ModesPanel> {
     ));
   }
 
-  Widget _toggle(
-    bool native,
-    String key,
-    String text,
-    bool value,
-    VoidCallback? toggle,
-  ) {
+  Widget _toggle(String key, String text, bool value, VoidCallback? toggle) {
     if (!IosSurface.available) {
       return _ModeSwitch(
         key: ValueKey(key),
@@ -92,7 +75,6 @@ class _ModesPanelState extends State<_ModesPanel> {
             id: key,
             label: text,
             value: value,
-            nativeReady: native,
             onChanged: toggle == null ? null : (_) => toggle(),
           ),
         ],
@@ -102,14 +84,6 @@ class _ModesPanelState extends State<_ModesPanel> {
 
   @override
   Widget build(BuildContext context) {
-    if (!IosSurface.available) return _controls(context, false);
-    return _ModeControlPhase(
-      animation: ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation,
-      builder: _controls,
-    );
-  }
-
-  Widget _controls(BuildContext context, bool native) {
     final model = widget.model;
     final state = widget.modes;
     final stops = model.stops;
@@ -142,7 +116,6 @@ class _ModesPanelState extends State<_ModesPanel> {
               children: [
                 if (showSlider)
                   ModelEffortSlider(
-                    nativeReady: native,
                     stops: stops,
                     value: !state.thinking && stops.contains('none')
                         ? 'none'
@@ -169,7 +142,6 @@ class _ModesPanelState extends State<_ModesPanel> {
                       _switchCell(
                         compact,
                         _toggle(
-                          native,
                           'default-reasoning',
                           context.tr('默认推理', 'Default effort'),
                           automatic,
@@ -197,7 +169,6 @@ class _ModesPanelState extends State<_ModesPanel> {
                                   'Fast mode is unavailable for this model',
                                 ),
                           child: _toggle(
-                            native,
                             'chatgpt-fast',
                             context.tr('高速模式', 'Fast mode'),
                             model.fastAvailable && state.fast,

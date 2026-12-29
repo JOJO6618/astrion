@@ -1,0 +1,34 @@
+--- a/mobile/ios/Runner/NativeMenus.swift
++++ b/mobile/ios/Runner/NativeMenus.swift
+@@ -137,12 +137,26 @@
+   func openSheetAfterMenu(_ action: @escaping () -> Void) {
+     guard let window, let current = Self.presentations.object(forKey: window),
+           current.button === self, current.afterDismissal == nil else { return }
+-    current.afterDismissal = action
+-    // With keepsMenuPresented we own dismissal. Do not run UIKit's return
+-    // spring over the incoming sheet. Older systems close the menu themselves.
+-    if #available(iOS 16.0, *), !current.closing {
+-      UIView.performWithoutAnimation { contextMenuInteraction?.dismissMenu() }
++    guard #available(iOS 16.0, *), !current.closing,
++          let controller = window.rootViewController as? FlutterViewController else {
++      current.afterDismissal = action
++      return
++    }
++    // Experiment F. Start constructing the route at selection time and use
++    // its first Flutter frame to start UIKit's normal dismissal spring.
++    current.afterDismissal = {}
++    let selected = Int64(Date().timeIntervalSince1970 * 1_000_000)
++    let test = FlutterMethodChannel(name: "com.cyjai.astrion.mobile/firstFrameExperiment",
++                                    binaryMessenger: controller.binaryMessenger)
++    let release: () -> Void = { [weak self, weak current, weak window] in
++      guard let self, let current, let window, !current.closing,
++            self.window === window, Self.presentations.object(forKey: window) === current,
++            current.afterDismissal != nil else { return }
++      self.contextMenuInteraction?.dismissMenu()
+     }
++    action()
++    test.invokeMethod("selected", arguments: selected) { _ in release() }
++    DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(1), execute: release)
+   }
+ 
+   func cancelMenu() {

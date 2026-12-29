@@ -63,6 +63,9 @@
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- Flutter 3.35.7 iOS performance experiment. Remove before upgrading to 3.38+. -->
+	<key>FLTEnableMergedPlatformUIThread</key>
+	<false/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 </dict>
