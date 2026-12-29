@@ -141,9 +141,11 @@ async fn collect_responses(
             }
             let summary = chunk["_reasoning_summary"].as_str().map(str::to_owned);
             if let Some(block) = chunk.get("_content_block") { on_delta(StreamDelta::ContentBlock(block)); }
-            assistant.push_value(chunk, &mut |delta| match delta {
-                StreamDelta::Thinking(text) if summary.is_some() => on_delta(StreamDelta::NativeSummaryThinking(text)),
-                _ => on_delta(delta),
+            // Assistant consumes the response-wide separators. The display stream
+            // owns its own paragraph boundaries within each provider item.
+            assistant.push_value(chunk, &mut |delta| match (delta, summary.as_deref()) {
+                (StreamDelta::Thinking(_), Some(section)) => on_delta(StreamDelta::NativeSummaryThinking(section)),
+                (delta, _) => on_delta(delta),
             })?;
             if let Some(summary) = summary { on_delta(StreamDelta::NativeSummary(&summary)); }
         }
@@ -301,3 +303,7 @@ fn strip_responses_metadata(message: &mut Value) {
 #[cfg(test)]
 #[path = "../../test/2026-11-24_Rust后端/model_http.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../test/2026-12-28_MobileReadingPosition/responses_sections.rs"]
+mod responses_sections;

@@ -26,6 +26,9 @@ use crate::{
 
 use super::{ChatMode, model::ModelResolver, store, tree};
 
+#[path = "../2026-12-29_MobileAttachmentsAndPins/chat_metadata.rs"]
+mod pinned_metadata;
+
 #[path = "../2026-11-27_RustChat迁移回归/contract.rs"]
 mod migration_repair;
 

@@ -130,11 +130,7 @@
                         v-for="(video, videoIndex) in msg.videos"
                         :key="mediaPreviewKey(msg, video, videoIndex)"
                       >
-                        <img
-                          :src="getPreviewUrl(msg, video, 'video')"
-                          :alt="formatImageName(video)"
-                          class="image-thumbnail"
-                        />
+                        <VideoAttachment :src="getPreviewUrl(msg, video, 'video')" />
                       </div>
                     </div>
                     <div v-if="isUserBubbleExpandable(msg, index)" class="user-bubble-expand-row">
@@ -941,6 +937,7 @@ import { useBlockExpansionAnchor } from '@/composables/useBlockExpansionAnchor';
 import { useVirtualListLayoutCommit } from '@/composables/useVirtualListLayoutCommit';
 import { disposeThinkingScrollFollow } from '@/composables/useScrollControl';
 import ToolAction from '@/components/chat/actions/ToolAction.vue';
+import VideoAttachment from '@/components/ui/VideoAttachment.vue';
 import StackedBlocks from './StackedBlocks.vue';
 import MinimalBlocks from './MinimalBlocks.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';

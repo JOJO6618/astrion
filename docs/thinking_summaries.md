@@ -10,6 +10,7 @@ Rust Agent 与 Chat 共用 `runtime/thinking.rs::ThinkingStream`。一条响应�
 
 - start/chunk/end 事件携带 `response_message_id` 和稳定 `block_id`，start 额外携带 `block_order`；思考 generation 使用本块 ID。摘要按 response＋block＋generation＋递增 revision 更新，晚到的旧摘要只更新所属旧块，不创建新摘要行，也不抢当前流式状态。
 - Responses 适配器在内部 `_content_block` 传递原生 item ID 和 output index，支持晚到旧小节与 provider 顺序。工具准备事件携带同一顺序信息；缺少原生身份的 Chat Completions 按连续类型变化分块。
+- `model.rs` 将 Responses 的原生小节原文传给 `ThinkingStream::push_native`。每个思考块从首行开始，同块后续小节以两个换行分隔。完整回复和中断回复在聚合 `reasoning_content` 时补齐原生块间分隔，普通文本增量保持原样。手机兼容旧历史中的前导空行，显示时按 `mobile/DESIGN.md` 排版。
 - assistant 历史新增 `display_blocks`，保存每块的 ID、type、content 和 order；`content`、`reasoning_content` 仍为按块顺序拼接的兼容字段。旧历史没有块信息时沿用“思考在前、正文在后”的恢复方式，无法凭聚合文本还原过去已经丢失的交错边界。
 - 当前 attempt 的完整投影位于 `Task.content_blocks`，不依赖有界事件环。bootstrap 和 Chat 轮询恢复全部有序块及稳定身份；停止或最终异常保存所有已收到的有效块，重试只清当前 attempt。半截工具调用与未完成的 opaque 协议项不作为成功结果保存。
 - 摘要文件保留 version 1，新增 `responses[response].blocks[generation]`，每块独立保存摘要序列与 revision；response 顶层保留最新条目供旧消费兼容。新历史装配读取每块条目，不用顶层最新摘要覆盖其他块。

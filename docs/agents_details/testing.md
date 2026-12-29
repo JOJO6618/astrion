@@ -15,6 +15,7 @@
 | Rust 单个机制 | 在同一命令后附模块或测试名过滤，并查阅 [Rust 后端回归目录](../../test/2026-11-24_Rust后端/) |
 | Electron 与前端逻辑 | `node --test <对应目录的测试文件>`，例如 `node --test test/2026-10-04_快捷模式_02/quick_input_regions.test.mjs` |
 | 前端产物 | `npm run build` |
+| Flutter 手机应用 | 在 `mobile/` 运行 `flutter test --no-pub ../test/2026-12-27_MobileFrontend/` 等目录测试。完整命令及真实 HTTPS 联调见 [手机版验证](../../mobile/README.md) |
 | CLI 类型 | `npm --prefix cli run typecheck`（或在 `cli/` 中运行 `./node_modules/.bin/tsc --noEmit`） |
 
 修改 Chat、状态或任务等 Rust 接口时，跑受影响的库测试和对应 HTTP 合约回归。需要验证安装、窗口、权限或截图时，使用对应平台和测试目录记录的真实入口。实机结果按包、平台和验证日期记录。隔离回归使用合成数据及本机夹具，需真实提供商或凭据的用例由具体测试说明标出。

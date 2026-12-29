@@ -346,20 +346,7 @@
             class="image-inline-row video-inline-row"
           >
             <div class="image-thumbnail-wrapper" v-for="video in selectedVideos" :key="video">
-              <video
-                v-if="chatMode"
-                :src="getPreviewUrl(video)"
-                class="image-thumbnail"
-                preload="metadata"
-                muted
-                playsinline
-              />
-              <img
-                v-else
-                :src="getPreviewUrl(video)"
-                :alt="formatImageName(video)"
-                class="image-thumbnail"
-              />
+              <VideoAttachment :src="getPreviewUrl(video)" />
               <button
                 type="button"
                 class="image-remove-btn-hover"
@@ -832,6 +819,7 @@ import ComposerApprovalDock from '@/components/input/ComposerApprovalDock.vue';
 import { useComputerApproval } from '@/components/computer-use/useComputerApproval';
 import WorktreeMenu from '@/components/input/WorktreeMenu.vue';
 import WorktreeDialog from '@/components/input/WorktreeDialog.vue';
+import VideoAttachment from '@/components/ui/VideoAttachment.vue';
 import HostFilePicker from '@/components/input/HostFilePicker.vue';
 import { useGitWorktreeStore } from '@/stores/gitWorktree';
 import RemoteEnvironmentSettings from '@/components/input/RemoteEnvironmentSettings.vue';

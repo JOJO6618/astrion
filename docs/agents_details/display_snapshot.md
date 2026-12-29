@@ -9,6 +9,7 @@
 ## 19) 运行中对话显示快照（2026-10-08）
 
 - **显示加载唯一入口**：`server/conversation_bootstrap.py` + `static/src/app/methods/conversation/bootstrap.ts`；契约见 `docs/运行对话显示快照契约.md`。服务端 `conversation_view/` 冻结已提交历史前缀并增量维护当前任务显示投影，同一显示事务捕获投影、主任务摘要和绝对 `next_event_idx`；前端离线构造后一次提交，再用 `attachSnapshot` 从该游标续接。有限事件 deque 只用于增量，不用于重建全部显示。
+- **手机端可选传输编码**。Rust Host 在取得授权快照后才对历史正文做[增量编码](../astrion_remote.md#手机端对话与附件同步)。本地预览和历史文件不能恢复写权限、审批或任务游标。手机校验完整历史后使用该次快照的显示与绝对游标。
 - **禁止恢复旁路**：不要恢复 `restoreTaskState`、从事件 0 重放、末条角色/工具猜边界、文本匹配去重、全历史扫描补工具注册、mounted/watcher 第二次恢复、对账独立写消息/归零游标或全局 task handler。新任务从 0 接收自己的新事件属于正常发送路径。
 - **所有权**：导航使用 `conversation/session.ts` 的 session 身份与 epoch，空页面也推进 epoch；轮询独立使用 generation/request owner。所有异步响应、catch/finally、timer 在写状态前检查归属，不能只比较 conversation/task 字符串 ID。辅助请求复用 `auxiliaryOwnership.ts`，实时更新及交互处理完成需失效较旧同类 GET。
 - **身份与生命周期**：事件和持久化共享用户 `message_id`；动作使用 task/event 身份，工具 preparing/execution/call 别名在 hydrate 一次登记。重试只重置明确动作区间。压缩提交后 rebase 显示前缀并接管新快照；检查点按用户/工作区/对话退役旧显示。前台结束但后台仍活动时保持活动状态；新任务绑定释放旧完整显示副本。

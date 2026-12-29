@@ -6,7 +6,6 @@ use std::{
 use axum::{
     Json,
     extract::{Multipart, Path as RoutePath, State, multipart::MultipartRejection},
-    http::header,
     response::{IntoResponse, Response},
 };
 use image::{ImageFormat, ImageReader};
@@ -22,6 +21,10 @@ pub(super) const MAX_VIDEO: usize = 100 * 1024 * 1024;
 const MAX_IMAGE: usize = 25 * 1024 * 1024;
 
 type Kind = (&'static str, &'static str, &'static str);
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-29_MobileAttachmentsAndPins/first_media.rs"]
+mod first_media;
 
 fn inspect(bytes: &[u8]) -> Result<Kind, ChatError> {
     inspect_with_limit(bytes, MAX_IMAGE)
@@ -77,7 +80,8 @@ fn inspect_with_limit(bytes: &[u8], image_limit: usize) -> Result<Kind, ChatErro
 
 fn save(root: &Path, bytes: &[u8], (kind, mime, ext): Kind) -> Result<Value, ChatError> {
     let _index = crate::legacy::media::index_lock()?;
-    let conversations = open_canonical_dir(&root.join("conversations"))?;
+    // Asta may receive its first attachment before any Agent thread exists.
+    let conversations = ensure_dir(&open_canonical_dir(root)?, "conversations")?;
     let store = ensure_dir(&conversations, "media_store")?;
     let blobs = ensure_dir(&store, "blobs")?;
     let sha = ring::digest::digest(&ring::digest::SHA256, bytes)
@@ -175,11 +179,12 @@ pub(super) async fn upload(
 pub(super) async fn download(
     State(mode): State<ChatMode>,
     RoutePath(id): RoutePath<String>,
+    headers: axum::http::HeaderMap,
 ) -> Response {
-    download_at(mode.root.clone(), id).await
+    download_at(mode.root.clone(), id, headers).await
 }
 
-pub(crate) async fn download_at(root: std::path::PathBuf, id: String) -> Response {
+pub(crate) async fn download_at(root: std::path::PathBuf, id: String, headers: axum::http::HeaderMap) -> Response {
     let result = tokio::task::spawn_blocking(move || {
         let digest = id.strip_prefix("sha256:")?;
         if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -190,24 +195,12 @@ pub(crate) async fn download_at(root: std::path::PathBuf, id: String) -> Respons
         if !matches!(entry["kind"].as_str(), Some("image" | "video")) {
             return None;
         }
-        let mime = entry["mime_type"].as_str()?;
-        let disposition = format!("inline; filename=\"{id}\"");
-        Some(
-            (
-                [
-                    (header::CONTENT_TYPE, mime),
-                    (header::CACHE_CONTROL, "private, no-store"),
-                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-                    (header::CONTENT_DISPOSITION, &disposition),
-                ],
-                store.registered_bytes(&id)?,
-            )
-                .into_response(),
-        )
+        let mime = entry["mime_type"].as_str()?.to_owned();
+        Some((store.registered_bytes(&id)?, id, mime))
     })
     .await;
     match result {
-        Ok(Some(response)) => response,
+        Ok(Some((bytes, id, mime))) => crate::web_status::media_response(bytes, id, mime, &headers).await,
         Ok(None) => error(ChatError::not_found("Chat media unavailable")).into_response(),
         Err(err) => error(ChatError::storage(err)).into_response(),
     }
