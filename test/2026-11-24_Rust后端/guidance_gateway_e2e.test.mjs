@@ -84,18 +84,23 @@ async function verifyStreamingGuidance(t, beforeOutput) {
   await waitFor('the interrupted provider stream to close', firstClosed);
 
   assert.equal(requests.length, 2);
-  assert.deepEqual(requests[1].messages.filter(({ role }) => role !== 'system').map(({ role }) => role), ['user', 'user']);
-  assert.match(requests[1].messages.at(-1).content, new RegExp(guidance));
+  const wire = requests[1].messages.filter(({ role }) => role !== 'system');
+  assert.deepEqual(wire.map(({ role }) => role), ['user', 'user', 'user']);
+  assert.match(wire[0].content, /^<astrion_context>/);
+  assert.deepEqual(wire.slice(1).map(({ content }) => content), ['开始流式输出', guidance]);
   const reset = task.events.find(({ type }) => type === 'stream_reset');
   const injected = task.events.filter(guidanceEvent);
   assert.equal(reset.data.reason, 'guidance');
   assert.equal(reset.data.has_output, !beforeOutput);
   assert.equal(injected.length, 1);
+  assert.equal(injected[0].data.starts_work, false);
+  assert.equal(task.events.filter(({ type }) => type === 'work_timer_completed').length, 1);
   assert.ok(reset.idx < injected[0].idx);
   assert.ok(injected[0].idx < task.events.filter(({ type }) => type === 'api_request_start').at(-1).idx);
   assert.ok(!task.events.some(({ type }) => type === 'tool_start' || type === 'task_stopped'));
   const history = await gateway.getSessionHistory(conversation);
-  assert.deepEqual(history.messages.map(({ role }) => role), ['user', 'user', 'assistant']);
+  assert.equal(history.messages[0].metadata.message_source, 'initial_context');
+  assert.deepEqual(history.messages.slice(1).map(({ role }) => role), ['user', 'user', 'assistant']);
   assert.equal(history.messages.at(-1).content, '继续后的回复');
 }
 
@@ -126,13 +131,18 @@ test('immediate guidance preserves finished tools, cancels an active wait and sk
   const tail = requests[1].messages.slice(-5);
   assert.deepEqual(tail.map(({ role }) => role), ['assistant', 'tool', 'tool', 'tool', 'user']);
   assert.deepEqual(tail[0].tool_calls.map(({ id }) => id), ['completed', 'interrupted', 'skipped']);
-  const result = JSON.parse(tail[1].content);
-  assert.equal(result.success, true);
-  assert.equal(result.content, 'completed result');
-  assert.equal(JSON.parse(tail[2].content).error_code, 'interrupted_by_guidance');
-  assert.equal(JSON.parse(tail[3].content).error_code, 'skipped_by_guidance');
+  assert.match(tail[1].content, /^OK\n[\s\S]*completed result/);
+  assert.match(tail[2].content, /error_code: interrupted_by_guidance/);
+  assert.match(tail[3].content, /error_code: skipped_by_guidance/);
+  const history = await gateway.getSessionHistory(conversation);
+  const raw = history.messages.filter(m => m.role === 'tool').map(m => JSON.parse(m.content));
+  assert.equal(raw[0].success, true);
+  assert.equal(raw[0].content, 'completed result');
+  assert.equal(raw[1].error_code, 'interrupted_by_guidance');
+  assert.equal(raw[2].error_code, 'skipped_by_guidance');
   assert.match(tail[4].content, new RegExp(guidance));
   const user = task.events.find(guidanceEvent);
+  assert.equal(user.data.starts_work, false);
   const updates = task.events.filter(({ type }) => type === 'update_action');
   assert.deepEqual(updates.map(({ data }) => data.id), ['completed', 'interrupted', 'skipped']);
   assert.ok(updates.at(-1).idx < user.idx);
@@ -171,7 +181,10 @@ test('immediate guidance waits for a foreground process to stop and preserves it
 
   const tool = requests[1].messages.at(-2);
   assert.equal(tool.tool_call_id, 'foreground');
-  const result = JSON.parse(tool.content);
+  assert.match(tool.content, /partial-output/);
+  const history = await gateway.getSessionHistory(conversation);
+  const result = JSON.parse(history.messages.find(m => m.tool_call_id === 'foreground').content);
+  assert.equal(task.events.find(guidanceEvent).data.starts_work, false);
   assert.equal(result.status, 'cancelled');
   assert.equal(result.error_code, 'interrupted_by_guidance');
   assert.match(result.output, /partial-output/);
@@ -193,7 +206,8 @@ test('immediate guidance expires a pending tool approval before continuing', { t
   await task.until('the task to continue with the cancelled approval', (poll) => COMPLETED.has(poll.status));
 
   const output = requests[1].messages.at(-2);
-  assert.equal(JSON.parse(output.content).error_code, 'interrupted_by_guidance');
+  assert.match(output.content, /error_code: interrupted_by_guidance/);
+  assert.equal(task.events.find(guidanceEvent).data.starts_work, false);
   assert.equal((await gateway.decideApproval(approval, 'approved')).status, 'expired');
   await assert.rejects(readFile(join(workspace, 'requires-approval.txt')), { code: 'ENOENT' });
 });
@@ -215,6 +229,14 @@ test('default guidance waits for the current response and keeps it in history', 
   assert.equal(requests.length, 2);
   assert.equal(requests[1].messages.at(-2).content, '正常完成的正文');
   assert.equal(task.events.filter(guidanceEvent).length, 1);
+  const next = task.events.find(guidanceEvent);
+  assert.equal(next.data.starts_work, true);
+  assert.equal(next.data.metadata.work_timer.status, 'working');
+  const timers = task.events.filter(({ type }) => type === 'work_timer_completed');
+  assert.equal(timers.length, 2);
+  assert.ok(timers[0].idx < next.idx && next.idx < timers[1].idx);
+  assert.equal(timers[1].data.message_id, next.data.message_id);
+  assert.notEqual(timers[0].data.message_id, timers[1].data.message_id);
   assert.ok(!task.events.some(({ type }) => type === 'stream_reset'));
 });
 

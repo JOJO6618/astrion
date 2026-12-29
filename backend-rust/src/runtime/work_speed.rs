@@ -52,8 +52,15 @@ pub(crate) fn sample(completion: &Completion) -> SpeedSample {
     super::billing::responses_speed(usage, output, completion.responses_duration_ms)
 }
 
-// A task may contain several goal turns. Only completed timers are durable.
+// A task may contain several reply rounds. Only completed timers are durable.
 impl super::store::Task {
+    pub(super) fn start_work_round(&mut self, message_id: &str, timestamp: f64) {
+        self.work_started_at = timestamp;
+        self.work_has_output = false;
+        self.work_speed = WorkSpeed::default();
+        self.work_speed_message_id = Some(message_id.to_owned());
+    }
+
     pub(super) fn running_timer(&self) -> Value {
         json!({"status":"working", "started_at":super::iso_time(self.work_started_at)})
     }

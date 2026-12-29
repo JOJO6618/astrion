@@ -201,10 +201,7 @@ impl Runtime {
                 }
                 TurnResult::Continue { mut user, progress } => {
                     task.publish_work_summary(work, timestamp);
-                    task.work_started_at = timestamp;
-                    task.work_has_output = false;
-                    task.work_speed = Default::default();
-                    task.work_speed_message_id = user["message_id"].as_str().map(str::to_owned);
+                    task.start_work_round(user["message_id"].as_str().expect("goal continuation ID"), timestamp);
                     let continuation = crate::legacy::dispatch::user_message(&user);
                     let mut metadata = user["metadata"].take();
                     metadata["work_timer"] = task.running_timer();

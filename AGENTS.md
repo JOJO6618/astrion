@@ -472,15 +472,10 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 ## 22) 主／子智能体 API 花费
 
-> 契约 `docs/conversation_api_costs.md`；细则 `AD/api_costs.md`。
+> 计价、账本、子恢复、币种、等待态、速度样本与主回复分轮细则见 `AD/api_costs.md`，持久化和事件契约见 `docs/conversation_api_costs.md`。
 
-- **范围**：总花费 = 主 + 每个子智能体 + 思考摘要 + 三个审核智能体请求（审核自 2026-11-06 计入）；按非缓存输入、缓存命中输入、输出三项计价，不单列缓存写入，**冷启动豁免不减免费用**。token 五项与 tokens/s 保持主智能体口径，目标模式 Token 上限保持主／子口径；明细按执行者独立显示（审核 `actor_id=review_agent:<key>`）。
-- **价格与账本**见 `backend-rust/src/usage/`。v4 价格缓存保留 `cost.tiers`，单次输入（含缓存命中）严格超过阈值时整笔按最高适用档计价。只匹配本提供商与精确模型，缺单价或 usage 标记未计价。`ledger.rs` 按请求 UUID 防重并原子保存美元金额。Codex 周报按订阅连接 ID 精确归属，禁止按模型名称猜账号。
-- **子恢复**：`modules/sub_agent/usage.py` 统一归一化、保存 `token_usage.cached_input`、继承累计统计；压缩只清上下文、**不清历史累计**。
-- **币种**：`display_currency` = USD/CNY（默认 USD），**人民币只转换显示、不改账本**；`modules/exchange_rates.py` 每 UTC 日后台更新汇率，失败保留缓存，**无首次缓存不虚构汇率**。
-- **等待态**：头像 `api_request_start` 优先于上次工具意图与残留流式状态；响应开始或任务终结清除，停止后不重显。
-- **工作段 tokens/s**：Chat Completions 用完整输出，从首个正文、思考或工具增量计到流结束。Responses 用 `output_tokens − reasoning_tokens` 除以正文和工具调用的原始 SSE 时间区间并集，缺推理明细或正时长则跳过。计费与累计 token 使用完整 usage，Responses 账本独立保存 `speed_sample`。段级取 `Σ样本输出 / Σ样本耗时`。Agent 段结束时把 `metadata.token_speed` 原子写入锚点 user 消息，再发 `token_update` 供前端在最后一条有正文的回复下展示复制和速度。Chat 将速度随各版本最终回复保存。详见 `docs/conversation_api_costs.md`。
-- **主回复分轮**：运行中引导、通知、请求重试和压缩续接沿用原计时和速度样本。主任务结束即结算，后台通知重新唤醒、目标审核每次续轮均独立计时。同批通知只认实际触发的消息。运行时头部计时，结束后在速度右侧显示用时。持久化和事件见 `docs/conversation_api_costs.md`。
+- 账本按请求 UUID 防重，费用和累计 Token 使用完整 usage。压缩不清历史累计。显示币种转换不改美元账本。
+- 主回复按轮结算计时与速度。完整最终正文后消费真人引导时，同批引导全部显示，仅末条开启新轮。工具中的补充、即时打断、重试和压缩续接沿用原轮。
 
 ## 23) 项目 Git 记录与自动评审
 

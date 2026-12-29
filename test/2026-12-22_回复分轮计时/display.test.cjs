@@ -38,13 +38,23 @@ const { syncMethods } = compile('static/src/app/methods/taskPolling/sync.ts', {
   '@/utils/browserLocation': {}, '../common': {}, '../../../stores/resource': {}, '../auxiliaryOwnership': {}
 });
 for (const mode of ['full', 'brief', 'hidden', 'hide_all']) {
-  for (const source of ['multi_agent_notice', 'background_command', 'goal_review']) {
+  for (const source of ['multi_agent_notice', 'background_command', 'goal_review', 'guidance']) {
     test(`${mode} preserves both headers and completed footer for ${source}`, () => {
       const first = user('a', 'user', done);
       first.metadata.token_speed = { avg_tps: 23 };
-      const messages = vue.reactive([first, answer('A'), user('b', source, working), answer('B')]);
+      const batch = source === 'guidance' ? ['g1', 'g2'].map(id => {
+        const lead = user(id, source);
+        lead.metadata.guidance_lead_in = true;
+        return lead;
+      }) : [];
+      const messages = vue.reactive([first, answer('A'), ...batch, user('b', source, working), answer('B')]);
       const ui = fixture(messages, mode);
       const index = ui.filteredMessages.value.findIndex(m => m.id === 'B');
+      if (source === 'guidance') {
+        const ids = Array.from(ui.filteredMessages.value.slice(2, index), m => m.message_id);
+        assert.deepEqual(ids, ['g1', 'g2', 'b']);
+        assert.equal(ui.assistantRounds.value.rounds.length, 2);
+      }
       assert.ok(index > 1);
       assert.equal(ui.shouldShowAssistantHeader(1), true);
       assert.equal(ui.assistantWorkLabel(1), '');
