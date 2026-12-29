@@ -34,6 +34,8 @@ import 'welcome_message.dart';
 
 part 'home_actions.dart';
 part 'home_views.dart';
+part 'welcome_tasks.dart';
+part 'welcome_task_wheel.dart';
 
 class PhoneHome extends StatefulWidget {
   const PhoneHome({

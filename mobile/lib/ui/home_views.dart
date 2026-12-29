@@ -327,54 +327,32 @@ extension _HomeViews on _HomeState {
 
   Widget _taskGlass({required Widget child}) {
     final cover = attachmentCover;
-    if (cover == null) return Glass(radius: 19, child: child);
+    if (cover == null) {
+      return Glass(radius: 19, opacity: 1, blur: 0, child: child);
+    }
     final flight = attachmentFlight;
-    return ListenableBuilder(
-      listenable: Listenable.merge([cover.taskCovered, flight?.animation]),
-      builder: (_, content) => Glass(
-        key: cover.taskKey,
-        radius: 19,
-        suspendNative:
-            cover.taskCovered.value || flight?.keepTaskCovered == true,
-        child: content!,
+    // Keep the moving rear cards out of the native glass backdrop.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.cell,
+        borderRadius: BorderRadius.circular(19),
       ),
-      child: child,
-    );
-  }
-
-  Widget _taskSpace(
-    BuildContext context,
-    double lift, {
-    required Widget child,
-  }) {
-    final card = AnimatedSize(
-      duration: context.motion(glide),
-      curve: settle,
-      child: child,
-    );
-    if (defaultTargetPlatform != TargetPlatform.iOS) return card;
-    // Removing the card on focus re-centres the whole welcome column before
-    // the keyboard moves. Release its space more slowly than the keyboard
-    // consumes it, allowing for the card's padding and two scaled text lines.
-    final distance = 120 + 6 * MediaQuery.textScalerOf(context).scale(14);
-    if (lift >= distance) return const SizedBox.shrink();
-    return Align(
-      heightFactor: 1 - lift / distance,
-      child: Visibility(
-        visible: !editing && lift == 0,
-        maintainState: true,
-        maintainAnimation: true,
-        maintainSize: true,
-        child: card,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([cover.taskCovered, flight?.animation]),
+        builder: (_, content) => Glass(
+          key: cover.taskKey,
+          radius: 19,
+          opacity: 1,
+          suspendNative:
+              cover.taskCovered.value || flight?.keepTaskCovered == true,
+          child: content!,
+        ),
+        child: child,
       ),
     );
   }
 
   Widget welcome(BuildContext context, bool short, double keyboardLift) {
-    final t =
-        c.visibleTasks.where((task) => task.waiting).firstOrNull ??
-        c.visibleTasks.where((task) => task.running).firstOrNull;
-    final ios = defaultTargetPlatform == TargetPlatform.iOS;
     if (c.error != null) {
       return Center(
         child: SingleChildScrollView(
@@ -425,6 +403,8 @@ extension _HomeViews on _HomeState {
     final selected = agent && c.workspaceId != null
         ? c.workspaces.where((w) => w.id == c.workspaceId).firstOrNull
         : null;
+    final tasks = _welcomeActivity(c.visibleTasks);
+    final wheel = !short && tasks.length > 3;
     final heading = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -457,81 +437,37 @@ extension _HomeViews on _HomeState {
           ),
       ],
     );
-    return Center(
-      child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            heading,
-            _taskSpace(
-              context,
-              keyboardLift,
-              child: (ios || !editing) && !short && t != null
-                  ? Padding(
-                      padding: const EdgeInsets.fromLTRB(22, 24, 22, 8),
-                      child: Tap(
-                        onTap: () => open(t.thread),
-                        child: _taskGlass(
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Row(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                  ),
-                                  child: t.waiting
-                                      ? WebIcon(
-                                          CupertinoIcons.question_circle,
-                                          color: context.tint,
-                                        )
-                                      : const WaitPulse(),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        t.waiting
-                                            ? context.tr(
-                                                '等待你处理',
-                                                'Needs your input',
-                                              )
-                                            : context.tr(
-                                                '继续查看任务',
-                                                'Follow this task',
-                                              ),
-                                        style: const TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      Text(
-                                        t.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          color: context.secondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                  : const SizedBox.shrink(),
+    final deck = _WelcomeTasks(
+      key: ObjectKey(c.welcomeOwner),
+      tasks: tasks,
+      editing: editing,
+      short: short,
+      lift: keyboardLift,
+      dock: dock.value,
+      open: open,
+      glass: _taskGlass,
+    );
+    // Keep the same deck state when the live count crosses three.
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        return Center(
+          child: SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: wheel ? bounds.maxHeight : double.infinity,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  heading,
+                  Flexible(child: deck),
+                ],
+              ),
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
