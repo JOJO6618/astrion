@@ -1,43 +1,12 @@
-import 'dart:convert';
-
 import 'entities.dart';
+import 'tool_privacy.dart';
+import 'tool_report.dart';
 import 'web_tool_status.g.dart';
 import 'wire.dart';
 
-// These are display-only transformations. The caller retains the original
-// Host data for approvals, model replay and execution.
-final _serialized = RegExp(r'^\[?\s*\{\s*"[^"]+"\s*:');
-final _credentials = RegExp(
-  r'''(?:^|\b)(?:authorization|(?:set[-_])?cookie|(?:x[-_])?api[-_]?key|access[-_]?token|refresh[-_]?token|auth[-_]?token|token|client[-_]?secret|secret|password|passwd|signature|x-amz-signature)\b["']?\s*(?:[:=]\s*|\s+)(?:(?:basic|bearer)\s+)?(?:"[^"]*"|'[^']*'|[^\s&"',;]+)''',
-  caseSensitive: false,
-);
-final _bearer = RegExp(r'\bBearer\s+[\w\.\-~+/=]+', caseSensitive: false);
-final _urlPassword = RegExp(r'(?<=://)[^/\s@:]+:[^/\s@]+@');
-final _dataUrl = RegExp(r'^data:', caseSensitive: false);
-String _visible(String value) {
-  final start = value.trimLeft();
-  if (_dataUrl.hasMatch(start) || _serialized.hasMatch(start)) return '';
-  return value
-      .replaceAll(_credentials, '•••')
-      .replaceAll(_bearer, '•••')
-      .replaceAll(_urlPassword, '');
-}
+export 'tool_privacy.dart' show toolValue;
 
-/// The Host stores both text and structured results (including nested JSON
-/// strings in MCP content). Keep user-facing output, never stringify envelopes.
-Object? toolValue(Object? value) {
-  if (value is! String) return value;
-  final trimmed = value.trimLeft();
-  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return value;
-  try {
-    return jsonDecode(trimmed);
-  } on FormatException {
-    // A truncated serialized tool envelope is not useful prose. Plain source
-    // code, directory listings and compiler output remain readable.
-    if (_serialized.hasMatch(trimmed)) return const <String, dynamic>{};
-    return value;
-  }
-}
+String _visible(String value) => toolCaptionText(value);
 
 String _kind(String name) {
   if (name.startsWith('browser_') || name.startsWith('web_')) return 'web';
@@ -275,8 +244,8 @@ String _content(Object? raw, {int depth = 0}) {
   if (parts.length == primary || data['success'] == false) {
     include(['message', 'reason', 'detail']);
   }
-  final code = data['exit_code'] ?? data['returncode'];
-  if (code is num && code != 0) {
+  final code = commandExitCode(data);
+  if (code != null && code != 0) {
     parts.add(local('退出码 $code', 'Exit code $code'));
   }
   if (data['truncated'] == true) parts.add(local('输出已截断', 'Output truncated'));
@@ -378,8 +347,9 @@ String toolLabel(ToolDetail detail) {
 }
 
 ({ToolDetail detail, String text, bool failed, bool streaming}) toolDescription(
-  Row tool,
-) {
+  Row tool, {
+  Object? originalResult,
+}) {
   final rawName = _first(tool, ['name', 'tool_name']);
   final name = rawName.isEmpty ? local('工具', 'Tool') : rawName;
   final kind = _kind(name);
@@ -402,11 +372,12 @@ String toolLabel(ToolDetail detail) {
     'awaiting_user_answer',
     'awaiting_plan_approval',
   }.contains(status);
+  final exitCode = commandExitCode(result);
   final failed =
       !pending &&
       (result['success'] == false ||
           const {'failed', 'error', 'rejected', 'denied'}.contains(status) ||
-          (result['exit_code'] is num && result['exit_code'] != 0));
+          (exitCode != null && exitCode != 0));
   final streaming =
       pending ||
       (tool['result'] == null &&
@@ -419,7 +390,18 @@ String toolLabel(ToolDetail detail) {
             'done',
             'interrupted',
           }.contains(status));
-  var output = _content(value);
+  // Do not re-interpret JSON source or stdout as an MCP response while
+  // producing the text alternative for a closed step.
+  final literal = switch (name) {
+    'read_file' || 'read_skill' => result['content'] ?? result['text'],
+    'run_command' ||
+    'terminal_input' ||
+    'terminal_snapshot' => result['output'] ?? result['stdout'],
+    _ => null,
+  };
+  var output = literal is String && literal.isNotEmpty && !failed
+      ? redactToolText(literal)
+      : _content(value);
   if (output.isEmpty && !streaming && !failed && value != null) {
     // Do not enumerate unknown map keys. Custom tools often return provider
     // metadata, request headers, schemas, or references to private assets.
@@ -446,6 +428,18 @@ String toolLabel(ToolDetail detail) {
     intent: _singleLine(intent.isNotEmpty ? intent : _first(args, ['intent'])),
     output: output,
     status: status,
+    format:
+        value != null ||
+            !streaming ||
+            args.keys.any((key) => key != 'intent' && args[key] != null)
+        ? toolFormatter(
+            name,
+            tool['arguments'] ?? tool['args'],
+            originalResult ?? value,
+            status,
+            failed,
+          )
+        : null,
   );
   final text = [
     if (target.isNotEmpty) target,

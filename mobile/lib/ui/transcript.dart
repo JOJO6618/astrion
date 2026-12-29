@@ -15,6 +15,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../data/conversations.dart';
 import '../data/reply_markup.dart';
+import '../data/tool_parts.dart';
 import 'asta_message_row.dart';
 import 'reading_layout.dart';
 import 'reply_canvas.dart';
@@ -27,6 +28,7 @@ import 'stream_reveal.dart';
 import 'delivery_status.dart';
 
 part 'work_detail.dart';
+part 'tool_output.dart';
 part 'transcript_rows.dart';
 part 'reply_code.dart';
 part 'reply_files.dart';
