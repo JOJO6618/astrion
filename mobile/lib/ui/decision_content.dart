@@ -200,12 +200,10 @@ extension _DecisionContent on _DecisionState {
   }
 
   Widget _diff(BuildContext context, String text, {required bool added}) {
-    final color = added
-        ? (context.dark ? const Color(0xff81d7a1) : const Color(0xff227348))
-        : context.danger;
+    final colors = context.diffColors(added: added);
     final sign = added ? '+' : '−';
     return ColoredBox(
-      color: color.withValues(alpha: .09),
+      color: colors.background,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 6),
         child: Text(
@@ -214,7 +212,7 @@ extension _DecisionContent on _DecisionState {
             fontFamily: 'monospace',
             fontSize: 13,
             height: 1.5,
-            color: color,
+            color: colors.foreground,
           ),
         ),
       ),
