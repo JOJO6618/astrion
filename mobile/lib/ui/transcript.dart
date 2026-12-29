@@ -9,6 +9,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_math_fork/flutter_math.dart' as tex;
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:video_player/video_player.dart';
+import 'package:video_thumbnail/video_thumbnail.dart';
+import 'media_preview.dart';
+import '../network/media_stream.dart';
+import '../data/reply_media.dart';
+import 'sidebar_swipe.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:mime/mime.dart';
 import 'package:share_plus/share_plus.dart';
@@ -32,6 +39,8 @@ part 'tool_output.dart';
 part 'transcript_rows.dart';
 part 'reply_code.dart';
 part 'reply_files.dart';
+part 'reply_media.dart';
+part 'reply_player.dart';
 part 'reply_sources.dart';
 
 /// Follow layout changes (including keyboard and late media measurements) until
@@ -1148,6 +1157,11 @@ class RichReply extends StatelessWidget {
             child: switch (part.kind) {
               'html' ||
               'ui' => ReplyCanvas(part: part, slot: (assets?.item.id, i)),
+              'media' => _MediaGroup(
+                key: ValueKey((assets?.owner, assets?.item.id, part.body)),
+                source: part.body,
+                assets: assets,
+              ),
               'image' =>
                 assets?.image(
                       context,

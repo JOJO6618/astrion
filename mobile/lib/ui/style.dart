@@ -17,6 +17,13 @@ const vanish = Cubic(.4, 0, .62, 1);
 const quick = Duration(milliseconds: 195);
 const glide = Duration(milliseconds: 370);
 
+class MediaPaging extends InheritedWidget {
+  const MediaPaging({super.key, required this.enabled, required super.child});
+  final bool enabled;
+  @override
+  bool updateShouldNotify(MediaPaging oldWidget) => oldWidget.enabled != enabled;
+}
+
 class Haptics extends InheritedWidget {
   const Haptics({super.key, required this.enabled, required super.child});
   final bool enabled;
