@@ -39,10 +39,32 @@ void main() {
       expect(ModalRoute.of(t.element(body.last))!.barrierColor, isNull);
     }
 
-    for (var i = 0; i < 5; i++) {
-      await t.pump(const Duration(milliseconds: 60));
+    final route = ModalRoute.of(t.element(body.last))!;
+    expect(route.transitionDuration, const Duration(milliseconds: 280));
+    expect(route.reverseTransitionDuration, route.transitionDuration);
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 40));
       await checkFrame();
     }
+    await t.pump(const Duration(milliseconds: 40));
+    expect(t.getTopLeft(body.last).dx, closeTo(panel.left, .01));
+    await t.pumpAndSettle();
+
+    // Exercise the actual back button independently of the edge gesture.
+    await t.tap(find.byWidgetPredicate((w) => w is Tap && w.label == 'Back'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 140));
+    await checkFrame();
+    expect(route.animation!.value, closeTo(.5, .01));
+    await t.pump(const Duration(milliseconds: 140));
+    // Verify the visible position at 280 ms, before route disposal.
+    expect(t.getTopLeft(body.first).dx, closeTo(panel.left, .01));
+    expect(t.getCenter(entry.first).dx, closeTo(oldLabel.dx, .01));
+    await t.pumpAndSettle();
+    expect(body, findsOneWidget);
+    expect(t.getCenter(entry), oldLabel);
+
+    await t.tap(entry);
     await t.pumpAndSettle();
     final drag = await t.startGesture(Offset(panel.left + 2, panel.center.dy));
     await drag.moveBy(const Offset(40, 0));

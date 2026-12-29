@@ -29,6 +29,9 @@ class _SettingsRoute<T> extends CupertinoPageRoute<T> {
   _SettingsRoute({required super.builder}) : super(allowSnapshotting: false);
 
   @override
+  Duration get transitionDuration => const Duration(milliseconds: 280);
+
+  @override
   Color? get barrierColor => null;
 
   @override
@@ -151,9 +154,12 @@ class _SettingsPanelState extends State<_SettingsPanel> {
             children: [
               NavigatorPopHandler<Object?>(
                 onPopWithResult: (_) => _pages.currentState?.maybePop(),
-                child: Navigator(
-                  key: _pages,
-                  onGenerateRoute: (_) => _SettingsRoute<void>(builder: first),
+                child: PanelSwitchLayer(
+                  child: Navigator(
+                    key: _pages,
+                    onGenerateRoute: (_) =>
+                        _SettingsRoute<void>(builder: first),
+                  ),
                 ),
               ),
               const Positioned(
