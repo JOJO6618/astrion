@@ -1,6 +1,6 @@
 /** Extract inline UI before Markdown sees its HTML, CSS or script source. */
 export interface InlineUiPart {
-  type: 'text' | 'ui';
+  type: 'text' | 'ui' | 'media';
   content: string;
   start: number;
   closed: boolean;
@@ -73,6 +73,26 @@ export function splitInlineUi(source: string): InlineUiPart[] {
       const closing = /<\/show[_-]html\s*>/i.exec(source.slice(i + html[0].length));
       if (!closing) break;
       i += html[0].length + closing.index + closing[0].length;
+      continue;
+    }
+    if (source[i - 1] !== '\\' && /^<show[_-]media(?=[\s/>]|$)/i.test(source.slice(i))) {
+      pushText(i);
+      const end = tagEnd(source, i);
+      const single = end >= 0 && /\/\s*>$/.test(source.slice(i, end + 1));
+      const closing = !single && end >= 0 && /<\/show[_-]media\s*>/i.exec(source.slice(end + 1));
+      cursor = single
+        ? end + 1
+        : closing
+          ? end + 1 + closing.index + closing[0].length
+          : source.length;
+      parts.push({
+        type: 'media',
+        content: source.slice(i, cursor),
+        start: i,
+        closed: single || !!closing,
+        js: 'off'
+      });
+      i = cursor;
       continue;
     }
     const opening = /^<show_ui(?=[\s>]|$)/i.exec(source.slice(i));

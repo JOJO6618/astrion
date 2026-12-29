@@ -59,6 +59,22 @@ export default {
   // ── ImageLightbox ──
   imagePreview: 'Image preview',
   closePreview: 'Close preview',
+  mediaLayout: 'Multiple images',
+  mediaGallery: 'Horizontal gallery',
+  mediaPages: 'One per page',
+  mediaInvalid: 'Incomplete or unsupported media tag',
+  mediaMixed: 'Group images, videos and audio separately',
+  mediaError: 'Media unavailable or unsupported on this device',
+  mediaPrevious: 'Previous item',
+  mediaNext: 'Next item',
+  mediaPlay: 'Play',
+  mediaPause: 'Pause',
+  mediaSpeed: 'Playback speed',
+  mediaSeek: 'Playback position',
+  mediaFullscreen: 'Toggle fullscreen',
+  mediaMute: 'Toggle mute',
+  mediaVolume: 'Volume',
+  mediaSave: 'Save original',
 
   // ── PathAuthorizationDialog ──
   pathAuthTitle: 'Path Authorization',

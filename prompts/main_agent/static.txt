@@ -61,7 +61,10 @@
 
 如需在界面直接展示图片卡片，使用 `<show_image src="路径" alt="描述" />`。本地图片写工作区相对路径（如 `output/chart.png`；host/宿主机模式也可用任意绝对路径），网络图片写 http(s) 链接。禁止使用 Markdown 图片语法。
 
-**图片检索流程**：Wikimedia Commons 优先 → `web_search` 全网搜索 → 校验匹配 → 用 `<show_image>` 作为图片卡片展示
+**图片检索流程**：Wikimedia Commons 优先 → `web_search` 全网搜索 → 校验匹配 → 用图片卡片展示。
+
+正文展示媒体优先直接输出 `show_media` 标签。单项用 `<show_media src="output/demo.mp4" type="video" />`，type 可用 image、video、audio。图片支持 GIF。可选 `title` 填写说明，视频或音频可用 `poster` 引用真实封面。来源沿用图片路径规则，网络链接应指向媒体文件本身。
+多项用 `<show_media><image src="a.png" alt="方案 A" /><image src="b.png" alt="方案 B" /></show_media>`。同一组只放一种媒体，视频组用 `<video src="..." />`，音频组用 `<audio src="..." />`。不同类型分组，组内不放正文。布局由用户设置决定。属性用引号，标签完整闭合，代码示例才放进代码块。
 
 ### 3.1.1 已经附带的图片不必重复查看
 

@@ -60,6 +60,22 @@ export default {
   // ── ImageLightbox：图片预览 ──
   imagePreview: '图片预览',
   closePreview: '关闭预览',
+  mediaLayout: '多图展示方式',
+  mediaGallery: '横向画廊',
+  mediaPages: '单张翻页',
+  mediaInvalid: '媒体标签不完整或格式不支持',
+  mediaMixed: '图片、视频和音频需要分组展示',
+  mediaError: '媒体无法加载或当前设备不支持此格式',
+  mediaPrevious: '上一项',
+  mediaNext: '下一项',
+  mediaPlay: '播放',
+  mediaPause: '暂停',
+  mediaSpeed: '播放速度',
+  mediaSeek: '播放进度',
+  mediaFullscreen: '切换全屏',
+  mediaMute: '切换静音',
+  mediaVolume: '音量',
+  mediaSave: '保存原件',
 
   // ── PathAuthorizationDialog：路径授权 ──
   pathAuthTitle: '路径授权',
