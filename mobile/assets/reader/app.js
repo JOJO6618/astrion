@@ -172,7 +172,7 @@
   }
 
   const csp = `default-src 'none'; script-src 'nonce-${current.nonce}'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; frame-src 'none'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'`;
-  const styles = `*{box-sizing:border-box}html,body{margin:0;padding:0;background:transparent;color:var(--ui-text);font:16px/1.5 -apple-system,system-ui,sans-serif;overflow-wrap:anywhere}body{display:flow-root}${current.ratio ? 'html,body{height:100%;overflow:hidden}' : ''}img,svg,canvas{max-width:100%}input,button{font:inherit}`;
+  const styles = `*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;padding:0;background:transparent;color:var(--ui-text);font:16px/1.5 -apple-system,system-ui,sans-serif;overflow-wrap:anywhere}body{display:flow-root}${current.ratio ? 'html,body{height:100%;overflow:hidden}' : ''}img,svg,canvas{max-width:100%}input,button{font:inherit}`;
   const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style>`;
   frame.srcdoc = `<!doctype html>${head}<body><script nonce="${current.nonce}">(${child.toString()})()<\/script></body>`;
   send();
