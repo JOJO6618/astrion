@@ -3,6 +3,7 @@ import { computed, inject } from 'vue';
 import UiSelect from '@/components/ui/UiSelect.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
 import { t } from '@/locales';
+import { mediaLayout, setMediaLayout } from '@/utils/mediaLayout';
 import {
   conversationFontFamily,
   conversationFontSize,
@@ -127,6 +128,20 @@ const selectCurrency = (value: string) => {
           :options="localeItems"
           align-end
           @update:model-value="updateLocale"
+        />
+      </div>
+      <div class="stg-select-row">
+        <span class="stg-row-copy"
+          ><span class="stg-row-title">{{ $t('overlay.mediaLayout') }}</span></span
+        >
+        <UiSelect
+          :model-value="mediaLayout"
+          :options="[
+            { value: 'gallery', label: $t('overlay.mediaGallery') },
+            { value: 'pages', label: $t('overlay.mediaPages') }
+          ]"
+          align-end
+          @update:model-value="setMediaLayout"
         />
       </div>
       <div class="stg-select-row">
