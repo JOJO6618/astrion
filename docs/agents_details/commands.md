@@ -23,6 +23,10 @@
 - 开发监听（当前脚本是 build watch）：`npm run dev`
 - Lint：`npm run lint`
 
+### 手机应用（`mobile/`）
+
+在 `mobile/` 运行 `flutter pub get`、`dart analyze lib`，使用 `flutter build apk --release` 或在 macOS 配置 Xcode 签名后运行 `flutter build ipa --release --export-method development`。用 `python3 tool/export_ios.py <签名归档> --model <硬件型号> --output <新目录>` 同时导出并验证通用和机型裁剪开发包。本地签名、平台测试和离线资源验证见 [构建说明](../../mobile/README.md)。手机应用的构建不依赖 Web 的 Vite 产物。
+
 ### CLI（opentui / bun）
 - 运行环境：bun ≥1.3（opentui FFI；node ≥26.4 亦可，本机 node v24 不可用）
 - 开发启动：`bun cli/src/main.tsx`（或 `npm --prefix cli run dev`）

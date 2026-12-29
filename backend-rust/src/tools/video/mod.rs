@@ -79,7 +79,12 @@ pub(crate) async fn local(
 }
 
 pub(crate) async fn remote(data: &Path, bytes: Vec<u8>, args: &Value) -> Result<Value, String> {
-    // Materialize only bytes verified by the existing remote media transport.
+    let (file, identity) = private_copy(bytes).await?;
+    inspect(data, file, args, Some(identity)).await
+}
+
+// Only callers with an already authorized media payload may use this copy.
+async fn private_copy(bytes: Vec<u8>) -> Result<(File, String), String> {
     let (file, identity) =
         tokio::task::spawn_blocking(move || -> std::io::Result<(File, String)> {
             use std::io::Write;
@@ -107,7 +112,44 @@ pub(crate) async fn remote(data: &Path, bytes: Vec<u8>, args: &Value) -> Result<
         .await
         .map_err(|e| e.to_string())?
         .map_err(|_| "无法准备远程视频副本。")?;
-    inspect(data, file, args, Some(identity)).await
+    Ok((file, identity))
+}
+
+pub(crate) enum CoverSource {
+    Handle(File),
+    Media(Vec<u8>),
+}
+
+pub(crate) async fn cover(source: CoverSource) -> Result<Value, String> {
+    let _permit = SLOTS.acquire().await.map_err(|e| e.to_string())?;
+    tokio::time::timeout(Duration::from_secs(15), extract_cover(source))
+        .await
+        .map_err(|_| "视频封面提取超时。".to_owned())?
+}
+
+async fn extract_cover(source: CoverSource) -> Result<Value, String> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let mut file = match source {
+        CoverSource::Handle(file) => file,
+        CoverSource::Media(bytes) => private_copy(bytes).await?.0,
+    };
+    let info = decode::probe(&mut file).await?;
+    let scale = (512.0 / f64::from(info.width.max(info.height))).min(1.0);
+    let side = |n| ((f64::from(n) * scale).round() as u32).max(1);
+    let size = (side(info.width), side(info.height));
+    let mut poster = None;
+    for time in [(info.duration * 0.1).min(0.5), (info.duration * 0.35).min(3.0), 0.0] {
+        let Ok(png) = decode::frame(&mut file, time, size, 2 * 1024 * 1024).await else { continue };
+        let Ok(image) = image::load_from_memory_with_format(&png, image::ImageFormat::Png) else { continue };
+        let dark = image.thumbnail(16, 16).to_luma8().pixels().all(|p| p[0] < 20);
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 82)
+            .encode_image(&image).map_err(|e| e.to_string())?;
+        poster = Some(jpeg);
+        if !dark { break; }
+    }
+    let bytes = poster.ok_or("无法提取视频画面")?;
+    Ok(json!({"seconds": info.duration, "jpeg": STANDARD.encode(bytes)}))
 }
 
 fn failure(error: impl AsRef<str>) -> Value {

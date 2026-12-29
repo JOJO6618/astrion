@@ -67,6 +67,20 @@ fn disposition(name: &str, attachment: bool) -> String {
 impl Representation {
     pub async fn respond(self, request: &HeaderMap) -> Result<Response> {
         let get = |name| request.get(name).and_then(|v| v.to_str().ok());
+        if get(header::HeaderName::from_static("x-requested-with")) == Some("Astrion-Video-Cover-1") {
+            if !self.mime.starts_with("video/") && !crate::tools::video::is_video(&self.name) {
+                return Ok(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
+            }
+            use crate::tools::video::CoverSource;
+            let source = match self.payload {
+                Payload::File(file) => CoverSource::Handle(file),
+                Payload::Bytes(bytes) => CoverSource::Media(Vec::from(bytes)),
+            };
+            return Ok(match crate::tools::video::cover(source).await {
+                Ok(data) => ([(header::CACHE_CONTROL, "private, no-store")], axum::Json(data)).into_response(),
+                Err(_) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
+            });
+        }
         let mut builder = Response::builder()
             .header(header::CONTENT_TYPE, self.mime)
             .header(
@@ -148,3 +162,31 @@ impl Representation {
 fn invalid_response(_: impl std::fmt::Display) -> WebError {
     WebError(StatusCode::INTERNAL_SERVER_ERROR, "文件响应失败")
 }
+
+/// Media bytes have already been authorized by their owning store.
+pub(crate) async fn media_response(bytes: Vec<u8>, id: String, mime: String, headers: &HeaderMap) -> Response {
+    let mut response = Representation {
+        size: bytes.len() as u64, payload: Payload::Bytes(bytes.into()), name: id.clone(),
+        mime, attachment: false, modified: None, tag: Some(format!("\"{id}\"")),
+    }.respond(headers).await.unwrap_or_else(IntoResponse::into_response);
+    response.headers_mut().insert(header::CACHE_CONTROL, axum::http::HeaderValue::from_static("private, no-store"));
+    response
+}
+
+/// Keep the authorized file descriptor until the response stream is consumed.
+pub(crate) async fn attachment_response(file: File, name: String, headers: &HeaderMap) -> Response {
+    let Ok(metadata) = file.metadata() else { return StatusCode::NOT_FOUND.into_response() };
+    let modified = metadata.modified().ok();
+    let tag = modified.and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map(|time| format!("\"{:x}-{:x}\"", metadata.len(), time.as_nanos()));
+    let mut response = Representation {
+        size: metadata.len(), payload: Payload::File(file), name,
+        mime: "application/octet-stream".into(), attachment: true, modified, tag,
+    }.respond(headers).await.unwrap_or_else(IntoResponse::into_response);
+    response.headers_mut().insert(header::CACHE_CONTROL, axum::http::HeaderValue::from_static("private, no-store"));
+    response
+}
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-29_MobileAttachmentsAndPins/video_cover.rs"]
+mod cover_tests;

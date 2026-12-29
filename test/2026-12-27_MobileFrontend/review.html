@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:">
+<title>Astrion Remote · 动效逐帧验收</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f4f6;color:#19191c;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--accent:#006fc8}
+main{min-height:100svh;display:flex;align-items:center;justify-content:center;gap:clamp(30px,5vw,80px);padding:36px}
+aside{width:min(464px,42vw);flex-shrink:0}
+h1{font-size:clamp(26px,3.2vw,37px);letter-spacing:-.025em;margin:1px 0 24px;line-height:1.4}
+small{font-size:13px;color:#63636a} .series{display:flex;flex-wrap:wrap;gap:7px 6px;margin-bottom:20px}
+.series button{font-size:14px;padding:7px 11px}
+.series{max-height:clamp(132px,28svh,300px);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:1px}
+button:disabled{opacity:.54;cursor:default}
+button,.file{font:inherit;color:#33333a;cursor:pointer;border:0;background:#e6e6ea;padding:8px 13px;border-radius:25px;transition:transform .14s}
+button:active{transform:scale(.94)} button:hover,.file:hover{background:#dcdce1}
+button[aria-pressed=true]{background:#222226;color:white}
+.stage{display:flex;gap:24px;min-width:0}
+figure{position:relative;margin:0;aspect-ratio:592/1280;min-width:0;width:min(370px,35vw,38vh);box-shadow:0 10px 28px #30304015;border-radius:29px;overflow:hidden;background:#fafafa}
+.with-ref figure{width:min(324px,24vw)} img,video{width:100%;height:100%;object-fit:contain;display:block}
+figcaption{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:#ffffffd6;font-size:11px;border-radius:14px;padding:2px 9px;white-space:nowrap}
+.controls{display:flex;align-items:center;gap:8px}
+#play{background:var(--accent);color:white;width:90px}
+#position{margin-left:auto;font-variant-numeric:tabular-nums}
+input[type="range"]{width:100%;accent-color:var(--accent);margin:14px 0;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0 14px}
+td{padding:7px 0;border-top:1px solid #d6d6db;color:#575760}
+td+td{font-variant-numeric:tabular-nums;color:#14141a;text-align:right}
+#diff{color:var(--accent);font-weight:550}
+.file{display:inline-block;margin:14px 0 8px}
+.file:focus-within{outline:2px solid var(--accent)}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+#help{min-height:42px;display:block}
+[hidden]{display:none}
+@media(max-width:880px){
+main{flex-direction:column;gap:24px;padding:20px 16px 40px}
+figure,.with-ref figure{max-height:51vh;width:min(42vw,248px);border-radius:19px}
+aside{width:min(100%,500px)}.series{margin-bottom:18px}
+button,.series button,.file{font-size:13px;padding:7px 10px}
+h1{font-size:27px;margin:0 0 12px}
+.stage{gap:14px}
+}
+</style>
+<main>
+<div class="stage" id="stage">
+<figure><img id="frame" alt="手机端测试画面"><figcaption>应用渲染</figcaption></figure>
+<figure id="original" hidden><video id="video" muted playsinline></video><figcaption>本机录屏</figcaption></figure>
+</div>
+<aside>
+<small>Astrion Remote · 1.0.0 &nbsp; / &nbsp; 592 × 1280 · 30 fps</small>
+<h1>动效逐帧验收</h1>
+<div class="series" id="series"></div>
+<div class="controls">
+<button id="play">播放</button><button id="prev">上一帧</button><button id="next">下一帧</button>
+<span id="position"></span>
+</div>
+<input type="range" min="0" max="15" value="0" id="seek" aria-label="选择帧">
+<small id="what"></small>
+<table>
+<tr><td>录屏时间</td><td id="time"></td></tr>
+<tr><td>参考位置</td><td id="ref"></td></tr>
+<tr><td>渲染位置</td><td id="render"></td></tr>
+<tr><td>有符号偏差</td><td id="diff"></td></tr>
+</table>
+<small id="help">合成会话与模拟相机。空白区域给系统键盘留位。表中只比较能稳定定位的控件，单位为像素。</small>
+<label class="file"><input id="file" type="file" accept="video/*">载入本机参考录屏</label><br>
+<small id="status">本页独立运行。原片可选，只在本机读取。</small>
+</aside>
+</main>
+<script>
+const groups=/*data*/[]
+const el=id=>document.getElementById(id)
+let group=groups[0],i=0,raf=0,src=''
+function stop(){
+  cancelAnimationFrame(raf)
+  raf=0
+  el('play').textContent='播放'
+}
+function move(n){
+  i=Math.max(0,Math.min(n,group.images.length-1))
+  el('frame').src='data:image/png;base64,'+group.images[i]
+  el('position').textContent=(i+1)+' / '+group.images.length
+  el('seek').value=i
+  el('prev').disabled=i===0
+  el('next').disabled=i===group.images.length-1
+  const data=group.samples[i]
+  const label={send:'发送文字 · 深色像素中位坐标',focus:'输入栏加号 · 左上角',sidebar:'历史标题 · 左上角',sent:'气泡外沿 · 左、上、右、下'}
+  el('what').textContent=group.labels?.[i]??(data?.ref?(label[group.key]||'附件面板 · 上沿'):(data?'轮廓不清晰，未采样':'交互预览，未做坐标测量'))
+  el('time').textContent=data?data.s.toFixed(3)+' s':'—'
+  for(const id of ['ref','render','diff']){
+    const values=data?.[id==='diff'?'error':id]
+    el(id).textContent=values?values.join(' , ')+' px':'—'
+  }
+  const show=Boolean(data&&src&&el('video').readyState>=1)
+  el('original').hidden=!show
+  el('stage').classList.toggle('with-ref',show)
+  if(show)el('video').currentTime=data.s+.003
+}
+function select(g){
+  stop()
+  group=g
+  el('seek').max=g.images.length-1
+  el('play').disabled=g.images.length===1||Boolean(g.labels)
+  Array.from(el('series').children).forEach((b,index)=>b.setAttribute('aria-pressed',String(groups[index]===g)))
+  move(0)
+}
+groups.forEach(g=>{
+  const b=document.createElement('button')
+  b.textContent=g.name
+  b.onclick=()=>select(g)
+  el('series').append(b)
+})
+el('prev').onclick=()=>{stop();move(i-1)}
+el('next').onclick=()=>{stop();move(i+1)}
+el('seek').oninput=e=>{stop();move(+e.target.value)}
+el('play').onclick=()=>{
+  if(raf){stop();return}
+  if(i===group.images.length-1)move(0)
+  el('play').textContent='暂停'
+  const start=performance.now()-i*1000/30
+  function run(now){
+    const next=Math.floor((now-start)*.03)
+    if(next!==i)move(next)
+    if(i===group.images.length-1){stop();return}
+    raf=requestAnimationFrame(run)
+  }
+  raf=requestAnimationFrame(run)
+}
+document.onkeydown=e=>{
+  if(e.target===el('seek'))return
+  if(e.key==='ArrowLeft')el('prev').click()
+  if(e.key==='ArrowRight')el('next').click()
+}
+el('file').onchange=e=>{
+  const file=e.target.files[0]
+  if(!file)return
+  stop()
+  if(src)URL.revokeObjectURL(src)
+  src=URL.createObjectURL(file)
+  const v=el('video')
+  v.onloadedmetadata=()=>{
+    const fits=v.videoWidth===592&&v.videoHeight===1280&&Math.abs(v.duration-72.733)<.15
+    el('status').textContent=fits?'录屏已加载。有参考时间的帧可并排查看。':'录屏尺寸或时长不符，请选择原录屏。'
+    if(!fits){URL.revokeObjectURL(src);src=''}
+    move(i)
+  }
+  v.src=src
+}
+if(groups.length)select(groups[0])
+</script>
+</html>

@@ -25,6 +25,9 @@ pub(super) fn apply(blocks: &mut Vec<Value>, kind: &str, data: &Value, index: u6
             "generation":data["thinking_generation"],"response_message_id":data["response_message_id"],
             "start_idx":index,"timestamp":timestamp,"content":"","streaming":data["streaming"] != false,
         }));
+        if data["native_summary"] == true {
+            blocks.last_mut().expect("just inserted")["native_summary"] = json!(true);
+        }
         if let Some(origin) = data["file_origin"].as_str() {
             blocks.last_mut().expect("just inserted")["file_origin"] = json!(origin);
         }
@@ -70,6 +73,19 @@ pub(super) fn apply(blocks: &mut Vec<Value>, kind: &str, data: &Value, index: u6
     }
 }
 
+/// Only complete Responses sections have paragraph boundaries. Ordinary
+/// reasoning and text deltas must still concatenate byte for byte.
+pub(super) fn aggregate<'a>(parts: impl Iterator<Item = (&'a str, bool)>) -> String {
+    let mut result = String::new();
+    for (text, native) in parts {
+        if native && !text.is_empty() && !result.is_empty() {
+            result.push_str("\n\n");
+        }
+        result.push_str(text);
+    }
+    result
+}
+
 pub(super) fn partial(blocks: &[Value], model: &Value, status: &str) -> Option<Value> {
     let response = blocks
         .iter()
@@ -87,11 +103,9 @@ pub(super) fn partial(blocks: &[Value], model: &Value, status: &str) -> Option<V
         return None;
     }
     let content = |kind: &str| {
-        blocks
-            .iter()
-            .filter(|block| block["type"] == kind)
-            .filter_map(|block| block["content"].as_str())
-            .collect::<String>()
+        aggregate(blocks.iter().filter(|block| block["type"] == kind).filter_map(|block| {
+            Some((block["content"].as_str()?, block["native_summary"] == true))
+        }))
     };
     Some(json!({
         "message_id":response,"role":"assistant","content":content("text"),"reasoning_content":content("thinking"),
@@ -104,3 +118,7 @@ pub(super) fn partial(blocks: &[Value], model: &Value, status: &str) -> Option<V
 #[cfg(test)]
 #[path = "../../../test/2026-12-08_交错思考/blocks.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../test/2026-12-28_MobileReadingPosition/native_sections.rs"]
+mod native_sections;

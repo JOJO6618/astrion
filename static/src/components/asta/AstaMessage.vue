@@ -5,6 +5,7 @@ import { useUiStore } from '@/stores/ui';
 import { astaApi, type AstaMessage } from '@/stores/asta';
 import { isAbsoluteHostFilePath } from '@/utils/openExternal';
 import AstaBubble from './AstaBubble.vue';
+import VideoAttachment from '@/components/ui/VideoAttachment.vue';
 import AstaCard from './AstaCard.vue';
 import FileChips from '@/components/chat/FileChips.vue';
 import { vAstaEnter, type AstaArrival } from './astaMotion';
@@ -114,13 +115,9 @@ async function openFileLink(event: MouseEvent) {
       >
         <img :src="url(item.media_id)" alt="" loading="lazy" @load="emit('loaded')" />
       </button>
-      <video
-        v-else
-        :src="url(item.media_id)"
-        controls
-        preload="metadata"
-        @loadedmetadata="emit('loaded')"
-      />
+      <div v-else class="asta-video">
+        <VideoAttachment :src="url(item.media_id)" @loaded="emit('loaded')" />
+      </div>
     </div>
     <div v-if="files.length" class="asta-file-row">
       <FileChips

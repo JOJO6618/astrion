@@ -5,6 +5,7 @@ import VoicePreview from '@/components/input/voice/VoicePreview.vue';
 import { useVoiceInput } from '@/composables/useVoiceInput';
 import { textareaTarget } from '@/composables/speechBridge';
 import UiIcon from '@/components/ui/UiIcon.vue';
+import VideoAttachment from '@/components/ui/VideoAttachment.vue';
 import AstaSlashMenu from './AstaSlashMenu.vue';
 import UiMenu from '@/components/ui/UiMenu.vue';
 import FileChips from '@/components/chat/FileChips.vue';
@@ -257,7 +258,9 @@ onBeforeUnmount(() => {
           >
             <img :src="mediaUrl(media.media_id)" alt="" />
           </button>
-          <video v-else :src="mediaUrl(media.media_id)" class="asta-thumbnail" preload="metadata" />
+          <div v-else class="asta-thumbnail">
+            <VideoAttachment :src="mediaUrl(media.media_id)" />
+          </div>
           <button
             type="button"
             class="asta-remove"
