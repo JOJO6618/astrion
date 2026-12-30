@@ -47,7 +47,36 @@ async function run() {
   let strip = setup('ABCDE', 'C');
   const anchor = point('C');
   const left = point('B')[0];
-  for (const key of 'CDE') await click(anchor, key);
+  await click(anchor, 'C');
+  const ghost = strip.querySelector('.closing');
+  const face = tab('D').querySelector('.tab-face');
+  const icon = button('D').querySelector('svg');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    check(!ghost && !face.getAnimations().length && !icon.getAnimations().length, '减少动态效果时跳过收缩和补位');
+  } else {
+    const animations = [ghost, face, icon].map((node) => node.getAnimations()[0]);
+    const timing = animations.map((animation) => animation.effect.getTiming());
+    check(timing.every((t) => t.duration === 150 && t.easing === timing[0].easing), '裁切、标题和关闭图标共用 150ms 缓动');
+    // Force an interrupted transition without relying on the host frame rate.
+    for (const animation of animations) {
+      animation.pause();
+      animation.currentTime = 75;
+    }
+    const crop = getComputedStyle(ghost).clipPath.match(/inset\(0px ([\d.]+)%/);
+    const rect = ghost.getBoundingClientRect();
+    const edge = rect.right - rect.width * Number(crop?.[1]) / 100;
+    const next = face.getBoundingClientRect();
+    check(
+      Math.abs(edge - next.left) < 1 && rect.top === next.top && getComputedStyle(ghost).opacity === '1',
+      '收缩边缘紧贴补位标签，无下沉或淡出'
+    );
+    const shift = (node) => new DOMMatrix(getComputedStyle(node).transform).m41;
+    check(
+      shift(face) > 0 && Math.abs(shift(face) - shift(icon)) < 1 && hit(anchor) === button('D'),
+      '图标随标题移动，点击区域立即就位'
+    );
+  }
+  for (const key of 'DE') await click(anchor, key);
   check(requests.map((item) => item.key).join('') === 'CDE', '原地连点，无需等待动画或回执');
   check(!hit(anchor) && Math.abs(point('B')[0] - left) < 1, '右侧用尽后留空，左侧不动');
   requests[2].accept();

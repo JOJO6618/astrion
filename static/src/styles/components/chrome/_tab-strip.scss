@@ -2,7 +2,7 @@
 // 仅桌面壳启用（.chrome-tab-strip 由 ConversationTabStrip.vue 渲染）。
 // 形态规则：
 // - hover 与选中均使用完整圆角矩形。上下各留 6px，相邻标签底色间隔 6px。
-// - 切换瞬时无动画；关闭 = 沉入下方消失 + 其余标签 FLIP 补位
+// - 切换瞬时无动画，关闭时从右向左裁切，右侧标签同步补位。
 // 颜色全部走 token（--chrome-bar-* 定义于 base/_tokens.scss，三主题+首屏回退已补齐）。
 
 .chrome-tab-strip {
@@ -98,7 +98,7 @@
   gap: 0;
   padding: 0 12px 0 4px;
   overflow-x: auto;
-  overflow-y: hidden; // 关闭时标签沉入下方被裁掉
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 .chrome-tab-strip .tabs::-webkit-scrollbar {
@@ -144,7 +144,7 @@
 .chrome-tab-strip .tab:has(.tab-close) .tab-face {
   padding-right: 32px;
 }
-.chrome-tab-strip .tab:is(:hover, .active) .tab-face::before {
+.chrome-tab-strip .tab:is(:hover, .active, .closing-hover) .tab-face::before {
   content: '';
   position: absolute;
   inset: 6px 3px;
@@ -255,9 +255,9 @@
   stroke: currentColor;
   stroke-width: 1.6;
   stroke-linecap: round;
+  pointer-events: none;
 }
-.chrome-tab-strip .tab:hover .tab-close,
-.chrome-tab-strip .tab.active .tab-close,
+.chrome-tab-strip .tab:is(:hover, .active, .closing-hover) .tab-close,
 .chrome-tab-strip .tab-close:focus-visible {
   opacity: 1;
 }

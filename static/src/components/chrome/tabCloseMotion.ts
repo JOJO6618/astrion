@@ -1,7 +1,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
 const CLOSE_IDLE_MS = 850;
-const SLIDE_EASING = 'cubic-bezier(.2,.8,.2,1)';
+const CLOSE_MOTION = { duration: 150, easing: 'cubic-bezier(.2,.8,.2,1)' };
 
 function reduceMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -13,6 +13,9 @@ function animateClose(strip: HTMLElement, target: HTMLElement) {
   const faces = Array.from(strip.querySelectorAll<HTMLElement>('.tab:not(.closing) > .tab-face'));
   const positions = faces.map((face) => face.getBoundingClientRect().left);
   const rect = target.getBoundingClientRect();
+  // A second click can arrive while the title is still sliding into its hit area.
+  const offset =
+    (target.querySelector('.tab-face') ?? target).getBoundingClientRect().left - rect.left;
   const ghost = target.cloneNode(true) as HTMLElement;
   ghost.inert = true;
   ghost.setAttribute('aria-hidden', 'true');
@@ -20,32 +23,37 @@ function animateClose(strip: HTMLElement, target: HTMLElement) {
   ghost.removeAttribute('data-key');
   ghost.style.left = `${rect.left - strip.getBoundingClientRect().left + strip.scrollLeft}px`;
   ghost.style.width = `${rect.width}px`;
+  ghost.classList.toggle('closing-hover', target.matches(':hover'));
   strip.append(ghost);
-  const exit = ghost.animate(
-    [
-      { opacity: 1, transform: 'none' },
-      { opacity: 0, transform: 'translateY(45%)' }
-    ],
-    { duration: 140, easing: 'ease-in' }
-  );
-  // A throttled chrome view may stop producing animation frames before finish.
-  const cleanup = window.setTimeout(() => ghost.remove(), 180);
-  exit.onfinish = exit.oncancel = () => {
-    window.clearTimeout(cleanup);
-    ghost.remove();
-  };
 
   return () => {
     for (const face of faces) face.getAnimations().forEach((animation) => animation.cancel());
     const shifts = faces.map((face, index) => positions[index] - face.getBoundingClientRect().left);
+
+    // Start the crop and slides in the same frame, without scaling the text or icons.
+    const exit = ghost.animate(
+      [
+        { clipPath: 'inset(0 0% 0 0)', transform: `translateX(${offset}px)` },
+        { clipPath: 'inset(0 100% 0 0)', transform: 'none' }
+      ],
+      { ...CLOSE_MOTION, fill: 'forwards' }
+    );
+    // A throttled chrome view may stop producing animation frames before finish.
+    const cleanup = window.setTimeout(() => ghost.remove(), CLOSE_MOTION.duration + 40);
+    exit.onfinish = exit.oncancel = () => {
+      window.clearTimeout(cleanup);
+      ghost.remove();
+    };
+
     faces.forEach((face, index) => {
+      if (!face.isConnected) return;
+      const icon = face.parentElement?.querySelector('.tab-close svg');
+      icon?.getAnimations().forEach((animation) => animation.cancel());
       const dx = shifts[index];
-      if (face.isConnected && dx) {
-        face.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
-          duration: 160,
-          easing: SLIDE_EASING
-        });
-      }
+      if (!dx) return;
+      const frames = [{ transform: `translateX(${dx}px)` }, { transform: 'none' }];
+      face.animate(frames, CLOSE_MOTION);
+      icon?.animate(frames, CLOSE_MOTION);
     });
   };
 }
