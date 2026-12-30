@@ -1,13 +1,10 @@
 import 'package:flutter/widgets.dart';
 
-/// The composer and the optional welcome card can move independently. Keep
-/// their UIKit views mounted for the first frame of the return animation.
+/// Keep the composer mounted for the first frame of the return animation.
 class AttachmentCover extends ValueNotifier<bool> {
   AttachmentCover() : super(false);
 
   final glassKey = GlobalKey();
-  final taskKey = GlobalKey();
-  final taskCovered = ValueNotifier(false);
   Object? _owner;
 
   void bind(Object owner) {
@@ -18,7 +15,6 @@ class AttachmentCover extends ValueNotifier<bool> {
   void update(Object owner, RRect panel) {
     if (_owner != owner) return;
     value = _contains(panel, glassKey);
-    taskCovered.value = _contains(panel, taskKey);
   }
 
   static bool _contains(RRect panel, GlobalKey key) {
@@ -39,7 +35,6 @@ class AttachmentCover extends ValueNotifier<bool> {
   void reveal(Object owner) {
     if (_owner != owner) return;
     value = false;
-    taskCovered.value = false;
   }
 
   void release(Object owner) {
@@ -51,7 +46,6 @@ class AttachmentCover extends ValueNotifier<bool> {
   @override
   void dispose() {
     _owner = null;
-    taskCovered.dispose();
     super.dispose();
   }
 }

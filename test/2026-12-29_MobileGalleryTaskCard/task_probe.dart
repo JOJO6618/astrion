@@ -1,4 +1,5 @@
 import 'package:astrion_mobile/data/conversations.dart';
+import 'package:astrion_mobile/ui/composer.dart';
 import 'package:astrion_mobile/ui/style.dart';
 import 'package:flutter/widgets.dart';
 
@@ -21,13 +22,16 @@ class _TaskScene extends MenuScene {
 
 Future<void> main() => probeGallery(
   () => _TaskScene()..current = Lane.agent,
-  target: (root) => elements(root).singleWhere(
-    (card) =>
-        card.widget is Glass &&
-        elements(card).any(
-          (e) =>
-              e.widget is Text &&
-              (e.widget as Text).data == 'Gallery probe task',
-        ),
-  ),
+  target: (root) {
+    final card = elements(root).singleWhere(
+      (e) => e.widget.key == const ValueKey('welcome-task-surface'),
+    );
+    if (card.widget is! DecoratedBox ||
+        elements(card).any((e) => e.widget is Glass)) {
+      throw StateError('Unexpected material on the task card');
+    }
+    // The composer remains the only glass that needs a coverage control.
+    final input = elements(root).firstWhere((e) => e.widget is Composer);
+    return elements(input).firstWhere((e) => e.widget is Glass);
+  },
 );

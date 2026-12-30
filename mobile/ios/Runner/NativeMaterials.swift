@@ -24,6 +24,13 @@ final class MaterialFactory: NSObject, FlutterPlatformViewFactory {
 class NativeSurface: UIView {
   var send: ((String, String) -> Void)?
   func apply(_ options: [String: Any]) {}
+
+  func surfaceTint(_ options: [String: Any]) -> UIColor? {
+    guard let argb = (options["tint"] as? NSNumber)?.uint32Value else { return nil }
+    return UIColor(
+      red: CGFloat((argb >> 16) & 255) / 255, green: CGFloat((argb >> 8) & 255) / 255,
+      blue: CGFloat(argb & 255) / 255, alpha: CGFloat(argb >> 24) / 255)
+  }
 }
 
 private final class MaterialPlatformView: NSObject, FlutterPlatformView {
@@ -40,6 +47,8 @@ private final class MaterialPlatformView: NSObject, FlutterPlatformView {
       }
     case "toggle": surface = NativeSwitch(frame: frame)
     case "effort": surface = EffortControl(frame: frame)
+    case "pulse": surface = StatusPulse(frame: frame)
+    case "sweep": surface = CaptionLight(frame: frame)
     default: surface = MaterialSurface(frame: frame)
     }
     channel = FlutterMethodChannel(
@@ -146,12 +155,7 @@ final class MaterialSurface: NativeSurface {
     guard let name = options["kind"] as? String, let next = Kind(rawValue: name) else { return }
     let dark = (options["dark"] as? Bool) == true
     let style: UIUserInterfaceStyle = dark ? .dark : .light
-    let color = (options["tint"] as? NSNumber).map { number -> UIColor in
-      let argb = number.uint32Value
-      return UIColor(
-        red: CGFloat((argb >> 16) & 255) / 255, green: CGFloat((argb >> 8) & 255) / 255,
-        blue: CGFloat(argb & 255) / 255, alpha: CGFloat(argb >> 24) / 255)
-    }
+    let color = surfaceTint(options)
     let restore = (next == .history || next == .top) && options["restoreBackdrop"] as? Bool == true
     let refresh = kind != next || tint != color || overrideUserInterfaceStyle != style
     kind = next

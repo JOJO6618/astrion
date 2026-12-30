@@ -21,7 +21,7 @@ class _RunningDotState extends State<RunningDot>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (context.still) {
+    if (context.still || IosSurface.available) {
       pulse.value = 1;
     } else if (!pulse.isAnimating) {
       pulse.repeat(reverse: true);
@@ -34,36 +34,55 @@ class _RunningDotState extends State<RunningDot>
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: context.tr('运行中', 'Running'),
-    child: SizedBox.square(
-      dimension: widget._card ? 24 : 12,
-      child: AnimatedBuilder(
-        animation: pulse,
-        builder: (context, _) {
-          final t = Curves.easeInOut.transform(pulse.value);
-          final tint = context.tint;
-          Widget circle(double size, double alpha) => Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: tint.withValues(alpha: alpha),
-            ),
-          );
-          if (!widget._card) return Center(child: circle(7 + t, .38 + .62 * t));
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              circle(17 + 7 * t, .12 + .12 * t),
-              circle(8 + 2 * t, .66 + .34 * t),
-            ],
-          );
-        },
+  Widget _circles(Color tint, double t) {
+    Widget circle(double size, double alpha) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: tint.withValues(alpha: alpha),
       ),
-    ),
-  );
+    );
+    if (!widget._card) return Center(child: circle(7 + t, .38 + .62 * t));
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        circle(17 + 7 * t, .12 + .12 * t),
+        circle(8 + 2 * t, .66 + .34 * t),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = context.tint;
+    final Widget dot;
+    if (context.still ||
+        !TickerMode.of(context) ||
+        MaterialCapture.of(context)) {
+      dot = _circles(tint, 1);
+    } else if (IosSurface.available) {
+      dot = IosSurface(
+        kind: SurfaceKind.pulse,
+        dark: context.dark,
+        tint: tint,
+        effect: {'card': widget._card},
+        fallback: _circles(tint, 1),
+      );
+    } else {
+      dot = RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: pulse,
+          builder: (_, _) =>
+              _circles(tint, Curves.easeInOut.transform(pulse.value)),
+        ),
+      );
+    }
+    return Semantics(
+      label: context.tr('运行中', 'Running'),
+      child: SizedBox.square(dimension: widget._card ? 24 : 12, child: dot),
+    );
+  }
 }
 
 class UnreadCompletionDot extends StatelessWidget {

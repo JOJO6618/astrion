@@ -99,7 +99,7 @@ class _TaskWheelState extends State<_TaskWheel> {
                   ),
                 ),
               ),
-              // Fade the whole composition, including the native summary glass.
+              // Keep the moving summary and rows under the same edge fade.
               if (fade > 0)
                 for (final upper in [true, false]) _edge(context, upper, fade),
             ],

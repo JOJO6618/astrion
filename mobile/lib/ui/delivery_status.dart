@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'ios_caption_light.dart';
+import 'ios_surface.dart';
 import 'style.dart';
 import 'summary_motion.dart';
 
@@ -57,14 +59,12 @@ class ResponseWait extends StatefulWidget {
 
 class _ResponseWaitState extends State<ResponseWait>
     with SingleTickerProviderStateMixin {
-  late final sweep = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2400),
-  );
+  static const cadence = Duration(milliseconds: 2400);
+  late final sweep = AnimationController(vsync: this, duration: cadence);
   bool still = false;
 
   void updateMotion() {
-    if (still || widget.sending) {
+    if (still || widget.sending || IosSurface.available) {
       sweep.stop();
     } else if (!sweep.isAnimating) {
       sweep.repeat();
@@ -93,6 +93,10 @@ class _ResponseWaitState extends State<ResponseWait>
   @override
   Widget build(BuildContext context) {
     final ink = context.secondary;
+    final label = Text(
+      context.tr('等待响应', 'Waiting for response'),
+      style: TextStyle(fontSize: 15.5, height: 1.38, color: ink),
+    );
     return Padding(
       padding: const EdgeInsets.only(left: 10, top: 23),
       child: Align(
@@ -106,21 +110,24 @@ class _ResponseWaitState extends State<ResponseWait>
             duration: context.motion(quick),
             builder: (context, value, child) =>
                 Opacity(opacity: value, child: child),
-            child: AnimatedBuilder(
-              animation: sweep,
-              child: Text(
-                context.tr('等待响应', 'Waiting for response'),
-                style: TextStyle(fontSize: 15.5, height: 1.38, color: ink),
-              ),
-              builder: (context, child) => still || widget.sending
-                  ? child!
-                  : CaptionSweep(
+            child: still || widget.sending
+                ? label
+                : IosSurface.available
+                ? IosCaptionLight(
+                    label: label,
+                    highlight: context.ink,
+                    duration: cadence,
+                  )
+                : AnimatedBuilder(
+                    animation: sweep,
+                    child: label,
+                    builder: (context, child) => CaptionSweep(
                       position: sweep.value,
                       ink: ink,
                       highlight: context.ink,
                       child: child!,
                     ),
-            ),
+                  ),
           ),
         ),
       ),

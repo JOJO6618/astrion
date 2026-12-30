@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../data/conversations.dart';
+import 'ios_caption_light.dart';
+import 'ios_surface.dart';
 import 'style.dart';
 
 /// Stationary text with a single band of changing brightness.
@@ -139,7 +141,7 @@ class _SummaryMotionState extends State<SummaryMotion>
       }
     } else {
       if (!initialized) enter.forward(from: 0);
-      if (!sweep.isAnimating) sweep.repeat();
+      if (!IosSurface.available && !sweep.isAnimating) sweep.repeat();
       if (running.status != AnimationStatus.forward && !running.isCompleted) {
         running.forward();
       }
@@ -203,18 +205,26 @@ class _SummaryMotionState extends State<SummaryMotion>
       height: 1.38,
       fontWeight: FontWeight.w400,
     );
-    Widget single(String text) => Text(
+    Text single(String text) => Text(
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: textStyle,
     );
+    final light = IosSurface.available && widget.live && !muted;
+    final title = single(caption);
     return ClipRect(
       child: AnimatedBuilder(
         animation: roll,
-        child: single(caption),
+        child: light
+            ? IosCaptionLight(
+                label: title,
+                highlight: context.ink,
+                duration: cadence,
+              )
+            : title,
         builder: (context, child) {
-          if (roll.isCompleted) return child!;
+          if (roll.isCompleted && !light) return child!;
           final t = roll.value;
           const peak = 520 / 690;
           final y = t < peak
@@ -224,14 +234,16 @@ class _SummaryMotionState extends State<SummaryMotion>
             alignment: Alignment.centerLeft,
             clipBehavior: Clip.none,
             children: [
-              Opacity(
-                opacity: (1 - t * 2.6).clamp(0, 1).toDouble(),
-                child: Transform.translate(
-                  offset: Offset(0, -y),
-                  child: single(previous),
+              if (!roll.isCompleted)
+                Opacity(
+                  opacity: (1 - t * 2.6).clamp(0, 1).toDouble(),
+                  child: Transform.translate(
+                    offset: Offset(0, -y),
+                    child: single(previous),
+                  ),
                 ),
-              ),
               Transform.translate(
+                key: const ValueKey('current-caption'),
                 offset: Offset(0, 26 - y),
                 child: Opacity(
                   opacity: (t * 2.8).clamp(0, 1).toDouble(),
@@ -265,25 +277,27 @@ class _SummaryMotionState extends State<SummaryMotion>
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(
-                child: AnimatedBuilder(
-                  animation: Listenable.merge([sweep, running]),
-                  child: label,
-                  builder: (ctx, content) {
-                    if (running.isDismissed) return content!;
-                    final position = sweep.value;
-                    final highlight = Color.lerp(
-                      ink,
-                      context.ink,
-                      running.value,
-                    )!;
-                    return CaptionSweep(
-                      position: position,
-                      ink: ink,
-                      highlight: highlight,
-                      child: content!,
-                    );
-                  },
-                ),
+                child: IosSurface.available
+                    ? label
+                    : AnimatedBuilder(
+                        animation: Listenable.merge([sweep, running]),
+                        child: label,
+                        builder: (ctx, content) {
+                          if (running.isDismissed) return content!;
+                          final position = sweep.value;
+                          final highlight = Color.lerp(
+                            ink,
+                            context.ink,
+                            running.value,
+                          )!;
+                          return CaptionSweep(
+                            position: position,
+                            ink: ink,
+                            highlight: highlight,
+                            child: content!,
+                          );
+                        },
+                      ),
               ),
               if (!widget.live) ...[const SizedBox(width: 5), widget.accessory],
             ],
