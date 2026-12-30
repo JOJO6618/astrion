@@ -13,7 +13,7 @@
           v-if="stickScrollElement"
           :data="filteredMessages || []"
           :scroll-ref="stickScrollElement"
-          :buffer-size="400"
+          :buffer-size="imageBuffer"
           :keep-mounted="keepMountedIndexes"
         >
           <template #default="{ item: msg, index }">
@@ -412,6 +412,7 @@
                           :class="{ 'streaming-text': group.action.streaming }"
                         >
                           <MarkdownRenderer
+                            defer-images
                             :file-origin="group.action.fileOrigin"
                             :content="group.action.content || ''"
                             :is-streaming="group.action.streaming"
@@ -655,6 +656,7 @@
                         />
                         <div v-else class="text-content" :class="{ 'streaming-text': action.streaming }">
                           <MarkdownRenderer
+                            defer-images
                             :file-origin="action.fileOrigin"
                             :content="action.content || ''"
                             :is-streaming="action.streaming"
@@ -915,6 +917,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } f
 import { Virtualizer } from 'virtua/vue';
 import { decideConversationScroll, conversationFollowTarget, conversationRelockTop, RELOCK_ANIMATION_MS } from '@/composables/conversationScrollFollow';
 import { useBlockExpansionAnchor } from '@/composables/useBlockExpansionAnchor';
+import { useChatImages } from '@/composables/useChatImages';
 import { useVirtualListLayoutCommit } from '@/composables/useVirtualListLayoutCommit';
 import { disposeThinkingScrollFollow } from '@/composables/useScrollControl';
 import ToolAction from '@/components/chat/actions/ToolAction.vue';
@@ -945,6 +948,7 @@ import { t, currentLocale } from '@/locales';
 
 const props = defineProps<{
   chatMode?: boolean;
+  imageScope?: string;
   editingMessageId?: string;
   compressionPreview?: CompressionPreview | null;
   compressionArchives?: ReturnType<typeof chatArchiveRows>;
@@ -1847,13 +1851,25 @@ const rootEl = scrollRef;
 // 锚定只在脱锁态运行（锁定态跟随引擎是唯一写入者，见 decideExpansionScroll）；
 // isFollowEngineActive 自查：锚定动画进行中若用户触底回锁，锚定立即让位给引擎，
 // 避免两个写入者同帧打架。
-const { anchorBlockElement, stopAll: stopBlockExpansionAnchors } = useBlockExpansionAnchor(
-  scrollRef,
-  {
-    isFollowEngineActive: () => followState.value === 'locked',
-    onBeforeScroll: () => markProgrammaticHint('ChatArea.expansion-anchor')
-  }
-);
+const {
+  anchorBlockElement,
+  stopAll: stopBlockExpansionAnchors,
+  isAnchoring
+} = useBlockExpansionAnchor(scrollRef, {
+  isFollowEngineActive: () => followState.value === 'locked',
+  onBeforeScroll: () => markProgrammaticHint('ChatArea.expansion-anchor')
+});
+
+const imageBuffer = useChatImages(scrollRef, {
+  scope: () => props.imageScope || '',
+  canAnchor: () =>
+    followState.value === 'escaped' &&
+    !renderPending.value &&
+    !quickNavJumpActive &&
+    relockAnimRaf === null &&
+    !isAnchoring(),
+  markScroll: () => markProgrammaticHint('ChatArea.image-layout')
+});
 
 const thinkingRefs = new Map<string, HTMLElement | null>();
 let scrollbarResizeObserver: ResizeObserver | null = null;

@@ -623,16 +623,20 @@ function renderShowImages(root: ParentNode | null = document) {
     figure.className = 'chat-inline-card chat-inline-card--image chat-inline-image';
 
     const img = document.createElement('img');
-    img.loading = 'lazy';
-    img.src = mappedSrc;
+    const managed = node.closest('.chat-message-list .text-content');
+    if (managed) img.dataset.chatImageSrc = mappedSrc;
+    else {
+      img.loading = 'lazy';
+      img.src = mappedSrc;
+    }
     img.alt = safeAlt;
-    img.onerror = () => {
+    img.addEventListener(managed ? 'chat-image-error' : 'error', () => {
       figure.classList.add('chat-inline-card--error', 'chat-inline-image--error');
       const tip = document.createElement('div');
       tip.className = 'chat-inline-card__error chat-inline-image__error';
       tip.textContent = t('appCore.imageLoadFailed');
       figure.appendChild(tip);
-    };
+    });
     figure.appendChild(img);
 
     if (safeAlt) {

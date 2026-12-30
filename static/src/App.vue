@@ -154,6 +154,7 @@
           <ChatArea
             v-show="!migration.blockedAgent && chatDisplayMode === 'chat'"
             ref="messagesArea"
+            :image-scope="JSON.stringify(['agent', currentHostWorkspaceId, currentConversationId])"
             :messages="messages"
             :compression-preview="
               !stopRequested && compressionPreview?.conversation_id === currentConversationId

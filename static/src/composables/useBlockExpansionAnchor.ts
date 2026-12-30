@@ -198,6 +198,7 @@ export function useBlockExpansionAnchor(
 
   return {
     anchorBlockElement,
+    isAnchoring: () => animations.size > 0,
     stopAll
   };
 }
