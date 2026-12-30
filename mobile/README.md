@@ -70,12 +70,14 @@
 ```sh
 flutter pub get
 dart analyze lib
-flutter build apk --release
+flutter build apk --release --target-platform android-arm64
 pod install --project-directory=ios
 flutter build ipa --release --export-method development
 ```
 
-Android 的应用 ID 是 `com.cyjai.astrion.mobile`。本地 Release 构建使用开发机的 debug 签名，安装包位于 `build/app/outputs/flutter-apk/app-release.apk`。商店分发需另行配置发布密钥。
+Android 的应用 ID 是 `com.cyjai.astrion.mobile`。每版一个 ARM64 APK，位于 `build/app/outputs/flutter-apk/app-release.apk`。Release 依赖本机环境 `ANDROID_KEYSTORE_PATH`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD`，沿用旧 Android WebView 发行证书。不要提交密钥、导出私钥或回退到调试签名。首次安装正式密钥签发的包时，同包名调试版不能直接覆盖，卸载会清除本机数据。
+
+Android 自动检查独立于 Relay 和电脑登录。冷启动及前台每六小时检查，后台跨过检查时间在返回时补查。只按用户操作下载，支持暂停和续传。关闭新版提醒和「稍后再说」都忽略当前构建，软件更新页仍可手动下载。历史仅展示日志，不提供旧版下载。没有强制更新。测试方法和清单格式见 [Android 更新回归](../test/2026-12-30_RemoteAndroidUpdate/README.md)。
 
 iOS 的应用 ID 是 `com.cyjai.astrion.astrionMobile`。在 `ios/Runner.xcworkspace` 选择自己的开发团队，或通过 Xcode 命令行设置 `DEVELOPMENT_TEAM`，使用相应的签名与描述文件导出开发 IPA。只有描述文件内登记的设备可在有效期内安装和运行。应用无需依赖 Web 前端构建。
 

@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 
 import '../network/remote.dart';
 import '../settings/app_icons.dart';
+import '../ui/library.dart' show openUpdateSettings;
 import '../ui/style.dart';
+import '../updates/controller.dart';
 import 'session_store.dart';
 
 part 'credentials.dart';
