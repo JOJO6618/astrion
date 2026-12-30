@@ -131,6 +131,7 @@
         />
         <div v-else class="text-content" :class="{ 'streaming-text': group.streaming }">
           <MarkdownRenderer
+            defer-images
             :file-origin="group.fileOrigin"
             :content="group.content || ''"
             :is-streaming="group.streaming"
