@@ -327,82 +327,6 @@ class _DockState extends State<Dock> {
   }
 }
 
-bool get _sectionFade => defaultTargetPlatform == TargetPlatform.android;
-
-ui.Shader _historyFade(double top, double width) => const LinearGradient(
-  begin: Alignment.topCenter,
-  end: Alignment.bottomCenter,
-  colors: [Colors.transparent, Colors.white],
-).createShader(Rect.fromLTWH(0, top - 4, width, 28));
-
-/// On Android keep both backdrop reads outside the foreground mask, including
-/// the frame where the transition's opacity and image filter disappear.
-class _HistoryStatusEdge extends StatefulWidget {
-  const _HistoryStatusEdge({required this.child});
-  final Widget child;
-
-  @override
-  State<_HistoryStatusEdge> createState() => _HistoryStatusEdgeState();
-}
-
-class _HistoryStatusEdgeState extends State<_HistoryStatusEdge> {
-  bool _scrolled = false;
-
-  bool _observe(ScrollMetrics metrics, int depth) {
-    if (depth == 0 && _scrolled != (metrics.extentBefore > 0)) {
-      setState(() => _scrolled = metrics.extentBefore > 0);
-    }
-    return false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final top = MediaQuery.viewPaddingOf(context).top;
-    final local = _sectionFade;
-    final blur =
-        top > 0 && !context.still && !MediaQuery.highContrastOf(context);
-    final stack = Stack(
-      fit: StackFit.expand,
-      children: [
-        if (local)
-          NotificationListener<ScrollMetricsNotification>(
-            onNotification: (n) => _observe(n.metrics, n.depth),
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (n) => _observe(n.metrics, n.depth),
-              child: widget.child,
-            ),
-          )
-        else
-          widget.child,
-        if (blur)
-          for (final (edge, sigma) in const [(17.0, 1.6), (9.0, 3.6)])
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: top + edge,
-              child: IgnorePointer(
-                child: ClipRect(
-                  child: BackdropFilter(
-                    enabled: !local || _scrolled,
-                    blendMode: BlendMode.src,
-                    filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-              ),
-            ),
-      ],
-    );
-    if (local) return stack;
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (rect) => _historyFade(top > 0 ? top : -24, rect.width),
-      child: stack,
-    );
-  }
-}
-
 /// The underlying thread keeps its original layout during the entire gesture.
 class HistoryGlass extends StatefulWidget {
   const HistoryGlass({
@@ -522,47 +446,54 @@ class _HistoryGlassState extends State<HistoryGlass> {
         row.id == c.conversationId &&
         c.lane == row.lane &&
         (row.lane != Lane.agent || row.workspaceId == c.workspaceId);
+    // Spend the existing inset and dot gap on the hit target, so neither
+    // the title nor the indicator moves. The rest still dismisses the drawer.
+    const extra = 10.0;
+    final hasDot = row.running || row.unread;
     final identity = _historyIdentity(section, row);
-    // The row keeps its scroll extent. Only the title owns the tap.
     return Padding(
       key: ValueKey('history-row:${section.key}:$identity'),
-      padding: const EdgeInsets.only(left: 27, right: 7),
+      padding: EdgeInsets.only(left: 27 - extra, right: hasDot ? 7 : 0),
       child: SizedBox(
         height: _threadHeight,
         child: Row(
           children: [
             Flexible(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: MediaQuery.sizeOf(context).width * .60,
-                ),
-                child: Builder(
-                  key: ValueKey('menu-owner:${section.key}:$identity'),
-                  builder: (rowContext) => Tap(
-                    key: ValueKey('thread:${section.key}:$identity'),
-                    onTap: () => widget.open(row),
-                    onHold: () => threadMenu(rowContext, row),
-                    selected: selected,
-                    scale: .982,
-                    child: Text(
-                      row.title.isEmpty
-                          ? context.tr('新对话', 'New chat')
-                          : row.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 15.5, height: 1.3),
+              child: Builder(
+                key: ValueKey('menu-owner:${section.key}:$identity'),
+                builder: (rowContext) => Tap(
+                  key: ValueKey('thread:${section.key}:$identity'),
+                  onTap: () => widget.open(row),
+                  onHold: () => threadMenu(rowContext, row),
+                  selected: selected,
+                  scale: .982,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      left: extra,
+                      right: hasDot ? 8 : extra,
+                    ),
+                    child: Align(
+                      widthFactor: 1,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: MediaQuery.sizeOf(context).width * .60,
+                        ),
+                        child: Text(
+                          row.title.isEmpty
+                              ? context.tr('新对话', 'New chat')
+                              : row.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 15.5, height: 1.3),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-            if (row.running || row.unread)
-              Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: row.running
-                    ? const RunningDot()
-                    : const UnreadCompletionDot(),
-              ),
+            if (hasDot)
+              row.running ? const RunningDot() : const UnreadCompletionDot(),
           ],
         ),
       ),
@@ -720,7 +651,7 @@ class _HistoryGlassState extends State<HistoryGlass> {
                     sigmaX: 10 * (1 - t),
                     sigmaY: 10 * (1 - t),
                   ),
-                  child: _HistoryStatusEdge(child: child!),
+                  child: child!,
                 ),
               ),
             ),
@@ -894,7 +825,7 @@ class _HistoryGlassState extends State<HistoryGlass> {
                 padding: const EdgeInsets.only(left: 27),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                  children: _historyLines(context, [
                     if (!searching) ...[
                       for (final page in widget.pages)
                         Tap(
@@ -939,7 +870,7 @@ class _HistoryGlassState extends State<HistoryGlass> {
                           ),
                         ),
                     ],
-                  ],
+                  ]),
                 ),
               );
             }
@@ -956,94 +887,98 @@ class _HistoryGlassState extends State<HistoryGlass> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Tap(
-                    key: ValueKey('heading:${s.key}'),
-                    scale: .985,
-                    onTap: searching
-                        ? null
-                        : () => setState(() {
-                            if (folded) {
-                              collapsed.remove(s.key);
-                            } else {
-                              dismissNativeMenus();
-                              collapsed.add(s.key);
-                            }
-                          }),
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 27),
-                      child: SizedBox(
-                        height: _headingHeight,
-                        child: Row(
-                          children: [
-                            if (s.lane == Lane.agent) ...[
-                              WebIcon.named(
-                                s.key == 'pinned'
-                                    ? 'pin'
-                                    : folded
-                                    ? 'folder-closed'
-                                    : 'folder-open',
-                                size: 17,
-                                color: context.secondary,
-                              ),
-                              const SizedBox(width: 7),
-                            ],
-                            Flexible(
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth: width * .60,
+                  ..._historyLines(context, [
+                    Tap(
+                      key: ValueKey('heading:${s.key}'),
+                      scale: .985,
+                      onTap: searching
+                          ? null
+                          : () => setState(() {
+                              if (folded) {
+                                collapsed.remove(s.key);
+                              } else {
+                                dismissNativeMenus();
+                                collapsed.add(s.key);
+                              }
+                            }),
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 27),
+                        child: SizedBox(
+                          height: _headingHeight,
+                          child: Row(
+                            children: [
+                              if (s.lane == Lane.agent) ...[
+                                WebIcon.named(
+                                  s.key == 'pinned'
+                                      ? 'pin'
+                                      : folded
+                                      ? 'folder-closed'
+                                      : 'folder-open',
+                                  size: 17,
+                                  color: context.secondary,
                                 ),
-                                child: Text(
-                                  s.lane == Lane.chat
-                                      ? context.tr('聊天', 'Chats')
-                                      : s.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w600,
+                                const SizedBox(width: 7),
+                              ],
+                              Flexible(
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: width * .60,
+                                  ),
+                                  child: Text(
+                                    s.lane == Lane.chat
+                                        ? context.tr('聊天', 'Chats')
+                                        : s.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            if (!searching) ...[
-                              const SizedBox(width: 5),
-                              AnimatedRotation(
-                                turns: folded ? -.25 : 0,
-                                duration: context.motion(_SectionBody.duration),
-                                curve: Curves.easeInOutCubic,
-                                child: WebIcon.named(
-                                  'chevron-down',
-                                  size: 14,
-                                  color: context.quiet,
-                                ),
-                              ),
-                            ],
-                            if (s.cached)
-                              Padding(
-                                padding: const EdgeInsets.only(left: 7),
-                                child: Text(
-                                  context.tr('本地记录', 'Cached'),
-                                  style: TextStyle(
-                                    color: context.secondary,
-                                    fontSize: 12,
+                              if (!searching) ...[
+                                const SizedBox(width: 5),
+                                AnimatedRotation(
+                                  turns: folded ? -.25 : 0,
+                                  duration: context.motion(
+                                    _SectionBody.duration,
+                                  ),
+                                  curve: Curves.easeInOutCubic,
+                                  child: WebIcon.named(
+                                    'chevron-down',
+                                    size: 14,
+                                    color: context.quiet,
                                   ),
                                 ),
-                              ),
-                            if (s.loading)
-                              const Padding(
-                                padding: EdgeInsets.only(left: 8),
-                                child: WaitPulse(radius: 6),
-                              ),
-                          ],
+                              ],
+                              if (s.cached)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 7),
+                                  child: Text(
+                                    context.tr('本地记录', 'Cached'),
+                                    style: TextStyle(
+                                      color: context.secondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              if (s.loading)
+                                const Padding(
+                                  padding: EdgeInsets.only(left: 8),
+                                  child: WaitPulse(radius: 6),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                  ]),
                   _SectionBody(
                     folded: folded,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+                      children: _historyLines(context, [
                         for (final row in rows) _historyRow(context, s, row),
                         if (s.error != null)
                           Tap(
@@ -1096,7 +1031,7 @@ class _HistoryGlassState extends State<HistoryGlass> {
                               ),
                             ),
                           ),
-                      ],
+                      ]),
                     ),
                   ),
                 ],

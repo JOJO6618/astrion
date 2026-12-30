@@ -10,6 +10,7 @@ import '../alerts/alerts.dart';
 import '../attachments/cover.dart';
 import '../attachments/flight.dart';
 import '../attachments/media.dart' show AttachmentSource;
+import '../attachments/native_picker.dart';
 import '../attachments/picker.dart';
 import '../data/conversations.dart';
 import '../network/remote.dart';
@@ -34,6 +35,8 @@ import 'welcome_message.dart';
 
 part 'home_actions.dart';
 part 'home_views.dart';
+part 'welcome_tasks.dart';
+part 'welcome_task_wheel.dart';
 
 class PhoneHome extends StatefulWidget {
   const PhoneHome({
@@ -102,6 +105,7 @@ class _HomeState extends State<PhoneHome>
   int speechRequest = 0;
   final attachments = <String, List<PickedFile>>{};
   final attachmentCover = IosSurface.available ? AttachmentCover() : null;
+  final nativePicker = IosSurface.available ? NativeAttachmentPicker() : null;
   AttachmentFlight? attachmentFlight;
   List<PickedFile> get photos => attachments[scope] ?? const [];
   String get scope => '${c.lane.name}/${c.workspaceId}/${c.conversationId}';
@@ -225,6 +229,7 @@ class _HomeState extends State<PhoneHome>
           c.conversationId != null;
       if (!didBind) {
         dismissNativeMenus();
+        nativePicker?.cancel();
         ++epoch;
         replace(c.draft);
         flightId = null;
@@ -275,6 +280,7 @@ class _HomeState extends State<PhoneHome>
     dismissNativeMenus();
     menuTouches.dispose();
     composerGeometry.dispose();
+    nativePicker?.cancel();
     attachmentCover?.dispose();
     c.removeListener(sync);
     if (!testing) {
@@ -488,7 +494,12 @@ class _HomeState extends State<PhoneHome>
                                   ),
                                   onTap: dismiss,
                                   onRestore: recover,
-                                  onCreate: sidebar.isDismissed
+                                  // A touch that dismisses the keyboard belongs
+                                  // to reading, even if focus changes mid-drag.
+                                  onCreate:
+                                      sidebar.isDismissed &&
+                                          !editing &&
+                                          inset <= 0
                                       ? newThread
                                       : null,
                                 ),

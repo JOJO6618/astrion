@@ -29,9 +29,11 @@ void main() {
     }
     await drawer.move(50);
     await t.pump();
-    expect(masks(), hasLength(1));
-    expect(masks().single.maskRect!.height, lessThan(300));
-    expect(bands(), hasLength(2));
+    expect(masks(), isEmpty);
+    expect(bands(), isEmpty);
+    final filters = t.layers.whereType<ImageFilterLayer>();
+    expect(filters, hasLength(1));
+    final first = filters.single.imageFilter;
     for (final layer in t.layers.whereType<BackdropFilterLayer>()) {
       for (var parent = layer.parent; parent != null; parent = parent.parent) {
         expect(parent, isNot(isA<ShaderMaskLayer>()));
@@ -41,12 +43,14 @@ void main() {
     await drawer.open();
     await t.pump();
     expect(drawer.position.pixels, closeTo(50, .01));
-    expect(masks(), hasLength(1));
-    expect(bands(), hasLength(2));
+    expect(masks(), isEmpty);
+    expect(bands(), isEmpty);
+    expect(t.layers.whereType<ImageFilterLayer>().single.imageFilter, first);
     await drawer.move(0);
     await t.pump();
     expect(masks(), isEmpty);
     expect(bands(), isEmpty);
+    expect(t.layers.whereType<ImageFilterLayer>(), isEmpty);
     await t.pumpWidget(const SizedBox.shrink());
   });
 }

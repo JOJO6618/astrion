@@ -86,17 +86,9 @@ class _HistoryList extends ListView {
          controller: history,
          primary: false,
          itemCount: sections.length + 1,
-         // Keep the expensive row contents cached. Only the mask outside
-         // their repaint boundary needs the current viewport offset.
-         addRepaintBoundaries: !_sectionFade,
-         itemBuilder: !_sectionFade
-             ? itemBuilder
-             : (context, index) {
-                 return _HistoryFadeSection(
-                   top: MediaQuery.viewPaddingOf(context).top,
-                   child: RepaintBoundary(child: itemBuilder(context, index)),
-                 );
-               },
+         // The row contents are cached below their position-dependent effect.
+         addRepaintBoundaries: false,
+         itemBuilder: itemBuilder,
        );
 
   final _HistoryScroll? history;
@@ -111,30 +103,52 @@ class _HistoryList extends ListView {
   }
 }
 
-class _HistoryFadeSection extends SingleChildRenderObjectWidget {
-  const _HistoryFadeSection({required this.top, required super.child});
+List<Widget> _historyLines(BuildContext context, List<Widget> lines) {
+  final top = MediaQuery.viewPaddingOf(context).top;
+  final blur = !context.still && !MediaQuery.highContrastOf(context);
+  return [
+    for (final line in lines)
+      _HistoryLine(
+        key: line.key == null ? null : ValueKey(line.key),
+        top: top,
+        blur: blur,
+        child: RepaintBoundary(child: line),
+      ),
+  ];
+}
+
+class _HistoryLine extends SingleChildRenderObjectWidget {
+  const _HistoryLine({
+    super.key,
+    required this.top,
+    required this.blur,
+    required super.child,
+  });
   final double top;
+  final bool blur;
 
   @override
-  _RenderHistoryFade createRenderObject(BuildContext context) =>
-      _RenderHistoryFade(top);
+  _RenderHistoryLine createRenderObject(BuildContext context) =>
+      _RenderHistoryLine(top, blur);
 
   @override
   void updateRenderObject(
     BuildContext context,
-    _RenderHistoryFade renderObject,
+    _RenderHistoryLine renderObject,
   ) {
-    if (renderObject.top == top) return;
+    if (renderObject.top == top && renderObject.blur == blur) return;
     renderObject.top = top;
+    renderObject.blur = blur;
     renderObject.markNeedsPaint();
   }
 }
 
-/// Read the actual sliver position during paint, including restored positions
-/// and overscroll. No mask is allocated for sections below the status strip.
-class _RenderHistoryFade extends RenderProxyBox {
-  _RenderHistoryFade(this.top);
+/// The clock is near the middle of the top inset. Soften the foreground as a
+/// unit as it passes the clock, without sampling or clipping the backdrop.
+class _RenderHistoryLine extends RenderProxyBox {
+  _RenderHistoryLine(this.top, this.blur);
   double top;
+  bool blur;
 
   @override
   bool get alwaysNeedsCompositing => true;
@@ -142,22 +156,37 @@ class _RenderHistoryFade extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final viewport = RenderAbstractViewport.of(this);
-    final y = localToGlobal(Offset.zero, ancestor: viewport).dy;
-    if (top <= 0 || y >= top + 24 || size.isEmpty) {
+    final y = localToGlobal(size.center(Offset.zero), ancestor: viewport).dy;
+    final start = top + 4;
+    if (top <= 0 || y >= start || size.isEmpty) {
       layer = null;
       super.paint(context, offset);
       return;
     }
-    if (y + size.height <= top - 4) {
+    final distance = math.max(24.0, top * .8);
+    final p = ((start - y) / distance).clamp(0.0, 1.0);
+    final eased = p * p * (3 - 2 * p);
+    if (eased >= 1) {
       layer = null;
       return;
     }
-    final mask = (layer ??= ShaderMaskLayer()) as ShaderMaskLayer;
-    mask
-      ..shader = _historyFade(top - y, size.width)
-      ..maskRect = offset & size
-      ..blendMode = BlendMode.dstIn;
-    context.pushLayer(mask, super.paint, offset);
+    final fade = ui.ColorFilter.mode(
+      Colors.white.withValues(alpha: 1 - eased),
+      BlendMode.dstIn,
+    );
+    final sigma = 5 * eased;
+    final effect = (layer ??= ImageFilterLayer()) as ImageFilterLayer;
+    effect.imageFilter = blur
+        ? ui.ImageFilter.compose(
+            outer: fade,
+            inner: ui.ImageFilter.blur(
+              sigmaX: sigma,
+              sigmaY: sigma,
+              tileMode: TileMode.decal,
+            ),
+          )
+        : fade;
+    context.pushLayer(effect, super.paint, offset);
   }
 }
 

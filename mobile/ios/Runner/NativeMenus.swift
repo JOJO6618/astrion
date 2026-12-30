@@ -67,6 +67,8 @@ class NativeMenuButton: UIButton {
     let token = UUID().uuidString
     private let events: FlutterMethodChannel?
     var closing = false
+    var selected = false
+    var dismissRequested = false
     var afterDismissal: (() -> Void)?
 
     init(_ button: NativeMenuButton, _ configuration: UIContextMenuConfiguration, in window: UIWindow) {
@@ -131,16 +133,16 @@ class NativeMenuButton: UIButton {
     else { DispatchQueue.main.async(execute: finish) }
   }
 
-  // A sheet must not start under UIKit's active context menu transition.
-  // The continuation belongs to this exact presentation, never the next one.
+  // Release only this presentation before starting the Flutter sheet. UIKit
+  // handles dismissal on older systems and animates outside taps as usual.
   @available(iOS 14.0, *)
   func openSheetAfterMenu(_ action: @escaping () -> Void) {
     guard let window, let current = Self.presentations.object(forKey: window),
-          current.button === self, current.afterDismissal == nil else { return }
+          current.button === self, !current.selected, !current.dismissRequested else { return }
+    current.selected = true
     current.afterDismissal = action
-    // With keepsMenuPresented we own dismissal. Do not run UIKit's return
-    // spring over the incoming sheet. Older systems close the menu themselves.
     if #available(iOS 16.0, *), !current.closing {
+      current.dismissRequested = true
       UIView.performWithoutAnimation { contextMenuInteraction?.dismissMenu() }
     }
   }
@@ -149,7 +151,8 @@ class NativeMenuButton: UIButton {
     if let window = presentingWindow,
        let current = Self.presentations.object(forKey: window), current.button === self {
       current.afterDismissal = nil
-      if current.closing { return }
+      if current.closing || current.dismissRequested { return }
+      current.dismissRequested = true
     }
     if #available(iOS 14.0, *) { contextMenuInteraction?.dismissMenu() }
   }
@@ -160,7 +163,7 @@ class NativeMenuButton: UIButton {
     // A page touch can arrive after the user selected a command or opened
     // another menu. Only explicit cancellation can revoke a pending action.
     if let token {
-      guard token == current.token, !current.closing, current.afterDismissal == nil else { return }
+      guard token == current.token, !current.closing, !current.selected else { return }
     }
     if current.closing {
       current.afterDismissal = nil

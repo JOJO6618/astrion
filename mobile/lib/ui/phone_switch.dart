@@ -48,11 +48,12 @@ class _PanelLayer extends ContainerLayer {
   }
 }
 
-/// Paint all switches after the list's Flutter content. Interleaving UIKit
-/// views and Flutter rows can lose the rows between two native views on iOS.
+/// Paint the native controls after all Flutter labels in this viewport.
+/// Fixed controls don't need to forward touches to an underlying list.
 class SwitchLayer extends StatelessWidget {
-  const SwitchLayer({super.key, required this.child});
+  const SwitchLayer({super.key, required this.child, this.scrollable = true});
   final Widget child;
+  final bool scrollable;
 
   @override
   Widget build(BuildContext context) {
@@ -61,15 +62,22 @@ class SwitchLayer extends StatelessWidget {
   }
 }
 
-class _SwitchAnchor extends StatefulWidget {
-  const _SwitchAnchor({required this.child});
+/// Reserve the control's layout slot while its native view follows that slot
+/// in the local overlay. The slider's pointer listener travels with the view.
+class PanelControlAnchor extends StatefulWidget {
+  const PanelControlAnchor({
+    super.key,
+    required this.size,
+    required this.child,
+  });
+  final Size size;
   final Widget child;
 
   @override
-  State<_SwitchAnchor> createState() => _SwitchAnchorState();
+  State<PanelControlAnchor> createState() => _PanelControlAnchorState();
 }
 
-class _SwitchAnchorState extends State<_SwitchAnchor> {
+class _PanelControlAnchorState extends State<PanelControlAnchor> {
   final _link = LayerLink();
   final _portal = OverlayPortalController()..show();
 
@@ -78,11 +86,14 @@ class _SwitchAnchorState extends State<_SwitchAnchor> {
     controller: _portal,
     overlayChildBuilder: (_) => Align(
       alignment: Alignment.topLeft,
-      child: _SwitchFollower(link: _link, child: widget.child),
+      child: _SwitchFollower(
+        link: _link,
+        child: SizedBox.fromSize(size: widget.size, child: widget.child),
+      ),
     ),
     child: CompositedTransformTarget(
       link: _link,
-      child: const SizedBox(width: 64, height: 36),
+      child: SizedBox.fromSize(size: widget.size),
     ),
   );
 }
@@ -169,10 +180,8 @@ class PhoneSwitch extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.id,
-    this.nativeReady = true,
   });
 
-  final bool nativeReady;
   final String label;
   final String? id;
   final bool value;
@@ -212,40 +221,27 @@ class _PhoneSwitchState extends State<PhoneSwitch> {
     if (!IosSurface.available) {
       return CupertinoSwitch(value: widget.value, onChanged: widget.onChanged);
     }
-    final preview = Center(
-      child: CupertinoSwitch(
-        value: pending ?? widget.value,
-        onChanged: widget.onChanged == null ? null : _change,
-      ),
-    );
-    final layered =
-        context.findAncestorWidgetOfExactType<SwitchLayer>() != null;
+    const size = Size(64, 36);
+    final layer = context.findAncestorWidgetOfExactType<SwitchLayer>();
     final control = AbsorbPointer(
       absorbing: pending != null,
-      child: SizedBox(
-        width: 64,
-        height: 36,
-        child: !widget.nativeReady
-            ? preview
-            : IosSurface(
-                kind: SurfaceKind.toggle,
-                dark: context.dark,
-                passThroughScroll: layered,
-                // The settings layer reserves the native bounds from frame one.
-                // Never flash a CupertinoSwitch while its channel connects.
-                fallback: layered ? null : preview,
-                control: {
-                  'scope': widget.id ?? widget.label,
-                  'label': widget.label,
-                  'value': pending ?? widget.value,
-                  'enabled': widget.onChanged != null,
-                  'still': context.still,
-                  'revision': revision,
-                },
-                onAction: (action) => _change(action == 'on'),
-              ),
+      child: IosSurface(
+        kind: SurfaceKind.toggle,
+        dark: context.dark,
+        passThroughScroll: layer?.scrollable ?? false,
+        control: {
+          'scope': widget.id ?? widget.label,
+          'label': widget.label,
+          'value': pending ?? widget.value,
+          'enabled': widget.onChanged != null,
+          'still': context.still,
+          'revision': revision,
+        },
+        onAction: (action) => _change(action == 'on'),
       ),
     );
-    return layered ? _SwitchAnchor(child: control) : control;
+    return layer == null
+        ? SizedBox.fromSize(size: size, child: control)
+        : PanelControlAnchor(size: size, child: control);
   }
 }
