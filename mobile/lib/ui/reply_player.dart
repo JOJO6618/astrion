@@ -1,9 +1,15 @@
 part of 'transcript.dart';
 
 class _ReplyPlayer extends StatefulWidget {
-  const _ReplyPlayer({super.key, required this.item, required this.assets});
+  const _ReplyPlayer({
+    super.key,
+    required this.item,
+    required this.assets,
+    required this.inRail,
+  });
   final ReplyMedia item;
   final _ReplyAssets? assets;
+  final bool inRail;
   @override
   State<_ReplyPlayer> createState() => _ReplyPlayerState();
 }
@@ -11,12 +17,15 @@ class _ReplyPlayer extends StatefulWidget {
 class _ReplyPlayerState extends State<_ReplyPlayer>
     with AutomaticKeepAliveClientMixin {
   static _ReplyPlayerState? active;
+  static const rates = [1.0, 1.25, 1.5, 2.0, .75];
   VideoPlayerController? controller;
   MediaStreamSource? stream;
-  bool busy = false, failed = false, expanded = false;
+  bool busy = false, failed = false;
+  double speed = 1;
+  (bool, bool, Duration, double)? _displayState;
   bool get video => widget.item.kind == MediaKind.video;
   @override
-  bool get wantKeepAlive => expanded || active == this;
+  bool get wantKeepAlive => active == this;
 
   void pause() {
     if (active == this) active = null;
@@ -112,6 +121,7 @@ class _ReplyPlayerState extends State<_ReplyPlayer>
       if (controller == null || controller!.value.hasError) {
         final previous = controller;
         controller = null;
+        previous?.removeListener(playbackChanged);
         await previous?.dispose();
         await stream?.close();
         stream = null;
@@ -122,7 +132,9 @@ class _ReplyPlayerState extends State<_ReplyPlayer>
         controller = player;
         await player.initialize();
         if (!mounted) return;
-        player.addListener(completed);
+        player.addListener(playbackChanged);
+        if (speed != 1) await player.setPlaybackSpeed(speed);
+        if (!mounted) return;
         if (!video &&
             player.value.duration > Duration.zero &&
             player.value.duration <= const Duration(minutes: 10)) {
@@ -140,261 +152,216 @@ class _ReplyPlayerState extends State<_ReplyPlayer>
     }
   }
 
-  void completed() {
-    final value = controller?.value;
-    if (active == this &&
-        (value?.isCompleted == true || value?.hasError == true)) {
+  void playbackChanged() {
+    if (!mounted) return;
+    final value = controller!.value;
+    if (active == this && (value.isCompleted || value.hasError)) {
       active = null;
       updateKeepAlive();
+    }
+    // Position events belong to MediaProgress, not the poster, cover or control row.
+    final next = (
+      value.isPlaying,
+      value.hasError,
+      value.duration,
+      value.aspectRatio,
+    );
+    if (next != _displayState) setState(() => _displayState = next);
+  }
+
+  void cycleSpeed() {
+    setState(() => speed = rates[(rates.indexOf(speed) + 1) % rates.length]);
+    if (controller?.value.isInitialized == true) {
+      controller?.setPlaybackSpeed(speed);
     }
   }
 
   @override
   void dispose() {
     if (active == this) active = null;
-    controller?.removeListener(completed);
+    controller?.removeListener(playbackChanged);
     controller?.dispose();
     stream?.close();
     previewStream?.close();
     super.dispose();
   }
 
-  String time(Duration value) =>
-      '${value.inMinutes}:${(value.inSeconds % 60).toString().padLeft(2, '0')}';
-  Future<void> fullscreen() async {
-    if (expanded) return;
-    setState(() => expanded = true);
-    updateKeepAlive();
-    await Navigator.push(
-      context,
-      CupertinoPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (ctx) => Scaffold(
-          backgroundColor: ctx.paper,
-          appBar: AppBar(),
-          body: SafeArea(child: Center(child: content(ctx, true))),
+  Widget playButton(bool playing) => Tap(
+    size: 44,
+    label: playing ? context.tr('暂停', 'Pause') : context.tr('播放', 'Play'),
+    onTap: toggle,
+    child: Center(
+      child: busy
+          ? const WaitPulse()
+          : WebIcon.named(
+              playing ? 'media-pause' : 'media-play',
+              color: context.ink,
+              size: 22,
+            ),
+    ),
+  );
+
+  Widget get speedButton => SizedBox(
+    width: 52,
+    height: 44,
+    child: Tap(
+      label: context.tr('播放速度', 'Playback speed'),
+      onTap: cycleSpeed,
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '${speed == speed.round() ? speed.toInt() : speed}×',
+            maxLines: 1,
+            style: TextStyle(
+              color: context.ink,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
         ),
       ),
-    );
-    if (mounted) {
-      setState(() => expanded = false);
-      updateKeepAlive();
-    }
-  }
+    ),
+  );
 
-  Widget playButton(BuildContext ctx, bool playing, {bool overlay = false}) =>
-      Tap(
-        size: 44,
-        label: playing ? ctx.tr('暂停', 'Pause') : ctx.tr('播放', 'Play'),
-        onTap: toggle,
-        child: busy
-            ? const WaitPulse()
-            : Icon(
-                playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
-                color: overlay ? Colors.white : ctx.ink,
-                size: overlay ? 24 : 20,
-              ),
-      );
-  Widget controls(BuildContext ctx, VideoPlayerValue? value, bool full) {
-    final ready = value?.isInitialized == true && value?.hasError == false;
-    final duration = value?.duration ?? Duration.zero;
-    final position = value?.position ?? Duration.zero;
-    final speed = value?.playbackSpeed ?? 1;
-    return HorizontalMedia(
-      child: Row(
-        children: [
-          playButton(ctx, value?.isPlaying == true),
-          Expanded(
-            child: CustomPaint(
-              painter: PeakPainter(
-                peaks,
-                duration.inMilliseconds > 0
-                    ? position.inMilliseconds / duration.inMilliseconds
-                    : 0,
-                ctx.tint,
-              ),
-              child: Opacity(
-                opacity: peaks.isEmpty ? 1 : 0,
-                alwaysIncludeSemantics: true,
-                child: SliderTheme(
-                  data: SliderTheme.of(ctx).copyWith(
-                    trackHeight: 3,
-                    overlayShape: SliderComponentShape.noOverlay,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 5,
-                    ),
-                    activeTrackColor: ctx.tint,
-                    thumbColor: ctx.tint,
-                    inactiveTrackColor: ctx.wash,
-                  ),
-                  child: Slider(
-                    value: duration.inMilliseconds > 0
-                        ? (position.inMilliseconds / duration.inMilliseconds)
-                              .clamp(0.0, 1.0)
-                        : 0,
-                    onChanged: ready
-                        ? (v) => controller?.seekTo(duration * v)
-                        : null,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (ready)
-            Text(
-              '${time(position)} / ${time(duration)}',
-              style: TextStyle(
-                fontSize: 11,
-                color: ctx.secondary,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          if (ready)
-            Tap(
-              size: 44,
-              label: ctx.tr('播放速度', 'Playback speed'),
-              onTap: () {
-                const rates = [1.0, 1.25, 1.5, 2.0, .75];
-                controller?.setPlaybackSpeed(
-                  rates[(rates.indexOf(speed) + 1) % rates.length],
-                );
-              },
-              child: Text(
-                '${speed == speed.round() ? speed.toInt() : speed}×',
-                style: TextStyle(color: ctx.ink, fontSize: 12),
-              ),
-            ),
-          if (video && ready && !full)
-            Tap(
-              size: 44,
-              label: ctx.tr('全屏', 'Fullscreen'),
-              onTap: fullscreen,
-              child: Icon(CupertinoIcons.fullscreen, color: ctx.ink, size: 18),
-            ),
-        ],
+  Widget caption(String text, {bool error = false}) => SizedBox(
+    height: video ? 20 : 19,
+    width: double.infinity,
+    child: Align(
+      alignment: video ? Alignment.center : Alignment.centerLeft,
+      child: Text(
+        text,
+        textAlign: video ? TextAlign.center : TextAlign.start,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: error
+              ? context.danger
+              : video
+              ? context.secondary
+              : context.ink,
+          fontSize: video ? 13 : 14,
+          height: 1.2,
+          fontWeight: video ? FontWeight.normal : FontWeight.w500,
+        ),
       ),
-    );
-  }
+    ),
+  );
 
-  Widget content(BuildContext ctx, bool full) {
-    final item = widget.item;
-    final player = controller;
-    Widget draw(VideoPlayerValue? value) {
-      final error = failed || value?.hasError == true;
-      final ready = value?.isInitialized == true && !error;
-      final label = error
-          ? ctx.tr('媒体无法播放，点击重试', 'Media unavailable. Tap to retry.')
-          : item.name;
-      final row = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (label.isNotEmpty)
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: error ? ctx.danger : ctx.ink,
-                fontSize: 13,
-              ),
-            ),
-          controls(ctx, value, full),
-        ],
+  Widget screen(VideoPlayerController? player) {
+    const empty = AspectRatio(aspectRatio: 16 / 9);
+    final Widget frame;
+    if (player != null) {
+      frame = AspectRatio(
+        aspectRatio: player.value.aspectRatio,
+        child: VideoPlayer(player),
       );
-      if (!video) {
-        if (item.poster.isEmpty) return row;
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: ctx.wash,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: _MediaPicture(
-                    item.poster,
-                    widget.assets,
-                    width: 48,
-                    height: 48,
-                    failure: const SizedBox.shrink(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(child: row),
-              ],
-            ),
-          ),
-        );
-      }
-      final screen = ClipRRect(
+    } else if (poster != null) {
+      frame = Image.memory(
+        poster!,
+        width: double.infinity,
+        fit: BoxFit.contain,
+      );
+    } else if (widget.item.poster.isNotEmpty) {
+      frame = _MediaPicture(
+        widget.item.poster,
+        widget.assets,
+        width: double.infinity,
+        failure: empty,
+      );
+    } else {
+      frame = empty;
+    }
+    // A matching poster and video share their natural aspect ratio. Only rails need a common height.
+    final content = Center(heightFactor: 1, child: frame);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: toggle,
+      child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: ColoredBox(
-          color: ctx.wash,
-          child: Stack(
-            alignment: Alignment.center,
-            fit: StackFit.expand,
-            children: [
-              if (ready && (full || !expanded))
-                Center(
-                  child: AspectRatio(
-                    aspectRatio: value!.aspectRatio,
-                    child: VideoPlayer(player!),
+          color: context.wash,
+          child: widget.inRail
+              ? AspectRatio(aspectRatio: 16 / 9, child: content)
+              : ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * .65,
                   ),
-                )
-              else if (poster != null)
-                Image.memory(poster!, fit: BoxFit.contain)
-              else if (item.poster.isNotEmpty)
-                _MediaPicture(
-                  item.poster,
-                  widget.assets,
-                  failure: const SizedBox.shrink(),
+                  child: content,
                 ),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: toggle,
-                child: Center(
-                  child: value?.isPlaying == true
-                      ? const SizedBox.shrink()
-                      : DecoratedBox(
-                          decoration: const BoxDecoration(
-                            color: Colors.black45,
-                            shape: BoxShape.circle,
-                          ),
-                          child: playButton(ctx, false, overlay: true),
-                        ),
-                ),
-              ),
-            ],
-          ),
         ),
-      );
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (full)
-            Expanded(child: screen)
-          else
-            AspectRatio(aspectRatio: 16 / 9, child: screen),
-          row,
-        ],
-      );
-    }
-
-    if (player == null || busy && !full) return draw(null);
-    return ValueListenableBuilder<VideoPlayerValue>(
-      valueListenable: player,
-      builder: (_, value, _) => draw(value),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return content(context, false);
+    final item = widget.item;
+    final value = controller?.value;
+    final error = failed || value?.hasError == true;
+    final player = value?.isInitialized == true && !error ? controller : null;
+    final label = error
+        ? context.tr('媒体无法播放，点击重试', 'Media unavailable. Tap to retry.')
+        : item.name;
+    final covered = !video && item.poster.isNotEmpty;
+    final progress = MediaProgress(player: player, video: video, peaks: peaks);
+    final controls = HorizontalMedia(
+      child: Row(
+        children: [
+          if (covered) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox.square(
+                dimension: 48,
+                child: _MediaPicture(
+                  item.poster,
+                  widget.assets,
+                  width: 48,
+                  height: 48,
+                  failure: const SizedBox.shrink(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+          ],
+          playButton(value?.isPlaying == true),
+          SizedBox(width: video ? 6 : 5),
+          Expanded(
+            child: video
+                ? progress
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (label.isNotEmpty) caption(label, error: error),
+                      progress,
+                    ],
+                  ),
+          ),
+          SizedBox(width: video ? 6 : 5),
+          speedButton,
+        ],
+      ),
+    );
+    if (video) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          screen(player),
+          const SizedBox(height: 4),
+          controls,
+          if (label.isNotEmpty) caption(label, error: error),
+        ],
+      );
+    }
+    if (!covered) return controls;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.wash,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Padding(padding: const EdgeInsets.all(8), child: controls),
+    );
   }
 }

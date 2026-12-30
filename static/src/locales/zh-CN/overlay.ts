@@ -72,8 +72,7 @@ export default {
   mediaPause: '暂停',
   mediaSpeed: '播放速度',
   mediaSeek: '播放进度',
-  mediaFullscreen: '切换全屏',
-  mediaMute: '切换静音',
+  mediaMute: '静音',
   mediaVolume: '音量',
   mediaSave: '保存原件',
 

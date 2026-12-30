@@ -71,8 +71,7 @@ export default {
   mediaPause: 'Pause',
   mediaSpeed: 'Playback speed',
   mediaSeek: 'Playback position',
-  mediaFullscreen: 'Toggle fullscreen',
-  mediaMute: 'Toggle mute',
+  mediaMute: 'Mute',
   mediaVolume: 'Volume',
   mediaSave: 'Save original',
 

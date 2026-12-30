@@ -32,6 +32,8 @@ const props = withDefaults(
     matchAnchorWidth?: boolean;
     /** 右缘对齐触发器（触发器靠右时使用）。 */
     alignEnd?: boolean;
+    /** 在触发器正上方居中展开紧凑控件。 */
+    centerAbove?: boolean;
     /** 面板内边距：菜单 4；带搜索框的模型选择 6 */
     padding?: number;
     /** 最大高度上限（默认 320），实际还受 65dvh 与可用空间限制 */
@@ -85,7 +87,11 @@ function place(element: HTMLElement) {
     }
   }
   element.style.setProperty('--ui-popover-x', '0px');
-  const desired = props.alignEnd ? rect.right - width : rect.left;
+  const desired = props.centerAbove
+    ? trigger.left + (trigger.width - width) / 2
+    : props.alignEnd
+      ? rect.right - width
+      : rect.left;
   const left = Math.min(Math.max(12, desired), window.innerWidth - width - 12);
   element.style.left = `${left}px`;
   element.style.top = '0px';
@@ -93,7 +99,7 @@ function place(element: HTMLElement) {
   const height = element.offsetHeight;
   const below = window.innerHeight - rect.bottom - 12;
   const above = rect.top - 12;
-  const up = !!props.above || (below < height && above > below);
+  const up = !!props.above || !!props.centerAbove || (below < height && above > below);
   const available = Math.max(32, (up ? above : below) - gap);
   element.style.maxHeight = `${Math.min(props.maxHeight, window.innerHeight * 0.65, available)}px`;
   const finalHeight = element.offsetHeight;

@@ -13,6 +13,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 import 'media_preview.dart';
+import 'media_progress.dart';
 import '../network/media_stream.dart';
 import '../data/reply_media.dart';
 import 'sidebar_swipe.dart';

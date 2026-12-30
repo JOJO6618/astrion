@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { build } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import { checkMediaControls, checkTouchMedia } from '../2026-12-31_MediaControls/desktop.mjs';
 
 test('show_media in MarkdownRenderer', async (t) => {
   const bundle = await build({
@@ -29,30 +30,55 @@ test('show_media in MarkdownRenderer', async (t) => {
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 390, height: 760 } });
   const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
   const generate = (args) =>
     execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', ...args, 'pipe:1']);
   const wav = generate(['anullsrc=r=8000:cl=mono', '-t', '6', '-f', 'wav']);
   const film = generate(['color=c=blue:s=160x100:r=8', '-t', '3', '-c:v', 'libvpx', '-f', 'webm']);
-  await page.route('**/*', (route) => {
-    const url = route.request().url();
-    if (url === 'https://fixture.test/')
+  const setup = async (page) => {
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.route('**/*', (route) => {
+      const url = route.request().url();
+      if (url === 'https://fixture.test/')
+        return route.fulfill({
+          contentType: 'text/html',
+          body: '<div class="messages-area"><div class="text-content" id="fixture"></div></div>'
+        });
+      if (url.endsWith('.wav') || url.endsWith('.webm')) {
+        const [body, contentType] = url.endsWith('.wav')
+          ? [wav, 'audio/wav']
+          : [film, 'video/webm'];
+        // A streamed HTTP 200 without range support gives Chromium a zero-length seekable range.
+        const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? '');
+        if (!range) return route.fulfill({ contentType, body });
+        const start = Number(range[1]);
+        const end = Math.min(body.length - 1, range[2] ? Number(range[2]) : body.length - 1);
+        if (start > end)
+          return route.fulfill({
+            status: 416,
+            headers: { 'Content-Range': `bytes */${body.length}` }
+          });
+        return route.fulfill({
+          status: 206,
+          headers: {
+            'Accept-Ranges': 'bytes',
+            'Content-Range': `bytes ${start}-${end}/${body.length}`
+          },
+          contentType,
+          body: body.subarray(start, end + 1)
+        });
+      }
       return route.fulfill({
-        contentType: 'text/html',
-        body: '<div class="messages-area"><div class="text-content" id="fixture"></div></div>'
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180"><rect width="100" height="80"/></svg>'
       });
-    if (url.endsWith('.wav')) return route.fulfill({ contentType: 'audio/wav', body: wav });
-    if (url.endsWith('.webm')) return route.fulfill({ contentType: 'video/webm', body: film });
-    return route.fulfill({
-      contentType: 'image/svg+xml',
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180"><rect width="100" height="80"/></svg>'
     });
-  });
-  await page.goto('https://fixture.test/');
-  for (const asset of output.filter((x) => x.fileName.endsWith('.css')))
-    await page.addStyleTag({ content: asset.source });
-  await page.addScriptTag({ content: output.find((x) => x.type === 'chunk').code });
-  const update = (text) => page.evaluate((v) => window.fixture.update(v), text);
+    await page.goto('https://fixture.test/');
+    for (const asset of output.filter((x) => x.fileName.endsWith('.css')))
+      await page.addStyleTag({ content: asset.source });
+    await page.addScriptTag({ content: output.find((x) => x.type === 'chunk').code });
+    return (text) => page.evaluate((v) => window.fixture.update(v), text);
+  };
+  const update = await setup(page);
   const group =
     '<show_media>' +
     [1, 2, 3, 4].map((n) => `<image src="https://fixture.test/${n}.png" alt="${n}" />`).join('\n') +
@@ -135,7 +161,7 @@ test('show_media in MarkdownRenderer', async (t) => {
         .evaluate((el) => el.paused),
       false
     );
-    await page.locator('.start').click();
+    await page.locator('.film video').click();
     await page.waitForFunction(() => document.querySelector('video').currentTime > 0);
     assert.equal(
       await page
@@ -144,12 +170,18 @@ test('show_media in MarkdownRenderer', async (t) => {
         .evaluate((el) => el.paused),
       true
     );
+    await page.locator('.film .volume-trigger').click();
     await page.locator('.volume input').evaluate((el) => {
       el.value = '0.25';
       el.dispatchEvent(new Event('input'));
     });
     assert.equal(await page.locator('video').evaluate((el) => el.volume), 0.25);
     await update('done');
+  });
+  await checkMediaControls(t, page, update, group);
+  await t.test('touch Web keeps controls outside the picture without hover', async () => {
+    const touch = await browser.newPage({ viewport: { width: 320, height: 720 }, hasTouch: true });
+    await checkTouchMedia(touch, await setup(touch));
   });
   assert.deepEqual(errors, []);
 });

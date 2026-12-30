@@ -82,27 +82,54 @@ Future<List<double>> audioPeaks(Uri uri, bool Function() current) async {
 }
 
 class PeakPainter extends CustomPainter {
-  PeakPainter(this.peaks, this.fraction, this.color);
+  PeakPainter(this.peaks, this.fraction, this.color) : super(repaint: fraction);
   final List<double> peaks;
-  final double fraction;
+  final ValueNotifier<double> fraction;
   final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (peaks.isEmpty || size.width < 8) return;
-    final count = math.min(peaks.length, (size.width / 3).floor());
-    final paint = Paint()
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
+  final _wave = Path();
+  Size? _waveSize;
+
+  void _shape(Size size) {
+    if (_waveSize == size) return;
+    _waveSize = size;
+    _wave.reset();
+    final count = math.min(peaks.length, (size.width / 3.35).floor());
     for (var i = 0; i < count; i++) {
       final x = size.width * (i + .5) / count;
-      final h = math.max(1.0, peaks[i * peaks.length ~/ count] * 12);
-      paint.color = color.withValues(alpha: i / count < fraction ? 1 : .28);
-      canvas.drawLine(
-        Offset(x, size.height / 2 - h),
-        Offset(x, size.height / 2 + h),
-        paint,
-      );
+      final h = math.max(1.0, peaks[i * peaks.length ~/ count] * 11.5);
+      _wave.moveTo(x, size.height / 2 - h);
+      _wave.lineTo(x, size.height / 2 + h);
     }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width < 8) return;
+    final x = size.width * fraction.value;
+    final y = size.height / 2;
+    final paint = Paint()
+      ..color = color.withValues(alpha: .23)
+      ..strokeCap = StrokeCap.round;
+    if (peaks.isEmpty) {
+      paint.strokeWidth = 3;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+      paint.color = color;
+      canvas.drawLine(Offset(0, y), Offset(x, y), paint);
+      canvas.drawCircle(Offset(x, y), 4.5, paint);
+      return;
+    }
+    _shape(size);
+    paint
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    canvas.drawPath(_wave, paint);
+    paint.color = color;
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, x, size.height));
+    canvas.drawPath(_wave, paint);
+    canvas.restore();
+    paint.strokeWidth = 1.6;
+    canvas.drawLine(Offset(x, y - 12), Offset(x, y + 12), paint);
   }
 
   @override

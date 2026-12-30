@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:astrion_mobile/ui/transcript.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:astrion_mobile/ui/web_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 class Recorder extends VideoPlayerPlatform {
+  Recorder({this.size = const Size(160, 90)});
+  final Size size;
   int created = 0;
   final playing = <int>{};
   final released = <int>{};
@@ -24,7 +26,7 @@ class Recorder extends VideoPlayerPlatform {
       VideoEvent(
         eventType: VideoEventType.initialized,
         duration: const Duration(minutes: 12),
-        size: const Size(160, 90),
+        size: size,
       ),
     );
     return stream.stream;
@@ -83,22 +85,25 @@ void main() {
         body: SizedBox(width: 285, child: RichReply(text, streaming: true)),
       ),
     );
+    final play = find.byWidgetPredicate(
+      (widget) => widget is WebIcon && widget.assetName == 'media-play',
+    );
     await tester.pumpWidget(screen(markup));
     expect(fake.created, 0);
-    await tester.tap(find.byIcon(CupertinoIcons.play_fill).first);
+    await tester.tap(play.first);
     await tester.pump();
     await tester.pump();
     expect(fake.playing, {1});
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(screen('$markup\n\nextra'));
     expect(fake.playing, {1});
-    await tester.tap(find.text('1×'));
+    await tester.tap(find.text('1×').first);
     await tester.pump();
     expect(fake.rates.last, 1.25);
     await tester.tap(find.byType(Slider).first);
     await tester.pump();
     expect(fake.seeks, isNotEmpty);
-    await tester.tap(find.byIcon(CupertinoIcons.play_fill).last);
+    await tester.tap(play.last);
     await tester.pump();
     await tester.pump();
     expect(fake.playing, {2});

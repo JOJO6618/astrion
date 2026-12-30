@@ -4,6 +4,7 @@ import { useUiStore } from '@/stores/ui';
 import { mediaLayout } from '@/utils/mediaLayout';
 import { parseMedia, mediaUrl } from './media';
 import MediaPlayer from './MediaPlayer.vue';
+import MediaStepButton from './MediaStepButton.vue';
 
 const props = defineProps<{ source: string; origin?: string }>();
 const chat = inject('chatMediaOnly', false);
@@ -136,24 +137,8 @@ watch([entries, pages], ([items], [old]) => {
       </figure>
     </div>
     <template v-if="multi">
-      <button
-        v-if="left"
-        class="nav prev"
-        type="button"
-        :aria-label="$t('overlay.mediaPrevious')"
-        @click="step(-1)"
-      >
-        ‹
-      </button>
-      <button
-        v-if="right"
-        class="nav next"
-        type="button"
-        :aria-label="$t('overlay.mediaNext')"
-        @click="step(1)"
-      >
-        ›
-      </button>
+      <MediaStepButton v-if="left" class="nav prev" previous @click="step(-1)" />
+      <MediaStepButton v-if="right" class="nav next" @click="step(1)" />
       <div v-if="pages" class="count">{{ current + 1 }} / {{ entries.length }}</div>
     </template>
   </div>
@@ -197,14 +182,11 @@ figure {
 .multi .video figure {
   width: min(92%, 420px);
 }
-button {
+.photo {
   border: 0;
   padding: 0;
   background: transparent;
   color: inherit;
-  cursor: pointer;
-}
-.photo {
   display: block;
   width: 100%;
   cursor: zoom-in;
@@ -244,27 +226,10 @@ button {
   scroll-snap-type: none;
   cursor: grabbing;
 }
-.nav {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  color: var(--lightbox-text);
-  background: var(--overlay-scrim);
-  font-size: 24px;
-  line-height: 30px;
-}
-.prev {
-  left: 6px;
-}
-.next {
-  right: 6px;
-}
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .show-media:not(:hover):not(:focus-within) .nav {
     opacity: 0;
+    pointer-events: none;
   }
 }
 @media (hover: none) {

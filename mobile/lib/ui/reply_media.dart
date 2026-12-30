@@ -91,6 +91,7 @@ class _MediaGroupState extends State<_MediaGroup> {
     Widget player(int i) => _ReplyPlayer(
       key: ValueKey((i, items[i].src)),
       item: items[i],
+      inRail: items.length > 1 && first.kind == MediaKind.video,
       assets: widget.assets,
     );
     if (first.kind == MediaKind.audio) {
@@ -123,12 +124,13 @@ class _MediaGroupState extends State<_MediaGroup> {
         builder: (ctx, box) {
           final width = box.maxWidth;
           if (first.kind == MediaKind.video) {
+            final videoWidth = width * .92;
             return SizedBox(
-              height: width * .62 + 62,
+              height: videoWidth * 9 / 16 + 48 + 20,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemBuilder: (_, i) =>
-                    SizedBox(width: width * .92, child: player(i)),
+                    SizedBox(width: videoWidth, child: player(i)),
                 separatorBuilder: (_, _) => const SizedBox(width: 10),
                 itemCount: items.length,
               ),

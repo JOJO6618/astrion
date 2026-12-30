@@ -32,22 +32,12 @@
           <UiFileName v-if="preview.name" class="image-lightbox__caption" :name="preview.name" />
         </div>
         <template v-if="preview.gallery && preview.gallery.length > 1">
-          <button
-            v-if="preview.index"
-            class="step back"
-            :aria-label="$t('overlay.mediaPrevious')"
-            @click="step(-1)"
-          >
-            ‹
-          </button>
-          <button
+          <MediaStepButton v-if="preview.index" previous large @click="step(-1)" />
+          <MediaStepButton
             v-if="(preview.index ?? 0) < preview.gallery.length - 1"
-            class="step forward"
-            :aria-label="$t('overlay.mediaNext')"
+            large
             @click="step(1)"
-          >
-            ›
-          </button>
+          />
         </template>
         <a
           v-if="preview.gallery"
@@ -64,6 +54,7 @@
 </template>
 
 <script setup lang="ts">
+import MediaStepButton from '@/components/chat/media/MediaStepButton.vue';
 import UiFileName from '@/components/ui/UiFileName.vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useUiStore } from '@/stores/ui';
@@ -166,7 +157,6 @@ onBeforeUnmount(() => syncLock(false));
   min-height: 0;
 }
 
-.step,
 .save {
   position: absolute;
   z-index: 1;
@@ -175,21 +165,6 @@ onBeforeUnmount(() => syncLock(false));
   cursor: pointer;
   border: 0;
   border-radius: 22px;
-}
-.step {
-  top: 50%;
-  transform: translateY(-50%);
-  width: 44px;
-  height: 44px;
-  font-size: 26px;
-}
-.back {
-  left: 10px;
-}
-.forward {
-  right: 10px;
-}
-.save {
   padding: 6px 14px;
   bottom: 16px;
   font-size: 13px;
