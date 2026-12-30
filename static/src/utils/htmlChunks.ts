@@ -24,13 +24,24 @@ export interface HtmlChunk {
  * 将完整 HTML 字符串切分为顶层块。索引即 key：流式内容为 append-only，
  * 前缀块的下标与字符串在 token 间保持稳定。
  */
-export function chunkRenderedHtml(html: string): HtmlChunk[] {
+export function chunkRenderedHtml(html: string, deferImages = false): HtmlChunk[] {
   if (!html) return [];
   if (typeof document === 'undefined') {
     return [{ key: 'c0', html }];
   }
   const template = document.createElement('template');
   template.innerHTML = html;
+  // Move only sanitized URLs, while the fragment is still inert. A live img
+  // with src would start fetching before the viewport observer can see it.
+  if (deferImages && html.includes('<img')) {
+    template.content.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
+      const src = img.getAttribute('src');
+      img.removeAttribute('data-chat-image-src');
+      if (!src || img.hasAttribute('srcset')) return;
+      img.dataset.chatImageSrc = src;
+      img.removeAttribute('src');
+    });
+  }
   const chunks: HtmlChunk[] = [];
   for (const node of Array.from(template.content.childNodes)) {
     if (node.nodeType === Node.TEXT_NODE) {

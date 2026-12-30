@@ -98,6 +98,7 @@
           v-show="!chat.incompatibleId"
           ref="area"
           chat-mode
+          :image-scope="JSON.stringify(['chat', chat.cid])"
           :messages="messages"
           :compression-preview="chat.viewingLeaf ? null : chat.display?.state.compression"
           :compression-archives="compressionArchives"
