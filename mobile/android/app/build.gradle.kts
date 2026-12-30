@@ -27,10 +27,28 @@ android {
         versionName = flutter.versionName
     }
 
+    buildFeatures { buildConfig = true }
+    val feed = System.getenv("REMOTE_TEST_FEED").orEmpty()
+    require(feed.isEmpty() || feed.matches(Regex("test-[a-f0-9]{18}")))
+    defaultConfig {
+        buildConfigField("String", "UPDATE_FEED", "\"$feed\"")
+    }
+    signingConfigs {
+        create("remoteRelease") {
+            storeFile = System.getenv("ANDROID_KEYSTORE_PATH")?.let { file(it) }
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+        }
+    }
     buildTypes {
         release {
-            // Locally installable builds. No distribution keys in source control.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("remoteRelease")
+            // Flutter prepopulates three ABIs, including third-party JNI libraries.
+            ndk {
+                abiFilters.clear()
+                abiFilters += "arm64-v8a"
+            }
         }
     }
 }

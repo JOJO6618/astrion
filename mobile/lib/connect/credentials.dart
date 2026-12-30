@@ -289,6 +289,22 @@ class _CredentialsState extends State<_Credentials> {
                                   busy: widget.busy,
                                 ),
                               ),
+                              if (server && updates.supported)
+                                Tap(
+                                  onTap: () => openUpdateSettings(context),
+                                  child: SizedBox(
+                                    height: 46,
+                                    child: Center(
+                                      child: Text(
+                                        context.tr('软件更新', 'Software update'),
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          color: context.secondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               if (account)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 12),

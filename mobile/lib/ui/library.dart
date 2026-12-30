@@ -9,6 +9,8 @@ import '../data/wire.dart' show str, row, rows, strings, pathPart;
 import '../settings/app_icon_picker.dart';
 import '../settings/app_icons.dart';
 import '../settings/host_settings.dart';
+import '../updates/controller.dart';
+import '../updates/surface.dart';
 import '../data/session.dart' show deviceStorage;
 import '../data/conversations.dart';
 import 'navigation.dart';
@@ -29,6 +31,7 @@ part '../settings/preferences.dart';
 part '../settings/providers.dart';
 part '../settings/system.dart';
 part '../settings/statistics.dart';
+part '../settings/updates.dart';
 
 class Appearance extends ChangeNotifier {
   static const store = deviceStorage;
@@ -318,6 +321,19 @@ Future<void> settingsSheet(
                       arrow: true,
                     ),
                   ),
+                  if (updates.supported)
+                    ListenableBuilder(
+                      listenable: updates,
+                      builder: (context, _) => MenuRow(
+                        CupertinoIcons.refresh,
+                        ctx.tr('软件更新', 'Software update'),
+                        () => openUpdateSettings(ctx),
+                        value: updates.available == null
+                            ? updates.version
+                            : '●  ${updates.available!.version}',
+                        arrow: true,
+                      ),
+                    ),
                   _Switch(
                     'layers',
                     ctx.tr('完成后折叠工作过程', 'Collapse work when finished'),
@@ -347,7 +363,7 @@ Future<void> settingsSheet(
               _SettingsIndex(c),
               const SizedBox(height: 26),
               Text(
-                'Astrion Remote   1.1.7',
+                'Astrion Remote   ${updates.supported ? updates.version : '1.0.0'}',
                 style: TextStyle(color: ctx.secondary, fontSize: 13),
               ),
             ],

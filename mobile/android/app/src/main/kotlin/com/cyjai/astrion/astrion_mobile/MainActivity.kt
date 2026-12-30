@@ -12,10 +12,17 @@ class MainActivity : FlutterActivity() {
     private var current: String? = null
     private var permission: MethodChannel.Result? = null
     private var keyboardTarget: KeyboardTarget? = null
+    private var updates: UpdateBridge? = null
     private val alerts by lazy { AlertSettings(applicationContext) }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) updates?.resume()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        updates = UpdateBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         keyboardTarget = KeyboardTarget(this, flutterEngine.dartExecutor.binaryMessenger)
         AppIcons(applicationContext).register(flutterEngine.dartExecutor.binaryMessenger)
         HistoryCipher.register(flutterEngine.dartExecutor.binaryMessenger)
@@ -96,6 +103,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        updates?.dispose()
+        updates = null
         keyboardTarget?.dispose()
         keyboardTarget = null
         permission?.success(false)

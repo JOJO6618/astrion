@@ -6,6 +6,7 @@ import 'data/conversations.dart' show setConversationLocale;
 import 'ui/home.dart';
 import 'ui/library.dart';
 import 'ui/style.dart';
+import 'updates/surface.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -60,12 +61,14 @@ class MainApp extends StatelessWidget {
             ),
           );
         },
-        home: ConnectGate(
-          builder: (context, remote, disconnect) => PhoneHome(
-            key: ObjectKey(remote),
-            remote: remote,
-            disconnect: disconnect,
-            preferences: preferences,
+        home: UpdateSurface(
+          child: ConnectGate(
+            builder: (context, remote, disconnect) => PhoneHome(
+              key: ObjectKey(remote),
+              remote: remote,
+              disconnect: disconnect,
+              preferences: preferences,
+            ),
           ),
         ),
       ),
