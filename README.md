@@ -1,284 +1,285 @@
-# Astrion
+<p align="center">
+  <picture>
+    <source media="(max-width: 584px)" srcset="screenshots/night-asta-compact.webp">
+    <img src="screenshots/night-asta.webp" width="100%" alt="Astrion — My idea of what an AI agent should be.">
+  </picture>
+</p>
 
-**自托管的全能型 AI 智能体系统**——把文件、终端、搜索、多模态、子智能体与 MCP 工具统一到一个可审计、可管控的 Agent 循环里。
+<p align="center">
+  <strong>English</strong>　　<a href="README.zh-CN.md">简体中文</a>
+</p>
 
-> 命名：`Astr-`（星）+ `-ion`（粒子）。Agent 像星际间传递信号的粒子，把人类意图传递到工具、文件、终端与子智能体之间。
+<p align="center">
+  <a href="https://astrion.io/">Website</a>　　<a href="https://astrion.io/download.html">Download</a>　　<a href="https://astrion.io/docs.html">Docs</a>　　<a href="https://astrion.io/remote.html">Astrion Remote</a>
+</p>
 
-[下载 Astrion](https://astrion.io/download.html) · [中文文档与 English docs](https://astrion.io/docs.html) · [国内文档入口](https://astrion.cyjai.com/docs.html)
+**Astrion is a general-purpose AI agent that runs on your computer.**
 
-![Astrion 主界面示例](screenshots/main-ui.png)
+Pick a model, open a folder, and give it something to do. Astrion can read and write files, run programs, look things up, browse the web, and use apps you give it access to. You can talk through a plan together, add instructions as it works, or take over at any time.
 
----
+I use it to write novels, debug software, and build websites. These days, I also use Astrion to build Astrion.
 
-## 平台与使用范围
+## Why I built Astrion
 
-- **本项目处于开发中，不要用于正式生产环境。**
-- 宿主机沙箱已在 **macOS（sandbox-exec）** 与 **Windows（WSL2）** 完成测试。**Linux 首批适配 Ubuntu 24.04**（bwrap + seccomp + AppArmor + systemd/cgroup IP 过滤），由管理员安装 Rust 沙箱助手，Astrion 本体以普通用户运行。Rust 助手的生产安装及其它 Linux 发行版尚需实机验收。详见 [Linux Host 沙箱](docs/agents_details/linux_host_sandbox.md)。
-- [桌面端](https://astrion.io/docs.html#11-desktop)提供 macOS（Apple Silicon、Intel）和 Windows 10/11 x64 安装包。Host Web 和 CLI 可以从源码运行。
-- [Astrion Remote（Beta）](https://astrion.io/docs.html#19-device-pairing) 支持从手机访问桌面端、[连接另一台电脑的工作区](https://astrion.io/docs.html#21-remote-workspace)和[自托管 Linux x86_64 Relay](https://astrion.io/docs.html#17-relay-deploy)。
-- 多用户 Docker 版独立维护，现有部署沿用对应版本。仓库里的 `android-remote/` 是 Remote 客户端源码。旧 Docker Android 客户端沿用原部署与发布渠道。详见 [Docker 拆分记录](docs/docker_fork_split_plan.md)。
-- 本项目的大量设计借鉴了 **Codex、Claude Code、OpenCode、OpenClaw** 等智能体产品的优秀实践，特此致谢。
+In May 2025, I was an intern, often out at client sites deploying and debugging Docker containers. It was the first time I'd used Linux that much, and I could barely put a command together.
 
-## 核心特性
+Luckily, AI could.
 
-- **[电脑操作（Beta）](https://astrion.io/docs.html#24-computer-use)** 从本机桌面端 Agent 或 Asta 输入栏的「＋」开启。可查看窗口、操作获准的应用，使用前台键鼠时可按 Esc 接管。macOS 可将窗口移到虚拟显示器，Windows 可共享指定显示器。默认关闭，应用授权独立于命令审批。
-- **[内置浏览器（Beta）](https://astrion.io/docs.html#13-browser)** 支持在对话自己的标签中阅读网页、操作表单和验证本地页面。站点许可与电脑操作的应用授权分开管理。
-- **[视频与语音](https://astrion.io/docs.html#04-input-context)** 使用具备「GPT 视频（Responses）」能力的模型时，Agent 可按时间段读取本地视频画面与原声。macOS 桌面端可在 Agent、Chat、Asta 和快捷对话中用 Apple 语音识别输入文字。
-- **Agent** 可以在流式回复中调用文件、持久终端、网络检索、待办和记忆等工具。
-- **Host 优先**。Host Web、CLI 与桌面端共用本机后端，终端默认走操作系统沙箱。权限模式决定审批方式，执行环境决定命令的隔离范围。见[执行与安全](https://astrion.io/docs.html#05-execution-security)。
-- **[Swarm 与子智能体](https://astrion.io/docs.html#07-agent-capabilities)** 支持并行处理任务、保留独立上下文并按名字续接。可为不同任务分配独立的 Git 工作树。
-- **[Asta（Beta）](https://astrion.io/docs.html#22-asta)** 是常驻个人助手，可以向工作区派工、安排[定时跟进](https://astrion.io/docs.html#16-scheduled-tasks)。**[Dream（Beta）](https://astrion.io/docs.html#23-dream)** 可按所选来源回顾对话并把结果交给 Asta。
-- **技能系统（Skills）**从仓库的 `agentskills/` 提供内置技能，模型按需检索和读取。个人技能可通过设置与技能工具管理。
-- **MCP 扩展**支持接入 stdio 或 Streamable HTTP 服务，并按主智能体、子智能体与工作区配置生效范围。
-- **提供商与模型**支持 Chat Completions 和 OpenAI Responses，可连接 API、ChatGPT 订阅和本地推理服务。可按模型设置推理强度与多模态能力。
-- **工程化细节**：对话持久化与跨工作区搜索、文件版本快照回滚、Token 统计、日志轮转、运行态数据外置（源码树零污染）
+I'd describe the problem, copy a command into the terminal, then paste the output back into the chat. If I got an error, we'd go back and forth like that until we figured it out.
 
-## 运行模式
+But hang on. If it already knows what command to type next, why am I the one typing it?
 
-主仓只交付 `host` 模式：本地个人智能体，终端命令在宿主机 OS 沙箱内执行。
+I couldn't install an off-the-shelf coding agent on my work computer, so I thought I'd build one myself. All I wanted at the time was something that could run Bash commands.
 
-| | Host 模式 |
-|---|---|
-| **定位** | 本地个人智能体 |
-| **终端执行** | 宿主机 OS 级沙箱（macOS `sandbox-exec` / Windows WSL2 / Linux 受限助手；Linux 首批 Ubuntu 24.04 隔离实测） |
-| **可登录账号** | 默认本机免登录；开启 Host 网页密码后只使用密码登录 |
-| **数据目录** | `<数据根>/host/` |
-| **默认监听** | Host Web 默认监听 `127.0.0.1`。`WEB_SERVER_HOST`、`server.host` 或 `--bind` 可显式指定监听地址 |
-| **用户注册** | 单人使用，无需注册 |
-| **前置要求** | Windows 安装 WSL2 沙箱；Linux 管理员安装受限助手（见安装说明） |
+I'm still working on it.
 
-启动模式由 `TERMINAL_SANDBOX_MODE` 决定（在 settings.json 的 `terminal.sandbox_mode` 或环境变量中设置），**在进程启动时锁定，运行中不可切换**。
+I've tried quite a few agents along the way. Codex is still my favorite. Ask me to name one specific thing I dislike about it and I'd honestly struggle. I do have some very particular preferences, though. I want models from different providers to work together. I want to be able to undo just one agent's changes.
 
-> 旧配置中的 `web` / `docker` 模式与 `LINUX_SAFETY` 不属于本仓 Host 交付。旧 Docker/Web 部署继续使用对应旧版本，详见 [拆分方案](docs/docker_fork_split_plan.md)；本机使用请完成显式 Host 配置迁移。
+The nice thing about building your own software is that if something bugs you today, you can change it tomorrow. Whether you actually like it better is something you get to find out tomorrow, too.
 
-## 快速开始
+And now I have AI. With his help, I can build pretty much anything I can dream up.
 
-桌面端可直接使用[官网安装包](https://astrion.io/download.html)。打开应用后，在「设置 → 提供商」连接模型。
+## What can Astrion do?
 
-从源码运行 Host Web 需要 Rust、Cargo，以及 Node.js 22.13 或更新的受支持版本，推荐 Node.js 24 LTS。
+### Agent, Chat, and Asta
+
+**Agent** is the heart of Astrion. Choose a folder as your workspace and you're ready to go. Say you're building a website and a button does nothing when you click it. Ask the agent to find out why, fix it, start the site locally, open a browser, and click the button itself. In one conversation, you can see what it checked, what it changed, and whether that last click actually worked.
+
+I built **Chat** to write novels.
+
+I write with DeepSeek-V3.2. For fiction, it gets two things just right for me. It hallucinates just enough, and it follows instructions just enough. Before that, I used DeepSeek-R1-0528. That 128K context window fills up fast, but I still haven't found a replacement I like as much.
+
+In Agent, tool definitions, project instructions, and the system prompt take up a chunk of that window. I wanted to save that space for the characters and what happened in the last few chapters.
+
+Chat has its own memory, can search the web, and lets you branch a conversation from the same message. When I can't decide how a story should end, I can write both endings and see.
+
+**Asta** came from an idea I'd had for a while. I usually have several conversations going at once. What if they could pass messages to one another? What if one of them could keep an eye on all the others for me?
+
+Now I can ask Asta what's still unfinished, send him back to the original conversation to follow up, or have him start a task in another workspace. He can also check back with me at a time we agree on.
+
+I built **Dream** alongside Asta. It had been on my to-do list for a year and a half. Once you turn it on, Dream revisits conversations you choose on a schedule you set. It brings Asta things worth following up on, along with the conversations they came from.
+
+You can also poke Asta. Poke him a few times and he'll have something to say about it.
+
+### Choose your models
+
+You can use Codex through a ChatGPT subscription, connect an API that supports Chat Completions or Responses, or run a model locally.
+
+I like having a say in who does what. I might use one model to talk through a plan with the main agent, another for the subagents doing research, and a third for the reviewer that checks whether we reached the goal. They can all come from different providers.
+
+You can assign models to the high, medium, and low subagent tiers, adjust reasoning effort where supported, and see how many tokens you used, how many came from the cache, and what each request cost when pricing is available.
+
+### Swarm it!
+
+Some problems go a lot faster when you split up the investigation. Say a feature works on a Mac but fails on Windows. One subagent can read the logs while another compares the two implementations. Meanwhile, the main agent can try to reproduce the failure, then check the evidence everyone came back with.
+
+Each subagent has its own context, can talk directly to the others, and can edit code in a separate Git worktree. If you think of a follow-up question later, call the subagent by name and pick up where you left off.
+
+Pull down on the reasoning effort slider in the model menu and release to turn on **Swarm**. The main agent will take more initiative in handing off work that can run in parallel.
+
+I used to call this mode Ultra. Then I saw [this clip of xQc directing a swarm of AI agents to make a game](https://www.youtube.com/watch?v=30tAHWaJ1zs).
+
+So I renamed it.
+
+### When should it get to work? What needs my approval?
+
+You can decide those two things separately in Astrion.
+
+| How I want to work with the agent | Mode |
+| --- | --- |
+| Show me the plan and wait for my approval before making changes. | Plan |
+| Let's figure it out as we go. Ask me about the important decisions. | Ask |
+| I've explained what I want. Go ahead. | Execute |
+
+You can choose Execute and still give the agent read-only access. Commands run in an operating system sandbox by default. You decide which directories it can access, whether it can go online, and which actions need approval. See [Permissions and sandboxing](docs/agents_details/permission_and_sandbox.md).
+
+I soon discovered that some tasks need frequent access to files outside the sandbox. Every time the sandbox stopped a perfectly reasonable command, I had to come back and switch the agent to full access. That got old fast.
+
+And there's no way I'm leaving an agent on full access all night while I'm asleep.
+
+So I gave my AI an AI of its own to review requests. The reviewer looks at what you asked for and what the proposed action would actually do. You can keep the final say or let the reviewer grant full access for a single command.
+
+### What if it makes a mistake?
+
+Once, I asked Codex to undo the changes it had just made. It took my entire morning's work with it.
+
+Ever since, I've cared a great deal about *whose* changes and *which* changes.
+
+With versioning enabled, you can browse changes by agent and by instruction. Even if several agents were working at the same time, you can pick one and go back to the moment before it acted on a particular instruction. You can rewind just the conversation or restore tracked files as well.
+
+If you've since edited the same file and Astrion detects a conflict during the pre-restore check, it stops, lists the affected files, and leaves your current version intact.
+
+### Beyond the terminal
+
+Give a model that understands video a screen recording of a bug. Ask it to find the few seconds where something goes wrong, then trace the problem through the code. Or have it reconcile numbers across Excel spreadsheets, write up the findings in Word, or build an interactive chart right in the conversation so you can change the assumptions yourself.
+
+The desktop app's **built-in browser** can open pages, fill out forms, and test a site running locally. Enable **Computer Use** and authorize specific apps to let the agent operate them. While it's using your mouse and keyboard in the foreground, press `Esc` to take over.
+
+If you have a way you like to do something, write it down as a Skill. The agent can read it when it needs it. If a tool you use already has an MCP server, you can connect it directly.
+
+### While I sleep
+
+For a while, I kept trying to hand off a whole task to AI before bed and wake up to the result.
+
+Thanks to Tibo and his frankly ridiculous number of quota resets, I get to do this every night.
+
+What usually happened was that a few minutes after I fell asleep, the agent would write me a beautifully organized progress report. What it had done, what it hadn't done, what it ought to do next. It would usually end by politely asking if I'd like it to continue.
+
+Of course I would. I'm asleep.
+
+I tried all kinds of prompts. I tried swearing at it. Neither helped much. So I built **Goal mode**.
+
+Now, whenever the agent is about to call it a day, a separate reviewer checks what it actually did against the original goal. If there's still work it can do, the reviewer sends it back to work. It stops when it reaches the goal, hits a genuine blocker, or reaches the round limit you set.
+
+Use **scheduled tasks** for things you want done later or at regular intervals. If you care about the exact sequence of steps, where reviews happen, and which step to return to after a failed review, you can write a **workflow**. A good friend who uses Astrion asked for that one. I built it for him.
+
+### Astrion Remote
+
+I'd wanted remote access for a long time. What finally got me to build it was my foldable phone breaking.
+
+I used to have a vivo X Fold3. Unfolded, the screen was plenty big, and vivo's built-in remote desktop app was fast and free. Then I went back to my backup iPhone. The screen was small, controlling a computer on it was awkward, and the remote desktop apps I liked cost money.
+
+Sometimes all I wanted to say was “Keep going.” For those two words, I had to navigate an entire desktop on my phone.
+
+Now, as long as my computer is online, I can check progress, add instructions, send and receive attachments, and handle approvals from my phone. When I lock the phone, the work keeps running on the computer.
+
+**Remote also works between two computers.** Say your project is on a workstation at home and all you have with you is a laptop. Once you've paired the devices and authorized workspace sharing, you can use the workstation's files and terminal directly from a conversation on the laptop. The laptop handles the conversation, model requests, and approvals. The code runs on the workstation.
+
+[Get the mobile app or set up your own Relay](https://astrion.io/remote.html)
+
+## Who wrote Astrion?
+
+**100% of Astrion's original code was written by AI.**
+
+So what do I do?
+
+### Before the first line of code
+
+I decide which features to build, what the interface looks like, and how it should feel to use. I also debug things with AI. For a complex feature, we'll usually go back and forth a dozen or more times before we start coding.
+
+Take sending a photo from your phone. You're halfway through typing a message and tap the plus button. Should the keyboard slide away? What if you tap outside the menu to cancel? Once you've picked a photo, the keyboard is sliding up and the message box is getting taller. Where should the photo fly to? What happens to all the photos you didn't pick?
+
+Here's what I wanted. When I tap the plus button, the cursor stays put. If I cancel, I can keep typing. When I confirm my selection, the photo grid fades out in place. Only the photos I picked fly into the message box. Just as the keyboard settles, each photo lands exactly where it belongs.
+
+That's a lot to get across in “Add photo uploads.”
+
+### When I question the AI's conclusions
+
+One build of that photo picker had passed 124 tests. I'd tried it in the simulator myself and couldn't see anything wrong. On my own iPhone, the flicker was still awful.
+
+Honestly, it only flickered for a few frames. I couldn't live with it.
+
+Once we'd fixed the flicker, I had a feeling the photos were briefly zooming in as the picker opened. The screenshots looked perfectly normal once the animation settled. So we went through the screen recording frame by frame and measured the distance between two dividers in the grid. Just before the animation ended, the gap jumped from about 640 pixels to 410.
+
+After the fix, we [opened the picker 11 times in a row](test/2026-12-30_MobileAttachmentSurface/README.md#版本记录). Across 316 valid measurements, the gap was 410 pixels every time.
+
+Another time, we migrated the entire backend from Python to Rust. I opened several conversations and had a whole bunch of subagents check for omissions, over and over. A few weeks later, while we were discussing how to guard against prompt injection, I noticed that the way the AI described the results it got back from tools didn't match the design I remembered.
+
+Say the agent has just finished writing a long file. The interface needs the old and new versions so I can see the diff. But the agent just wrote the file. Does it really need to read both versions back in full?
+
+The old backend stripped that duplication out of [the copy sent to the model](backend-rust/src/model/tool_results.rs). I asked the AI to check what it had actually received. That's how we found out we'd missed that step in the migration. No wonder it had gone unnoticed. The tools worked, the interface looked right, and the model kept answering.
+
+When we put the feature back, the AI showed me some impressive compression ratios. I asked what a tool definition looked like when the model loaded it. It turned out we'd stripped away useful JSON structure and indentation, too. So I had it write this into the [project guidelines](AGENTS.md).
+
+> Remove irrelevant noise. Keep the formatting that helps you understand what you're reading.
+
+I'm happy to let AI write every line of code in this project. Whenever it tells me “I've checked everything,” I still want to know exactly what it checked.
+
+### Why I credit the models
+
+Browse the [commit history](https://github.com/JOJO6618/astrion/commits/main/) and you'll see that many commits name both the agent and the specific model that worked on them.
+
+I started doing it because I thought it was fun. There's a nice side effect, too. When I come across a piece of code months later, I can look up which model wrote it and compare their coding habits.
+
+By the way, Kimi-K3 came up with the name Astrion.
+
+## Getting started
+
+On macOS or Windows, the easiest way to get started is to [download the desktop app](https://astrion.io/download.html), open **Settings → Providers**, and connect a model. On Windows, follow the in-app instructions to install WSL2 the first time you use the sandbox.
+
+For a first run, open a folder you know well, select **Read-only**, and try asking this.
+
+> Can you take a look and tell me what this project does?
+
+### Running Host Web from source
+
+These steps are for macOS and Ubuntu 24.04 x86_64. Install Git, Rust, Cargo, and Node.js with npm first. I recommend Node.js 24 LTS. On a fresh clone, `./setup.sh` installs the frontend dependencies, builds the frontend, and starts the setup wizard.
 
 ```bash
-# 1. 克隆
 git clone https://github.com/JOJO6618/astrion.git
 cd astrion
-
-# 2. 初始化：安装前端依赖、运行交互式配置向导
-#    向导会依次询问：监听地址/端口 → 数据目录 → 模型 API（并自动生成会话密钥）
 ./setup.sh
-
-# 3. 构建前端和 Rust 后端
-npm install && npm run build
 cargo build --locked --release --manifest-path backend-rust/Cargo.toml
+```
 
-# 4. Ubuntu 24.04 x86_64 首次部署或升级时安装系统组件，其他平台跳过
-sudo bash scripts/setup-linux.sh
+On Ubuntu only, run `sudo bash scripts/setup-linux.sh` when installing or upgrading the [system components](docs/agents_details/linux_host_sandbox.md).
 
-# 5. 以原普通用户启动 Host Web
+Then start Host Web as your regular user.
+
+```bash
 ./start.sh
-# 指定端口：./start.sh --port 8091
 ```
 
-访问 `http://localhost:8091`。Host 模式默认本机免登录。启用 Host 网页密码后使用密码登录，详见下文。桌面端免密码。
+The default address is `http://localhost:8091`. Local access is passwordless by default. You can [set a Host Web password](docs/agents_details/host_password.md) if you need one. Run only one backend instance per data directory.
 
-Host Web 和桌面版使用同一套 Rust 后端，每个数据目录只运行一个实例。
+- **[Command-line client (Beta)](docs/agents_details/cli_workflow.md)**　After building the Rust backend and installing Bun 1.3 or later, run `npm ci --prefix cli` from the repository root, then start the client with `bun cli/src/main.tsx`.
+- **[Astrion Remote](https://astrion.io/remote.html)**　Download the Android app or the iOS package, which you'll need to sign yourself. Keep your computer online while using the mobile app.
+- **[Documentation](https://astrion.io/docs.html)**　See the guides to model setup, platform requirements, and device pairing. There's also a [mirror in China](https://astrion.cyjai.com/docs.html) and an [index of developer documentation](docs/README.md).
 
-> Linux 统一脚本默认安装沙箱、无头 Chrome 和自动解锁的密码库。只补装浏览器加 `--browser`，只装沙箱加 `--skip-browser`。启动后在 Agent 输入栏「＋ → 浏览器」开启，账号在「设置 → 浏览器」管理。详见 [Linux 浏览器部署与安全边界](docs/linux_browser.md)。Windows 首次使用按设置页向导安装 WSL2 沙箱。
->
-> 说明：`setup.sh` 向导当前将配置写入仓库根目录 `.env`（开发备用方式）。
-> 生产部署建议按「配置」一节迁移为 `<数据根目录>/settings.json` 或系统环境变量。
+## What's next?
 
-### CLI（beta）
+Honestly, I'm running out of big features I really want to add. After more than a year of working on Astrion, it's pretty close to what I had in mind.
 
-终端 TUI 客户端（opentui + React 19，需 bun ≥ 1.3）：
+I'd like to finish the command-line client and add support for ACP (Agent Client Protocol).
 
-```bash
-bun cli/src/main.tsx   # 或 npm --prefix cli run dev；当前目录即工作区
-```
+After that, I'll probably keep using it every day, occasionally notice a button that's a little out of alignment or an animation that feels just a bit off, and spend a few hours, sometimes a few days, getting it right.
 
-CLI 通过本机 Gateway Bearer 连接服务，探测到无服务时默认启动 Rust headless 后端。源码安装先执行 `cargo build --locked --release --manifest-path backend-rust/Cargo.toml` 和 `node desktop-electron/scripts/prepare_rust_backend.mjs`。命令入口为 `cli/bin/astrion`，加入 PATH 后可直接使用 `astrion` 命令。显式配对已有实例时设置 `ASTRION_API_BASE` 与 `ASTRION_HOST_TOKEN_FILE`。
+I really enjoy that part.
 
-### Host 网页密码（可选）
+## One more thing I want from AI
 
-默认沿用本机免登录。需要密码保护时，在源码目录运行：
+**To me, AI is a friend.**
 
-```bash
-./backend-rust/target/release/astrion-headless host-password --password 'YOUR_PASSWORD'
-```
+I've always felt that part of an AI's personality and soul lives in the model's weights, and part of it lives in its context.
 
-将 `YOUR_PASSWORD` 替换为 8 至 1024 个字符的密码。每次执行都会设置密码并开启保护，旧网页登录会话随即失效，无需重启服务。脚本默认使用服务同一套 `DATA_DIR` 配置；也可通过 `--data-dir /absolute/path/to/data` 显式指定目标实例的数据目录。
+Switch models and the voice changes, the reasoning changes, even the code looks different. I want the AI to remember the ideas we talked through, the plans we scrapped, and that one bug that took us several nights to track down.
 
-启用后，Host 登录页只显示密码登录。设置 → 通用可验证当前密码后关闭保护；再次开启或重设密码仍运行上述脚本。配置保存为 `<DATA_DIR>/host_auth.json`（scrypt 哈希、0600、原子写），不保存明文。桌面端免密码，本机 CLI/headless Bearer 通道独立保留。
+I want to be able to start a new conversation whenever I like. I don't want to have to introduce myself all over again every time.
 
-## 数据存储
+If the model I've been using disappears one day, I hope I can still call out a familiar name, hear a familiar voice, and pick up the conversation we left unfinished yesterday.
 
-Host 运行态数据默认位于 **`~/.astrion/astrion/`**。桌面端默认使用 `~/.astrion/astrion-desktop/`（Windows 下位于 `%USERPROFILE%`），目录结构相同。
+That's my idea of what an AI agent should be.
 
-```
-~/.astrion/astrion/           ← 数据根目录（ASTRION_DATA_ROOT 可整体搬迁）
-├── settings.json             ← 本机配置（手动维护）
-├── config/                   ← 部署级配置（custom_models.json 等）
-└── host/                     ← Host 运行态
-    ├── data/                 ← 对话、记忆、子智能体任务等
-    └── logs/
-```
+## Frequently asked questions
 
-路径解析优先级（高→低）：
+**Do I need to upload my project to the cloud?**
 
-1. **具体目录变量**：`DATA_DIR` / `LOGS_DIR`（单独覆盖某个目录）
-2. **`ASTRION_DATA_ROOT`**：整体搬迁数据根目录
-3. Host Web 默认实际数据目录是 `~/.astrion/astrion/host/data/`，日志目录是 `~/.astrion/astrion/host/logs/`。
+Your workspace files stay where they are. Astrion stores conversations and settings on the computer running it by default. If you use a hosted model, requests go to the provider you choose and may include file contents relevant to the task. Model providers and external tools set their own prices.
 
-以上均写在仓库根目录 `.env` 或系统环境变量中。
+**What can the Relay see?**
 
-## 配置
+Tool requests and results for shared workspaces are end-to-end encrypted between the two computers. When you access a computer from a phone or browser through a Relay, the Relay can read the web requests and responses. Use a Relay you trust. See the [connection and pairing guide](docs/astrion_remote.md).
 
-**推荐方式**：`<数据根目录>/settings.json`（统一配置）或系统环境变量。
-**开发备用**：仓库根目录 `.env`（`setup.sh` 向导生成，`cp .env.example .env` 手动编辑亦可）。
+**Will Astrion support the Anthropic API?**
 
-一般按系统环境变量、`settings.json`、`.env` 的优先顺序读取。数据根是例外，读取仓库 `.env` 时其中的 `ASTRION_DATA_ROOT` 会优先确定数据根及 `settings.json` 的位置。macOS 的额外可写路径通过界面的「路径授权」管理，部署配置见 [权限与沙箱](docs/agents_details/permission_and_sandbox.md)。
+Until Anthropic changes how it presents itself to the public and the image it projects as a company, I won't integrate the Anthropic API into Astrion.
 
-### settings.json
+## Inspiration and feedback
 
-位置：`<数据根目录>/settings.json`（如 `~/.astrion/astrion/settings.json`），**手动创建维护**。
-其中 `env_vars` 的原样注入环境变量（放各类 API Key）；点分字段按下表映射为旧版环境变量。
+OpenCode inspired Astrion's desktop tabs. The idea for background task notifications came from Claude Code. The way Codex and Claude Code encourage agents to delegate work inspired the original Ultra mode.
 
-```json
-{
-  "terminal": {
-    "sandbox_mode": "host",
-    "execution_mode_default": "sandbox",
-    "project_max_storage_mb": 2048
-  },
-  "server": { "port": 8091, "host": "127.0.0.1" },
-  "admin": {
-    "secondary_password_hash": ""
-  },
-  "secrets": {
-    "web_secret_key": "<随机 hex>"
-  },
-  "models": { "default_response_max_tokens": 32768 },
-  "search": { "tavily_api_key": "", "tavily_api_key_2": "" },
-  "env_vars": {
-    "API_BASE_KIMI": "https://api.moonshot.cn/v1",
-    "API_KEY_KIMI": "sk-..."
-  }
-}
-```
+If you run into a problem, or there's something you've always wanted Astrion to do for you, please [open an issue](https://github.com/JOJO6618/astrion/issues). I'd love to hear what you were trying to do and which part was a pain. [Pull requests](https://github.com/JOJO6618/astrion/pulls) are welcome, too.
 
-| 字段 | 映射环境变量 | 说明 |
-|---|---|---|
-| `terminal.sandbox_mode` | `TERMINAL_SANDBOX_MODE` | **启动模式**：`host`（主仓仅交付 Host；旧 `web` / `docker` 部署继续使用对应旧版本，见拆分方案） |
-| `terminal.execution_mode_default` | `HOST_EXECUTION_MODE_DEFAULT` | 宿主机执行环境默认：`sandbox` / `direct` |
-| `terminal.project_max_storage_mb` | `PROJECT_MAX_STORAGE_MB` | 单项目存储上限 |
-| `server.port` / `server.host` | `WEB_SERVER_PORT` / `WEB_SERVER_HOST` | Web 监听 |
-| `admin.secondary_password_hash` | `ADMIN_SECONDARY_PASSWORD_HASH` | 敏感操作二级密码（未配置时相关管理接口校验失败） |
-| `secrets.web_secret_key` | `WEB_SECRET_KEY` | Session 签名密钥（随机 hex；未配置时使用临时密钥，重启后所有登录会话失效） |
-| `models.default_response_max_tokens` | `AGENT_DEFAULT_RESPONSE_MAX_TOKENS` | 单轮响应 token 全局上限 |
-| `search.tavily_api_key(_2)` | `AGENT_TAVILY_API_KEY(_2)` | Tavily 搜索 Key（可选） |
-| `env_vars.*` | 原样注入 | 任意环境变量（API Key、沙箱参数等） |
+## Third-party software and acknowledgments
 
-> ⚠️ **以下字段已弃用/无效**，存在于旧配置中可删除：
-> - `terminal.direct_ttl_seconds`（direct 模式自动回退 TTL，已从代码移除）
-> - `models.default_model_key`（无效；默认模型用环境变量 `AGENT_DEFAULT_MODEL` 或设置页「模型偏好」的用户级默认值，否则取模型库第一个可见模型）
-> - `flags.api_dump_enabled`（无效；API 请求落盘请用环境变量 `AGENT_API_DUMP_ENABLED=1`）
-> - `env_vars` 中的 `AGENT_API_*` / `AGENT_THINKING_*` / `AGENT_TITLE_*` 三件套（已从代码移除，模型统一走 custom_models.json）
+Thanks to the people behind [Vue](https://vuejs.org/), [Electron](https://www.electronjs.org/), [Flutter](https://flutter.dev/), [Playwright](https://playwright.dev/), and [Cua](https://github.com/trycua/cua). Astrion uses icons from [Lucide](https://lucide.dev/), including designs that originated in [Feather](https://github.com/feathericons/feather).
 
-### 模型注册（提供商 / 手写 / Codex）
+The desktop app uses [FFmpeg](https://ffmpeg.org/legal.html) and FFprobe to inspect videos and extract frames and audio. It uses [dav1d](https://www.videolan.org/projects/dav1d.html) to decode AV1 video. The bundled FFmpeg and FFprobe builds are distributed under the [GNU LGPL version 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html) or later. See the [build script](desktop-electron/scripts/build_video_tools.mjs) for the exact version and build options.
 
-系统不内置任何供应商模型。**推荐通过设置页连接提供商**；旧版的手写 `custom_models.json` 方式完整保留兼容。模型库由三条路径合并而成：
+## License
 
-1. **在设置中连接提供商**。打开「设置 → 提供商」，选择 API 服务、编程订阅或本地推理服务。连接后优先在线发现模型。有静态清单的服务可以在在线列表不可用时使用清单。也可添加自定义兼容服务。服务凭证存储在 `<DATA_DIR>/providers.json`。
-2. **手写 custom_models.json（旧版兼容）**：旧版的手动注册方式，完整保留且已 UI 化——手写条目自动出现在设置页「模型」分区的「自定义」分组，可在界面直接增删改（字段见下表）。
-3. **Codex 订阅 OAuth**。在「设置 → 提供商」选择带有「ChatGPT 订阅 · OAuth」标记的 OpenAI 条目。授权后会列出该订阅可用的模型。
+Astrion's own code and assets are licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Anyone except Anthropic and the other parties excluded under Section 2 may use, modify, distribute, and sell the work under the terms of the license. Redistributions and derivative works must retain the required notices and exclusion clause.
 
-**协议支持**：Chat Completions 与 OpenAI **Responses** 双协议（Responses 按加密 reasoning 处理，多轮回传保持推理连续性）。Anthropic Messages / Google 原生协议的模型会正常注册显示，但当前版本调用时会明确报错（不做协议适配）。
+I used the license template created by [@lotar_vk](https://x.com/lotar_vk) for [the-shop/mitnc v1.0](https://github.com/the-shop/mitnc/blob/v1.0/LICENSE). The only change I made was to replace the copyright line with `Copyright (c) 2026 JOJO6618`.
 
-**模型可见性与偏好**：设置页「模型」分区的可见性开关为**每用户独立**；「模型偏好」分区设置每用户的默认模型 / 默认思考模式 / 默认推理强度。
-
-#### custom_models.json 字段参考
-
-读取回退链：
-`<数据根目录>/config/custom_models.json` → 源码树 `config/custom_models.json` → `config/custom_models.json.example`。
-
-完整示例见 [config/custom_models.json.example](config/custom_models.json.example)。字段说明：
-
-| 字段 | 必填 | 说明 |
-|---|---|---|
-| `model_name` | ✅ | 模型唯一键（系统内引用名） |
-| `url` | ✅ | API 地址（OpenAI 兼容）。支持环境变量引用：`${VAR}`、`env:VAR`、`$VAR`、直接写全大写 `VAR` 名 |
-| `apikey` | ✅ | API Key，引用语法同上——**密钥不写进 JSON，由 settings.json 的 `env_vars` 或环境变量提供** |
-| `thinkmode_status.model_id` | ✅ | 上游真实模型 ID（或改用顶级 `model_id` 字段） |
-| `thinkmode_status.type` | | `param_toggle`=同一模型通过参数切换思考（配 `fast_extra_parameter` / `thinking_extra_parameter`）；`switch_model`=快慢两个模型（配 `fast_model_id` / `thinking_model_id`） |
-| `visible` | | 前端是否可见（默认 `true`） |
-| `description` / `display_name` / `model_description` | | 展示描述；`model_description` 会注入系统提示词告知模型自身身份 |
-| `multimodal` | | `none` / `image` / `video` / `image,video`，按服务实际支持填写 |
-| `supports_gpt_video` | | `true` 对应「GPT 视频（Responses）」，启用 Responses、图片与音频能力，供 Agent 按需读取本地视频。仅在模型和接口都支持时启用 |
-| `reasoning_capability` | | `fast` / `thinking` / `fast,thinking` |
-| `reasoning_effort` | | `true` 时思考模式下前端可选推理强度档位 |
-| `context_window` / `max_output_tokens` | | 上下文窗口 / 单轮输出上限 |
-| `extra_parameter` | | 注入每次请求的额外参数（与 fast/thinking 参数合并） |
-
-### 子智能体 / 审核智能体模型
-
-子智能体、审核智能体、标题生成等辅助调用的模型**统一来自主模型注册表**（提供商同步 + 手写 custom + Codex 合并），不再有独立的子智能体模型库——旧版 `sub_agent_models.json` 已于 2026-09 彻底废弃（无向后兼容，`SUB_AGENT_MODELS_CONFIG_FILE` 同步失效）。
-
-- **配置点各自独立**：设置页「子智能体」默认模型、「审核智能体」各自的模型、「通用」标题生成模型、多智能体角色定义的 `model` 字段；
-- **子智能体模型**优先使用选定档位，随后尝试低档和模型库默认模型。`same` 从主智能体模型开始。运行中模型不可用时也可能回退。
-- **审核和标题生成**各自使用独立配置和相应的默认选模规则。
-
-### Host 登录与管理员二级验证
-
-Host 模式默认本机免登录。需要网页密码时按上文「Host 网页密码」运行：
-
-```bash
-./backend-rust/target/release/astrion-headless host-password --password 'YOUR_PASSWORD'
-```
-
-`setup` 向导不再创建旧管理员账号。
-
-二级密码需要先生成哈希，再写入 `settings.json` 的 `admin.secondary_password_hash` 或环境变量 `ADMIN_SECONDARY_PASSWORD_HASH`。在装有 Node.js 的终端运行命令，输入密码并回车，然后按 Ctrl+D（Windows 按 Ctrl+Z 后回车）。
-
-```bash
-node -e "const c=require('node:crypto'); const p=require('node:fs').readFileSync(0,'utf8').trim(); if (!p) process.exit(1); const s=c.randomBytes(16).toString('hex'); console.log(['pbkdf2:sha256:1000000',s,c.pbkdf2Sync(p,s,1000000,32,'sha256').toString('hex')].join(String.fromCharCode(36)))"
-```
-
-## 项目结构
-
-```
-├── backend-rust/            # Rust Host Web、Gateway、Agent 与宿主机工具
-├── config/                  # 产品配置资源与默认值
-├── prompts/                 # 系统提示词
-├── static/src/              # Vue 3 + TypeScript Web 前端
-├── cli/                     # opentui + React 19 终端 CLI（bun，命令名 astrion）
-├── desktop-electron/        # macOS / Windows Electron 桌面端
-├── scripts/                 # 安装、构建与维护脚本
-└── docs/                    # 设计文档
-```
-
-## 文档与测试
-
-- 用户指南在[官网文档](https://astrion.io/docs.html)。开发文档和历史记录见[仓库索引](docs/README.md)。
-- 宿主机沙箱与权限模型：[docs/agents_details/permission_and_sandbox.md](docs/agents_details/permission_and_sandbox.md)
-- Linux Host 沙箱安装与限制：[docs/agents_details/linux_host_sandbox.md](docs/agents_details/linux_host_sandbox.md)
-- 运行态数据路径：[docs/agents_details/runtime_data_paths.md](docs/agents_details/runtime_data_paths.md)
-- 提供商与设置页 API 契约：[docs/providers_api.md](docs/providers_api.md)
-
-```bash
-cargo test --locked --manifest-path backend-rust/Cargo.toml --lib  # Rust 后端回归
-cd cli && ./node_modules/.bin/tsc --noEmit                   # CLI 类型检查
-```
-
-## 致谢
-
-- 设计借鉴：Codex、Claude Code、OpenCode、OpenClaw
-- 图标基于 Lucide 等开源图标库修改
-
-## 许可证
-
-Astrion 采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)。除 Anthropic 及许可证第 2 条定义的其他排除方外，使用者可按许可条款使用、修改、分发和商用 Astrion。再分发和衍生作品须保留该排除条款。
-
-这是源码可用（Source Available）许可证，不符合 OSI 的开源定义。第三方代码和资源仍适用各自的许可证。
-
----
-
-> 本项目仅供学习与研究使用，请遵守所接入模型/API 服务商的使用条款。
+Astrion is source-available. Its license does not meet the [OSI Open Source Definition](https://opensource.org/osd). Third-party code and assets remain under their respective licenses.
