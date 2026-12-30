@@ -83,6 +83,19 @@ class AttachmentFlight {
     }
   }
 
+  // The native controller owns the images and display link. Only reserve the
+  // matching composer tiles until UIKit acknowledges the handoff.
+  AttachmentFlight.native(List<PickedFile> files, this.finished)
+    : panel = Rect.zero,
+      camera = false,
+      coveredComposer = false,
+      coveredTask = false,
+      animation = const AlwaysStoppedAnimation<double>(1) {
+    for (final file in files) {
+      if (file.image || file.video) _nativeTargets[file] = GlobalKey();
+    }
+  }
+
   final Rect panel;
   final bool camera;
   final bool coveredComposer, coveredTask;
@@ -90,7 +103,9 @@ class AttachmentFlight {
   final Future<void> finished;
   GlobalKey? strip;
   final _photos = <PickedFile, _Photo>{};
-  GlobalKey? target(PickedFile file) => _photos[file]?.target;
+  final _nativeTargets = <PickedFile, GlobalKey>{};
+  GlobalKey? target(PickedFile file) =>
+      _nativeTargets[file] ?? _photos[file]?.target;
 
   // The page owns dock/keyboard travel. The composer owns its expanding rows.
   double keyboardLift = 0, composerGrowth = 0;

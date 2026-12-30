@@ -44,12 +44,11 @@ class ModelEffortSlider extends StatefulWidget {
     required this.onChange,
     this.swarm = false,
     this.onSwarm,
-    this.nativeReady = false,
   }) : assert(stops.length > 0);
 
   final List<String> stops;
   final String value;
-  final bool automatic, enabled, swarm, nativeReady;
+  final bool automatic, enabled, swarm;
   final ValueChanged<String> onChange;
   final VoidCallback? onSwarm;
 
@@ -68,8 +67,8 @@ class _EffortState extends State<ModelEffortSlider>
   int _active = 0;
   bool _armed = false;
   bool _still = false;
-  bool _startedOnPreview = false;
   int _gestureRevision = 0;
+  static const _railHeight = 52.0;
   double _width = 1;
 
   bool get _canAdjust => widget.enabled && widget.stops.length > 1;
@@ -157,7 +156,6 @@ class _EffortState extends State<ModelEffortSlider>
   void _down(PointerDownEvent event) {
     if (_pointer != null || (!_canAdjust && widget.onSwarm == null)) return;
     _origin = event.localPosition;
-    _startedOnPreview = !widget.nativeReady;
     setState(() => _pointer = event.pointer);
   }
 
@@ -296,7 +294,6 @@ class _EffortState extends State<ModelEffortSlider>
                         id: 'swarm',
                         label: 'Swarm',
                         value: widget.swarm,
-                        nativeReady: widget.nativeReady,
                         onChanged: widget.onSwarm == null
                             ? null
                             : (_) => widget.onSwarm?.call(),
@@ -389,11 +386,17 @@ class _EffortState extends State<ModelEffortSlider>
     );
   }
 
+  Widget _track(Widget child) => Listener(
+    key: const ValueKey('model-effort-slider'),
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: _down,
+    onPointerMove: _move,
+    onPointerUp: _up,
+    onPointerCancel: _up,
+    child: ExcludeSemantics(child: child),
+  );
+
   Widget _rail(BuildContext context, bool automatic) {
-    final native =
-        widget.nativeReady &&
-        IosSurface.available &&
-        !(_pointer != null && _startedOnPreview);
     Widget artwork({bool dropOnly = false}) => RepaintBoundary(
       child: CustomPaint(
         painter: _EffortPainter(
@@ -410,43 +413,50 @@ class _EffortState extends State<ModelEffortSlider>
         ),
       ),
     );
-    final preview = Stack(
-      fit: StackFit.expand,
-      clipBehavior: Clip.none,
-      children: [
-        artwork(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(3, 0, 3, 8),
-          child: Row(
-            children: [
-              for (var i = 0; i < widget.stops.length; i++)
-                _choice(context, i, automatic),
-            ],
-          ),
+    if (!IosSurface.available) {
+      return _track(
+        Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            artwork(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(3, 0, 3, 8),
+              child: Row(
+                children: [
+                  for (var i = 0; i < widget.stops.length; i++)
+                    _choice(context, i, automatic),
+                ],
+              ),
+            ),
+          ],
         ),
-      ],
+      );
+    }
+    final rail = _track(
+      IosSurface(
+        kind: SurfaceKind.effort,
+        dark: context.dark,
+        control: {
+          'scope': widget.stops.join('/'),
+          'labels': [for (final stop in widget.stops) _label(context, stop)],
+          // UIKit tracks movement. Only commit the saved stop on release.
+          'index': widget.automatic ? -1 : _index,
+          'enabled': _canAdjust,
+          'pulling': _pulling,
+          'revision': _gestureRevision,
+        },
+      ),
     );
-    if (!native) return preview;
     return Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.none,
       children: [
         artwork(dropOnly: true),
-        IosSurface(
-          kind: SurfaceKind.effort,
-          dark: context.dark,
-          fallback: preview,
-          control: {
-            'scope': widget.stops.join('/'),
-            'labels': [for (final stop in widget.stops) _label(context, stop)],
-            // UIKit tracks horizontal movement itself. Never push the hovered
-            // value back across the channel while the lens is in flight.
-            'index': widget.automatic ? -1 : _index,
-            'enabled': _canAdjust,
-            'pulling': _pulling,
-            'revision': _gestureRevision,
-          },
-        ),
+        if (context.findAncestorWidgetOfExactType<SwitchLayer>() != null)
+          PanelControlAnchor(size: Size(_width, _railHeight), child: rail)
+        else
+          rail,
       ],
     );
   }
@@ -486,28 +496,18 @@ class _EffortState extends State<ModelEffortSlider>
               child: Focus(
                 canRequestFocus: _canAdjust || widget.onSwarm != null,
                 onKeyEvent: _key,
-                child: Listener(
-                  key: const ValueKey('model-effort-slider'),
-                  behavior: HitTestBehavior.opaque,
-                  onPointerDown: _down,
-                  onPointerMove: _move,
-                  onPointerUp: _up,
-                  onPointerCancel: _up,
-                  child: ExcludeSemantics(
-                    child: AnimatedBuilder(
-                      animation: _motion,
-                      builder: (context, child) => Transform.translate(
-                        offset: Offset(
-                          0,
-                          -9 * (_motion.drop.value / 29).clamp(0.0, 1.0),
-                        ),
-                        child: child,
-                      ),
-                      child: SizedBox(
-                        height: 52,
-                        child: _rail(context, automatic),
-                      ),
+                child: AnimatedBuilder(
+                  animation: _motion,
+                  builder: (context, child) => Transform.translate(
+                    offset: Offset(
+                      0,
+                      -9 * (_motion.drop.value / 29).clamp(0.0, 1.0),
                     ),
+                    child: child,
+                  ),
+                  child: SizedBox(
+                    height: _railHeight,
+                    child: _rail(context, automatic),
                   ),
                 ),
               ),

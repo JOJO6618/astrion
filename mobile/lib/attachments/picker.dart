@@ -13,6 +13,7 @@ import 'cover.dart';
 import 'flight.dart';
 import 'gallery.dart';
 import 'media.dart';
+import 'native_picker.dart';
 import 'video_cover.dart';
 
 /// [anchor] is the compose button in global logical pixels. [currentAnchor]
@@ -23,6 +24,7 @@ Future<List<PickedFile>> pickAttachments(
   required int? remaining,
   Rect? Function()? currentAnchor,
   ValueChanged<AttachmentFlight>? onFlight,
+  NativeAttachmentPicker? nativePicker,
   AttachmentCover? cover,
   bool imagesOnly = false,
   bool mediaOnly = false,
@@ -42,6 +44,15 @@ Future<List<PickedFile>> pickAttachments(
     existing: List.unmodifiable(existing),
     source: source,
   );
+  if (nativePicker != null) {
+    return nativePicker.pick(
+      context,
+      policy: policy,
+      anchor: anchor,
+      currentAnchor: currentAnchor,
+      onFlight: onFlight,
+    );
+  }
   final route = _PickerRoute(
     anchor,
     currentAnchor,

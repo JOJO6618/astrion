@@ -29,7 +29,7 @@ class _NewThreadPullState extends State<NewThreadPull> {
   static const threshold = 112.0;
   int? pointer;
   double pull = 0;
-  double startOverhang = 0;
+  double get visiblePull => math.min(pull, threshold * 1.5);
   bool armed = false, committing = false;
   Timer? transition;
   ScrollHoldController? hold;
@@ -66,9 +66,12 @@ class _NewThreadPullState extends State<NewThreadPull> {
     }
     final metrics = event.metrics;
     final extra = math.max(0.0, metrics.pixels - metrics.maxScrollExtent);
-    // A touch that only catches an existing spring hasn't pulled anything yet.
-    startOverhang = math.min(startOverhang, extra);
-    final next = (extra - startOverhang).clamp(0.0, threshold * 1.5);
+    // A retreating keyboard can move the end of the list by hundreds of
+    // points between two drag updates. Only credit actual upward drag motion.
+    // The current overhang limits that credit, but cannot add to it.
+    final finger = math.max(0.0, -event.dragDetails!.delta.dy);
+    final delta = math.min(event.scrollDelta ?? 0.0, finger);
+    final next = (pull + delta).clamp(0.0, extra);
     if (next == pull) return false;
     final ready = next >= (armed ? threshold - 14 : threshold);
     if (ready && !armed && context.vibrates) HapticFeedback.mediumImpact();
@@ -129,14 +132,9 @@ class _NewThreadPullState extends State<NewThreadPull> {
             if (committing || widget.onCreate == null) return;
             if (pointer == null) {
               if (pull > 0) setState(reset);
+              // A gesture that started with onCreate disabled stays ineligible
+              // after the keyboard finishes dismissing, until a new down.
               pointer = event.pointer;
-              startOverhang = widget.controller.hasClients
-                  ? math.max(
-                      0,
-                      widget.controller.offset -
-                          widget.controller.position.maxScrollExtent,
-                    )
-                  : 0;
             } else {
               setState(reset);
             }
@@ -170,7 +168,8 @@ class _NewThreadPullState extends State<NewThreadPull> {
                 child: Transform.translate(
                   offset: Offset(
                     0,
-                    24 * (1 - progress) - math.max(0, pull - threshold) * .35,
+                    24 * (1 - progress) -
+                        math.max(0, visiblePull - threshold) * .35,
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,

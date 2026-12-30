@@ -592,40 +592,34 @@ class _PickerState extends State<_Picker> {
             choice.isChatgpt ||
             choice.hasEffort);
     final modes = hasModes && ime == 0 && _filter.isEmpty
-        ? AbsorbPointer(
-            absorbing: busy,
-            child: _ModesPanel(
-              key: ValueKey(choice.key),
-              model: choice,
-              modes: _state,
-              locked: data.running || (busy && !_saving),
-              agent: agent,
-              onChange: _save,
-            ),
+        ? _ModesPanel(
+            key: ValueKey(choice.key),
+            model: choice,
+            modes: _state,
+            locked: data.running || (busy && !_saving),
+            agent: agent,
+            onChange: _save,
           )
         : null;
-    final list = AbsorbPointer(
-      absorbing: busy,
-      child: groups.isEmpty
-          ? _empty(context)
-          : LayoutBuilder(
-              builder: (context, bounds) {
-                _scroll ??= ScrollController(
-                  keepScrollOffset: false,
-                  initialScrollOffset: _initialOffset(bounds.maxHeight),
-                );
-                return CustomScrollView(
-                  controller: _scroll,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  physics: const BouncingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  ),
-                  slivers: [for (final group in groups) _lazyGroup(group)],
-                );
-              },
-            ),
-    );
+    final list = groups.isEmpty
+        ? _empty(context)
+        : LayoutBuilder(
+            builder: (context, bounds) {
+              _scroll ??= ScrollController(
+                keepScrollOffset: false,
+                initialScrollOffset: _initialOffset(bounds.maxHeight),
+              );
+              return CustomScrollView(
+                controller: _scroll,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                slivers: [for (final group in groups) _lazyGroup(group)],
+              );
+            },
+          );
     // Size to the unfiltered catalogue so searching or folding providers does
     // not move the search field. Reserve the full rail and toggle row.
     final preferred =
@@ -713,7 +707,15 @@ class _PickerState extends State<_Picker> {
                         padding: const EdgeInsets.only(
                           top: PhoneSheetHeader.height,
                         ),
-                        child: LayoutBuilder(builder: layout),
+                        // Cover both the labels and their overlay while saving.
+                        // The viewport stays bounded even in short landscape.
+                        child: AbsorbPointer(
+                          absorbing: busy,
+                          child: SwitchLayer(
+                            scrollable: false,
+                            child: LayoutBuilder(builder: layout),
+                          ),
+                        ),
                       ),
                     ],
                   ),
