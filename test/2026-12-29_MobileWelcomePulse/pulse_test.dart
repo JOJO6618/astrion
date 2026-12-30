@@ -38,13 +38,21 @@ void main() {
           matching: find.byType(Container),
         );
         expect(layers, findsNWidgets(2));
-        final surface = find
-            .ancestor(of: entry(1), matching: find.byType(Glass))
-            .first;
+        final surface = find.byKey(const ValueKey('welcome-task-surface'));
         void checkFill() {
-          final card = t.widget<Glass>(surface);
-          expect(card.opacity, 1);
-          expect(card.color, isNull);
+          final card = t.widget<DecoratedBox>(surface);
+          final fill = card.decoration as BoxDecoration;
+          expect(fill.color, t.element(surface).cell);
+          expect(fill.color!.a, 1);
+          expect(fill.borderRadius, BorderRadius.circular(19));
+          expect(
+            find.ancestor(of: entry(1), matching: find.byType(Glass)),
+            findsNothing,
+          );
+          expect(
+            find.descendant(of: surface, matching: find.byType(BackdropFilter)),
+            findsNothing,
+          );
         }
 
         checkFill();

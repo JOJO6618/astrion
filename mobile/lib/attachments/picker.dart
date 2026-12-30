@@ -423,7 +423,6 @@ class _PickerState extends State<_Picker>
           panel: frame,
           camera: _pane == _Pane.camera,
           coveredComposer: route.cover?.value == true,
-          coveredTask: route.cover?.taskCovered.value == true,
           animation: widget.opening,
           finished: route.completed.then<void>((_) {}),
         );

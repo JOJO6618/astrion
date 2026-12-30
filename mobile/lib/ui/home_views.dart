@@ -325,33 +325,6 @@ extension _HomeViews on _HomeState {
     );
   }
 
-  Widget _taskGlass({required Widget child}) {
-    final cover = attachmentCover;
-    if (cover == null) {
-      return Glass(radius: 19, opacity: 1, blur: 0, child: child);
-    }
-    final flight = attachmentFlight;
-    // Keep the moving rear cards out of the native glass backdrop.
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.cell,
-        borderRadius: BorderRadius.circular(19),
-      ),
-      child: ListenableBuilder(
-        listenable: Listenable.merge([cover.taskCovered, flight?.animation]),
-        builder: (_, content) => Glass(
-          key: cover.taskKey,
-          radius: 19,
-          opacity: 1,
-          suspendNative:
-              cover.taskCovered.value || flight?.keepTaskCovered == true,
-          child: content!,
-        ),
-        child: child,
-      ),
-    );
-  }
-
   Widget welcome(BuildContext context, bool short, double keyboardLift) {
     if (c.error != null) {
       return Center(
@@ -445,7 +418,6 @@ extension _HomeViews on _HomeState {
       lift: keyboardLift,
       dock: dock.value,
       open: open,
-      glass: _taskGlass,
     );
     // Keep the same deck state when the live count crosses three.
     return LayoutBuilder(

@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show Factory;
+import 'package:flutter/foundation.dart' show Factory, mapEquals;
 import 'package:flutter/gestures.dart'
     show
         EagerGestureRecognizer,
@@ -30,7 +30,17 @@ class MaterialCapture extends InheritedWidget {
       active != oldWidget.active;
 }
 
-enum SurfaceKind { glass, top, bottom, history, dock, effort, toggle }
+enum SurfaceKind {
+  glass,
+  top,
+  bottom,
+  history,
+  dock,
+  effort,
+  toggle,
+  pulse,
+  sweep,
+}
 
 /// Interactive views own their native controls, accessibility and system menu.
 /// Decoration-only materials leave their gestures with the widget above.
@@ -48,6 +58,7 @@ class IosSurface extends StatefulWidget {
     this.suspended = false,
     this.passThroughScroll = false,
     this.control,
+    this.effect,
     this.onAction,
     this.onDockMetrics,
   });
@@ -61,6 +72,8 @@ class IosSurface extends StatefulWidget {
   final Widget? fallback, underlay;
   final Widget Function(double strength)? transitionBackdrop;
   final Map<String, Object>? control;
+  // Non-interactive layer effects never take gestures or accessibility focus.
+  final Map<String, Object>? effect;
   final ValueChanged<String>? onAction;
   final void Function(double width, double height)? onDockMetrics;
 
@@ -70,6 +83,7 @@ class IosSurface extends StatefulWidget {
     'radius': radius,
     'strength': strength,
     'tint': tint?.toARGB32(),
+    if (effect != null) 'effect': effect,
     if (control != null)
       (kind == SurfaceKind.top ? 'toolbar' : 'control'): control,
   };
@@ -161,6 +175,7 @@ class _IosSurfaceState extends State<IosSurface> {
         ((widget.control != null || oldWidget.control != null) &&
             jsonEncode(widget.control) != jsonEncode(oldWidget.control)) ||
         widget.tint != oldWidget.tint ||
+        !mapEquals(widget.effect, oldWidget.effect) ||
         widget.strength != oldWidget.strength) {
       _update();
     }

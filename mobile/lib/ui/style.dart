@@ -21,7 +21,8 @@ class MediaPaging extends InheritedWidget {
   const MediaPaging({super.key, required this.enabled, required super.child});
   final bool enabled;
   @override
-  bool updateShouldNotify(MediaPaging oldWidget) => oldWidget.enabled != enabled;
+  bool updateShouldNotify(MediaPaging oldWidget) =>
+      oldWidget.enabled != enabled;
 }
 
 class Haptics extends InheritedWidget {
@@ -51,6 +52,19 @@ extension PhoneStyle on BuildContext {
   Color get cell => dark ? const Color(0xff2c2c30) : Colors.white;
   Color get wash => ink.withValues(alpha: dark ? .115 : .065);
   Color get sheetControl => dark ? Color.alphaBlend(wash, cell) : cell;
+  List<BoxShadow> get floatingShadows => [
+    BoxShadow(
+      blurRadius: 28,
+      spreadRadius: -3,
+      offset: const Offset(0, 6),
+      color: Colors.black.withValues(alpha: dark ? .25 : .095),
+    ),
+    BoxShadow(
+      blurRadius: 5,
+      offset: const Offset(0, 1),
+      color: Colors.black.withValues(alpha: .025),
+    ),
+  ];
   Color get providerHeading => dark ? Color.lerp(cell, ink, .045)! : paper;
   Color? get topTint => dark ? paper.withValues(alpha: .94) : null;
   List<Color> historyVeil(double t) => dark
@@ -281,23 +295,7 @@ class Glass extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: shape,
-        boxShadow: !shadow
-            ? null
-            : [
-                BoxShadow(
-                  blurRadius: 28,
-                  spreadRadius: -3,
-                  offset: const Offset(0, 6),
-                  color: Colors.black.withValues(
-                    alpha: context.dark ? .25 : .095,
-                  ),
-                ),
-                BoxShadow(
-                  blurRadius: 5,
-                  offset: const Offset(0, 1),
-                  color: Colors.black.withValues(alpha: .025),
-                ),
-              ],
+        boxShadow: shadow ? context.floatingShadows : null,
       ),
       child: ClipRRect(
         borderRadius: shape,

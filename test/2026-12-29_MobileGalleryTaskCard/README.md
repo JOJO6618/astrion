@@ -1,5 +1,9 @@
 # 相册中的空白对话任务提示卡边界
 
+2026-12-30 起，各平台共用 Flutter 实色卡片。旧的原生卡面和遮挡标记已移除。下方保留原生玻璃时期的对照数据，新的模拟器入口见[状态动效测试](../2026-12-30_MobileIdlePower/README.md)。
+
+## 历史测量条件
+
 在 iOS 26.2 模拟器中，打开有一项运行中任务的空白 Agent 对话，用应用内附件菜单展开纯色相册。测试使用合成任务和本地生成的图块，不读取个人相册。沿用[输入栏边界测试](../2026-12-28_MobileGalleryEdge/README.md)的取样方式，把测量目标改为包含任务标题的原生玻璃，菜单锚点仍在输入栏。
 
 ## 实测
@@ -19,6 +23,6 @@ iPhone 17 Pro 模拟器上，修改前的浅色相册在卡片上、下、左、
 
 ## 复测
 
-在 `mobile/` 下执行 `flutter test --no-pub ../test/2026-12-29_MobileGalleryTaskCard/`。控件回归检查部分覆盖、任务出现和移除、重复打开、旧路由释放及网格淡出。
+在 `mobile/` 下执行 `flutter test --no-pub ../test/2026-12-29_MobileGalleryTaskCard/ ../test/2026-12-29_MobileWelcomePulse/`。控件回归检查实色卡、卡片出现时的输入栏状态、圆角部分覆盖、旧路由释放及网格淡出。
 
-按[模拟器构建步骤](../2026-12-27_MobileNativeMenus/README.md)在专用模拟器安装 Debug 应用，`FLUTTER_TARGET` 使用本目录的 `task_probe.dart`。从工作树根目录执行 `python3 -B test/2026-12-28_MobileGalleryEdge/measure.py "$SIMULATOR_ID" light dark`。同一模拟器不要并发安装其他探针。正式归档入口为 `lib/main.dart`。
+当前的 `task_probe.dart` 先检查任务卡没有玻璃，再测量相册对输入栏的覆盖。复现上表请在构建 59 对应的 `d1c5e7c71` 版本运行当时的探针及 `test/2026-12-28_MobileGalleryEdge/measure.py`。

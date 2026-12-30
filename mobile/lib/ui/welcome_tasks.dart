@@ -23,14 +23,12 @@ class _WelcomeTasks extends StatefulWidget {
     required this.lift,
     required this.dock,
     required this.open,
-    required this.glass,
   });
 
   final List<TaskInfo> tasks;
   final bool editing, short;
   final double lift, dock;
   final ValueChanged<ThreadInfo> open;
-  final Widget Function({required Widget child}) glass;
 
   @override
   State<_WelcomeTasks> createState() => _WelcomeTasksState();
@@ -135,6 +133,21 @@ class _WelcomeTasksState extends State<_WelcomeTasks>
     );
   }
 
+  // The front card sits on a solid background, even when the stack opens.
+  Widget _front({required Widget child}) {
+    const corners = BorderRadius.all(Radius.circular(19));
+    return DecoratedBox(
+      key: const ValueKey('welcome-task-surface'),
+      decoration: BoxDecoration(
+        color: context.cell,
+        borderRadius: corners,
+        border: Border.all(color: context.wash, width: .5),
+        boxShadow: context.floatingShadows,
+      ),
+      child: ClipRRect(borderRadius: corners, child: child),
+    );
+  }
+
   Widget _deck(BuildContext context, double value) {
     final count = active.length;
     final stacked = count > 1 && !expanded;
@@ -145,7 +158,7 @@ class _WelcomeTasksState extends State<_WelcomeTasks>
         tasks: active,
         progress: value,
         interactive: expanded && progress == 1,
-        summary: widget.glass(
+        summary: _front(
           child: Tap(
             key: const ValueKey('welcome-task-toggle'),
             label: expanded
@@ -192,7 +205,7 @@ class _WelcomeTasksState extends State<_WelcomeTasks>
         entry: (task) => _entry(context, task, null),
       );
     }
-    final first = widget.glass(
+    final first = _front(
       child: Row(
         children: [
           Expanded(
