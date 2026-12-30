@@ -22,8 +22,15 @@ use super::{
 };
 
 pub(crate) mod protocol;
+mod linux;
 
 const DISABLED: &str = "浏览器未开启。用户可在输入栏「+」菜单开启浏览器。";
+
+#[derive(Clone)]
+pub(crate) enum BrowserBridge {
+    Electron(DesktopBrowser),
+    Linux(linux::LinuxBrowser),
+}
 
 #[derive(Clone)]
 pub struct DesktopBrowser {
@@ -60,13 +67,32 @@ impl DesktopBrowser {
         }))
     }
 
+}
+
+impl BrowserBridge {
+    pub(super) fn desktop(&self) -> Option<&DesktopBrowser> {
+        match self {
+            Self::Electron(bridge) => Some(bridge),
+            Self::Linux(_) => None,
+        }
+    }
+
+    pub(crate) async fn post(&self, operation: &str, payload: &Value, timeout: Duration) -> Result<Value, String> {
+        match self {
+            Self::Electron(bridge) => bridge.post(operation, payload, timeout).await,
+            Self::Linux(bridge) => bridge.post(operation, payload, timeout).await,
+        }
+    }
+
     pub(crate) async fn call_guarded(&self,payload:&Value,timeout:Duration)->Result<Value,String>{
         let id=payload["call_id"].as_str().ok_or("Missing browser call identity")?.to_owned();
         let mut pending=PendingCall{bridge:self.clone(),id,finished:false};
         let result=self.post("call",payload,timeout).await;
         pending.finished=result.is_ok();result
     }
+}
 
+impl DesktopBrowser {
     pub(crate) async fn post(
         &self,
         operation: &str,
@@ -163,7 +189,7 @@ fn read_parent_pipe(_: &std::ffi::OsStr) -> io::Result<HeaderValue> {
 }
 
 struct PendingCall {
-    bridge: DesktopBrowser,
+    bridge: BrowserBridge,
     id: String,
     finished: bool,
 }
@@ -186,7 +212,7 @@ impl Drop for PendingCall {
 }
 
 struct Context {
-    bridge: DesktopBrowser,
+    bridge: BrowserBridge,
     identity: Value,
     workspace: PathBuf,
     data: PathBuf,
@@ -201,7 +227,15 @@ impl Runtime {
         &self,
         browser: Option<DesktopBrowser>,
     ) -> Result<(), RuntimeError> {
-        self.store()?.native_browser = browser;
+        self.store()?.native_browser = browser.map(BrowserBridge::Electron);
+        Ok(())
+    }
+
+    pub fn configure_linux_browser(&self, resources: &Path, data: &Path, port: u16) -> Result<(), RuntimeError> {
+        if let Some(bridge) = linux::LinuxBrowser::discover(resources, data, port) {
+            bridge.maintain(std::sync::Arc::downgrade(&self.store));
+            self.store()?.native_browser = Some(BrowserBridge::Linux(bridge));
+        }
         Ok(())
     }
 
@@ -290,7 +324,7 @@ impl Runtime {
         Ok(())
     }
 
-    pub(crate) fn desktop_browser_bridge(&self) -> Option<DesktopBrowser> {
+    pub(crate) fn desktop_browser_bridge(&self) -> Option<BrowserBridge> {
         self.store().ok()?.native_browser.clone()
     }
 
@@ -514,6 +548,20 @@ impl Runtime {
             "call_id":call_id,"op":op,"identity":context.identity,"args":args,"epoch":context.epoch,
             "file_urls":file_urls,"readable_paths":readable_paths,"reveal":context.preferences["browser_auto_open"] != false,
         });
+        if let BrowserBridge::Linux(bridge) = &context.bridge {
+            payload["reveal"] = json!(false);
+            payload["allow_downloads"] = json!(context.permission != PermissionMode::ReadOnly);
+            payload["allow_save"] = json!(context.permission != PermissionMode::ReadOnly && action);
+            if op == "fill_saved_login" {
+                payload["approved_url"] = preflight["url"].clone();
+            }
+            if !file_urls.is_empty() {
+                match bridge.assets(&context.identity, &context.workspace, &context.data, context.execution) {
+                    Ok(base) => payload["file_resource_base"] = json!(base),
+                    Err(_) => return Ok(failure("path_not_allowed", "本地网页资源授权失败。")),
+                }
+            }
+        }
         if context.permission == PermissionMode::Unrestricted {
             payload["any_site"] = json!(true);
         } else {

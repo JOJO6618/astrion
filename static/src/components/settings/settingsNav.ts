@@ -255,7 +255,11 @@ const SEARCH_ENTRIES: SearchEntry[] = [
     'browser.aiDefaultOn',
     'browser.aiAutoOpen',
     'browser.aiDownloadDir',
-    'browser.aiSites'
+    'browser.aiSites',
+    'browser.vaultTitle',
+    'browser.vaultSaveSetting',
+    'browser.vaultAutofillSetting',
+    'browser.vaultStatus'
   ]),
   ...entries('sub-agents', [
     `${P}subAgentModelTitle`,

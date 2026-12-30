@@ -8,6 +8,8 @@ import { startGatewayFixture } from '../2026-11-24_Rust后端/gateway_harness.mj
 const TOOLS = '/api/browser-tools';
 const SITES = '/api/browser-site-permissions';
 const RETENTION = '/api/browser-retention';
+const VAULT = '/api/browser-vault';
+const UNAVAILABLE = '当前环境没有可用的内置浏览器。';
 const SHARED_ID = 'conv_browser_settings';
 const MISSING_ID = 'conv_browser_missing';
 const ORIGIN_MISMATCH = 'https://browser.invalid';
@@ -81,7 +83,7 @@ test('Host browser preferences use authenticated live workspaces and keep passiv
   const { gateway, dataDir, workspaces, workspaceCatalog } = fixture;
   const request = requestTo(gateway.baseUrl);
   const tokens = { authorization: `Bearer ${await gateway.readToken()}` };
-  for (const path of [TOOLS, SITES, RETENTION]) {
+  for (const path of [TOOLS, SITES, RETENTION, VAULT]) {
     await request(path, 401);
     await request(path, 401, { headers: tokens });
   }
@@ -110,7 +112,17 @@ test('Host browser preferences use authenticated live workspaces and keep passiv
   const switchTools = { method: 'POST', body: { conversation_id: SHARED_ID, enabled: false } };
   await request(TOOLS, 403, { ...switchTools, headers: firstSession.read });
   const refused = await request(TOOLS, 400, { ...switchTools, headers: firstSession.write });
-  assert.match(refused.json.error, /macOS\/Windows/);
+  assert.equal(refused.json.error, UNAVAILABLE);
+
+  // This fixture has no browser bridge. A missing vault must still enforce session and CSRF checks.
+  const unavailable = { success: true, linux: process.platform === 'linux', available: false, vaultAvailable: false, prompt: null };
+  for (const path of [VAULT, `${VAULT}?conversation_id=${SHARED_ID}`]) {
+    assert.deepEqual((await request(path, 200, { headers: firstSession.read })).json, unavailable);
+  }
+  const dismiss = { method: 'POST', body: { action: 'dismiss', conversation_id: SHARED_ID, id: 'fixture' } };
+  await request(VAULT, 403, { ...dismiss, headers: firstSession.read });
+  const vaultRefused = await request(VAULT, 400, { ...dismiss, headers: firstSession.write });
+  assert.equal(vaultRefused.json.error, UNAVAILABLE);
 
   const inactive = owner('first', SHARED_ID, true);
   const open = owner('second', SHARED_ID, true);
@@ -162,7 +174,7 @@ test('headless listener does not mount browser preference endpoints', { timeout:
   const { gateway } = await startGatewayFixture(t);
   const request = requestTo(gateway.baseUrl);
   const headers = { authorization: `Bearer ${await gateway.readToken()}` };
-  for (const path of [TOOLS, SITES, RETENTION]) {
+  for (const path of [TOOLS, SITES, RETENTION, VAULT]) {
     await request(path, 404, { headers });
   }
 });

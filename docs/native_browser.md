@@ -5,7 +5,7 @@ macOS 与 Windows 共用 Electron 内置浏览器。Agent、Chat 以及提供 As
 **2026-11-13 Windows 迁移边界**：新壳复用以下 Electron 宿主、叠层/输入转发、AI 与独立窗口实现；Windows 独立窗口用 Window Controls Overlay，支持 `popout: true`。Windows 元数据/密码库根为 `<desktopDataRoot>/electron/browser/`，Chromium 网站资料放 sessionData；旧 `<desktopDataRoot>/browser/` 不动。不自动迁移旧 WebView2 或 Chrome 浏览器资料；迁移测试包 0.10.3 按用户要求接入 Chrome 手动导入，见下方 Electron 适配说明。后文标明 Windows WebView2、原生裁剪等章节仍为旧壳记录，不能当作 Electron 版已迁移旧资料的证据。
 
 
-1.0 的 Rust Host 后端复用 Electron 的同一浏览器控制器和工具 schema。macOS 使用关闭即弃的一次性 fd 3 管道，Windows Rust 守护方式使用标准输入控制管道的首行。浏览器凭据不进入环境变量。工具只在带可信控制通道的桌面 Agent 中装配。普通 Web、独立 CLI headless、Chat 和子智能体无本机内置浏览器工具。
+Rust Host 后端复用同一浏览器控制器和工具 schema。macOS 使用关闭即弃的一次性 fd 3 管道，Windows Rust 守护方式使用标准输入控制管道的首行。浏览器凭据不进入环境变量。安装了[无头浏览器组件](linux_browser.md)的 Linux Host Web 通过私有子进程管道提供同一组 AI 动作，保留 Web 链接和预览行为。独立 CLI headless、Chat 和普通子智能体无本机内置浏览器工具。
 
 ## Astrion Remote 浏览器
 
@@ -187,7 +187,7 @@ Electron 控制器与 CDP 驱动在 `desktop-electron/src/browser/ai/`。Rust �
 
 ### 范围与开关
 
-- 具备浏览器能力的桌面 Agent、Remote、Asta 及 Asta 子智能体声明同一个入口。普通子智能体和 Chat 不增加浏览器权限。远端按绑定设备支持的动作过滤。Asta 子智能体执行时仍须获得固定的浏览器授权，并核对所属对话与只读权限。
+- 具备浏览器能力的桌面 Agent、Linux Web Agent、Remote、Asta 及 Asta 子智能体声明同一个入口。普通子智能体和 Chat 不增加浏览器权限。远端按绑定设备支持的动作过滤。Asta 子智能体执行时仍须获得固定的浏览器授权，并核对所属对话与只读权限。
 - 输入栏「＋」中的浏览器开关按对话保存。开启和关闭使用同一份定义。关闭或等待关闭时拒绝新操作，手动浏览可按需重载。模型收到初始状态，切换后在下一轮完整工具批次边界发送状态通知，空闲期间发生的变化在下次请求前补发。
 - 主程序设置页「浏览器」分区仅包含新对话默认开关（默认关闭）、模型在当前可见对话操作时自动打开面板（默认开启）、模型触发下载的目录（默认工作区 `.astrion/browser_downloads/`，用户手动下载仍进 `~/Downloads/Astrion/`）、AI 站点权限列表（查看／撤销）。网站权限归内置浏览器设置。不开放快照上限等参数。
 
