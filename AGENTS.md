@@ -159,6 +159,7 @@ vite 构建的 PostCSS 配置搜索会向上冒泡读工作区外文件，宿主
 
 **唯一规范是根目录 [DESIGN.md](DESIGN.md)**：设计语言、硬约束、字体字号、token、组件范式与出现消失动画只在那里维护。改/评审任何 UI 前必须阅读；新的设计决定直接修订 DESIGN.md，**不在本文另写平行规则**。
 
+- **禁止用任何字符直接充当前端图形元素**。所有前端的图标、方向指示、状态标记和装饰都不得用字符代替，缺图时也不得回退到字符。按用途判断，详见 [DESIGN.md](DESIGN.md) §3 第 20 条。手机端同时遵循 [mobile/DESIGN.md](mobile/DESIGN.md)。
 - 适用 `static/src`（`cli/src` 视觉类比处同样适用）；存量违规在相关改动的最小范围内顺手修正。
 - 硬约束速查（细则见 DESIGN.md §3）：禁光晕；禁原生外观控件；禁圆角套娃；图标热区统一并按视觉重心对齐；颜色只走三主题语义 token；带文字容器固定高度；最大尺寸 + 内层滚动；实体面板不透明；主题变体与基础定义同文件、禁 `!important`；大面积色块禁纯黑／近黑。
 - 配色基建：token 在 `styles/base/_tokens.scss`，切换见 `utils/theme.ts`（**唯一 DOM 应用入口**）；`.stylelintrc.cjs` 防回退，`build` 含 stylelint；`show_ui`／`show_html` 内容配色遵循各自提示词。
