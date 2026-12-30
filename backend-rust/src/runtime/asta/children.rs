@@ -57,7 +57,7 @@ impl Asta {
 }
 
 impl super::Runtime {
-    pub(crate) fn assistant_browser_identity(&self,conversation:&str)->Result<(super::super::native_browser::DesktopBrowser,Value,u64),String>{
+    pub(crate) fn assistant_browser_identity(&self,conversation:&str)->Result<(super::super::native_browser::BrowserBridge,Value,u64),String>{
         let service=self.asta_service().ok_or("Asta service is unavailable")?;
         let state=service.state()?.clone();
         if !state.settings.enabled||state.conversation_id!=conversation{return Err("Assistant browser owner is unavailable".into());}

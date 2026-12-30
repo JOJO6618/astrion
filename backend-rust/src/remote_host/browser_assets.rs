@@ -37,18 +37,18 @@ impl Assets {
     }
 }
 
-pub(super) struct BrowserAssets {
-    pub(super) base: String,
+pub(crate) struct BrowserAssets {
+    pub(crate) base: String,
     state: Arc<Assets>,
     task: JoinHandle<()>,
 }
 
 impl BrowserAssets {
-    pub(super) fn matches(&self, root: &Path, direct: bool) -> bool {
+    pub(crate) fn matches(&self, root: &Path, direct: bool) -> bool {
         self.state.root == root && self.state.direct == direct
     }
 
-    pub(super) fn new(root: &Path, data: &Path, direct: bool) -> io::Result<Self> {
+    pub(crate) fn new(root: &Path, data: &Path, direct: bool) -> io::Result<Self> {
         let socket = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?;
         socket.set_nonblocking(true)?;
         let port = socket.local_addr()?.port();
@@ -73,7 +73,7 @@ impl BrowserAssets {
         })
     }
 
-    pub(super) fn contact(&self, active: bool) {
+    pub(crate) fn contact(&self, active: bool) {
         if let Ok(mut contact) = self.state.contact.lock() {
             *contact = active.then(Instant::now);
         }

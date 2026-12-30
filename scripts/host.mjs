@@ -37,6 +37,7 @@ async function main() {
     await configure(root, false);
   }
   const env = settingsEnvironment({ ...process.env });
+  if (process.platform === 'linux') env.ASTRION_BROWSER_NODE = process.execPath;
   env.ASTRION_DATA_ROOT = dataRoot(env);
   env.ASTRION_RESOURCE_ROOT = absolute(
     env.ASTRION_RUST_RESOURCE_ROOT || env.ASTRION_RESOURCE_ROOT || root

@@ -6,6 +6,17 @@ if (process.isMainFrame) {
   const documentToken = random(), groups = new Map(), containers = new WeakMap();
   let timer, lastSubmit = '', lastSubmitAt = 0;
   const visible = input => input.isConnected && !input.disabled && input.getClientRects().length > 0 && getComputedStyle(input).visibility !== 'hidden';
+  function safeLogin(group, origin) {
+    const { password, username } = group;
+    if (location.origin !== origin || !visible(password) || password.readOnly || password.type !== 'password' || password.autocomplete === 'new-password') return false;
+    if (username && (!visible(username) || username.readOnly || !['text', 'email', 'tel'].includes(username.type) || username.form !== password.form)) return false;
+    const form = password.form;
+    try {
+      const same = value => new URL(value || location.href, document.baseURI).origin === origin;
+      if (form && (!same(form.getAttribute('action')) || [...form.elements].some(el => el.hasAttribute('formaction') && !same(el.getAttribute('formaction'))))) return false;
+    } catch { return false; }
+    return true;
+  }
   function containerFor(input) {
     if (input.form) return input.form;
     // Keep separate form-less login panels separate whenever the page supplies a group.
@@ -31,8 +42,10 @@ if (process.isMainFrame) {
     return group;
   }
   function details(group) {
-    const action = group.container instanceof HTMLFormElement ? group.container.action : location.href;
-    return { documentToken, formToken: group.id, url: location.href, action, allowFill: group.allowFill,
+    const form = group.password.form;
+    let action = location.href;
+    try { if (form) action = new URL(form.getAttribute('action') || location.href, document.baseURI).href; } catch { action = ''; }
+    return { documentToken, formToken: group.id, url: location.href, action, allowFill: group.allowFill && safeLogin(group, location.origin),
       username: group.username?.value || '', hasPassword: !!group.password.value };
   }
   function announce(group, reason) {
@@ -90,7 +103,7 @@ if (process.isMainFrame) {
     // Re-evaluate the DOM at delivery time; the same form token cannot bless a new field.
     const live = fields(group.container);
     if (!live || !live.allowFill || live.password !== group.password || live.username !== group.username) return;
-    try { if (new URL(details(group).action, location.href).origin !== location.origin) return; } catch { return; }
+    if (!safeLogin(group, value.origin)) return;
     if (typeof value.username !== 'string' || typeof value.password !== 'string') return;
     if (!value.replace && (group.password.value || (group.username?.value && group.username.value !== value.username))) return;
     if (group.username?.readOnly && group.username.value !== value.username) return;
@@ -101,7 +114,10 @@ if (process.isMainFrame) {
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
     };
-    fill(group.username, value.username); fill(group.password, value.password);
+    fill(group.username, value.username);
+    const current = fields(group.container);
+    if (!current || !current.allowFill || current.password !== group.password || current.username !== group.username || !safeLogin(group, value.origin)) return;
+    fill(group.password, value.password);
   });
   function start() {
     scan();

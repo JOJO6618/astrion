@@ -110,7 +110,47 @@ function helpers(injected) {
       }
       return { ok: document.activeElement === el || el.contains(document.activeElement), type: (el.type || '').toLowerCase(), password: el.type === 'password' };
     },
-    isPassword(ref) { const el = api.element(ref); return !!el && el.type === 'password'; },
+    // Check actual form ownership and all submit overrides, including controls outside the form.
+    loginFields(passwordRef, usernameRef, origin, expected) {
+      const password = api.element(passwordRef), username = usernameRef ? api.element(usernameRef) : null;
+      const visible = el => el && el.isConnected && !el.disabled && !el.readOnly && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible';
+      if (location.origin !== origin || !visible(password) || password.tagName !== 'INPUT' || password.type !== 'password' || password.autocomplete === 'new-password') return { error: 'unsafe_login' };
+      if (usernameRef && (!visible(username) || username.tagName !== 'INPUT' || !['text', 'email', 'tel'].includes(username.type) || username.form !== password.form)) return { error: 'unsafe_login' };
+      if (expected && (password !== expected.password || username !== expected.username || password.form !== expected.form)) return { error: 'unsafe_login' };
+      const form = password.form;
+      try {
+        const same = value => new URL(value || location.href, document.baseURI).origin === origin;
+        if (form && (!same(form.getAttribute('action')) || [...form.elements].some(el => el.hasAttribute('formaction') && !same(el.getAttribute('formaction'))))) return { error: 'unsafe_login' };
+      } catch { return { error: 'unsafe_login' }; }
+      return { password, username, form };
+    },
+    validateLogin(passwordRef, usernameRef, origin) { const result = api.loginFields(passwordRef, usernameRef, origin); return result.error ? result : { ok: true }; },
+    fillLogin(passwordRef, usernameRef, origin, name, secret, autoUsername = false) {
+      // Only resolve a missing username during an explicitly authorized fill.
+      // Never choose between multiple forms or overwrite a conflicting account.
+      if (autoUsername && !usernameRef && name) {
+        const password = api.element(passwordRef);
+        const group = password?.form || password?.closest('[role="form"], [role="dialog"], fieldset') || document;
+        const fields = [...group.querySelectorAll('input')].filter(el => el.getClientRects().length && !el.disabled && !el.readOnly);
+        const names = fields.filter(el => /^(text|email|tel)$/.test(el.type) && el.form === password?.form);
+        if (names.length === 1 && fields.filter(el => el.type === 'password').length === 1) {
+          const user = names[0];
+          if (user.value && user.value !== name) return { error: 'account_mismatch' };
+          for (const [ref, element] of injected._lastAriaSnapshotForQuery?.elements || []) {
+            if (element === user) { usernameRef = ref; break; }
+          }
+        }
+      }
+      const initial = api.loginFields(passwordRef, usernameRef, origin);
+      if (initial.error) return initial;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      const set = (el, value) => { setter.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+      if (initial.username) set(initial.username, name);
+      const live = api.loginFields(passwordRef, usernameRef, origin, initial);
+      if (live.error) return live;
+      set(live.password, secret);
+      return { ok: true };
+    },
     selectOption(ref, values) {
       const el = api.element(ref);
       if (!el) return { error: 'stale_ref' };

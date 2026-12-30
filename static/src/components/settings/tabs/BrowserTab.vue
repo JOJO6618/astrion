@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { inject, onMounted, ref } from 'vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
+import LinuxBrowserVault from './LinuxBrowserVault.vue';
 import { workspaceScopedFetch as fetch } from '@/app/methods/workspaceRequestScope';
 
 defineOptions({ name: 'BrowserTab' });
@@ -12,6 +13,16 @@ interface AllowedSite {
   site: string;
   granted_at?: number;
 }
+const vault = ref<any>(null);
+const loadVault = async () => {
+  try {
+    const response = await fetch('/api/browser-vault', { cache: 'no-store' });
+    const data = await response.json();
+    if (data?.success) vault.value = data;
+  } catch {
+    /* Other platforms may not expose this endpoint. */
+  }
+};
 const sites = ref<AllowedSite[]>([]);
 const supported = ref(true);
 const busy = ref(false);
@@ -43,7 +54,10 @@ const revoke = async (site: string) => {
     busy.value = false;
   }
 };
-onMounted(load);
+onMounted(() => {
+  void load();
+  void loadVault();
+});
 </script>
 
 <template>
@@ -66,7 +80,7 @@ onMounted(load);
             })
           " /><UiSwitch decorative :checked="form.browser_tools_default"
       /></label>
-      <label class="stg-toggle-row"
+      <label v-if="!vault?.linux" class="stg-toggle-row"
         ><span class="stg-row-copy"
           ><span class="stg-row-title">{{ $t('browser.aiAutoOpen') }}</span
           ><span class="stg-row-desc">{{ $t('browser.aiAutoOpenDesc') }}</span></span
@@ -102,6 +116,15 @@ onMounted(load);
         </span>
       </label>
     </div>
+
+    <LinuxBrowserVault
+      v-if="vault?.linux"
+      :available="!!vault.available"
+      :vault-available="!!vault.vaultAvailable"
+      :records="vault.records || []"
+      :settings="vault.settings || { save: false, autofill: false }"
+      @refresh="loadVault"
+    />
 
     <div class="stg-section-divider">
       <span class="stg-section-divider__label">{{ $t('browser.aiSites') }}</span>

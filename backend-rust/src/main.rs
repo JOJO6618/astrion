@@ -95,6 +95,10 @@ async fn serve() -> io::Result<()> {
         .with_pricing(paths.resources.join("config"));
     runtime.configure_host_processes(&paths.deploy).map_err(io::Error::other)?;
     runtime.configure_desktop_browser(desktop_browser).map_err(io::Error::other)?;
+    if config.web && cfg!(target_os = "linux") {
+        runtime.configure_linux_browser(&paths.resources, &config.data, listener.local_addr()?.port())
+            .map_err(io::Error::other)?;
+    }
     let registered = paths.catalog()?;
     for entry in &registered.workspaces {
         if entry.path.is_dir() {

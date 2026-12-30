@@ -11,6 +11,7 @@
 ### Host Web
 
 - 构建 Rust 后端：`cargo build --locked --release --manifest-path backend-rust/Cargo.toml`。
+- Ubuntu 24.04 x86_64 在完成 `npm ci`、前端构建和上述 Rust 构建后执行 `sudo bash scripts/setup-linux.sh`，默认包含沙箱、Chrome 及密码服务。预检与离线方式见 [Linux 浏览器](../linux_browser.md)。
 - Host Web 通过 `./start.sh` 或 `start.bat` 启动 Rust 服务，沿用 `.env`、`settings.json` 和环境变量。
 - 可选参数：`--path ./project --port 8091 --thinking-mode`。未指定监听地址时使用 `127.0.0.1`。`--bind`、`WEB_SERVER_HOST` 或 `server.host` 可显式指定 IP。`--debug` 为 Rust 进程启用诊断。
 - 自备的二进制和资源通过 `ASTRION_RUST_BACKEND_BIN` 和 `ASTRION_RUST_RESOURCE_ROOT` 配置。资源目录包含已构建的 `static/dist`。

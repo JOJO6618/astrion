@@ -99,7 +99,7 @@ impl Runtime {
             return None;
         }
         let store = self.store().ok()?;
-        let bridge = store.native_browser.clone()?;
+        let bridge = store.native_browser.as_ref()?.desktop()?.clone();
         let (scope, settings) = task_scope(&store, task).ok()?;
         let (permission, _) = settings.process_modes()?;
         let workspace = scope.principal().workspace_id();

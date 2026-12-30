@@ -70,7 +70,10 @@ cd astrion
 npm install && npm run build
 cargo build --locked --release --manifest-path backend-rust/Cargo.toml
 
-# 4. 启动 Host Web
+# 4. Ubuntu 24.04 x86_64 首次部署或升级时安装系统组件，其他平台跳过
+sudo bash scripts/setup-linux.sh
+
+# 5. 以原普通用户启动 Host Web
 ./start.sh
 # 指定端口：./start.sh --port 8091
 ```
@@ -79,7 +82,7 @@ cargo build --locked --release --manifest-path backend-rust/Cargo.toml
 
 Host Web 和桌面版使用同一套 Rust 后端，每个数据目录只运行一个实例。
 
-> Linux 在完成上述构建后，首次使用或从旧版更新时执行 `sudo bash scripts/setup-linux-sandbox.sh` 安装 Rust 沙箱助手。Windows 首次使用按设置页向导安装 WSL2 沙箱。
+> Linux 统一脚本默认安装沙箱、无头 Chrome 和自动解锁的密码库。只补装浏览器加 `--browser`，只装沙箱加 `--skip-browser`。启动后在 Agent 输入栏「＋ → 浏览器」开启，账号在「设置 → 浏览器」管理。详见 [Linux 浏览器部署与安全边界](docs/linux_browser.md)。Windows 首次使用按设置页向导安装 WSL2 沙箱。
 >
 > 说明：`setup.sh` 向导当前将配置写入仓库根目录 `.env`（开发备用方式）。
 > 生产部署建议按「配置」一节迁移为 `<数据根目录>/settings.json` 或系统环境变量。
