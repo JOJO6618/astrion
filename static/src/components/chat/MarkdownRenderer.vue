@@ -65,6 +65,7 @@ const props = withDefaults(
     fileOrigin?: string;
     isStreaming?: boolean;
     thinking?: boolean;
+    deferImages?: boolean;
     citations?: CitationAnnotation[];
     /** citations 是否为后端裁决后的权威版本（message.metadata.citations 已到达） */
     citationsFinal?: boolean;
@@ -111,7 +112,7 @@ function chunksForSegment(segment: MarkdownSegment): HtmlChunk[] {
   if (cached && cached.content === segment.content) {
     return cached.chunks;
   }
-  const chunks = chunkRenderedHtml(renderText(segment.content));
+  const chunks = chunkRenderedHtml(renderText(segment.content), props.deferImages);
   segmentChunkCache.set(segment.key, { content: segment.content, chunks });
   if (segmentChunkCache.size > SEGMENT_CHUNK_CACHE_LIMIT) {
     const firstKey = segmentChunkCache.keys().next().value;

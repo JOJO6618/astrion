@@ -1824,16 +1824,41 @@ body[data-theme='dark'] .collapsible-header:hover {
 }
 
 .chat-inline-card--image img {
+  --image-min-width: 160px;
+  --image-max-height: 720px;
+  --image-border: 1px;
   display: block;
   width: auto;
-  min-width: 160px;
+  min-width: var(--image-min-width);
   max-width: 80%;
-  max-height: 720px;
+  max-height: var(--image-max-height);
   object-fit: contain;
   border-radius: 12px;
-  border: 1px solid var(--border-default);
+  border: var(--image-border) solid var(--border-default);
   box-shadow: none;
   background: var(--surface-card);
+}
+
+// Explicit dimensions keep the pending, broken and progressive image states
+// identical until the batched reveal. The ratio is for the content box only.
+.text-content img[data-chat-image-src] {
+  visibility: hidden;
+  display: inline-block;
+  overflow: hidden;
+  min-height: 0;
+  width: var(--image-width, 1px);
+  height: var(--image-height, 1px);
+  aspect-ratio: var(--image-ratio, 1);
+}
+
+.text-content .chat-inline-card--image img[data-chat-image-src] {
+  --edges: calc(2 * var(--image-border));
+  --inner-limit: calc(var(--image-max-height) - var(--edges));
+  box-sizing: content-box;
+  min-width: calc(var(--image-min-width) - var(--edges));
+  max-width: calc(80% - var(--edges));
+  max-height: var(--inner-limit);
+  width: min(var(--image-width, 1px), calc(var(--inner-limit) * var(--image-ratio, 1)));
 }
 
 .chat-inline-card--error {
